@@ -30,7 +30,8 @@ const HAE = {
 
 test("Health Auto Export: only fitness, steps, weight, heart and workouts get in", () => {
   const { days, report } = parseIngest(HAE);
-  assert.deepEqual(days["2026-09-26"], { steps: 9812 });
+  // one midnight-stamped number a day is a whole-day total: nothing to move across the day-start hour
+  assert.deepEqual(days["2026-09-26"], { steps: 9812, earlyHours: { steps: [0, 0, 0, 0, 0, 0] } });
   const d = days["2026-09-27"];
   assert.equal(d.steps, 11240);
   assert.equal(d.activeKcal, 612);
@@ -54,7 +55,25 @@ test("per-sample exports sum, keep the last weigh-in, convert kg and kJ", () => 
     { name: "weight_body_mass", units: "kg", data: [{ date: "2026-09-27 07:00:00 -0700", qty: 74 }, { date: "2026-09-27 21:00:00 -0700", qty: 74.5 }] },
     { name: "active_energy", units: "kJ", data: [{ date: "2026-09-27 12:00:00 -0700", qty: 2092 }] },
   ] } });
-  assert.deepEqual(days["2026-09-27"], { steps: 9000, weight: 164.2, activeKcal: 500 });
+  assert.deepEqual(days["2026-09-27"], {
+    steps: 9000, weight: 164.2, activeKcal: 500,
+    weightReadings: [{ time: "07:00", v: 163.1 }, { time: "21:00", v: 164.2 }],
+    earlyHours: { steps: [0, 0, 0, 0, 0, 0], activeKcal: [0, 0, 0, 0, 0, 0] },
+  });
+});
+
+test("samples between midnight and 6 AM are recorded by hour; every weigh-in keeps its time", () => {
+  const { days } = parseIngest({ data: { metrics: [
+    { name: "step_count", units: "count", data: [
+      { date: "2026-12-01 00:20:00 -0500", qty: 600 }, { date: "2026-12-01 01:40:00 -0500", qty: 900 },
+      { date: "2026-12-01 03:10:00 -0500", qty: 50 }, { date: "2026-12-01 09:00:00 -0500", qty: 4000 },
+    ] },
+    { name: "weight_body_mass", units: "lb", data: [{ date: "2026-12-01 01:15:00 -0500", qty: 171.2 }] },
+  ] } });
+  const d = days["2026-12-01"];
+  assert.equal(d.steps, 5550);
+  assert.deepEqual(d.earlyHours.steps, [600, 900, 0, 50, 0, 0]);
+  assert.deepEqual(d.weightReadings, [{ time: "01:15", v: 171.2 }]);
 });
 
 test("workouts: duration from times, or seconds; energy from arrays; repeats collapse", () => {

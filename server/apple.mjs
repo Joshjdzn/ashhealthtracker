@@ -103,6 +103,8 @@ export function fromHealthAutoExport(payload) {
   const workouts = {}; // key → [workout]
   const avgs = {}; // key → field → [values]
   const latest = {}; // key → field → { t, v }
+  const early = {}; // key → field → [hour 0..5 amounts], for the day-start boundary
+  const readings = {}; // key → [{ time, v }] every weigh-in, with its time
 
   for (const metric of root?.metrics || []) {
     const name = String(metric?.name || "").toLowerCase();
@@ -131,16 +133,26 @@ export function fromHealthAutoExport(payload) {
       continue;
     }
     report.accepted[name] = (report.accepted[name] || 0) + count;
+    // One reading stamped midnight is a whole-day total (it can't be split by hour);
+    // several a day, or one at another time, are hourly or finer and can be.
+    const perDay = {};
+    for (const e of metric.data || []) { const st = parseStamp(e.date ?? e.startDate); if (st) perDay[st.date] = (perDay[st.date] || 0) + 1; }
     for (const e of metric.data || []) {
       const st = parseStamp(e.date ?? e.startDate);
       const v = num(e.qty ?? e.Avg ?? e.avg);
       if (!st || v === undefined) continue;
       if (isWeight) {
         const t = st.ms ?? 0;
-        if (!weights[st.date] || t >= weights[st.date].t) weights[st.date] = { t, v: toPounds(v, metric.units) };
+        const lb = toPounds(v, metric.units);
+        if (!weights[st.date] || t >= weights[st.date].t) weights[st.date] = { t, v: lb };
+        (readings[st.date] ||= []).push({ time: st.time, v: lb });
       } else {
         const add = field === "activeKcal" ? toKcal(v, metric.units) : v;
         (sums[st.date] ||= {})[field] = (sums[st.date][field] || 0) + add;
+        // always written, so a later whole-day sync replaces an earlier hourly one cleanly
+        const hours = ((early[st.date] ||= {})[field] ||= [0, 0, 0, 0, 0, 0]);
+        const granular = perDay[st.date] > 1 || st.time !== "00:00";
+        if (granular && st.hour < 6) hours[st.hour] += add;
       }
     }
   }
@@ -162,6 +174,8 @@ export function fromHealthAutoExport(payload) {
       ...Object.fromEntries(Object.entries(latest[key] || {}).map(([f, x]) => [f, x.v])),
       ...(sums[key] || {}),
       ...(weights[key] ? { weight: weights[key].v } : {}),
+      ...(readings[key] ? { weightReadings: readings[key].sort((a, b) => a.time.localeCompare(b.time)) } : {}),
+      ...(early[key] ? { earlyHours: early[key] } : {}),
       ...(workouts[key] ? { workouts: dedupe(workouts[key]) } : {}),
     });
     if (Object.keys(d).length) days[key] = d;

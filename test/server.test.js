@@ -198,8 +198,10 @@ test("upload tokens: create, use, reveal, rotate, rename, delete", async () => {
 test("prefs keep only allowed values", async () => {
   const c = await login();
   const r = await (await fetch(`${base}/api/prefs`, { method: "PUT", headers: j(c),
-    body: JSON.stringify({ weightRange: "all", trendRange: "7", sleepN: 99, trendMetric: "vodka", showSample: false, evil: 1 }) })).json();
-  assert.deepEqual(r.prefs, { weightRange: "all", trendRange: 7, trendMetric: "calories", sleepN: 7, showSample: false });
+    body: JSON.stringify({ weightRange: "all", trendRange: "7", sleepN: 99, trendMetric: "vodka", showSample: false, dayStart: 9, evil: 1 }) })).json();
+  assert.deepEqual(r.prefs, { weightRange: "all", trendRange: 7, trendMetric: "calories", sleepN: 7, showSample: false, dayStart: 3 });
+  const r2 = await (await fetch(`${base}/api/prefs`, { method: "PUT", headers: j(c), body: JSON.stringify({ dayStart: "2" }) })).json();
+  assert.equal(r2.prefs.dayStart, 2, "the day can end at 2 AM");
   const s = await (await fetch(`${base}/api/state`, { headers: { cookie: c } })).json();
   assert.equal(s.prefs.weightRange, "all");
 });

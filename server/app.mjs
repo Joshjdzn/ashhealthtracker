@@ -108,8 +108,9 @@ const PREFS = {
   trendMetric: ["calories", "protein", "carbs", "fat", "fiber"],
   sleepN: [7, 14],
   showSample: [true, false],
+  dayStart: [0, 1, 2, 3, 4, 5], // the hour your day ends: until then, it's still yesterday
 };
-export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true };
+export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3 };
 
 const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];

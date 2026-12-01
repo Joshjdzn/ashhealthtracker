@@ -21,7 +21,7 @@
    readiness: "recovery.readiness".
    ────────────────────────────────────────────────────────────────────────── */
 import { DEFAULT_GOALS, addDays, range, foodStatus, sleepMinutes, mondayOf, fmtDur } from "../js/metrics.js";
-import { resolveDay, reviewItems } from "../js/sources.js";
+import { resolveDay, reviewItems, applyDayBoundary } from "../js/sources.js";
 import { evaluate, buildCatalog } from "../js/achievements.js";
 import { plannedFor, weekStatus, liftHistory, PLAN_LABELS } from "../js/training.js";
 import { adaptiveTdee, plateau, calorieAdvice, weightTrend, intakeSummary } from "../js/energy.js";
@@ -36,7 +36,8 @@ const sdev = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s +
 
 /** One picture of everything, in your time zone. */
 export async function buildContext({ store, cfg, storage, settings, at }) {
-  const local = localNow(settings.timeZone, at);
+  const dayStart = cfg?.prefs?.dayStart ?? 3;
+  const local = localNow(settings.timeZone, at, dayStart);
   const today = local.key;
   const [all, plan, tiers, catalog, rewards] = await Promise.all([
     store.getAll(), store.getMeta("trainingPlan"), store.getMeta("achievementTiers"), store.getMeta("achievementCatalog"),
@@ -44,7 +45,8 @@ export async function buildContext({ store, cfg, storage, settings, at }) {
   ]);
   const lastSync = all.lastSync;
   const raw = all.days || {};
-  const days = Object.fromEntries(Object.keys(raw).filter((k) => k <= today).map((k) => [k, resolveDay(raw[k], k)]));
+  const shifted = applyDayBoundary(raw, dayStart); // after-midnight Apple data counts toward the day before
+  const days = Object.fromEntries(Object.keys(shifted).filter((k) => k <= today).map((k) => [k, resolveDay(shifted[k], k)]));
   const g = { ...DEFAULT_GOALS, ...(all.goals || {}), plan: plan || null };
   const hasData = Object.keys(days).length > 0;
   let energy = null, plat = null, advice = null, strength = null;

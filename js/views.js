@@ -1330,6 +1330,7 @@ function displaySection(ctx) {
     ${row("Nutrition trend range", "Days shown on the nutrition trends chart.", seg("trendRange", [[7, "7D"], [30, "30D"], [90, "90D"]], p.trendRange))}
     ${row("Nutrition trend metric", "Which macro the trends chart shows first.", seg("trendMetric", ["calories", "protein", "carbs", "fat", "fiber"].map((m) => [m, METRICS[m].label]), p.trendMetric))}
     ${row("Sleep timeline", "Nights shown on the sleep chart.", seg("sleepN", [[7, "7 nights"], [14, "14 nights"]], p.sleepN))}
+    ${row("Your day ends at", `Until then it's still the day before — so a workout or a snack after midnight counts toward the day you were living, and Apple Health's steps, workouts and weigh-ins from after midnight are moved back too. Times are this device's (${esc((Intl.DateTimeFormat().resolvedOptions().timeZone || "local time").replace(/_/g, " "))}).`, seg("dayStart", [[0, "Midnight"], [1, "1 AM"], [2, "2 AM"], [3, "3 AM"], [4, "4 AM"], [5, "5 AM"]], p.dayStart ?? 3))}
     ${row("Sample data", "Show made-up days until your first real day arrives, so the charts aren't empty.", toggle("showSample", p.showSample !== false, "Show sample data"))}
   </section>`;
 }

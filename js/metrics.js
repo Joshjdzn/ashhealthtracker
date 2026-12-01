@@ -83,6 +83,19 @@ export function parseKey(key) {
   return new Date(y, m - 1, d);
 }
 
+/*
+   The day doesn't end at midnight: until `dayStart` o'clock (3 AM by
+   default, set in Settings → Dashboard) it's still the day before, so a
+   late workout or a late snack lands on the day you were living.
+*/
+export const DAY_START_HOURS = [0, 1, 2, 3, 4, 5];
+export const DEFAULT_DAY_START = 3;
+let dayStartHour = DEFAULT_DAY_START;
+export function setDayStart(h) { if (DAY_START_HOURS.includes(Number(h))) dayStartHour = Number(h); }
+export const getDayStart = () => dayStartHour;
+/** Today's date key on this device: the calendar date, until the day-start hour, still counts as the day before. */
+export const todayKey = (now = new Date()) => keyOf(new Date(now.getTime() - dayStartHour * 3600_000));
+
 export function addDays(key, n) {
   const d = parseKey(key);
   d.setDate(d.getDate() + n);

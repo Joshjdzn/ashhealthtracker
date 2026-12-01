@@ -145,7 +145,94 @@ const MANUAL_FIELDS = {
   bed: clock, wake: clock, workout: bool, creatine: bool, foodDone: bool,
   bodyFat: pct, bodyFatMethod: bfMethod,
 };
-const APPLE_FIELDS = { weight: round1, steps: int, activeKcal: int, exerciseMin: int, workoutFlag: bool, bodyFat: pct, restingHR: between(25, 140), hrv: between(5, 300) };
+const APPLE_FIELDS = {
+  weight: round1, steps: int, activeKcal: int, exerciseMin: int, workoutFlag: bool, bodyFat: pct, restingHR: between(25, 140), hrv: between(5, 300),
+  earlyHours: cleanEarlyHours, weightReadings: cleanWeightReadings,
+};
+
+/*
+   Hours after midnight. A day's totals are stored by calendar date (each
+   Apple Health sync replaces them), and alongside them how much of each
+   came in each hour from midnight to 6 AM, and every weigh-in with its
+   time — so when the day is read, whatever happened before your day-start
+   hour can be counted toward the day before (applyDayBoundary).
+*/
+export const EARLY_SUMS = ["steps", "activeKcal", "exerciseMin"];
+function cleanEarlyHours(raw) {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out = {};
+  for (const f of EARLY_SUMS) {
+    if (!Array.isArray(raw[f])) continue;
+    const a = Array.from({ length: 6 }, (_, i) => { const v = num(raw[f][i]); return v !== undefined && v >= 0 && v < 1e6 ? Math.round(v * 10) / 10 : 0; });
+    out[f] = a;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+function cleanWeightReadings(raw) {
+  if (!Array.isArray(raw)) return undefined;
+  const out = raw.slice(0, 12).map((r) => {
+    const v = round1(r?.v), time = clock(r?.time);
+    return v !== undefined && v >= 40 && v <= 1000 && time ? { time, v } : null;
+  }).filter(Boolean);
+  return out.length ? out : undefined;
+}
+
+const hourOf = (t) => Number(String(t).slice(0, 2));
+const nextDay = (k) => { const [y, m, d] = k.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1, d + 1)); return t.toISOString().slice(0, 10); };
+const prevDay = (k) => { const [y, m, d] = k.split("-").map(Number); const t = new Date(Date.UTC(y, m - 1, d - 1)); return t.toISOString().slice(0, 10); };
+const earlySum = (apple, f, h) => (apple?.earlyHours?.[f] || []).slice(0, h).reduce((s, v) => s + (v || 0), 0);
+
+/**
+ * Stored days (raw, by calendar date) with Apple Health's after-midnight
+ * data moved to the day it belongs to: steps, active calories and
+ * exercise minutes from midnight until `startHour`, workouts that start
+ * before it, and a weigh-in before it when that day has none of its own.
+ * Nothing you logged by hand moves — the site already files it under the
+ * right day. Daily totals Apple sends as one number per day can't be
+ * split; those stay on their calendar day.
+ */
+export function applyDayBoundary(rawDays, startHour = 3) {
+  const S = Number(startHour) || 0;
+  if (!S || !rawDays) return rawDays;
+  const out = { ...rawDays };
+  const keys = new Set(Object.keys(rawDays));
+  for (const k of Object.keys(rawDays)) keys.add(prevDay(k));
+  for (const D of keys) {
+    const cur = rawDays[D], nxt = rawDays[nextDay(D)];
+    const ca = cur ? (isBucketed(cur) ? cur.apple : migrateDay(cur).apple) : null;
+    const na = nxt ? (isBucketed(nxt) ? nxt.apple : migrateDay(nxt).apple) : null;
+    if (!ca && !na) continue;
+    const a = { ...(ca || {}) };
+    let changed = false;
+    for (const f of EARLY_SUMS) {
+      const own = earlySum(ca, f, S), inc = earlySum(na, f, S);
+      if (!own && !inc) continue;
+      a[f] = Math.max(0, Math.round((a[f] ?? 0) - own + inc));
+      changed = true;
+    }
+    const early = (w) => hourOf(w.start.slice(11, 13)) < S;
+    const ownW = ca?.workouts || [], incW = (na?.workouts || []).filter(early);
+    if (ownW.some(early) || incW.length) {
+      a.workouts = [...ownW.filter((w) => !early(w)), ...incW];
+      if (!a.workouts.length) delete a.workouts;
+      changed = true;
+    }
+    // weight: the day's own weigh-in (after the start hour) wins; a late-night one only fills a day without one
+    const ownAll = ca?.weightReadings || [];
+    const incR = (na?.weightReadings || []).filter((r) => hourOf(r.time) < S);
+    if (ownAll.some((r) => hourOf(r.time) < S) || incR.length) {
+      const latest = (list) => list.reduce((b, r) => (!b || r.time > b.time ? r : b), null);
+      const main = latest(ownAll.filter((r) => hourOf(r.time) >= S)) || (!ownAll.length && a.weight != null ? { v: a.weight } : null);
+      const w = main || latest(incR);
+      if (w) a.weight = w.v; else delete a.weight;
+      changed = true;
+    }
+    if (!changed) continue;
+    const base = cur ? (isBucketed(cur) ? cur : migrateDay(cur)) : { manual: {}, apple: {} };
+    out[D] = { ...base, apple: a };
+  }
+  return out;
+}
 
 /** Body measurements, always stored in inches whatever unit they were typed in. */
 export const MEASURES = ["waist", "neck", "chest", "shoulders", "hips", "arm", "thigh"];

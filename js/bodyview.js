@@ -9,7 +9,7 @@ import { bodyCompAnalysis, BF_LABEL, BF_ERROR, BF_KIND, MEASURE_LABEL, NOISE, me
 import { navyBodyFat } from "./profile.js";
 import { MEASURES, BF_METHODS } from "./sources.js";
 import { esc, tip } from "./charts.js";
-import { fmtInt, addDays, daysBetween } from "./metrics.js";
+import { fmtInt, addDays, daysBetween, todayKey } from "./metrics.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayShort = (k) => { const [y, m, d] = k.split("-").map(Number); return `${MONTHS[m - 1]} ${d}${y !== new Date().getFullYear() ? `, ${y}` : ""}`; };
@@ -101,7 +101,7 @@ function timelinesHtml(b) {
   return `<div class="bctls">${rows}</div>
     <p class="hint small">If your current pace (${tl.rate.toFixed(2)}% of body weight a week) holds — it usually slows as you get leaner, so treat the later end as likelier. The range covers your body fat's uncertainty and a quarter slower pace. Not a promise. <a href="#/forecast">The full forecast</a> models the slowing too, and lets you try changes.</p>`;
 }
-const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 
 function readingsHtml(ctx, b) {
   if (!b.readings.length) return "";

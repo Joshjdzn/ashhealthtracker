@@ -40,6 +40,7 @@ export const UNIT_IDS = Object.keys(UNITS);
 /** Which meal a time of day most likely belongs to. */
 export function mealForTime(date = new Date()) {
   const h = date.getHours();
+  if (h < 4) return "snacks"; // after midnight: a late snack, not tomorrow's breakfast
   if (h < 11) return "breakfast";
   if (h < 15) return "lunch";
   if (h < 17) return "snacks";

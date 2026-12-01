@@ -6,11 +6,11 @@
    every chart reads, and that one result feeds Today's Next Unlock, the
    trophy room, the sidebar count, rewards and the unlock moment.
    ────────────────────────────────────────────────────────────────────────── */
-import { keyOf, ago, addDays, DEFAULT_GOALS, GOAL_IDS } from "./metrics.js";
+import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START } from "./metrics.js";
 import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
-import { resolveDay, cleanLift } from "./sources.js";
+import { resolveDay, cleanLift, applyDayBoundary } from "./sources.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
 import { badgeDetail, nextPanel, rewardForm, celebration } from "./trophies.js";
 import { liftForm, liftTyped, liftDirty, liftWrites, lastTimeHtml } from "./strength.js";
@@ -39,7 +39,8 @@ let state = {
   library: { foods: [], meals: [], rewards: [] }, plan: null, savedPlan: null,
   achievements: { tiers: {}, catalog: [], ledger: { initializedAt: null, entries: {} } }, lookup: {},
 };
-const resolveAll = (raw) => Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, resolveDay(v, k)]));
+// Apple Health's after-midnight data moves to the day it belongs to (the day starts at 3 AM by default).
+const resolveAll = (raw) => { const r = applyDayBoundary(raw, getDayStart()); return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, resolveDay(v, k)])); };
 /* What Settings shows: tokens (masked), where the password comes from, storage. */
 let settingsInfo = null;
 /* Token values revealed with the eye button, this page load only. */
@@ -49,8 +50,9 @@ async function refresh() {
   const [s, st, notifs, notifySettings] = await Promise.all([
     fetchState(), api.settings(), api.notifications().catch(() => null), api.notifSettings().catch(() => null),
   ]);
+  setDayStart(s.prefs?.dayStart ?? DEFAULT_DAY_START);
   const demo = !Object.keys(s.days).length && s.prefs?.showSample !== false;
-  const sample = demo ? seed(keyOf(new Date())) : null;
+  const sample = demo ? seed(todayKey()) : null;
   const raw = demo ? sample.days : s.days;
   const lib = s.library || { foods: [], meals: [], rewards: [] };
   const plan = s.plan || (demo ? DEMO_PLAN : null);
@@ -100,12 +102,12 @@ const view = document.getElementById("view");
 /* The achievements result for the current draw, and badges first seen on this trophy-room visit. */
 let ach = null;
 let fresh = new Set();
-const ctx = () => ({ state, g: state.goals, days: state.days, raw: state.raw, today: keyOf(new Date()), ui, settings: settingsInfo, revealed, ach: ach || evaluateAll(), fresh });
+const ctx = () => ({ state, g: state.goals, days: state.days, raw: state.raw, today: todayKey(), ui, settings: settingsInfo, revealed, ach: ach || evaluateAll(), fresh });
 
 function evaluateAll() {
   const a = state.achievements || {};
   ach = evaluate({
-    days: state.days, g: state.goals, today: keyOf(new Date()),
+    days: state.days, g: state.goals, today: todayKey(),
     catalog: buildCatalog(a.catalog, a.tiers), rewards: state.library?.rewards || [],
   });
   return ach;
@@ -378,7 +380,7 @@ addEventListener("scroll", () => { tipEl.hidden = true; }, { passive: true });
 /* ── actions ───────────────────────────────────────────────────────────── */
 
 const ACTS = {
-  log: (el) => { if (daydlg.open) daydlg.close(); openLog(el.dataset.key || keyOf(new Date())); },
+  log: (el) => { if (daydlg.open) daydlg.close(); openLog(el.dataset.key || todayKey()); },
   day: (el) => { openDay(el.dataset.key); return false; },
   fitweek: (el) => { const v = Number(el.dataset.v); ui.fitWeek = v === 0 ? 0 : Math.min(0, ui.fitWeek + v); },
   "review-all": (el) => {
@@ -408,10 +410,11 @@ const ACTS = {
   "set-pref": async (el) => {
     const k = el.dataset.k;
     let v = el.dataset.v;
-    if (k === "trendRange" || k === "sleepN") v = Number(v);
+    if (k === "trendRange" || k === "sleepN" || k === "dayStart") v = Number(v);
     if (k === "showSample") v = v === "true";
     state.prefs = { ...state.prefs, [k]: v };
     if (PREF_KEYS.includes(k)) { ui[k] = v; keepUi(); }
+    if (k === "dayStart") { setDayStart(v); state.days = resolveAll(state.raw); }
     render();
     try {
       await api.putPrefs({ [k]: v });
@@ -495,7 +498,7 @@ const ACTS = {
   /* food diary */
   "food-day": (el) => {
     const v = Number(el.dataset.v);
-    const today = keyOf(new Date());
+    const today = todayKey();
     const next = v === 0 ? today : addDays(foodDay(ctx()), v);
     ui.foodDay = next >= today ? null : next;
   },
@@ -506,7 +509,7 @@ const ACTS = {
   "food-open": (el) => {
     if (daydlg.open) daydlg.close();
     const k = el.dataset.key;
-    ui.foodDay = k === keyOf(new Date()) ? null : k;
+    ui.foodDay = k === todayKey() ? null : k;
     keepUi();
     if (page() !== "nutrition") { pendingJump = "diary"; location.hash = "#/nutrition"; }
     else { render(); document.getElementById("diary")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
@@ -566,7 +569,7 @@ const ACTS = {
   },
   "celebrate-dismiss": () => { ackUnlocks(shownUnlocks); celebrateEl.hidden = true; render(); return false; },
   /* lifting */
-  "lifts-open": (el) => { openLifts(el.dataset.key || keyOf(new Date())); return false; },
+  "lifts-open": (el) => { openLifts(el.dataset.key || todayKey()); return false; },
   "lift-add-ex": () => { syncLifts(); liftDraft.lifts.push({ exercise: "", sets: [{ reps: "", weight: "", unit: lastUnit() }] }); redrawPanel(); focusLast("input[name^=ex-]"); return false; },
   "lift-add-set": (el) => {
     syncLifts();
@@ -581,7 +584,7 @@ const ACTS = {
   "lift-day": (el) => {
     syncLifts();
     const v = Number(el.dataset.v);
-    liftDay(v === 0 ? keyOf(new Date()) : addDays(liftDraft.key, v));
+    liftDay(v === 0 ? todayKey() : addDays(liftDraft.key, v));
     return false;
   },
   /* energy balance */
@@ -596,7 +599,7 @@ const ACTS = {
   },
   /* recovery check-in: tap a number; tap it again to clear */
   "ci-set": (el) => {
-    const key = keyOf(new Date()), f = el.dataset.f, v = Number(el.dataset.v);
+    const key = todayKey(), f = el.dataset.f, v = Number(el.dataset.v);
     leaveDemo();
     const manual = { ...(state.raw[key]?.manual || {}) };
     const ci = { ...(manual.checkin || {}) };
@@ -618,7 +621,7 @@ const ACTS = {
   "calc-log": () => {
     const c = ctx(), calc = calcState(ui, c), key = foodDay(c);
     const meal = view.querySelector('[data-calc="meal"]')?.value || calc.meal || "snacks";
-    const now = new Date(), time = key === keyOf(now) ? `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` : undefined;
+    const now = new Date(), time = key === todayKey(now) ? `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}` : undefined;
     const rows = calc.rows.filter((x) => x.grams > 0);
     const group = rows.length > 1 ? { id: newId("grp_"), name: "Portion calculator" } : null;
     const entries = rows.map((x) => { const e = portionEntry(recipeOf(x.id), x.grams, meal, { time }); return e && { ...e, id: newId("f"), ...(group ? { group } : {}) }; }).filter(Boolean);
@@ -626,7 +629,7 @@ const ACTS = {
     sheetApi.saveEntries(key, entries);
     const at = new Date().toISOString();
     for (const x of rows) { const r = recipeOf(x.id); if (r) saveRecipe({ ...r, uses: { count: (r.uses?.count || 0) + 1, lastUsedAt: at } }); }
-    toast(`Logged ${entries.length === 1 ? entries[0].name : `${entries.length} portions`} to ${dayLabel(key, keyOf(new Date()))} · ${meal}`);
+    toast(`Logged ${entries.length === 1 ? entries[0].name : `${entries.length} portions`} to ${dayLabel(key, todayKey())} · ${meal}`);
     return false;
   },
   "combo-save": () => {
@@ -730,7 +733,7 @@ const ACTS = {
     saveBody(key, { bodyFat: null, bodyFatMethod: null });
     return false;
   },
-  "photo-open": () => { photoDraft = { date: keyOf(new Date()), pose: ui.photoPose || "front" }; openPanel({ kind: "photo" }); return false; },
+  "photo-open": () => { photoDraft = { date: todayKey(), pose: ui.photoPose || "front" }; openPanel({ kind: "photo" }); return false; },
   "photo-pose": (el) => { ui.photoPose = el.dataset.v; ui.photoA = ui.photoB = null; },
   "photo-mode": (el) => { ui.photoMode = el.dataset.v; },
   "photo-del": (el) => {
@@ -788,7 +791,7 @@ const ACTS = {
     const list = suppEdits();
     const s = list.find((x) => x.id === el.dataset.v);
     if (!s) return false;
-    saveSupplements(list.map((x) => (x === s ? pauseSupp(x, keyOf(new Date())) : x)));
+    saveSupplements(list.map((x) => (x === s ? pauseSupp(x, todayKey()) : x)));
     toast(`${s.name} paused — off Today until you resume it`);
     return false;
   },
@@ -796,7 +799,7 @@ const ACTS = {
     const list = suppEdits();
     const s = list.find((x) => x.id === el.dataset.v);
     if (!s) return false;
-    saveSupplements(list.map((x) => (x === s ? resumeSupp(x, keyOf(new Date())) : x)));
+    saveSupplements(list.map((x) => (x === s ? resumeSupp(x, todayKey()) : x)));
     toast(`${s.name} is back on Today`);
     return false;
   },
@@ -817,7 +820,7 @@ const ACTS = {
     redrawPanel();
     return false;
   },
-  "lift-repeat-open": (el) => { openLifts(keyOf(new Date())); return ACTS["lift-repeat"](el); },
+  "lift-repeat-open": (el) => { openLifts(todayKey()); return ACTS["lift-repeat"](el); },
   "lift-repeat-undo": () => {
     liftDraft.lifts = liftDraft.beforeCopy || liftDraft.lifts;
     delete liftDraft.beforeCopy;
@@ -879,7 +882,7 @@ const ACTS = {
   },
   export: () => {
     if (state.demo) { alert("Nothing to export yet — these are sample days."); return false; }
-    download(exportDoc(), `ash-health-${keyOf(new Date())}.json`);
+    download(exportDoc(), `ash-health-${todayKey()}.json`);
     return false;
   },
   /* backups & recovery */
@@ -996,7 +999,7 @@ const APPLE_OK = ["weight", "steps", "activeKcal", "exerciseMin"];
 function openLog(key) {
   form.reset();
   form.elements.date.value = key;
-  form.elements.date.max = keyOf(new Date());
+  form.elements.date.max = todayKey();
   fillLog(key);
   dlg.showModal();
 }
@@ -1046,7 +1049,8 @@ dlg.addEventListener("click", (e) => {
 
 function setDay(key, manual) {
   state.raw[key] = { apple: {}, ...(state.raw[key] || {}), manual };
-  state.days[key] = resolveDay(state.raw[key], key);
+  const next = addDays(key, 1);
+  state.days[key] = resolveDay(applyDayBoundary({ [key]: state.raw[key], ...(state.raw[next] ? { [next]: state.raw[next] } : {}) }, getDayStart())[key], key);
 }
 
 form.addEventListener("submit", (e) => {
@@ -1054,7 +1058,7 @@ form.addEventListener("submit", (e) => {
   const key = form.elements.date.value;
   if (!key) return;
   leaveDemo();
-  const isToday = key === keyOf(new Date());
+  const isToday = key === todayKey();
   const m = {};
   for (const n of NUMS) {
     const raw = form.elements[n].value.trim();
@@ -1126,8 +1130,8 @@ async function flushFoods() {
 const sheetApi = {
   state: () => state,
   ui: () => ui,
-  today: () => keyOf(new Date()),
-  dayLabel: (k) => dayLabel(k, keyOf(new Date())),
+  today: () => todayKey(),
+  dayLabel: (k) => dayLabel(k, todayKey()),
   search: (q) => api.searchFood(q),
   estimate: async (text) => (await api.estimateFood(text)).food,
   toast,
@@ -1415,7 +1419,7 @@ view.addEventListener("input", (e) => {
 
 let photoDraft = null; // { date, pose } for the add-photo form
 function openMeasure(key) {
-  const today = keyOf(new Date());
+  const today = todayKey();
   if (!key || key > today) key = today;
   if (daydlg.open) daydlg.close();
   openPanel({ kind: "measure", key });
@@ -1474,7 +1478,7 @@ paneldlg.addEventListener("input", (e) => {
 });
 paneldlg.addEventListener("change", (e) => {
   if (panel?.kind === "measure" && e.target.matches("[data-meas-day]") && e.target.value) {
-    const today = keyOf(new Date());
+    const today = todayKey();
     panel.key = e.target.value > today ? today : e.target.value;
     redrawPanel();
   }
@@ -1526,13 +1530,13 @@ view.addEventListener("input", (e) => {
 let liftDraft = null; // { key: the day it saves on, from: the day its lifts came from, lifts, lateNight }
 const lastUnit = () => liftDraft?.lifts.flatMap((l) => l.sets).map((x) => x.unit).filter(Boolean).pop() || "lb";
 function openLifts(key) {
-  const today = keyOf(new Date());
+  const today = todayKey();
   if (key > today) key = today;
   const saved = state.raw[key]?.manual?.lifts || [];
   liftDraft = {
     key, from: key,
     lifts: saved.length ? structuredClone(saved) : [{ exercise: "", sets: [{ reps: "", weight: "", unit: lastUnit() }] }],
-    lateNight: new Date().getHours() < 5,
+    lateNight: getDayStart() === 0 && new Date().getHours() < 5, // with a later day start, it's already yesterday until then
   };
   if (daydlg.open) daydlg.close();
   openPanel({ kind: "lifts" });
@@ -1542,7 +1546,7 @@ function openLifts(key) {
  * with lifts in it carries them there (see strength.js).
  */
 function liftDay(next) {
-  const today = keyOf(new Date());
+  const today = todayKey();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(next || "")) return redrawPanel();
   if (next > today) next = today;
   if (next === liftDraft.key) return redrawPanel();
@@ -1605,7 +1609,7 @@ function saveLifts(lifts) {
   }
   closePanel();
   if (writes.length > 1) toast(`Moved to ${fmtDay(key)}`);
-  else if (key !== keyOf(new Date()) && lifts.length) toast(`Saved on ${fmtDay(key)}`);
+  else if (key !== todayKey() && lifts.length) toast(`Saved on ${fmtDay(key)}`);
   commit(async () => {
     for (const w of writes) await api.patchDay(w.key, { lifts: w.lifts });
   });
@@ -1704,7 +1708,7 @@ const FORMS = {
   supplements(f) {
     let list = suppEdits();
     const name = f.elements["sn-new"].value.trim();
-    const today = keyOf(new Date());
+    const today = todayKey();
     if (name) {
       const same = (s) => s.name.toLowerCase() === name.toLowerCase();
       const paused = pausedSupps(list).find(same);

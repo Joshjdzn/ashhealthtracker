@@ -87,8 +87,16 @@ export function cleanNotifySettings(raw, base = DEFAULT_NOTIFY) {
 
 export const hm = (s) => { const [h, m] = String(s).split(":").map(Number); return h * 60 + m; };
 
-/** Your local date, minutes past midnight and weekday (0 = Sunday), in your time zone. */
-export function localNow(timeZone, at = Date.now()) {
+/**
+ * Your local date, minutes past midnight and weekday (0 = Sunday), in your
+ * time zone. With `dayStart` (hours), the date is the day you're still in:
+ * at 1 AM with a 3 AM day start, it's yesterday. Minutes stay the clock's.
+ */
+export function localNow(timeZone, at = Date.now(), dayStart = 0) {
+  if (dayStart) {
+    const day = localNow(timeZone, at - dayStart * 3600_000);
+    return { ...localNow(timeZone, at), key: day.key, weekday: day.weekday };
+  }
   let parts;
   try {
     parts = new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || undefined, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(at));

@@ -10,7 +10,7 @@
    Every table is a list of rows, the first row its headers, every row the
    same length. Cells are text, numbers, or "" for nothing.
    ────────────────────────────────────────────────────────────────────────── */
-import { resolveDay, MEASURES } from "../js/sources.js";
+import { resolveDay, MEASURES, applyDayBoundary } from "../js/sources.js";
 import { DEFAULT_GOALS, GOAL_IDS, METRICS, sleepMinutes, foodStatus, dayScore } from "../js/metrics.js";
 import { MEALS, fmtQty } from "../js/nutrition.js";
 import { mealTotals } from "../js/library.js";
@@ -41,7 +41,8 @@ export function sheetTables(doc) {
   const g = { ...DEFAULT_GOALS, ...(doc.goals || {}), plan: doc.plan || null };
   const supps = g.supplements || DEFAULT_SUPPLEMENTS;
   const keys = Object.keys(doc.days || {}).sort().reverse(); // newest first
-  const days = Object.fromEntries(keys.map((k) => [k, resolveDay(doc.days[k], k)]));
+  const shifted = applyDayBoundary(doc.days, doc.prefs?.dayStart ?? 3); // as the site shows them
+  const days = Object.fromEntries(keys.map((k) => [k, resolveDay(shifted[k] ?? doc.days[k], k)]));
 
   const dayRows = keys.map((k) => {
     const d = days[k];
