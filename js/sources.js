@@ -148,6 +148,7 @@ const MANUAL_FIELDS = {
 const APPLE_FIELDS = {
   weight: round1, steps: int, activeKcal: int, exerciseMin: int, workoutFlag: bool, bodyFat: pct, restingHR: between(25, 140), hrv: between(5, 300),
   earlyHours: cleanEarlyHours, weightReadings: cleanWeightReadings,
+  syncedAt: (v) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined),
 };
 
 /*

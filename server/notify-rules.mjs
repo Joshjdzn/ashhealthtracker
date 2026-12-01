@@ -314,6 +314,20 @@ export const RULES = [
     },
   },
   {
+    // Yesterday's Apple totals were last sent before the day ended, so its evening never arrived.
+    id: "system.appleGap", category: "system",
+    run({ raw, today, at, settings, cfg }, n) {
+      const y = addDays(today, -1), key = `sys:applegap:${y}`;
+      const sent = raw[y]?.apple?.syncedAt;
+      if (!sent) return;
+      if (localNow(settings.timeZone, Date.parse(sent), cfg?.prefs?.dayStart ?? 3).key > y) return n.cancel(key);
+      if (at - Date.parse(sent) < 3 * H) return; // give the phone a few hours to send the rest
+      let when = "";
+      try { when = new Date(sent).toLocaleTimeString("en-US", { timeZone: settings.timeZone || undefined, hour: "numeric", minute: "2-digit" }); } catch { when = sent.slice(11, 16); }
+      n.emit({ type: "system.appleGap", category: "system", priority: "important", key, title: "Yesterday's Apple Health numbers look short", body: `They were last sent at ${when}, so the evening's steps, calories and workouts haven't arrived. Health Auto Export needs to send yesterday again — Settings → Apple Health shows how, or type the totals with Edit log.`, link: "#/settings" });
+    },
+  },
+  {
     id: "system.review", category: "system",
     run({ raw }, n) {
       const c = reviewItems(raw).length;

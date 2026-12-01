@@ -33,13 +33,38 @@ export function parseStamp(s) {
   const m = s.trim().match(/^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?\s*(Z|[+-]\d{2}:?\d{2})?/);
   if (!m) return null;
   const [, date, hh = "00", mm = "00", ss = "00", tz] = m;
-  let ms = null;
+  let ms = null, offset = null;
   if (tz) {
     const iso = `${date}T${hh}:${mm}:${ss}${tz === "Z" ? "Z" : tz.replace(/^([+-]\d{2}):?(\d{2})$/, "$1:$2")}`;
     const t = Date.parse(iso);
     ms = Number.isNaN(t) ? null : t;
+    const o = tz === "Z" ? [0, 0, 0] : tz.match(/^([+-])(\d{2}):?(\d{2})$/).slice(1);
+    offset = tz === "Z" ? 0 : (o[0] === "-" ? -1 : 1) * (Number(o[1]) * 60 + Number(o[2]));
   }
-  return { date, hour: Number(hh), time: `${hh}:${mm}`, ms };
+  return { date, hour: Number(hh), time: `${hh}:${mm}`, ms, offset, raw: s.trim() };
+}
+
+/** The wall-clock date and time of an instant in a time zone. */
+function wallClock(ms, timeZone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour), time: `${p.hour}:${p.minute}` };
+}
+
+/**
+ * A stamp in UTC (Z or +0000) isn't your phone's own clock unless you live
+ * on UTC — read as written, an evening in New York becomes the next day's
+ * small hours. Those are re-read in your time zone. Any other offset is the
+ * phone's own and kept as written: it's the day you lived, even travelling.
+ */
+export function localize(st, timeZone) {
+  if (!st || !timeZone || st.ms == null || st.offset !== 0) return st;
+  try {
+    const w = wallClock(st.ms, timeZone);
+    return w.date === st.date && w.time === st.time ? st : { ...st, ...w, converted: true };
+  } catch {
+    return st;
+  }
 }
 
 /* ── Health Auto Export ────────────────────────────────────────────────── */
@@ -64,10 +89,10 @@ const toKcal = (v, units) => (/^kj$/i.test(units || "") ? v / 4.184 : v);
 const toPounds = (v, units) => (/^kg$/i.test(units || "") ? v * 2.20462262 : v);
 
 /** One workout as the app sends it → the few fields worth keeping. */
-export function parseWorkout(w) {
-  const st = parseStamp(w?.start ?? w?.startDate ?? w?.date);
+export function parseWorkout(w, timeZone = null) {
+  const st = localize(parseStamp(w?.start ?? w?.startDate ?? w?.date), timeZone);
   if (!st) return null;
-  const en = parseStamp(w.end ?? w.endDate);
+  const en = localize(parseStamp(w.end ?? w.endDate), timeZone);
   let durationMin;
   if (st.ms != null && en?.ms != null && en.ms > st.ms) durationMin = (en.ms - st.ms) / 60000;
   else {
@@ -95,9 +120,19 @@ export function parseWorkout(w) {
   };
 }
 
-export function fromHealthAutoExport(payload) {
+export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
   const root = payload?.data ?? payload;
-  const report = { accepted: {}, ignored: {}, workoutFields: {}, workouts: 0 };
+  // what came in, for Settings → Apple Health: date ranges, daily or hourly, raw timestamps, offsets
+  const report = { accepted: {}, ignored: {}, workoutFields: {}, workouts: 0, samples: {}, rawWorkouts: [], offsets: {}, converted: 0, timeZone };
+  const seen = (name, st, perDay) => {
+    if (!st) return;
+    if (st.offset != null) { const o = st.raw.match(/(Z|[+-]\d{2}:?\d{2})$/)?.[1] || "?"; report.offsets[o] = (report.offsets[o] || 0) + 1; }
+    const m = (report.samples[name] ||= { points: 0, days: new Set(), first: st.raw, last: st.raw, grain: "day" });
+    m.points += 1; m.days.add(st.date);
+    if (st.raw < m.first) m.first = st.raw;
+    if (st.raw > m.last) m.last = st.raw;
+    if (perDay > 1 || st.time !== "00:00") m.grain = perDay > 1 ? "hour or finer" : "sample";
+  };
   const sums = {}; // key → field → total
   const weights = {}; // key → { t, v }
   const workouts = {}; // key → [workout]
@@ -114,8 +149,13 @@ export function fromHealthAutoExport(payload) {
     const avgField = AVERAGES[name], lastField = LATEST[name];
     if (avgField || lastField) {
       report.accepted[name] = (report.accepted[name] || 0) + count;
+      const perDayA = {};
+      for (const e of metric.data || []) { const st0 = parseStamp(e.date ?? e.startDate); if (st0) perDayA[st0.date] = (perDayA[st0.date] || 0) + 1; }
       for (const e of metric.data || []) {
-        const st = parseStamp(e.date ?? e.startDate);
+        const st0 = parseStamp(e.date ?? e.startDate);
+        seen(name, st0, st0 && perDayA[st0.date]);
+        const st = st0 && (perDayA[st0.date] > 1 || st0.time !== "00:00") ? localize(st0, timeZone) : st0;
+        if (st?.converted) report.converted += 1;
         let v = num(e.qty ?? e.Avg ?? e.avg);
         if (!st || v === undefined) continue;
         if (avgField) ((avgs[st.date] ||= {})[avgField] ||= []).push(v);
@@ -138,7 +178,12 @@ export function fromHealthAutoExport(payload) {
     const perDay = {};
     for (const e of metric.data || []) { const st = parseStamp(e.date ?? e.startDate); if (st) perDay[st.date] = (perDay[st.date] || 0) + 1; }
     for (const e of metric.data || []) {
-      const st = parseStamp(e.date ?? e.startDate);
+      const st0 = parseStamp(e.date ?? e.startDate);
+      seen(name, st0, st0 && perDay[st0.date]);
+      // a whole-day total keeps the date Apple gave it; hourly and single readings are placed by their time
+      const granular = st0 && (perDay[st0.date] > 1 || st0.time !== "00:00");
+      const st = granular || isWeight ? localize(st0, timeZone) : st0;
+      if (st?.converted) report.converted += 1;
       const v = num(e.qty ?? e.Avg ?? e.avg);
       if (!st || v === undefined) continue;
       if (isWeight) {
@@ -151,7 +196,6 @@ export function fromHealthAutoExport(payload) {
         (sums[st.date] ||= {})[field] = (sums[st.date][field] || 0) + add;
         // always written, so a later whole-day sync replaces an earlier hourly one cleanly
         const hours = ((early[st.date] ||= {})[field] ||= [0, 0, 0, 0, 0, 0]);
-        const granular = perDay[st.date] > 1 || st.time !== "00:00";
         if (granular && st.hour < 6) hours[st.hour] += add;
       }
     }
@@ -159,9 +203,13 @@ export function fromHealthAutoExport(payload) {
 
   for (const w of root?.workouts || []) {
     for (const k of Object.keys(w || {})) report.workoutFields[k] = (report.workoutFields[k] || 0) + 1;
-    const p = parseWorkout(w);
+    const p = parseWorkout(w, timeZone);
     if (!p) continue;
     report.workouts += 1;
+    const rs = parseStamp(w?.start ?? w?.startDate ?? w?.date);
+    if (rs?.offset != null) { const o = rs.raw.match(/(Z|[+-]\d{2}:?\d{2})$/)?.[1] || "?"; report.offsets[o] = (report.offsets[o] || 0) + 1; }
+    if (rs && localize(rs, timeZone)?.converted) report.converted += 1;
+    report.rawWorkouts.push({ type: p.type, start: String(w?.start ?? w?.startDate ?? w?.date ?? ""), end: String(w?.end ?? w?.endDate ?? ""), filedAs: p.start });
     (workouts[p.start.slice(0, 10)] ||= []).push(p);
   }
 
@@ -180,6 +228,8 @@ export function fromHealthAutoExport(payload) {
     });
     if (Object.keys(d).length) days[key] = d;
   }
+  for (const m of Object.values(report.samples)) m.days = m.days.size;
+  report.rawWorkouts = report.rawWorkouts.sort((a, b) => b.filedAs.localeCompare(a.filedAs)).slice(0, 6);
   return { days, report };
 }
 
@@ -197,11 +247,11 @@ const GENERIC_ALIASES = { kcalActive: "activeKcal", active: "activeKcal", exerci
  * Any accepted payload → { days: { key: appleFields }, report }.
  * Throws on a shape it doesn't know.
  */
-export function parseIngest(body) {
+export function parseIngest(body, { timeZone = null } = {}) {
   if (!body || typeof body !== "object") throw new Error("Expected a JSON object");
 
   const hae = body.data && (Array.isArray(body.data.metrics) || Array.isArray(body.data.workouts));
-  if (hae || Array.isArray(body.metrics)) return fromHealthAutoExport(body);
+  if (hae || Array.isArray(body.metrics)) return fromHealthAutoExport(body, { timeZone });
 
   const days = {};
   const report = { accepted: {}, ignored: {}, workoutFields: {}, workouts: 0 };
@@ -213,7 +263,7 @@ export function parseIngest(body) {
       if (f === "date") continue;
       renamed[GENERIC_ALIASES[f] || f] = v;
     }
-    if (Array.isArray(renamed.workouts)) renamed.workouts = renamed.workouts.map((w) => parseWorkout(w)).filter(Boolean);
+    if (Array.isArray(renamed.workouts)) renamed.workouts = renamed.workouts.map((w) => parseWorkout(w, timeZone)).filter(Boolean);
     const d = cleanApple(renamed);
     for (const f of Object.keys(renamed)) {
       const bucket = f in d ? report.accepted : report.ignored;

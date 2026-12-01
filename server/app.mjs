@@ -296,19 +296,25 @@ export async function createApp({
       const envMatch = !!ingestToken && sameSecret(given, ingestToken, secret);
       if (!given || (!match && !envMatch)) return json(res, 401, { error: "Bad or missing token" });
       let days, report;
+      // your time zone (set from your browser), so timestamps sent in UTC land on the right day and hour
+      const timeZone = (await notifier.settings())?.timeZone || "America/New_York";
       try {
-        ({ days, report } = parseIngest(await readJson(req)));
+        ({ days, report } = parseIngest(await readJson(req), { timeZone }));
       } catch (e) {
         notifier.event("ingest-failed", { message: e.message });
         return json(res, e.status || 400, { error: e.message });
       }
       const keys = Object.keys(days).sort();
+      // each day remembers when Apple last sent it: a day last sent before it ended may be missing its evening
+      const syncedAt = new Date().toISOString();
+      for (const k of keys) days[k].syncedAt = syncedAt;
       if (keys.length) { await store.mergeApple(days); soon(); }
       await recordSeen(report);
       const source = /auto.?export/i.test(req.headers["user-agent"] || "") ? "Health Auto Export" : "Apple Health";
       const lastSync = {
         at: new Date().toISOString(), source, days: keys.length, from: keys[0] ?? null, to: keys.at(-1) ?? null,
         workouts: report.workouts, ignored: Object.keys(report.ignored),
+        detail: { samples: report.samples || {}, rawWorkouts: report.rawWorkouts || [], offsets: report.offsets || {}, converted: report.converted || 0, timeZone },
       };
       await store.setMeta("lastSync", { ...lastSync, token: match ? match.name : "Railway variable" });
       if (match) {

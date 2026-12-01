@@ -68,7 +68,9 @@ test("ingest needs the token and merges without erasing hand-logged fields", asy
 
   const s = await (await fetch(`${base}/api/state`, { headers: { cookie: c } })).json();
   // Apple's protein is refused at the door; your 150g stands, steps land in Apple's bucket.
-  assert.deepEqual(s.days["2026-09-27"], { manual: { creatine: true, protein: 150 }, apple: { steps: 11240 } });
+  const { syncedAt, ...apple } = s.days["2026-09-27"].apple;
+  assert.ok(Date.now() - Date.parse(syncedAt) < 60_000, "each day remembers when Apple last sent it");
+  assert.deepEqual({ ...s.days["2026-09-27"], apple }, { manual: { creatine: true, protein: 150 }, apple: { steps: 11240 } });
   assert.equal(s.lastSync.days, 1);
   assert.deepEqual(s.lastSync.ignored, ["protein"]);
 
@@ -77,7 +79,7 @@ test("ingest needs the token and merges without erasing hand-logged fields", asy
     body: JSON.stringify({ protein: 160, foodDone: true, steps: 99999999999, kcal: -4 }) });
   await fetch(`${base}/api/days/2026-09-27`, { method: "DELETE", headers: { cookie: c } });
   const after = await (await fetch(`${base}/api/state`, { headers: { cookie: c } })).json();
-  assert.deepEqual(after.days["2026-09-27"], { manual: {}, apple: { steps: 11240 } }, "clearing your entries keeps Apple's");
+  assert.deepEqual({ ...after.days["2026-09-27"], apple: { steps: after.days["2026-09-27"].apple.steps } }, { manual: {}, apple: { steps: 11240 } }, "clearing your entries keeps Apple's");
 
   const seen = await (await fetch(`${base}/api/settings`, { headers: { cookie: c } })).json();
   assert.equal(seen.fieldsSeen.metrics.protein.accepted, false);

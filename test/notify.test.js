@@ -209,3 +209,21 @@ test("over HTTP: list, read, dismiss, settings, push sign-up and delivery; forgo
     await new Promise((r) => server.close(r));
   }
 });
+
+test("a day Apple stopped sending before it ended is flagged once, and withdrawn when it fills in", async () => {
+  const { RULES } = await import("../server/notify-rules.mjs");
+  const rule = RULES.find((r) => r.id === "system.appleGap");
+  const out = [], cancelled = [];
+  const n = { emit: (x) => out.push(x), cancel: (k) => cancelled.push(k) };
+  const settings = { timeZone: "America/New_York" };
+  const at = Date.parse("2026-12-01T14:00:00Z"); // 9 AM Dec 1 in New York
+  // last sent 3:12 PM on Nov 30: the evening is missing
+  rule.run({ raw: { "2026-11-30": { apple: { steps: 5594, syncedAt: "2026-11-30T20:12:00Z" } } }, today: "2026-12-01", at, settings, cfg: { prefs: { dayStart: 3 } } }, n);
+  assert.equal(out.length, 1);
+  assert.match(out[0].body, /3:12/);
+  // sent again at 2:30 AM Dec 1 — still Nov 30 by a 3 AM day end — then at 3:40 AM: complete
+  rule.run({ raw: { "2026-11-30": { apple: { syncedAt: "2026-12-01T07:30:00Z" } } }, today: "2026-12-01", at, settings, cfg: { prefs: { dayStart: 3 } } }, n);
+  assert.equal(out.length, 2, "2:30 AM is still Nov 30, so it may still be short");
+  rule.run({ raw: { "2026-11-30": { apple: { syncedAt: "2026-12-01T08:40:00Z" } } }, today: "2026-12-01", at, settings, cfg: { prefs: { dayStart: 3 } } }, n);
+  assert.deepEqual(cancelled, ["sys:applegap:2026-11-30"]);
+});

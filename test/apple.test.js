@@ -105,3 +105,24 @@ test("heart rate variability is averaged over the day; body fat keeps the latest
   ] } });
   assert.deepEqual(days["2026-09-27"], { hrv: 50, bodyFat: 17.6 }, "an impossible heart rate is dropped");
 });
+
+test("UTC timestamps are read in your time zone; your phone's own offsets are kept as written", () => {
+  const tz = "America/New_York";
+  // a 10:34 PM workout in New York, sent in UTC, is still Monday night — not Tuesday at 3:34 AM
+  const utc = parseWorkout({ name: "Traditional Strength Training", start: "2026-12-01T03:34:00Z", end: "2026-12-01T04:23:00Z" }, tz);
+  assert.equal(utc.start, "2026-11-30T22:34");
+  assert.equal(utc.end, "2026-11-30T23:23");
+  assert.equal(parseWorkout({ name: "Walk", start: "2026-11-30 22:34:00 -0500" }, tz).start, "2026-11-30T22:34");
+  assert.equal(parseWorkout({ name: "Walk", start: "2026-11-30 19:34:00 -0800" }, tz).start, "2026-11-30T19:34", "travelling: the phone's clock is the day you lived");
+  const { days, report } = parseIngest({ data: { metrics: [
+    { name: "step_count", units: "count", data: [{ date: "2026-12-01 01:00:00 +0000", qty: 3000 }, { date: "2026-12-01 14:00:00 +0000", qty: 2000 }] },
+    { name: "active_energy", units: "kcal", data: [{ date: "2026-12-01 00:00:00 +0000", qty: 900 }] },
+  ] } }, { timeZone: tz });
+  assert.equal(days["2026-11-30"].steps, 3000, "8 PM Monday in New York");
+  assert.equal(days["2026-12-01"].steps, 2000);
+  assert.equal(days["2026-12-01"].activeKcal, 900, "a whole-day total keeps the date it was given");
+  assert.equal(report.converted, 2);
+  assert.equal(report.samples.step_count.grain, "hour or finer");
+  assert.equal(report.samples.active_energy.grain, "day");
+  assert.deepEqual(report.offsets, { "+0000": 3 });
+});

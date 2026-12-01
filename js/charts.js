@@ -394,7 +394,9 @@ export function workoutWeek(keys, byDay, { width, typeColor, fmtDay, today }) {
     const c = typeColor(w.type);
     const short = shortType(w.type);
     const meta = [w.durationMin != null ? `${Math.round(w.durationMin)}m` : null, w.kcal != null ? `${Math.round(w.kcal)} kcal` : null].filter(Boolean).join(" · ");
-    const lines = [`${w.type}`, `${fmtDay(k)} · ${clock12(s)}–${clock12(s + dur)}`,
+    // the end Apple recorded, when it sent one (past midnight counts on from 24:00)
+    const end = w.end ? minutesOf(w.end) + (w.end.slice(0, 10) > w.start.slice(0, 10) ? 1440 : 0) : s + dur;
+    const lines = [`${w.type}`, `${fmtDay(k)} · ${clock12(s)}–${clock12(end)}`,
       w.durationMin != null ? `${Math.round(w.durationMin)} min` : "", w.kcal != null ? `${Math.round(w.kcal)} active kcal` : "",
       w.avgHR != null ? `Avg heart rate ${Math.round(w.avgHR)} bpm` : "",
       w.distance != null ? `${w.distance} ${w.distanceUnit || ""}`.trim() : ""];
@@ -413,7 +415,7 @@ export function workoutWeek(keys, byDay, { width, typeColor, fmtDay, today }) {
 }
 
 const minutesOf = (stamp) => { const [h, m] = stamp.slice(11, 16).split(":").map(Number); return h * 60 + m; };
-const clock12 = (m) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 === 0 ? 12 : h % 12}:${String(mm).padStart(2, "0")}${h < 12 ? "a" : "p"}`; };
+const clock12 = (m) => { const r = Math.round(m), h = Math.floor(r / 60) % 24, mm = r % 60; return `${h % 12 === 0 ? 12 : h % 12}:${String(mm).padStart(2, "0")}${h < 12 ? "a" : "p"}`; };
 export function shortType(t) {
   return String(t).replace(/^Traditional /, "").replace(/^Functional /, "").replace(/High Intensity Interval Training/, "HIIT");
 }

@@ -131,7 +131,7 @@ test("Apple Health can't write food, lifts or calories eaten, even through the d
   });
   assert.equal(res.status, 200);
   const raw = (await call("GET", "/api/state")).body.days["2026-09-28"];
-  assert.deepEqual(Object.keys(raw.apple).sort(), ["steps"]);
+  assert.deepEqual(Object.keys(raw.apple).sort(), ["steps", "syncedAt"]);
   const d = resolveDay(raw);
   assert.equal(d.kcal, 420);
   assert.equal(d.foods.length, 2);

@@ -9,7 +9,7 @@
    never a zero standing in for something that wasn't logged.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, mondayOf, daysBetween, trackedIds, dayAt,
+  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, mondayOf, daysBetween, trackedIds, dayAt, todayKey,
   goalStatus, dayScore, streak, adherence, valueOf, averageOf, foodStatus, foodCoverage,
   weightSeries, goalProgress, weeklyWeight, weightStats, macroCalories, sleepMinutes, nightOffset,
   workoutsIn, fitnessTotals, workoutStreak, weeklyReview, insights,
@@ -884,6 +884,23 @@ export function calendar(ctx) {
 }
 
 /** Everything known about one day, with where each number came from. */
+/**
+ * When Apple Health last sent a day: { at, complete }. A past day last sent
+ * before it ended (your day-end hour, the next morning) is likely missing
+ * whatever came after — the evening's steps, calories and workouts.
+ */
+export function appleFreshness(ctx, key) {
+  const at = ctx.raw?.[key]?.apple?.syncedAt;
+  if (!at) return null;
+  return { at, complete: todayKey(new Date(at)) > key, past: key < ctx.today };
+}
+const clockText = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+function appleStaleNote(ctx, key) {
+  const f = appleFreshness(ctx, key);
+  if (!f || !f.past || f.complete) return "";
+  return `<p class="stalenote">Apple Health last sent this day's numbers at <b>${esc(clockText(f.at))}</b>${todayKey(new Date(f.at)) < key ? "" : ` on ${esc(fmtDay(key, true))}`} — anything after that (the evening's steps, calories, exercise and workouts) hasn't arrived. It fills in when Health Auto Export sends this day again; or type the totals with <b>Edit log</b> (yours win). <a href="#/settings" data-jump="sec-apple">How to stop this</a></p>`;
+}
+
 export function dayDetails(ctx, key) {
   const d = ctx.days[key];
   const g = ctx.g;
@@ -919,6 +936,7 @@ export function dayDetails(ctx, key) {
       ${line("Bed → wake", d?.bed ? `<b>${esc(d.bed)} → ${esc(d.wake)}</b> · ${esc(fmtDur(sleepMinutes(d)))}` : `<span class="muted">Not logged</span>`, "bed")}
     </div>
     <div class="dsec"><h3>Activity</h3>
+      ${appleStaleNote(ctx, key)}
       ${line("Steps", val(d?.steps != null ? fmtInt(d.steps) : null), "steps")}
       ${line("Active calories", val(d?.activeKcal != null ? fmtInt(d.activeKcal) : null, "kcal"), "activeKcal")}
       ${line("Exercise", val(d?.exerciseMin, "min"), "exerciseMin")}
@@ -1070,6 +1088,44 @@ function goalsSection(ctx) {
   </form>`;
 }
 
+/** The last week as Apple Health sent it, what the last sync held, and the Health Auto Export settings that matter. */
+function appleHealthCheck(ctx) {
+  const s = ctx.state.lastSync;
+  if (!s?.at || ctx.state.demo) return "";
+  const keys = range(addDays(ctx.today, -6), ctx.today).reverse();
+  const rows = keys.map((k) => {
+    const d = ctx.days[k], f = appleFreshness(ctx, k);
+    const status = !f ? `<span class="muted">${d?.steps != null ? "before tracking" : "nothing sent"}</span>`
+      : k === ctx.today ? `<span class="hs ok">today, so far</span>`
+      : f.complete ? `<span class="hs ok">complete</span>` : `<span class="hs bad">stopped at ${esc(clockText(f.at))}</span>`;
+    return `<div class="hrow"><b>${esc(fmtDay(k, true))}</b><span>${d?.steps != null ? fmtInt(d.steps) : "—"}</span><span>${d?.activeKcal != null ? fmtInt(d.activeKcal) : "—"}</span><span>${d?.exerciseMin ?? "—"}</span><span>${(d?.workouts || []).length || "—"}</span><span>${f ? esc(new Date(f.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" })) : "—"}</span>${status}</div>`;
+  }).join("");
+  const stale = keys.filter((k) => { const f = appleFreshness(ctx, k); return f && f.past && !f.complete; });
+  const det = s.detail;
+  const samples = det ? Object.entries(det.samples || {}) : [];
+  const offsets = det ? Object.entries(det.offsets || {}).map(([o, n]) => `${o === "+0000" || o === "Z" || o === "+00:00" ? `${o} (UTC)` : o} × ${n}`).join(", ") : "";
+  return `<div class="hcheck">
+    <h3>Last 7 days from Apple Health</h3>
+    <div class="hrows"><div class="hrow head"><span>Day</span><span>Steps</span><span>Active</span><span>Exercise</span><span>Workouts</span><span>Last sent</span><span></span></div>${rows}</div>
+    ${stale.length ? `<p class="stalenote">${stale.length === 1 ? "One day stopped updating before it ended, so its evening is missing" : `${stale.length} days stopped updating before they ended, so their evenings are missing`}. Health Auto Export is probably sending only <i>today</i> — after midnight, the day before never gets its final totals.</p>` : ""}
+    <details class="howto"${stale.length ? " open" : ""}><summary>Health Auto Export settings that keep days complete</summary>
+      <ol>
+        <li><b>Send more than today.</b> In the automation (REST API) for this site, set the date range to cover <b>yesterday and today</b> — e.g. the last 2 or 7 days. Each sync then re-sends the day before with its final totals, and this site replaces the old numbers (nothing is counted twice).</li>
+        <li><b>Group by hour</b> (not by day), so steps and calories from after midnight can be moved to the day you were living (your day ends at ${(ctx.state.prefs?.dayStart ?? 3) === 0 ? "midnight" : `${ctx.state.prefs?.dayStart ?? 3} AM`}).</li>
+        <li><b>Sync often</b> — every hour or so — and let the app refresh in the background.</li>
+        <li>To fill in a day that's already short, run the automation manually for that date range, or type the day's steps, active calories and exercise in <b>Edit log</b> — what you type wins over Apple's.</li>
+      </ol>
+    </details>
+    ${det ? `<details class="howto"><summary>What the last sync contained</summary>
+      <div class="hdet">
+        ${samples.map(([n, m]) => `<div><b>${esc(n.replace(/_/g, " "))}</b><span>${m.points} reading${m.points === 1 ? "" : "s"} over ${m.days} day${m.days === 1 ? "" : "s"} · ${m.grain === "day" ? "one total per day" : esc(m.grain)}</span><code>${esc(m.first)}${m.last !== m.first ? ` … ${esc(m.last)}` : ""}</code></div>`).join("")}
+        ${(det.rawWorkouts || []).map((w) => `<div><b>${esc(w.type)}</b><span>filed as ${esc(w.filedAs.replace("T", " "))}</span><code>${esc(w.start)}${w.end ? ` → ${esc(w.end)}` : ""}</code></div>`).join("")}
+      </div>
+      <p class="hint small">Time zones in the timestamps: ${esc(offsets || "none given")}. ${det.converted ? `${det.converted} timestamp${det.converted === 1 ? " was" : "s were"} in UTC and re-read in your time zone (${esc(det.timeZone || "")}).` : "Timestamps use your phone's own clock, as they should."}</p>
+    </details>` : ""}
+  </div>`;
+}
+
 function appleSection(ctx) {
   const st = ctx.settings || {};
   const s = ctx.state.lastSync;
@@ -1101,6 +1157,7 @@ function appleSection(ctx) {
   return `<section class="card sc" id="sec-apple">
     ${secHead("apple", "Your Apple Watch saves to Apple Health on your iPhone; an app there sends it here. Steps, active calories, exercise minutes, workouts and weight fill in on their own. Food and sleep never come from Apple.")}
     ${status}
+    ${appleHealthCheck(ctx)}
     ${row("Upload URL", "Paste this into Health Auto Export or your Shortcut.",
       `<div class="urlrow"><code>${esc(url)}</code><button type="button" class="btn" data-act="copy-text" data-v="${esc(url)}">Copy</button></div>`)}
     <h3>Upload tokens</h3>

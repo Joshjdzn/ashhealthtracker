@@ -1935,3 +1935,21 @@ aside .bell.on .bellcount { background: #101012; color: var(--salmon); }
 .ing .inp { padding: 0 7px; } .ing .inp input, .ing .inp select { font-size: 13px; padding: 7px 0; }
 .inp.sm input, .inp.sm select { font-size: 12.5px !important; padding: 5px 0 !important; }
 .rr-act .ib svg { width: 16px; height: 16px; }
+
+/* ── Apple Health completeness ──────────────────────────────────────────── */
+.stalenote { margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(238,154,85,.1); box-shadow: inset 3px 0 0 #EE9A55; font-size: 13px; color: var(--ink2); line-height: 1.45; }
+.stalenote b { color: var(--ink); }
+.hcheck { margin: 10px 0 16px; }
+.hrows { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 8px; }
+.hrow { display: grid; grid-template-columns: 92px repeat(4, minmax(48px, .7fr)) minmax(110px, 1.2fr) minmax(110px, 1fr); gap: 8px; align-items: baseline; padding: 7px 10px; border-radius: 10px; background: var(--sunk); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hrow.head { background: none; padding-top: 0; padding-bottom: 0; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink3); font-weight: 700; }
+.hs { font-size: 11px; font-weight: 700; } .hs.ok { color: #8FE3B8; } .hs.bad { color: #F8B377; }
+.hdet { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.hdet > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 2px 12px; font-size: 12.5px; color: var(--ink2); }
+.hdet code { grid-column: 2; font-size: 11.5px; color: var(--ink3); overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .hrow { grid-template-columns: 70px repeat(3, minmax(0, 1fr)) 0 0 minmax(0, 1.2fr); }
+  .hrow > span:nth-child(5), .hrow > span:nth-child(6) { display: none; }
+  .hdet > div { grid-template-columns: 1fr; } .hdet code { grid-column: 1; }
+}
+.stalenote a { color: var(--salmon); font-weight: 600; }
