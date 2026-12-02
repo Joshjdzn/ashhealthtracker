@@ -9,7 +9,7 @@
    never a zero standing in for something that wasn't logged.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, mondayOf, daysBetween, trackedIds, dayAt, todayKey,
+  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, mondayOf, daysBetween, trackedIds, dayAt, todayKey, getDayStart,
   goalStatus, dayScore, streak, adherence, valueOf, averageOf, foodStatus, foodCoverage,
   weightSeries, goalProgress, weeklyWeight, weightStats, macroCalories, sleepMinutes, nightOffset,
   workoutsIn, fitnessTotals, workoutStreak, weeklyReview, insights,
@@ -1696,7 +1696,7 @@ export const CHARTS = {
     const mon = addDays(mondayOf(ctx.today), ctx.ui.fitWeek * 7);
     const keys = range(mon, addDays(mon, 6));
     const byDay = Object.fromEntries(keys.map((k) => [k, ctx.days[k]?.workouts || []]));
-    return workoutWeek(keys, byDay, { width, typeColor, fmtDay, today: ctx.today });
+    return workoutWeek(keys, byDay, { width, typeColor, fmtDay, today: ctx.today, dayStart: getDayStart() });
   },
   exweeks: (ctx, width) => {
     const mon = mondayOf(ctx.today);

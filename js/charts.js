@@ -357,27 +357,31 @@ export function concentric(rings, { size = 220, stroke = 18, gap = 5 } = {}) {
  * where the workout actually sat in the day, tall as it lasted, coloured
  * by type, labelled with type, minutes and calories when there's room.
  */
-export function workoutWeek(keys, byDay, { width, typeColor, fmtDay, today }) {
+export function workoutWeek(keys, byDay, { width, typeColor, fmtDay, today, dayStart = 0, from = 9 * 60 }) {
   const P = { l: 40, r: 8, t: 36, b: 8 };
   const W = Math.max(300, width);
-  // Zoom to the hours this week's workouts actually use (an hour either side, 6h at least),
-  // so a 30-minute session is tall enough to carry its own label.
-  let lo = Infinity, hi = -Infinity;
+  // Minutes into the column's day. A workout filed on this day that started after midnight
+  // (before your day ends) counts on from 24:00, so it sits below 11 PM — not at the top.
+  const at = (k, stamp) => minutesOf(stamp) + (stamp.slice(0, 10) > k ? 1440 : 0);
+  // Each column is your day: from 9 AM (earlier if a workout starts earlier) to when your day ends — 3 AM by default.
+  let lo = from, hi = 1440 + dayStart * 60;
   for (const k of keys) for (const w of byDay[k] || []) {
-    const s = minutesOf(w.start), e = s + (w.durationMin || 30);
-    lo = Math.min(lo, Math.floor(s / 60) * 60 - 60);
-    hi = Math.max(hi, Math.ceil(e / 60) * 60 + 60);
+    const s = at(k, w.start), e = s + (w.durationMin || 30);
+    lo = Math.min(lo, Math.floor(s / 60) * 60);
+    hi = Math.max(hi, Math.ceil(e / 60) * 60);
   }
-  if (!Number.isFinite(lo)) { lo = 6 * 60; hi = 22 * 60; }
-  if (hi - lo < 360) { const mid = (lo + hi) / 2; lo = Math.floor((mid - 180) / 60) * 60; hi = lo + 360; }
-  lo = Math.max(0, lo); hi = Math.min(24 * 60, hi);
-  const ppm = Math.min(2.2, Math.max(0.6, 420 / (hi - lo))); // pixels per minute
+  lo = Math.max(0, lo); hi = Math.min(48 * 60, hi);
+  const ppm = Math.min(2.2, Math.max(0.65, 420 / (hi - lo))); // pixels per minute
   const H = P.t + (hi - lo) * ppm + P.b;
   const colW = (W - P.l - P.r) / keys.length;
   const y = (m) => P.t + (m - lo) * ppm;
   let grid = "";
   const every = hi - lo > 720 ? 120 : 60;
-  for (let m = lo; m <= hi; m += every) {
+  // hour lines from the start, always ending on the day's end (dropping a line that would crowd it)
+  const marks = [];
+  for (let m = lo; m < hi; m += every) if (hi - m >= every / 2 || m === lo) marks.push(m);
+  marks.push(hi);
+  for (const m of marks) {
     const h = Math.floor(m / 60) % 24;
     grid += `<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${y(m).toFixed(1)}" y2="${y(m).toFixed(1)}"/>
       <text class="axis" x="${P.l - 8}" y="${(y(m) + 4).toFixed(1)}" text-anchor="end">${h % 12 === 0 ? 12 : h % 12}${h < 12 ? "a" : "p"}</text>`;
@@ -388,14 +392,14 @@ export function workoutWeek(keys, byDay, { width, typeColor, fmtDay, today }) {
       <text class="axis${k === today ? " on" : ""}" x="${cx.toFixed(1)}" y="${P.t - 16}" text-anchor="middle">${esc(fmtDay(k, "short"))}</text>`;
   }).join("");
   const blocks = keys.map((k, i) => (byDay[k] || []).map((w) => {
-    const s = minutesOf(w.start), dur = w.durationMin || 30;
+    const s = at(k, w.start), dur = w.durationMin || 30;
     const x0 = P.l + colW * i + 4, bw = colW - 8;
-    const y0 = y(s), bh = Math.max(16, dur * ppm);
+    const y0 = y(s), bh = Math.max(16, Math.min(dur, hi - s) * ppm);
     const c = typeColor(w.type);
     const short = shortType(w.type);
     const meta = [w.durationMin != null ? `${Math.round(w.durationMin)}m` : null, w.kcal != null ? `${Math.round(w.kcal)} kcal` : null].filter(Boolean).join(" · ");
     // the end Apple recorded, when it sent one (past midnight counts on from 24:00)
-    const end = w.end ? minutesOf(w.end) + (w.end.slice(0, 10) > w.start.slice(0, 10) ? 1440 : 0) : s + dur;
+    const end = w.end ? at(k, w.end) : s + dur;
     const lines = [`${w.type}`, `${fmtDay(k)} · ${clock12(s)}–${clock12(end)}`,
       w.durationMin != null ? `${Math.round(w.durationMin)} min` : "", w.kcal != null ? `${Math.round(w.kcal)} active kcal` : "",
       w.avgHR != null ? `Avg heart rate ${Math.round(w.avgHR)} bpm` : "",
