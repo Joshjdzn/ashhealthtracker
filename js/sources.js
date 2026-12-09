@@ -5,7 +5,7 @@
    Apple Health can land in a manual-only metric:
 
      { manual: { foods: [...], kcal, protein, …, bed, wake, creatine, foodDone,
-                 supps: { fish_oil: true, … }, lifts: [...], … },
+                 supps: { fish_oil: true, … }, lifts: [...], workouts: [...], … },
        apple:  { steps, activeKcal, exerciseMin, weight, workouts: [...] },
        legacy: { … } }   ← values saved before sources were tracked
 
@@ -87,10 +87,13 @@ export function resolveDay(raw, key) {
       }
     }
   }
-  // Workouts: Apple's list; a manual tick counts too; legacy only as a yes/no.
-  d.workouts = Array.isArray(bucket.apple.workouts) ? bucket.apple.workouts : [];
-  if (d.workouts.length || bucket.apple.workoutFlag === true) { d.workout = true; d.src.workout = "apple"; }
-  if (bucket.manual.workout === true || d.lifts.length) { d.workout = true; d.src.workout = "manual"; }
+  // Workouts: Apple's list and the ones you logged (one Apple also has is shown once, as Apple's);
+  // a manual tick counts too; legacy only as a yes/no.
+  const merged = mergeWorkouts(bucket.apple.workouts, manual.workouts);
+  d.workouts = merged.list;
+  if (merged.hidden.length) d.workoutsHidden = merged.hidden;
+  if (d.workouts.some((w) => w.src === "apple") || bucket.apple.workoutFlag === true) { d.workout = true; d.src.workout = "apple"; }
+  if (bucket.manual.workout === true || d.lifts.length || d.workouts.some((w) => w.src === "manual")) { d.workout = true; d.src.workout = "manual"; }
   else if (d.workout === undefined && bucket.manual.workout === false) { d.workout = false; d.src.workout = "manual"; }
   else if (d.workout === undefined && has(bucket.legacy.workout)) { d.workout = !!bucket.legacy.workout; d.src.workout = "legacy"; }
   // How a body-fat figure was measured: yours say; a scale's sync is a scale.
@@ -352,6 +355,11 @@ export function cleanManual(raw) {
     const lifts = raw.lifts.slice(0, 60).map(cleanLift).filter(Boolean);
     if (lifts.length) d.lifts = lifts;
   }
+  if (Array.isArray(raw?.workouts)) {
+    const seen = new Set();
+    const ws = raw.workouts.slice(0, 20).map(cleanManualWorkout).filter((w) => w && !seen.has(w.id) && seen.add(w.id));
+    if (ws.length) d.workouts = ws;
+  }
   const supps = cleanSupps(raw?.supps);
   if (supps) d.supps = supps;
   const meas = cleanMeasures(raw?.meas);
@@ -382,6 +390,57 @@ export function cleanWorkout(w) {
   if (typeof w.indoor === "boolean") out.indoor = w.indoor;
   out.id = `${out.start}|${out.type}`;
   return out;
+}
+
+/* ── workouts you log yourself ─────────────────────────────────────────── */
+
+const MANUAL_ID_RE = /^m_[A-Za-z0-9_-]{4,24}$/;
+const stampAdd = (stamp, min) => new Date(Date.parse(`${stamp}:00Z`) + min * 60_000).toISOString().slice(0, 16);
+
+/**
+ * A workout typed on the site, for when Apple Health missed it: what it was,
+ * when it started (the real clock time — one just after midnight carries the
+ * next calendar date, filed on the day you were living) and how long it
+ * took. Calories and distance if you know them.
+ */
+export function cleanManualWorkout(w) {
+  if (!w || typeof w !== "object" || !STAMP_RE.test(w.start || "")) return null;
+  const type = String(w.type || "").replace(/\s+/g, " ").trim().slice(0, 60);
+  const durationMin = int(w.durationMin);
+  if (!type || !durationMin || durationMin > 600) return null;
+  const out = { id: MANUAL_ID_RE.test(w.id || "") ? w.id : `m_${w.start.replace(/\D/g, "").slice(2)}`, type, start: w.start, end: stampAdd(w.start, durationMin), durationMin };
+  const kcal = int(w.kcal);
+  if (kcal && kcal <= 5000) out.kcal = kcal;
+  const distance = round1(w.distance);
+  if (distance && distance <= 500) { out.distance = distance; out.distanceUnit = w.distanceUnit === "km" ? "km" : "mi"; }
+  return out;
+}
+
+const spanOf = (w) => {
+  const s = Date.parse(`${w.start}:00Z`);
+  const e = w.end ? Date.parse(`${w.end}:00Z`) : s + (w.durationMin || 30) * 60_000;
+  return [s, Math.max(e, s + 60_000)];
+};
+
+/**
+ * Apple's workouts and yours as one list, by start time, each saying where
+ * it came from. One of yours that Apple Health also sent (they overlap for at
+ * least half the shorter one) is shown once, as Apple's — yours stays saved
+ * and its id comes back in `hidden`.
+ */
+export function mergeWorkouts(apple, manual) {
+  const a = (Array.isArray(apple) ? apple : []).map((w) => ({ ...w, src: "apple" }));
+  const hidden = [];
+  const mine = [];
+  for (const w of Array.isArray(manual) ? manual : []) {
+    const [s, e] = spanOf(w);
+    const dup = a.some((x) => {
+      const [xs, xe] = spanOf(x);
+      return Math.min(e, xe) - Math.max(s, xs) >= 0.5 * Math.min(e - s, xe - xs);
+    });
+    if (dup) hidden.push(w.id); else mine.push({ ...w, src: "manual" });
+  }
+  return { list: [...a, ...mine].sort((x, y) => (x.start < y.start ? -1 : x.start > y.start ? 1 : 0)), hidden };
 }
 
 /** A whole stored day, re-checked bucket by bucket (imports, reviews). */

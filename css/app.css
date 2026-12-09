@@ -1953,3 +1953,25 @@ aside .bell.on .bellcount { background: #101012; color: var(--salmon); }
   .hdet > div { grid-template-columns: 1fr; } .hdet code { grid-column: 1; }
 }
 .stalenote a { color: var(--salmon); font-weight: 600; }
+
+/* ── workouts you add yourself ──────────────────────────────────────────── */
+.wl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 6px 0 10px; }
+.wl-f { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.wl-f > span:first-child { font-size: 12px; font-weight: 600; color: var(--ink3); }
+.wl-f small { font-weight: 500; color: var(--dim); }
+.wl-f .inp { display: flex; align-items: center; background: #1C1C21; border-radius: 10px; padding: 0 10px; border: 1px solid transparent; }
+.wl-f .inp:focus-within { border-color: var(--salmon); }
+.wl-f input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); font: 600 14px var(--ui); padding: 9px 0; outline: 0; color-scheme: dark; }
+.wl-f em { font-style: normal; font-size: 11.5px; color: var(--dim); margin-left: 4px; }
+.wl-f select { border: 0; background: none; color: var(--ink); font: 600 13px var(--ui); color-scheme: dark; }
+.wl-type { grid-column: 1 / -1; }
+.wl-quick { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.wl-quick .mchip { padding: 6px 12px; }
+.wchip { border: 0; font: inherit; color: inherit; text-align: left; }
+button.wchip { cursor: pointer; box-shadow: inset 0 0 0 1px rgba(237,227,138,.25); }
+button.wchip:hover { background: #26262C; }
+.sec-l .addw { font-size: 11px; letter-spacing: 0; text-transform: none; margin-left: 8px; }
+.recent h2 .addw { float: right; margin-top: -4px; }
+@media (max-width: 560px) {
+  .wl-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

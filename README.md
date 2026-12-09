@@ -34,7 +34,7 @@ Every stored day keeps each source in its own bucket, `{ manual, apple, legacy }
 | Sleep (bedtime → wake) | **Manual only** |
 | Supplements | Manual only |
 | Steps, active calories, exercise minutes | Apple Health, or a value you type (yours wins that day) |
-| Workouts | Apple Health's workouts, or your "worked out" tick |
+| Workouts | Apple Health's workouts, ones you add yourself (**+ Add** on Today's card, **Add workout** on any day, or on Recent workouts — type, start, minutes, optional calories and distance; tap one of yours to edit or delete it), or your "worked out" tick. One Apple Health also sends for the same time is shown once, as Apple's. Adding one doesn't change the day's exercise minutes or active calories (no double counting) — type those in Edit log if Apple missed them too |
 | Weight | A weigh-in you type, else Apple Health's |
 
 Apple Health can't reach a manual-only metric: `/api/ingest` drops food and sleep before anything is stored, and the Apple bucket only accepts the fields above. Days saved before this existed were moved to `legacy` and their food and sleep are left out of every number until you sort them in **Settings → Review older entries**.

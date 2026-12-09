@@ -10,8 +10,8 @@
      POST /api/restore                password the Google Sheet's Restore: { password, backup, link } — replaces the log
      GET  /api/state                  session  everything the page draws
      PUT  /api/days/:key              session  save what you logged (the day's manual bucket);
-                                               food entries and lifts are kept unless sent
-     PATCH /api/days/:key             session  change some of what you logged ({ foods }, { foodDone }, { lifts }…)
+                                               food entries, lifts and workouts are kept unless sent
+     PATCH /api/days/:key             session  change some of what you logged ({ foods }, { foodDone }, { lifts }, { workouts }…)
      DELETE /api/days/:key            session  clear what you logged; Apple's data stays
      DELETE /api/days                 session  erase every day
      PUT  /api/goals                  session
@@ -418,11 +418,11 @@ export async function createApp({
         if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "Send an object" });
         const manual = await withLock(key, async () => {
           const prev = (await store.getDay(key))?.manual || {};
-          // PUT replaces what you logged but keeps the diary and lifts unless they're sent;
+          // PUT replaces what you logged but keeps the diary, lifts and workouts unless they're sent;
           // PATCH changes only the fields sent (null clears one) — and only the supplements sent,
           // so checking off two in quick succession can't undo the first.
           const next = method === "PUT"
-            ? cleanManual({ ...body, foods: "foods" in body ? body.foods : prev.foods, lifts: "lifts" in body ? body.lifts : prev.lifts })
+            ? cleanManual({ ...body, foods: "foods" in body ? body.foods : prev.foods, lifts: "lifts" in body ? body.lifts : prev.lifts, workouts: "workouts" in body ? body.workouts : prev.workouts })
             : cleanManual({ ...prev, ...body, supps: body.supps && typeof body.supps === "object" ? { ...prev.supps, ...body.supps } : "supps" in body ? body.supps : prev.supps });
           await store.putManual(key, next);
           await countUses(prev.foods, next.foods);

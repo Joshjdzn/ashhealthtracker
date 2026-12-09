@@ -683,10 +683,10 @@ export function activityCard(ctx) {
       <div class="arings">${concentric(rings.map((r) => ({ pct: r.v == null ? 0 : r.v / r.t, color: color(r.id), label: label(r.id) })), { size: 196, stroke: 17, gap: 5 })}</div>
       <div class="alegend">${legend}</div>
     </div>
-    <div class="sec-l">Workouts today</div>
-    ${ws.length ? `<div class="wtoday">${ws.map((w) => `<div class="wchip" style="--c:${typeColor(w.type)}"><i></i><b>${esc(shortType(w.type))}</b>
-        <span>${esc(w.start.slice(11, 16))} · ${w.durationMin != null ? `${Math.round(w.durationMin)} min` : "—"}${w.kcal != null ? ` · ${fmtInt(w.kcal)} kcal` : ""}</span></div>`).join("")}</div>`
-      : `<p class="hint">${d.appleFitness ? "None yet today." : "No workouts synced for today."}</p>`}
+    <div class="sec-l">Workouts today <button type="button" class="linkbtn addw" data-act="workout-open" data-key="${today}">+ Add</button></div>
+    ${ws.length ? `<div class="wtoday">${ws.map((w) => `<${w.src === "manual" ? `button type="button" data-act="workout-edit" data-key="${today}" data-id="${esc(w.id)}" title="Added by you — tap to edit"` : "div"} class="wchip" style="--c:${typeColor(w.type)}"><i></i><b>${esc(shortType(w.type))}</b>
+        <span>${esc(w.start.slice(11, 16))} · ${w.durationMin != null ? `${Math.round(w.durationMin)} min` : "—"}${w.kcal != null ? ` · ${fmtInt(w.kcal)} kcal` : ""}${w.src === "manual" ? " · yours" : ""}</span></${w.src === "manual" ? "button" : "div"}>`).join("")}</div>`
+      : `<p class="hint">${d.appleFitness ? "None yet today." : "No workouts synced for today."} Apple Health missed one? <button type="button" class="linkbtn" data-act="workout-open" data-key="${today}">Add it</button></p>`}
   </section>`;
 }
 
@@ -803,10 +803,10 @@ export function recentWorkouts(ctx) {
   const ws = workoutsIn(ctx.days, addDays(ctx.today, -60), ctx.today).reverse().slice(0, 8);
   if (!ws.length) return "";
   return `<section class="card recent">
-    <h2>Recent workouts</h2>
+    <h2>Recent workouts <button type="button" class="btn sm addw" data-act="workout-open" data-key="${ctx.today}">+ Add workout</button></h2>
     ${ws.map((w) => `<button type="button" class="wrow" data-act="day" data-key="${w.key}">
       <i style="--c:${typeColor(w.type)}"></i>
-      <span class="wt"><b>${esc(w.type)}</b><span>${esc(fmtDay(w.key))} · ${esc(w.start.slice(11, 16))}</span></span>
+      <span class="wt"><b>${esc(w.type)}</b><span>${esc(fmtDay(w.key))} · ${esc(w.start.slice(11, 16))}${w.src === "manual" ? " · added by you" : ""}</span></span>
       <span class="wv">${w.durationMin != null ? `<b>${Math.round(w.durationMin)}</b> min` : "—"}</span>
       <span class="wv">${w.kcal != null ? `<b>${fmtInt(w.kcal)}</b> kcal` : "—"}</span>
       <span class="wv">${w.avgHR != null ? `<b>${Math.round(w.avgHR)}</b> bpm` : ""}</span>
@@ -940,7 +940,12 @@ export function dayDetails(ctx, key) {
       ${line("Steps", val(d?.steps != null ? fmtInt(d.steps) : null), "steps")}
       ${line("Active calories", val(d?.activeKcal != null ? fmtInt(d.activeKcal) : null, "kcal"), "activeKcal")}
       ${line("Exercise", val(d?.exerciseMin, "min"), "exerciseMin")}
-      ${ws.map((w) => `<div class="dl wk"><span><i style="--c:${typeColor(w.type)}"></i>${esc(w.type)}</span><span>${esc(w.start.slice(11, 16))}${w.durationMin != null ? ` · ${Math.round(w.durationMin)} min` : ""}${w.kcal != null ? ` · ${fmtInt(w.kcal)} kcal` : ""}${w.avgHR != null ? ` · ${Math.round(w.avgHR)} bpm` : ""}<span class="srcTag apple">Apple Health</span></span></div>`).join("")}
+      ${ws.map((w) => `<div class="dl wk"><span><i style="--c:${typeColor(w.type)}"></i>${esc(w.type)}</span><span>${esc(w.start.slice(11, 16))}${w.durationMin != null ? ` · ${Math.round(w.durationMin)} min` : ""}${w.kcal != null ? ` · ${fmtInt(w.kcal)} kcal` : ""}${w.distance != null ? ` · ${fmt1(w.distance)} ${esc(w.distanceUnit || "mi")}` : ""}${w.avgHR != null ? ` · ${Math.round(w.avgHR)} bpm` : ""}${
+        w.src === "manual"
+          ? `<span class="srcTag manual">Added by you</span><button type="button" class="linkbtn" data-act="workout-edit" data-key="${key}" data-id="${esc(w.id)}">Edit</button>`
+          : `<span class="srcTag apple">Apple Health</span>`
+      }</span></div>`).join("")}
+      ${(d?.workoutsHidden || []).length ? `<p class="hint small">Apple Health sent ${d.workoutsHidden.length === 1 ? "a workout" : "workouts"} at the same time as ${d.workoutsHidden.length === 1 ? "one" : "ones"} you added, so Apple's ${d.workoutsHidden.length === 1 ? "is" : "are"} shown. ${d.workoutsHidden.map((id) => `<button type="button" class="linkbtn" data-act="workout-edit" data-key="${key}" data-id="${esc(id)}">See yours</button>`).join(" ")}</p>` : ""}
       ${!ws.length && d?.workout && !d?.lifts?.length ? line("Workout", "<b>Yes</b>", "workout") : ""}
       ${(d?.lifts || []).map((l) => `<div class="dl"><span>${esc(l.exercise)}</span><span>${esc(setsText(l.sets))}<span class="srcTag manual">Logged by you</span></span></div>`).join("")}
     </div>
@@ -951,7 +956,7 @@ export function dayDetails(ctx, key) {
         return `<div class="dl"><span>${esc(suppLabel(s))}</span><span>${v == null ? `<span class="muted">No data</span>` : `<b>${v ? "Taken" : "Skipped"}</b><span class="srcTag manual">Logged by you</span>`}</span></div>`;
       }).join("")}
     </div>
-    <footer><button type="button" class="btn" data-close>Close</button><button type="button" class="btn" data-act="food-open" data-key="${key}">Food diary</button>${key <= ctx.today ? `<button type="button" class="btn" data-act="lifts-open" data-key="${key}">${d?.lifts?.length ? "Edit lifts" : "Log lifts"}</button>` : ""}<button type="button" class="btn primary" data-act="log" data-key="${key}">Edit log</button></footer>`;
+    <footer><button type="button" class="btn" data-close>Close</button><button type="button" class="btn" data-act="food-open" data-key="${key}">Food diary</button>${key <= ctx.today ? `<button type="button" class="btn" data-act="workout-open" data-key="${key}">Add workout</button><button type="button" class="btn" data-act="lifts-open" data-key="${key}">${d?.lifts?.length ? "Edit lifts" : "Log lifts"}</button>` : ""}<button type="button" class="btn primary" data-act="log" data-key="${key}">Edit log</button></footer>`;
 }
 
 /* ── settings ──────────────────────────────────────────────────────────── */
@@ -1600,7 +1605,7 @@ export const PAGES = {
       ${workoutWeekCard(ctx)}
       <div class="grid wide-right">${exerciseWeeksCard(ctx)}${workoutMixCard(ctx)}</div>
       ${activityCalendar(ctx)}
-      <div class="grid narrow-left">${stepsCard(ctx)}${recentWorkouts(ctx) || `<section class="card"><h2>Recent workouts</h2><div class="nodata">No workouts synced yet.</div></section>`}</div>`,
+      <div class="grid narrow-left">${stepsCard(ctx)}${recentWorkouts(ctx) || `<section class="card"><h2>Recent workouts <button type="button" class="btn sm addw" data-act="workout-open" data-key="${ctx.today}">+ Add workout</button></h2><div class="nodata">No workouts synced yet.</div></section>`}</div>`,
   },
   sleep: {
     title: "Sleep",

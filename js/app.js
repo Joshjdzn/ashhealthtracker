@@ -10,7 +10,8 @@ import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDaySta
 import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
-import { resolveDay, cleanLift, applyDayBoundary } from "./sources.js";
+import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
+import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlog.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
 import { badgeDetail, nextPanel, rewardForm, celebration } from "./trophies.js";
 import { liftForm, liftTyped, liftDirty, liftWrites, lastTimeHtml } from "./strength.js";
@@ -568,6 +569,25 @@ const ACTS = {
     return false;
   },
   "celebrate-dismiss": () => { ackUnlocks(shownUnlocks); celebrateEl.hidden = true; render(); return false; },
+  /* workouts you add yourself */
+  "workout-open": (el) => { openWorkout(el.dataset.key || todayKey()); return false; },
+  "workout-edit": (el) => { openWorkout(el.dataset.key, el.dataset.id); return false; },
+  "workout-type": (el) => {
+    const input = panelBody.querySelector("[name=type]");
+    if (input) input.value = el.dataset.v;
+    for (const b of panelBody.querySelectorAll("[data-act=workout-type]")) b.classList.toggle("on", b === el);
+    return false;
+  },
+  "workout-delete": (el) => {
+    const { key, id } = el.dataset;
+    const w = (state.raw[key]?.manual?.workouts || []).find((x) => x.id === id);
+    if (!w || !confirm(`Delete ${workoutLine(w)} on ${fmtDay(key)}?`)) return false;
+    saveWorkouts(key, (state.raw[key]?.manual?.workouts || []).filter((x) => x.id !== id));
+    closePanel();
+    if (daydlg.open) openDay(key);
+    toast("Workout deleted");
+    return false;
+  },
   /* lifting */
   "lifts-open": (el) => { openLifts(el.dataset.key || todayKey()); return false; },
   "lift-add-ex": () => { syncLifts(); liftDraft.lifts.push({ exercise: "", sets: [{ reps: "", weight: "", unit: lastUnit() }] }); redrawPanel(); focusLast("input[name^=ex-]"); return false; },
@@ -1080,13 +1100,14 @@ form.addEventListener("submit", (e) => {
   }
   Object.assign(m, withSupps);
   if (form.elements.foodDone.checked) m.foodDone = true;
-  // The dialog edits the day's totals; its diary entries and lifts stay (the server keeps them too).
+  // The dialog edits the day's totals; its diary entries, lifts and workouts stay (the server keeps them too).
   const prev = state.raw[key]?.manual || {};
   if (prev.foods) m.foods = prev.foods;
   if (prev.lifts) m.lifts = prev.lifts;
+  if (prev.workouts) m.workouts = prev.workouts;
   setDay(key, m);
   dlg.close();
-  const { foods, lifts, ...send } = m;
+  const { foods, lifts, workouts, ...send } = m;
   commit(() => api.putDay(key, send));
 });
 
@@ -1094,7 +1115,7 @@ document.getElementById("logdelete").addEventListener("click", () => {
   const key = form.elements.date.value;
   const manual = state.raw[key]?.manual;
   if (state.demo || !manual || !Object.keys(manual).length) return;
-  if (!confirm(`Clear everything you logged for ${fmtDay(key)} — including its food diary and lifts? Apple Health's steps and workouts for that day stay.`)) return;
+  if (!confirm(`Clear everything you logged for ${fmtDay(key)} — including its food diary, lifts and the workouts you added? Apple Health's steps and workouts for that day stay.`)) return;
   setDay(key, {});
   dlg.close();
   commit(() => api.deleteDay(key));
@@ -1236,6 +1257,7 @@ function panelHtml() {
     case "badge": return badgeDetail(c, panel.id);
     case "reward": return rewardForm(c, panel.id ? state.library.rewards.find((r) => r.id === panel.id) : null, panel.ach);
     case "lifts": return liftForm(c, liftDraft);
+    case "workout": return workoutForm(c, workoutDraft, getDayStart());
     case "measure": return measureForm(c, panel.key);
     case "photo": return photoForm(c, photoDraft);
     case "recipe": return recipeForm(c, recipeDraft);
@@ -1527,6 +1549,34 @@ view.addEventListener("input", (e) => {
 
 /* ── lifting ───────────────────────────────────────────────────────────── */
 
+/* ── workouts you add yourself ─────────────────────────────────────────── */
+
+let workoutDraft = null; // { key: the day it was on when opened, id when editing, type, time, durationMin, kcal, distance, distanceUnit }
+const pad2 = (n) => String(n).padStart(2, "0");
+
+function openWorkout(key, id) {
+  const today = todayKey();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key || "") || key > today) key = today;
+  const saved = id ? (state.raw[key]?.manual?.workouts || []).find((w) => w.id === id) : null;
+  // Logging today's straight after it: an hour ago, to the nearest 5 minutes, to start from.
+  const ago = new Date(Date.now() - 3600_000);
+  workoutDraft = saved
+    ? { key, id: saved.id, type: saved.type, time: saved.start.slice(11, 16), durationMin: saved.durationMin, kcal: saved.kcal, distance: saved.distance, distanceUnit: saved.distanceUnit }
+    : { key, id: null, type: "", time: key === today ? `${pad2(ago.getHours())}:${pad2(Math.floor(ago.getMinutes() / 5) * 5)}` : "", durationMin: "", kcal: "", distance: "", distanceUnit: "mi" };
+  if (daydlg.open) daydlg.close();
+  openPanel({ kind: "workout" });
+}
+
+/** One day's workouts of yours, saved (an empty list clears them). */
+function saveWorkouts(key, list) {
+  leaveDemo(); // first, so sample days never get mixed into yours
+  const manual = { ...(state.raw[key]?.manual || {}) };
+  const ws = [...list].sort((a, b) => (a.start < b.start ? -1 : 1));
+  if (ws.length) manual.workouts = ws; else delete manual.workouts;
+  setDay(key, manual);
+  return commit(() => api.patchDay(key, { workouts: ws.length ? ws : null }));
+}
+
 let liftDraft = null; // { key: the day it saves on, from: the day its lifts came from, lifts, lateNight }
 const lastUnit = () => liftDraft?.lifts.flatMap((l) => l.sets).map((x) => x.unit).filter(Boolean).pop() || "lb";
 function openLifts(key) {
@@ -1634,6 +1684,24 @@ function saveSupplements(list) {
 /* ── settings forms ────────────────────────────────────────────────────── */
 
 const FORMS = {
+  workout(f) {
+    const today = todayKey();
+    const key = f.elements.day.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key > today) { toast("Pick a day up to today"); return; }
+    const w = cleanManualWorkout({
+      id: workoutDraft.id || newWorkoutId(), type: f.elements.type.value, start: manualStamp(key, f.elements.time.value, getDayStart()),
+      durationMin: f.elements.durationMin.value, kcal: f.elements.kcal.value, distance: f.elements.distance.value, distanceUnit: f.elements.distanceUnit.value,
+    });
+    if (!w) { toast("Give it a type, a start time and how many minutes it took (up to 600)"); return; }
+    const from = workoutDraft.key;
+    const editing = Boolean(workoutDraft.id);
+    // Moved to another day: off the old one, onto the new one.
+    if (editing && from !== key) saveWorkouts(from, (state.raw[from]?.manual?.workouts || []).filter((x) => x.id !== w.id));
+    saveWorkouts(key, [...(state.raw[key]?.manual?.workouts || []).filter((x) => x.id !== w.id), w]);
+    closePanel();
+    const hidden = state.days[key]?.workoutsHidden?.includes(w.id);
+    toast(`${editing ? (from !== key ? "Moved" : "Saved") : "Added"}: ${workoutLine(w)}${key !== today ? ` · ${fmtDay(key)}` : ""}${hidden ? " — Apple Health has this one too, so its version shows" : ""}`);
+  },
   lifts(f) {
     syncLifts();
     // A day typed into the field but not yet applied: show it first, save on the next press.
