@@ -308,7 +308,18 @@ export async function createApp({
       // each day remembers when Apple last sent it: a day last sent before it ended may be missing its evening
       const syncedAt = new Date().toISOString();
       for (const k of keys) days[k].syncedAt = syncedAt;
-      if (keys.length) { await store.mergeApple(days); soon(); }
+      if (keys.length) {
+        // One sync at a time: each keeps the after-midnight split it didn't send (a day-grouped
+        // export, or a metric it doesn't carry) from what's stored, field by field.
+        await withLock("apple-ingest", async () => {
+          for (const k of keys) {
+            const stored = (await store.getDay(k))?.apple?.earlyHours;
+            if (stored && typeof stored === "object") days[k].earlyHours = { ...stored, ...(days[k].earlyHours || {}) };
+          }
+          await store.mergeApple(days);
+        });
+        soon();
+      }
       await recordSeen(report);
       const source = /auto.?export/i.test(req.headers["user-agent"] || "") ? "Health Auto Export" : "Apple Health";
       const lastSync = {

@@ -31,7 +31,8 @@ const HAE = {
 test("Health Auto Export: only fitness, steps, weight, heart and workouts get in", () => {
   const { days, report } = parseIngest(HAE);
   // one midnight-stamped number a day is a whole-day total: nothing to move across the day-start hour
-  assert.deepEqual(days["2026-09-26"], { steps: 9812, earlyHours: { steps: [0, 0, 0, 0, 0, 0] } });
+  // A whole-day total says nothing about after midnight, so it sends no split (a stored one stays).
+  assert.deepEqual(days["2026-09-26"], { steps: 9812 });
   const d = days["2026-09-27"];
   assert.equal(d.steps, 11240);
   assert.equal(d.activeKcal, 612);

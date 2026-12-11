@@ -173,15 +173,18 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
       continue;
     }
     report.accepted[name] = (report.accepted[name] || 0) + count;
-    // One reading stamped midnight is a whole-day total (it can't be split by hour);
-    // several a day, or one at another time, are hourly or finer and can be.
+    // Readings all stamped midnight, one a day, are whole-day totals (they can't be split by
+    // hour). If any day has several, or any reading another time, the export is hourly or
+    // finer — so all of this metric's readings are, including a lone 12 AM reading for a
+    // day that's only just begun (synced at 12:40 AM, it's the midnight hour, not the day).
     const perDay = {};
     for (const e of metric.data || []) { const st = parseStamp(e.date ?? e.startDate); if (st) perDay[st.date] = (perDay[st.date] || 0) + 1; }
+    const hourlyExport = (metric.data || []).some((e) => { const st = parseStamp(e.date ?? e.startDate); return st && (perDay[st.date] > 1 || st.time !== "00:00"); });
     for (const e of metric.data || []) {
       const st0 = parseStamp(e.date ?? e.startDate);
       seen(name, st0, st0 && perDay[st0.date]);
       // a whole-day total keeps the date Apple gave it; hourly and single readings are placed by their time
-      const granular = st0 && (perDay[st0.date] > 1 || st0.time !== "00:00");
+      const granular = !!st0 && hourlyExport;
       const st = granular || isWeight ? localize(st0, timeZone) : st0;
       if (st?.converted) report.converted += 1;
       const v = num(e.qty ?? e.Avg ?? e.avg);
@@ -194,9 +197,14 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
       } else {
         const add = field === "activeKcal" ? toKcal(v, metric.units) : v;
         (sums[st.date] ||= {})[field] = (sums[st.date][field] || 0) + add;
-        // always written, so a later whole-day sync replaces an earlier hourly one cleanly
-        const hours = ((early[st.date] ||= {})[field] ||= [0, 0, 0, 0, 0, 0]);
-        if (granular && st.hour < 6) hours[st.hour] += add;
+        // Only an hourly export says how much came after midnight. A whole-day total can't,
+        // so it sends no split and the one already stored from an hourly sync stays (the
+        // ingest keeps it per field): re-sending a week grouped by day doesn't undo the
+        // after-midnight move.
+        if (granular) {
+          const hours = ((early[st.date] ||= {})[field] ||= [0, 0, 0, 0, 0, 0]);
+          if (st.hour < 6) hours[st.hour] += add;
+        }
       }
     }
   }
