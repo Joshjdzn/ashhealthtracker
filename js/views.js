@@ -29,6 +29,7 @@ import { DEFAULT_CATALOG } from "./achievements.js";
 import { foodDiaryCard, dailySummaryCard, weeklyBudgetCard, foodHistoryCard, libraryCard, pacingRows, macroLine, srcTag } from "./diary.js";
 import { nextUnlockCard, achievementsPage } from "./trophies.js";
 import { strengthCard, setsText } from "./strength.js";
+import { muscleCard } from "./muscleview.js";
 import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueOn, taken, suppCount, suppLabel } from "./supplements.js";
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
@@ -1353,7 +1354,7 @@ function foodSection(ctx) {
       </div>
       <div class="prov-s">
         <div class="ps-h"><b>4 · AI estimates</b> <span class="muted">last resort</span>${status(f.anthropic.set, f.anthropic.set ? "On" : "Off")}</div>
-        <p>Only when you tap “Estimate with AI” — for things no database has, like a restaurant sandwich. Claude returns its best estimate with a confidence level, a calorie range and what it's based on; it's marked <span class="srcTag estimate">Estimated</span> everywhere and opens for you to check before anything is saved. Each estimate costs roughly a cent or two on your Anthropic account and is cached, so asking twice is free. If the model declines a request, it's retried on Anthropic's default fallback model.</p>
+        <p>Only when you tap “Estimate with AI” — for things no database has, like a restaurant sandwich. Claude returns its best estimate with a confidence level, a calorie range and what it's based on; it's marked <span class="srcTag estimate">Estimated</span> everywhere and opens for you to check before anything is saved. Each estimate costs roughly a cent or two on your Anthropic account and is cached, so asking twice is free. If the model declines a request, it's retried on Anthropic's default fallback model. The same key reads <b>photos of your workout log</b> in Log lifts (a few cents a photo; the photo is sent to Anthropic to be read and isn't kept).</p>
         ${keyField("anthropicKey", f.anthropic, "Anthropic API key", "sk-ant-…")}
         <label class="field"><span>Model</span><span class="inp"><select name="anthropicModel">${f.models.map((m) => `<option value="${esc(m.id)}"${m.id === f.model ? " selected" : ""}>${esc(m.label)}</option>`).join("")}</select></span></label>
         <div class="actions">${test("anthropic")}</div>
@@ -1597,6 +1598,7 @@ export const PAGES = {
     title: "Fitness",
     render: (ctx) => `${pageHeader(ctx, "Fitness", false)}${demoBanner(ctx)}
       <div class="grid wide-right">${activityCard(ctx)}${fitnessStatsCard(ctx)}</div>
+      ${muscleCard(ctx)}
       ${strengthCard(ctx)}
       ${preservationCard(ctx)}
       ${overloadCard(ctx)}

@@ -15,7 +15,7 @@ import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlo
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
 import { badgeDetail, nextPanel, rewardForm, celebration } from "./trophies.js";
 import { liftForm, liftTyped, liftDirty, liftWrites, lastTimeHtml } from "./strength.js";
-import { cleanPlan, WEEKDAYS, copyLifts, lastTime } from "./training.js";
+import { cleanPlan, WEEKDAYS, copyLifts, lastTime, knownExercises } from "./training.js";
 import { cleanMeal, cleanReward, cleanFood, newId } from "./library.js";
 import { dayLabel } from "./diary.js";
 import { initFoodSheet, openAdd, openEntry, openLogFood, openFood, openMeal, openMealLog, openPlaceholder, closeSheet } from "./foodsheet.js";
@@ -590,6 +590,8 @@ const ACTS = {
   },
   /* lifting */
   "lifts-open": (el) => { openLifts(el.dataset.key || todayKey()); return false; },
+  "lift-photo": () => { panelBody.querySelector("[data-liftphoto]")?.click(); return false; },
+  "lift-day-to": (el) => { syncLifts(); liftDraft.photoNote = { ...liftDraft.photoNote, date: null }; liftDay(el.dataset.key); return false; },
   "lift-add-ex": () => { syncLifts(); liftDraft.lifts.push({ exercise: "", sets: [{ reps: "", weight: "", unit: lastUnit() }] }); redrawPanel(); focusLast("input[name^=ex-]"); return false; },
   "lift-add-set": (el) => {
     syncLifts();
@@ -1643,6 +1645,72 @@ paneldlg.addEventListener("focusout", (e) => {
   if (e.target.name !== "day" || !liftDraft || panel?.kind !== "lifts" || !e.target.isConnected || e.target.value === liftDraft.key) return;
   syncLifts();
   liftDay(e.target.value);
+});
+/* ── the muscle map: a muscle and its row light up together ────────────── */
+const muscleHl = (e, on) => {
+  const el = e.target.closest?.(".musclemap [data-m]");
+  if (!el) return;
+  for (const x of document.querySelectorAll(`.musclemap [data-m="${el.dataset.m}"]`)) x.classList.toggle("hl", on);
+};
+document.addEventListener("mouseover", (e) => muscleHl(e, true));
+document.addEventListener("mouseout", (e) => muscleHl(e, false));
+
+/* ── a photo of your workout log, read into the form ───────────────────── */
+
+const setsKey = (l) => `${String(l.exercise).trim().toLowerCase()}|${l.sets.map((s) => `${Number(s.reps)}x${Number(s.weight)}${s.unit}`).join(",")}`;
+
+/** Put what was read into the form: after anything typed, an exact repeat (the same photo twice) left out. */
+function addReadLifts(read) {
+  const typed = liftDraft.lifts.filter((l) => l.exercise.trim() || l.sets.some((s) => String(s.reps ?? "").trim()));
+  const have = new Set(typed.map(setsKey));
+  const fresh = read.filter((l) => !have.has(setsKey(l)));
+  liftDraft.lifts = [...typed, ...fresh.map((l) => ({ exercise: l.exercise, sets: l.sets.map((s) => ({ reps: s.reps, weight: s.weight, unit: s.unit })) }))];
+  if (!liftDraft.lifts.length) liftDraft.lifts = [{ exercise: "", sets: [{ reps: "", weight: "", unit: lastUnit() }] }];
+  return { exercises: fresh.length, sets: fresh.reduce((n, l) => n + l.sets.length, 0), skipped: read.length - fresh.length };
+}
+
+async function readLiftPhotos(files) {
+  const imgs = [...(files || [])].filter((f) => f.type.startsWith("image/")).slice(0, 4);
+  if (!imgs.length || !liftDraft || liftDraft.reading) return;
+  syncLifts();
+  const draft = liftDraft;
+  draft.reading = imgs.length;
+  draft.photoNote = null;
+  redrawPanel();
+  try {
+    const photos = [];
+    for (const f of imgs) photos.push((await shrinkPhoto(f, 2000)).data);
+    const r = await api.readLiftPhotos({ photos, today: todayKey(), known: knownExercises(state.days).slice(0, 80), unit: lastUnit() });
+    if (liftDraft !== draft) return; // closed or reopened meanwhile
+    syncLifts();
+    draft.photoNote = { ...addReadLifts(r.lifts || []), unclear: r.unclear || [], date: r.date || null, photos: imgs.length };
+  } catch (e) {
+    if (liftDraft === draft) draft.photoNote = { error: e.message || "something went wrong" };
+  } finally {
+    draft.reading = 0;
+    if (liftDraft === draft && panel?.kind === "lifts") redrawPanel();
+  }
+}
+paneldlg.addEventListener("change", (e) => {
+  if (!e.target.matches?.("[data-liftphoto]")) return;
+  readLiftPhotos(e.target.files);
+  e.target.value = "";
+});
+// A screenshot pasted or dropped onto Log lifts is read the same way.
+paneldlg.addEventListener("paste", (e) => {
+  if (panel?.kind !== "lifts") return;
+  const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  readLiftPhotos(files);
+});
+paneldlg.addEventListener("dragover", (e) => { if (panel?.kind === "lifts" && [...(e.dataTransfer?.items || [])].some((i) => i.type.startsWith("image/"))) e.preventDefault(); });
+paneldlg.addEventListener("drop", (e) => {
+  if (panel?.kind !== "lifts") return;
+  const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
+  if (!files.length) return;
+  e.preventDefault();
+  readLiftPhotos(files);
 });
 function focusLast(sel) {
   const list = panelBody.querySelectorAll(sel);

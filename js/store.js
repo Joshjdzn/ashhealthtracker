@@ -65,6 +65,7 @@ export const api = {
   deleteItem: (kind, id) => call("DELETE", `/api/items/${kind}/${encodeURIComponent(id)}`),
   searchFood: (q) => call("GET", `/api/food/search?q=${encodeURIComponent(q)}`),
   estimateFood: (text) => call("POST", "/api/food/estimate", { text }),
+  readLiftPhotos: (body) => call("POST", "/api/lifts/read", body),
   putFoodApis: (body) => call("PUT", "/api/food-apis", body),
   testFoodApi: (provider) => call("POST", "/api/food-apis/test", { provider }),
   putPlan: (plan) => call("PUT", "/api/plan", plan),

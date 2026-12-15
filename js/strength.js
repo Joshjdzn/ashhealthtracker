@@ -142,6 +142,21 @@ export function liftForm(ctx, draft) {
     notes.push(`Just past midnight — logging last night's session?
       <button type="button" class="linkbtn" data-act="lift-day" data-v="-1">Put it on ${esc(dayText(yesterday))}</button>`);
   }
+  // Read from a photo of your log: what came of it, and the photo's own date if it differs.
+  const pn = draft.photoNote;
+  if (pn?.error) notes.push(`<span class="lp-err">Couldn't read the photo: ${esc(pn.error)}</span>`);
+  else if (pn) {
+    notes.push(`Read <b>${pn.exercises} exercise${pn.exercises === 1 ? "" : "s"}, ${pn.sets} set${pn.sets === 1 ? "" : "s"}</b> from your photo${pn.photos === 1 ? "" : "s"} — check the numbers below, then save.${
+      pn.skipped ? ` ${pn.skipped} already in the form ${pn.skipped === 1 ? "was" : "were"} left out.` : ""}${pn.unclear?.length ? `<br><span class="lp-unclear">Not read: ${esc(pn.unclear.join(" · "))}</span>` : ""}`);
+    if (pn.date && pn.date !== draft.key && pn.date <= today) {
+      notes.push(`The photo is dated <b>${esc(dayText(pn.date))}</b>. <button type="button" class="linkbtn" data-act="lift-day-to" data-key="${pn.date}">Put it on ${esc(dayText(pn.date))}</button>`);
+    }
+  }
+  const photoRow = `<div class="lphoto">
+      <button type="button" class="btn" data-act="lift-photo"${draft.reading ? " disabled" : ""}>${draft.reading ? `Reading ${draft.reading === 1 ? "the photo" : `${draft.reading} photos`}…` : "Read a photo of your log"}</button>
+      <span class="hint small">A screenshot from your workout app or a photo of your notebook (up to 4) — or paste one here. It fills the form; nothing saves until you do.</span>
+      <input type="file" accept="image/*" multiple hidden data-liftphoto>
+    </div>`;
   const past = pastSessions(ctx.days, draft.key, 8);
   const repeat = past.length ? `<details class="lrepeat"${liftTyped(draft) ? "" : " open"}>
       <summary>Repeat a past session</summary>
@@ -175,6 +190,7 @@ export function liftForm(ctx, draft) {
       <button type="button" class="nav" data-act="lift-day" data-v="1" aria-label="Next day"${draft.key >= today ? " disabled" : ""}>›</button>
       ${draft.key !== today ? `<button type="button" class="nav" data-act="lift-day" data-v="0">Today</button>` : ""}
     </div>
+    ${photoRow}
     ${notes.map((n) => `<p class="liftnote">${n}</p>`).join("")}
     ${repeat}
     <p class="hint">Weight is per set as lifted (for dumbbells, one dumbbell). Bodyweight moves can leave weight at 0.</p>

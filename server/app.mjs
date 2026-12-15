@@ -29,6 +29,7 @@
      DELETE /api/items/:kind/:id      session
      GET  /api/food/search?q=         session  saved + USDA / FatSecret / Open Food Facts (cached)
      POST /api/food/estimate          session  { text } → an AI estimate, labelled as one
+     POST /api/lifts/read             session  { photos: [base64…], today, known, unit } → the sets read from a workout log photo (nothing saved)
      PUT  /api/plan                   session  weekly training plan
      PUT  /api/achievement-tiers      session  your own tier thresholds
      POST /api/achievements/ledger    session  { init: [ids] } first run · { ack: [ids] } celebrated
@@ -74,6 +75,7 @@ import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
+import { createLiftReader } from "./liftread.mjs";
 import { createBackups, toExport, summarize } from "./backup.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES } from "./notify.mjs";
@@ -146,6 +148,7 @@ export async function createApp({
   };
   const lookup = createFoodLookup({ store, keys: foodKeys, ...(fetch ? { fetch } : {}) });
   const estimator = createEstimator({ store, keys: foodKeys, ...(makeClient ? { makeClient } : {}) });
+  const liftReader = createLiftReader({ keys: foodKeys, ...(makeClient ? { makeClient } : {}) });
   // One write at a time per day, so two quick edits can't overwrite each other.
   const locks = new Map();
   const withLock = (key, fn) => {
@@ -472,6 +475,17 @@ export async function createApp({
       if (!q.trim()) return json(res, 400, { error: "Type a food to search for" });
       const [found, foods] = await Promise.all([lookup.search(q.slice(0, 200)), store.listItems("food")]);
       return json(res, 200, { ...found, saved: matchFoods(foods, found.query.term, 6) });
+    }
+    if (path === "/api/lifts/read" && method === "POST") {
+      const body = await readJson(req);
+      const today = typeof body?.today === "string" && KEY_RE.test(body.today) ? body.today : new Date().toISOString().slice(0, 10);
+      const known = (Array.isArray(body?.known) ? body.known : []).filter((n) => typeof n === "string").slice(0, 80);
+      try {
+        return json(res, 200, { ok: true, ...(await liftReader.read(body?.photos, { today, known, unit: body?.unit === "kg" ? "kg" : "lb" })) });
+      } catch (e) {
+        if (e.status) return json(res, e.status, { error: e.message });
+        throw e;
+      }
     }
     if (path === "/api/food/estimate" && method === "POST") {
       const body = await readJson(req);
