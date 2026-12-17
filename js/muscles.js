@@ -5,16 +5,21 @@
    Each exercise works some of 23 muscles, the main ones fully and the
    helpers in part (bench press: mid chest fully; upper and lower chest,
    front delts and triceps in part). A session's working sets (warm-ups left
-   out) load each muscle; about 8 hard sets is a full day's work for one.
-   That load then fades, faster for small muscles than big ones:
+   out) load each muscle, with diminishing returns: 3–4 hard sets takes most
+   out of a muscle, more sets add less and less.
 
-     big (quads, hamstrings, glutes, lats, mid & lower back, chest)  ~36 h to lose 63%
-     medium (delts, traps, arms, hips)                                ~28 h
-     small (forearms, calves, abs, neck)                              ~22 h
+   Recovery isn't a steady fade from the moment you stop: a trained muscle
+   stays mostly spent for the first day, comes back over the second and
+   third, and the last bit trickles in. So what's left of a session's load
+   after t hours is 1 / (1 + (t / half)³), where `half` is when it's half back:
 
-   so a hard leg day reads Sore the next day, Recovering the day after, and
-   Fresh by about the third — the usual 48–72 hours. It's a guide from what
-   you logged, not a measurement: how you feel wins.
+     big (quads, hamstrings, glutes, lats, mid & lower back, chest)  40 h  → back in ~72 h
+     medium (delts, traps, arms, hips)                                32 h  → ~60 h
+     small (forearms, calves, abs, neck)                              26 h  → ~48 h
+
+   A normal leg day reads Sore the next day, Recovering the day after, and
+   Fresh by about the third. Two sessions close together stack. It's a guide
+   from what you logged, not a measurement: how you feel wins.
 
    Shared by the page and the tests.
    ────────────────────────────────────────────────────────────────────────── */
@@ -33,16 +38,17 @@ export const MUSCLE_GROUPS = [
   { id: "shoulders", label: "Shoulders", muscles: ["frontDelts", "rearDelts", "sideDelts"] },
 ];
 
-const BIG = 36, MED = 28, SMALL = 22;
+/** Hours until a muscle is half recovered from a session. */
+const BIG = 40, MED = 32, SMALL = 26;
 export const MUSCLE_INFO = {
-  lowerAbs: { label: "Lower abs", tau: SMALL }, obliques: { label: "Obliques", tau: SMALL }, upperAbs: { label: "Upper abs", tau: SMALL },
-  biceps: { label: "Biceps", tau: MED }, forearms: { label: "Forearms", tau: SMALL }, triceps: { label: "Triceps", tau: MED },
-  lats: { label: "Lats", tau: BIG }, lowerBack: { label: "Lower back", tau: BIG }, midBack: { label: "Mid back", tau: BIG }, traps: { label: "Traps", tau: MED },
-  lowerChest: { label: "Lower chest", tau: BIG }, midChest: { label: "Mid chest", tau: BIG }, upperChest: { label: "Upper chest", tau: BIG },
-  abductors: { label: "Abductors", tau: MED }, adductors: { label: "Adductors", tau: MED }, calves: { label: "Calves", tau: SMALL },
-  glutes: { label: "Glutes", tau: BIG }, hamstrings: { label: "Hamstrings", tau: BIG }, quads: { label: "Quads", tau: BIG },
-  neck: { label: "Neck", tau: SMALL },
-  frontDelts: { label: "Front delts", tau: MED }, rearDelts: { label: "Rear delts", tau: MED }, sideDelts: { label: "Side delts", tau: MED },
+  lowerAbs: { label: "Lower abs", half: SMALL }, obliques: { label: "Obliques", half: SMALL }, upperAbs: { label: "Upper abs", half: SMALL },
+  biceps: { label: "Biceps", half: MED }, forearms: { label: "Forearms", half: SMALL }, triceps: { label: "Triceps", half: MED },
+  lats: { label: "Lats", half: BIG }, lowerBack: { label: "Lower back", half: BIG }, midBack: { label: "Mid back", half: BIG }, traps: { label: "Traps", half: MED },
+  lowerChest: { label: "Lower chest", half: BIG }, midChest: { label: "Mid chest", half: BIG }, upperChest: { label: "Upper chest", half: BIG },
+  abductors: { label: "Abductors", half: MED }, adductors: { label: "Adductors", half: MED }, calves: { label: "Calves", half: SMALL },
+  glutes: { label: "Glutes", half: BIG }, hamstrings: { label: "Hamstrings", half: BIG }, quads: { label: "Quads", half: BIG },
+  neck: { label: "Neck", half: SMALL },
+  frontDelts: { label: "Front delts", half: MED }, rearDelts: { label: "Rear delts", half: MED }, sideDelts: { label: "Side delts", half: MED },
 };
 export const MUSCLE_IDS = MUSCLE_GROUPS.flatMap((g) => g.muscles);
 
@@ -139,8 +145,10 @@ const CARDIO = [
 ];
 const STRENGTH_TYPE = /strength|weight|functional|core training/i;
 
-/** Hard working sets that make a full day's work for one muscle. */
-export const FULL_SETS = 8;
+/** How much a session takes out of a muscle, from its sets: 3 sets ≈ 0.58, 4 ≈ 0.68, 6 ≈ 0.82, 8 ≈ 0.9. */
+export const loadOf = (sets) => (sets > 0 ? 1 - Math.exp(-sets / 3.5) : 0);
+/** What's left of a session's load `hours` later: most of it for the first day, then it comes back. */
+export const remainingAfter = (hours, half) => (hours < 0 ? 0 : 1 / (1 + (hours / half) ** 3));
 export const SORE_AT = 0.5;
 export const RECOVERING_AT = 0.15;
 
@@ -166,16 +174,15 @@ const endOf = (w) => (w.end ? stampTime(w.end) : stampTime(w.start) + (w.duratio
  */
 export function muscleRecovery(days, { today, now = new Date(), overrides = {}, lookback = 7 } = {}) {
   const t = now.getTime();
-  const level = Object.fromEntries(MUSCLE_IDS.map((m) => [m, 0]));
+  // Each muscle's sessions: when, and how much each took out of it.
+  const sessions = Object.fromEntries(MUSCLE_IDS.map((m) => [m, []]));
   const last = {}, from = Object.fromEntries(MUSCLE_IDS.map((m) => [m, []]));
   const unmapped = new Set(), strengthWithoutLifts = [];
   const add = (key, at, loads, what) => {
-    const hrs = (t - at) / 3_600_000;
-    if (hrs < 0) return;
+    if (at > t) return;
     for (const [m, sets] of Object.entries(loads)) {
-      if (!(m in level) || sets <= 0) continue;
-      const load = Math.min(1.25, sets / FULL_SETS);
-      level[m] += load * Math.exp(-hrs / MUSCLE_INFO[m].tau);
+      if (!(m in sessions) || sets <= 0) continue;
+      sessions[m].push({ at, load: loadOf(sets) });
       // "Trained" means at least a set's worth: three sets of RDLs barely touch the forearms.
       if (sets < 1) continue;
       if (!last[m] || at > last[m].at) last[m] = { key, at };
@@ -207,15 +214,19 @@ export function muscleRecovery(days, { today, now = new Date(), overrides = {}, 
       add(key, endOf(w), Object.fromEntries(Object.entries(c[1]).map(([m, s]) => [m, s * f])), `${key}|${w.type}`);
     }
   }
+  // How spent a muscle is at a moment: sessions close together stack, never past fully spent.
+  const levelAt = (m, at) => 1 - sessions[m].reduce((keep, s) => keep * (1 - s.load * remainingAfter((at - s.at) / 3_600_000, MUSCLE_INFO[m].half)), 1);
   const muscles = {};
   for (const m of MUSCLE_IDS) {
-    const lv = Math.min(1, level[m]);
+    const lv = levelAt(m, t);
     const s = stateOf(lv);
+    // Hours until it's Fresh again: looked ahead hour by hour, up to a week.
+    let toFresh = 0;
+    if (lv >= RECOVERING_AT) while (toFresh < 168 && levelAt(m, t + toFresh * 3_600_000) >= RECOVERING_AT) toFresh += 1;
     muscles[m] = {
       level: Math.round(lv * 100) / 100, ...s,
       last: last[m] ? { key: last[m].key, hoursAgo: Math.round((t - last[m].at) / 3_600_000) } : null,
-      // Hours until it's Fresh again, at its rate.
-      hoursToFresh: lv >= RECOVERING_AT ? Math.ceil(MUSCLE_INFO[m].tau * Math.log(lv / RECOVERING_AT)) : 0,
+      hoursToFresh: toFresh,
       from: [...new Set(from[m])],
     };
   }

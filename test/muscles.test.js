@@ -60,14 +60,35 @@ test("a hard push day: Sore the next morning, Recovering the day after, Fresh by
   assert.ok(r.triceps.level < r.midChest.level);
 });
 
-test("warm-ups don't count; one light set barely registers; untrained muscles stay fresh", () => {
+test("warm-ups don't count; untrained muscles stay fresh", () => {
   const key = addDays(TODAY, -1);
   const now = hoursAfter(at(key, "18:00"), 12);
-  const warm = muscleRecovery({ [key]: day(key, [{ exercise: "Back squat", sets: [...sets(3, 10, 45), ...sets(1, 5, 225)] }]) }, { today: TODAY, now }).muscles;
+  const withWarmups = muscleRecovery({ [key]: day(key, [{ exercise: "Back squat", sets: [...sets(3, 10, 45), ...sets(1, 5, 225)] }]) }, { today: TODAY, now }).muscles;
+  const oneSet = muscleRecovery({ [key]: day(key, [{ exercise: "Back squat", sets: sets(1, 5, 225) }]) }, { today: TODAY, now }).muscles;
   const real = muscleRecovery({ [key]: day(key, [{ exercise: "Back squat", sets: sets(4, 5, 225) }]) }, { today: TODAY, now }).muscles;
-  assert.ok(warm.quads.level < real.quads.level / 3, `${warm.quads.level} vs ${real.quads.level}`);
+  assert.equal(withWarmups.quads.level, oneSet.quads.level, "three warm-ups add nothing to one working set");
+  assert.ok(real.quads.level > withWarmups.quads.level * 2);
   assert.equal(real.biceps.state, "fresh");
   assert.equal(real.biceps.last, null);
+});
+
+test("trained yesterday is mostly spent: an ordinary 4 sets reads Sore at 20 hours, and comes back by about 3 days", () => {
+  const key = addDays(TODAY, -1);
+  const days = { [key]: day(key, [{ exercise: "Back squat", sets: sets(4, 8, 185) }]) };
+  const trained = at(key, "18:00");
+  const q = (h) => muscleRecovery(days, { today: TODAY, now: hoursAfter(trained, h) }).muscles.quads;
+  assert.equal(q(20).state, "sore");
+  assert.ok(q(20).level >= 0.55, String(q(20).level));
+  assert.ok(q(24).level > 0.5 && q(12).level > q(24).level, "mostly spent for the whole first day");
+  assert.equal(q(48).state, "recovering");
+  assert.equal(q(72).state, "fresh");
+  assert.ok(q(20).hoursToFresh >= 30 && q(20).hoursToFresh <= 50, String(q(20).hoursToFresh));
+  // A helper muscle (glutes, from squats) is worked less, so it's Recovering, not Sore.
+  assert.equal(muscleRecovery(days, { today: TODAY, now: hoursAfter(trained, 20) }).muscles.glutes.state, "recovering");
+  // A second session before it's back stacks on top, never past fully spent.
+  const twice = { ...days, [TODAY]: day(TODAY, [{ exercise: "Leg press", sets: sets(4, 10, 300) }]) };
+  const both = muscleRecovery(twice, { today: TODAY, now: at(TODAY, "20:00") }).muscles.quads.level;
+  assert.ok(both > 0.75 && both <= 1, String(both));
 });
 
 test("a day's lifts are timed by its strength workout, else 6 PM; cardio counts (walking doesn't)", () => {

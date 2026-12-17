@@ -105,6 +105,6 @@ export function muscleCard(ctx, now = new Date()) {
       </div>
     </div>
     ${notes.map((n) => `<p class="hint small">${n}</p>`).join("")}
-    <p class="hint small">A guide from what you logged: about 8 hard sets is a full day's work for a muscle, and it fades over 2–3 days (faster for small muscles). How you actually feel wins.</p>
+    <p class="hint small">A guide from what you logged: 3–4 hard sets leaves a muscle mostly spent for the first day; big muscles are back in about 3 days, small ones in about 2. How you actually feel wins.</p>
   </section>`;
 }
