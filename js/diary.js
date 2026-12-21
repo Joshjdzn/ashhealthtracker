@@ -184,7 +184,7 @@ export function weeklyBudgetCard(ctx) {
   </section>`;
 }
 
-/** Rows for the pacing chart: Monday → Sunday with each day's status. */
+/** Rows for the pacing chart: the week, first day to last, with each day's status. */
 export function pacingRows(ctx) {
   return weeklyBudget(ctx.days, ctx.g, ctx.today, { foodStatus }).rows;
 }

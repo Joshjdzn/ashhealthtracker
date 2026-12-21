@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_GOALS, addDays, mondayOf, nightOffset, sleepMinutes, goalStatus, dayScore, streak, adherence,
+  DEFAULT_GOALS, addDays, weekStartOf, nightOffset, sleepMinutes, goalStatus, dayScore, streak, adherence,
   averageOf, foodStatus, weightStats, goalProgress, weeklyWeight, macroCalories, fitnessTotals,
   workoutStreak, weeklyReview, insights, fmtClock, fmtDur, MIN,
 } from "../js/metrics.js";
@@ -15,7 +15,7 @@ const R = (manual = {}, apple = {}) => resolveDay({ manual, apple });
 test("dates step across month and year ends", () => {
   assert.equal(addDays("2026-09-30", 1), "2026-10-01");
   assert.equal(addDays("2026-01-01", -1), "2025-12-31");
-  assert.equal(mondayOf(T), "2026-09-21");
+  assert.equal(weekStartOf(T), "2026-09-21");
 });
 
 test("sleep is bed → wake from your log only", () => {

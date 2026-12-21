@@ -29,7 +29,8 @@
    water, so it can't prove muscle was kept or lost — only flag patterns.
    ────────────────────────────────────────────────────────────────────────── */
 import { addDays, range, daysBetween, sleepMinutes } from "./metrics.js";
-import { exerciseKey, mondayOf, dayTraining } from "./training.js";
+import { exerciseKey, dayTraining } from "./training.js";
+import { weekStartOf } from "./week.js";
 import { theilSen } from "./energy.js";
 
 const KG = 2.2046226218;
@@ -274,9 +275,9 @@ const fmtW = (w, unit) => `${Math.round(w * 10) / 10} ${unit === "kg" ? "kg" : "
  * Push / Pull / Legs. Reps-only lifts are left out.
  */
 export function strengthIndex(exs, today, weeks = 16) {
-  const mon = mondayOf(today);
+  const mon = weekStartOf(today);
   const mondays = Array.from({ length: weeks }, (_, i) => addDays(mon, -7 * (weeks - 1 - i)));
-  const weekOf = (k) => mondayOf(k);
+  const weekOf = (k) => weekStartOf(k);
   const per = Object.values(exs).filter((e) => e.sessions.some((x) => x.metric === "e1rm")).map((e) => {
     const byWeek = {};
     for (const x of e.sessions) if (x.metric === "e1rm") { const w = weekOf(x.key); byWeek[w] = Math.max(byWeek[w] || 0, x.value); }
@@ -324,7 +325,7 @@ export const zoneOf = (sets) => VOLUME_ZONES[sets <= 0 ? 0 : sets < 4 ? 1 : sets
  * work, and the push / pull / legs split.
  */
 export function muscleVolume(days, today, overrides = {}, weeks = 4) {
-  const mon = mondayOf(today);
+  const mon = weekStartOf(today);
   const tally = (a, b) => {
     const sets = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));
     const freq = Object.fromEntries(Object.keys(MUSCLES).map((m) => [m, 0]));

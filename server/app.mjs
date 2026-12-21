@@ -76,6 +76,7 @@ import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
 import { createLiftReader } from "./liftread.mjs";
+import { setWeekStart } from "../js/week.js";
 import { createBackups, toExport, summarize } from "./backup.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES } from "./notify.mjs";
@@ -111,8 +112,9 @@ const PREFS = {
   sleepN: [7, 14],
   showSample: [true, false],
   dayStart: [0, 1, 2, 3, 4, 5], // the hour your day ends: until then, it's still yesterday
+  weekStart: [1, 0], // the day your week starts: 1 Monday, 0 Sunday
 };
-export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3 };
+export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3, weekStart: 1 };
 
 const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
@@ -140,6 +142,8 @@ export async function createApp({
     prefs: { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) },
     food: (await store.getMeta("foodApis")) || {}, // { usdaKey, anthropicKey, anthropicModel, fatsecretId, fatsecretSecret, offEnabled }
   };
+  // Weekly numbers on the server (the weekly notifications and digest) start on your week's first day.
+  setWeekStart(cfg.prefs.weekStart);
   /** Lookup keys: Settings first, then Railway variables. */
   const foodKeys = () => {
     const out = { anthropicModel: cfg.food.anthropicModel || DEFAULT_MODEL, offEnabled: cfg.food.offEnabled !== false };
@@ -228,6 +232,7 @@ export async function createApp({
     }
     if (body.prefs && typeof body.prefs === "object") {
       cfg.prefs = cleanPrefs(body.prefs, cfg.prefs);
+      setWeekStart(cfg.prefs.weekStart);
       await store.setMeta("prefs", cfg.prefs);
     }
     return { days: Object.keys(days).length, items };
@@ -603,6 +608,7 @@ export async function createApp({
       const r = await backups.restore(bm[1]);
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
+      setWeekStart(cfg.prefs.weekStart);
       return json(res, 200, { ok: true, ...r });
     }
     if (bm && bm[2] === "download" && method === "GET") {
@@ -725,6 +731,7 @@ export async function createApp({
     if (path === "/api/prefs" && method === "PUT") {
       const next = cleanPrefs(await readJson(req), cfg.prefs);
       cfg.prefs = next;
+      setWeekStart(next.weekStart);
       await store.setMeta("prefs", next);
       return json(res, 200, { ok: true, prefs: next });
     }

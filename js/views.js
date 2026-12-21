@@ -9,7 +9,7 @@
    never a zero standing in for something that wasn't logged.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, mondayOf, daysBetween, trackedIds, dayAt, todayKey, getDayStart,
+  METRICS, GOAL_IDS, MIN, addDays, parseKey, range, weekStartOf, inWeekOrder, daysBetween, trackedIds, dayAt, todayKey, getDayStart,
   goalStatus, dayScore, streak, adherence, valueOf, averageOf, foodStatus, foodCoverage,
   weightSeries, goalProgress, weeklyWeight, weightStats, macroCalories, sleepMinutes, nightOffset,
   workoutsIn, fitnessTotals, workoutStreak, weeklyReview, insights,
@@ -341,7 +341,7 @@ export function todayVsAvg(ctx) {
 
 export function heatmap(ctx) {
   const { g, today, ui } = ctx;
-  const mon = addDays(mondayOf(today), ui.heatWeek * 7);
+  const mon = addDays(weekStartOf(today), ui.heatWeek * 7);
   const keys = range(mon, addDays(mon, 6));
   const ids = trackedIds(g);
   const head = keys.map((k) => `<div class="hh${k === today ? " today" : ""}"><span>${WD[parseKey(k).getDay()]}</span><b>${parseKey(k).getDate()}</b></div>`).join("");
@@ -693,7 +693,7 @@ export function activityCard(ctx) {
 
 export function fitnessStatsCard(ctx) {
   const { today } = ctx;
-  const mon = mondayOf(today);
+  const mon = weekStartOf(today);
   const wk = fitnessTotals(ctx.days, mon, today);
   const m30 = fitnessTotals(ctx.days, addDays(today, -29), today);
   const streakN = workoutStreak(ctx.days, today);
@@ -712,7 +712,7 @@ export function fitnessStatsCard(ctx) {
 }
 
 export function workoutWeekCard(ctx) {
-  const mon = addDays(mondayOf(ctx.today), ctx.ui.fitWeek * 7);
+  const mon = addDays(weekStartOf(ctx.today), ctx.ui.fitWeek * 7);
   const keys = range(mon, addDays(mon, 6));
   const tot = fitnessTotals(ctx.days, mon, keys[6] > ctx.today ? ctx.today : keys[6]);
   const groups = [...new Set(workoutsIn(ctx.days, mon, keys[6]).map((w) => typeGroup(w.type)))];
@@ -744,8 +744,8 @@ export function exerciseWeeksCard(ctx) {
 /** Six months of days, shaded by exercise minutes; a dot marks a workout. */
 export function activityCalendar(ctx) {
   const { today, g } = ctx;
-  const end = addDays(mondayOf(today), 6);
-  const start = addDays(mondayOf(today), -7 * 25);
+  const end = addDays(weekStartOf(today), 6);
+  const start = addDays(weekStartOf(today), -7 * 25);
   const weeks = [];
   for (let k = start; k <= end; k = addDays(k, 7)) weeks.push(k);
   const level = (m) => (m == null ? null : m >= g.exerciseMin ? 4 : m >= g.exerciseMin * 0.66 ? 3 : m >= g.exerciseMin * 0.33 ? 2 : m > 0 ? 1 : 0);
@@ -842,10 +842,10 @@ export function calendar(ctx) {
   const first = new Date(t.getFullYear(), t.getMonth() + ui.calMonth, 1);
   const y = first.getFullYear(), m = first.getMonth();
   const firstKey = `${y}-${String(m + 1).padStart(2, "0")}-01`;
-  const start = mondayOf(firstKey);
+  const start = weekStartOf(firstKey);
   const lastDay = new Date(y, m + 1, 0).getDate();
   const endKey = `${y}-${String(m + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
-  const end = addDays(mondayOf(endKey), 6);
+  const end = addDays(weekStartOf(endKey), 6);
   const cells = range(start, end).map((k) => {
     const d = ctx.days[k];
     const inMonth = parseKey(k).getMonth() === m;
@@ -878,7 +878,7 @@ export function calendar(ctx) {
       <div class="calscale"><span>Fewer hit</span>${scale}<span>All hit</span><span class="ndkey"><i></i>No data</span></div>
     </div>
     <div class="cal">
-      ${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<div class="wd">${w}</div>`).join("")}
+      ${inWeekOrder(WD).map((w) => `<div class="wd">${w}</div>`).join("")}
       ${cells}
     </div>
   </section>`;
@@ -1309,7 +1309,7 @@ export function supplementsCard(ctx) {
 function trainingSection(ctx) {
   const plan = ctx.g.plan;
   const saved = ctx.state.demo ? ctx.state.savedPlan : plan;
-  const selects = WEEKDAYS.map((d) => `<label class="field"><span>${WEEKDAY_LABELS[d]}</span><span class="inp"><select name="${d}">${PLAN_TYPES.map((t) =>
+  const selects = inWeekOrder(["sun", ...WEEKDAYS.slice(0, 6)]).map((d) => `<label class="field"><span>${WEEKDAY_LABELS[d]}</span><span class="inp"><select name="${d}">${PLAN_TYPES.map((t) =>
     `<option value="${t}"${(plan?.days?.[d] || "rest") === t ? " selected" : ""}>${PLAN_LABELS[t]}</option>`).join("")}</select></span></label>`).join("");
   return `<form class="card sc" id="sec-training" data-form="plan">
     ${secHead("training", "The week you're aiming for. Planned rest days never count as a missed workout, and Training Consistency badges measure each week against this plan — moving a session to another day that week is fine.")}
@@ -1394,6 +1394,7 @@ function displaySection(ctx) {
     ${row("Nutrition trend metric", "Which macro the trends chart shows first.", seg("trendMetric", ["calories", "protein", "carbs", "fat", "fiber"].map((m) => [m, METRICS[m].label]), p.trendMetric))}
     ${row("Sleep timeline", "Nights shown on the sleep chart.", seg("sleepN", [[7, "7 nights"], [14, "14 nights"]], p.sleepN))}
     ${row("Your day ends at", `Until then it's still the day before — so a workout or a snack after midnight counts toward the day you were living, and Apple Health's steps, workouts and weigh-ins from after midnight are moved back too. Times are this device's (${esc((Intl.DateTimeFormat().resolvedOptions().timeZone || "local time").replace(/_/g, " "))}).`, seg("dayStart", [[0, "Midnight"], [1, "1 AM"], [2, "2 AM"], [3, "3 AM"], [4, "4 AM"], [5, "5 AM"]], p.dayStart ?? 3))}
+    ${row("Your week starts on", "Every “this week” goes by it: weekly totals and reviews, the weekly calorie budget, your training plan's week and streak, the calendars, and the weekly notifications and digest (sent on the first day of your week).", seg("weekStart", [[1, "Monday"], [0, "Sunday"]], p.weekStart ?? 1))}
     ${row("Sample data", "Show made-up days until your first real day arrives, so the charts aren't empty.", toggle("showSample", p.showSample !== false, "Show sample data"))}
   </section>`;
 }
@@ -1700,13 +1701,13 @@ export const CHARTS = {
     return sleepTimeline(list, { width, color: color("sleep"), fmtDay, fmtDur, fmtClock, targetMins: ctx.g.sleepHours * 60, target });
   },
   wweek: (ctx, width) => {
-    const mon = addDays(mondayOf(ctx.today), ctx.ui.fitWeek * 7);
+    const mon = addDays(weekStartOf(ctx.today), ctx.ui.fitWeek * 7);
     const keys = range(mon, addDays(mon, 6));
     const byDay = Object.fromEntries(keys.map((k) => [k, ctx.days[k]?.workouts || []]));
     return workoutWeek(keys, byDay, { width, typeColor, fmtDay, today: ctx.today, dayStart: getDayStart() });
   },
   exweeks: (ctx, width) => {
-    const mon = mondayOf(ctx.today);
+    const mon = weekStartOf(ctx.today);
     const rows = [];
     for (let i = 11; i >= 0; i--) {
       const a = addDays(mon, -7 * i), b = addDays(a, 6);

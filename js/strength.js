@@ -4,8 +4,11 @@
    workouts say a session happened; only your own sets carry weight and
    reps, so volume and overload come from your log alone.
    ────────────────────────────────────────────────────────────────────────── */
-import { addDays, mondayOf, range, fmtInt } from "./metrics.js";
-import { WEEKDAYS, WEEKDAY_LABELS, PLAN_LABELS, weekStatus, liftHistory, dayVolume, knownExercises, pastSessions, lastTime } from "./training.js";
+import { addDays, weekStartOf, inWeekOrder, range, fmtInt } from "./metrics.js";
+
+/** The plan's weekdays, Sunday first, for putting in your week's order. */
+const SUN_FIRST = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+import { WEEKDAY_LABELS, PLAN_LABELS, weekStatus, liftHistory, dayVolume, knownExercises, pastSessions, lastTime } from "./training.js";
 import { esc, tip } from "./charts.js";
 import { cleanLift } from "./sources.js";
 
@@ -28,7 +31,7 @@ export function strengthCard(ctx) {
   const { days, today, g } = ctx;
   const keys = Object.keys(days).filter((k) => k <= today).sort();
   const h = liftHistory(days, keys);
-  const mon = mondayOf(today);
+  const mon = weekStartOf(today);
   const weekVol = range(mon, today).reduce((s, k) => s + dayVolume(days[k]), 0);
   const weekSessions = range(mon, today).filter((k) => days[k]?.lifts?.length).length;
   const since30 = addDays(today, -29);
@@ -36,8 +39,8 @@ export function strengthCard(ctx) {
   const plan = g.plan;
   const ws = plan ? weekStatus(days, plan, mon, today) : null;
   const planLine = plan
-    ? `<div class="planweek">${WEEKDAYS.map((d, i) => {
-        const k = addDays(mon, i);
+    ? `<div class="planweek">${inWeekOrder(SUN_FIRST).map((d, i) => {
+        const k = addDays(mon, i); // the week's i-th day, and its own weekday
         const p = plan.days[d];
         const t = days[k];
         const did = (t?.lifts?.length || 0) > 0 || (t?.workouts?.length || 0) > 0 || t?.workout === true;

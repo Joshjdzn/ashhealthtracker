@@ -24,7 +24,7 @@
    complete food days inside your calorie range with protein hit.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  addDays, range, mondayOf, daysBetween, goalStatus, dayScore, foodStatus, weightStats, trackedIds,
+  addDays, range, weekStartOf, daysBetween, goalStatus, dayScore, foodStatus, weightStats, trackedIds,
 } from "./metrics.js";
 import { planStreak, weekStatus, liftHistory, dayTraining, plannedFor } from "./training.js";
 
@@ -68,7 +68,7 @@ export const DEFAULT_CATALOG = [
 //               rate (units per day, recent), eta(remaining, n) → {...} }
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
-const daysLeftInWeek = (today) => daysBetween(today, addDays(mondayOf(today), 6)) + 1; // incl. today
+const daysLeftInWeek = (today) => daysBetween(today, addDays(weekStartOf(today), 6)) + 1; // incl. today
 
 /** Cumulative count/sum over days, with unlock dates and a recent rate. */
 function cumulative(ctx, valueOfDay, { recent = 14 } = {}) {
@@ -152,7 +152,7 @@ const METRIC_KINDS = {
     const s = planStreak(days, g.plan, today, first);
     const judged = s.weeks.filter((w) => w.status === "hit" || w.status === "miss").slice(-8);
     const f = judged.length ? judged.filter((w) => w.status === "hit").length / judged.length : 0;
-    const now = weekStatus(days, g.plan, mondayOf(today), today);
+    const now = weekStatus(days, g.plan, weekStartOf(today), today);
     return {
       current: s.current, // a completed current week is already in the run
       best: s.best,

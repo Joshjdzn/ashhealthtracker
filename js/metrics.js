@@ -20,6 +20,7 @@ import { FOOD_FIELDS } from "./sources.js";
 import { plannedFor } from "./training.js";
 import { DEFAULT_SUPPLEMENTS, suppStatus } from "./supplements.js";
 import { PROFILE_DEFAULTS } from "./profile.js";
+import { weekStartOf } from "./week.js";
 
 /** One colour per metric. Protein/Carbs/Fat are validated as a set (they
     share the composition bar); the rest only ever sit beside a label. */
@@ -109,11 +110,7 @@ export function daysBetween(a, b) {
   return Math.round((db - da) / 86400000);
 }
 
-/** The Monday on or before the key. */
-export function mondayOf(key) {
-  const dow = (parseKey(key).getDay() + 6) % 7;
-  return addDays(key, -dow);
-}
+export { weekStartOf, setWeekStart, getWeekStart, DEFAULT_WEEK_START, WEEK_STARTS, inWeekOrder } from "./week.js";
 
 /** Inclusive list of keys from a to b. */
 export function range(a, b) {
@@ -460,11 +457,11 @@ export function workoutStreak(days, today) {
 /* ── weekly review ─────────────────────────────────────────────────────── */
 
 /**
- * This week (Monday → today) against the same weekdays last week. Win and
+ * This week (its first day → today) against the same weekdays last week. Win and
  * gap only name goals with at least 3 judged days this week.
  */
 export function weeklyReview(days, g, today) {
-  const mon = mondayOf(today);
+  const mon = weekStartOf(today);
   const lastMon = addDays(mon, -7);
   const lastSame = addDays(today, -7);
   const ids = trackedIds(g);
@@ -551,7 +548,7 @@ export function insights(days, g, today, lookback = 120) {
   // Weeks with 4+ workouts vs fewer, against that week's change in 7-day average weight.
   const W = [], F = [];
   for (let i = 1; i <= Math.floor(lookback / 7); i++) {
-    const start = addDays(mondayOf(today), -7 * i); // finished Monday–Sunday weeks
+    const start = addDays(weekStartOf(today), -7 * i); // finished weeks, from your week's first day
     const end = addDays(start, 6);
     if (start < keys[0]) break;
     const now = averageOf("weight", days, start, end, MIN.weightWeek).value;

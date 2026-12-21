@@ -6,7 +6,7 @@
    every chart reads, and that one result feeds Today's Next Unlock, the
    trophy room, the sidebar count, rewards and the unlock moment.
    ────────────────────────────────────────────────────────────────────────── */
-import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START } from "./metrics.js";
+import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
 import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
@@ -52,6 +52,7 @@ async function refresh() {
     fetchState(), api.settings(), api.notifications().catch(() => null), api.notifSettings().catch(() => null),
   ]);
   setDayStart(s.prefs?.dayStart ?? DEFAULT_DAY_START);
+  setWeekStart(s.prefs?.weekStart ?? DEFAULT_WEEK_START);
   const demo = !Object.keys(s.days).length && s.prefs?.showSample !== false;
   const sample = demo ? seed(todayKey()) : null;
   const raw = demo ? sample.days : s.days;
@@ -411,11 +412,12 @@ const ACTS = {
   "set-pref": async (el) => {
     const k = el.dataset.k;
     let v = el.dataset.v;
-    if (k === "trendRange" || k === "sleepN" || k === "dayStart") v = Number(v);
+    if (k === "trendRange" || k === "sleepN" || k === "dayStart" || k === "weekStart") v = Number(v);
     if (k === "showSample") v = v === "true";
     state.prefs = { ...state.prefs, [k]: v };
     if (PREF_KEYS.includes(k)) { ui[k] = v; keepUi(); }
     if (k === "dayStart") { setDayStart(v); state.days = resolveAll(state.raw); }
+    if (k === "weekStart") setWeekStart(v);
     render();
     try {
       await api.putPrefs({ [k]: v });

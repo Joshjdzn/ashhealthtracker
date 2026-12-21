@@ -4,7 +4,7 @@
    PLAN — one entry per weekday: "rest", "push", "pull", "legs",
    "strength", "cardio" or "any". Push, pull and legs are strength days
    with a focus (a Push/Pull/Legs split); they count as strength.
-   A week (Monday → Sunday) is complete when it holds at least as many
+   A week (from your week's first day, Monday or Sunday) is complete when it holds at least as many
    strength days as planned strength days, as many cardio days as planned
    cardio days, and as many workout days overall as planned training days —
    so moving Tuesday's lift to Wednesday is fine, and planned rest days
@@ -16,6 +16,7 @@
    weight × (1 + reps / 30)) beats every earlier session of that exercise.
    Only sets you logged count — Apple Health workouts carry no sets.
    ────────────────────────────────────────────────────────────────────────── */
+import { weekStartOf } from "./week.js";
 
 export const WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export const WEEKDAY_LABELS = { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" };
@@ -40,7 +41,6 @@ export function cleanPlan(raw) {
 const parse = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
 const key = (dt) => `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 const add = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
-export const mondayOf = (k) => add(k, -((parse(k).getDay() + 6) % 7));
 const weekdayOf = (k) => WEEKDAYS[(parse(k).getDay() + 6) % 7];
 
 /* ── what a day's training was ─────────────────────────────────────────── */
@@ -117,11 +117,11 @@ export function weekStatus(days, plan, monday, today) {
  */
 export function planStreak(days, plan, today, firstKey) {
   if (!plan?.days) return { current: 0, best: 0, weeks: [], reachedAt: {} };
-  const start = mondayOf(plan.since && plan.since > firstKey ? plan.since : firstKey || today);
+  const start = weekStartOf(plan.since && plan.since > firstKey ? plan.since : firstKey || today);
   const weeks = [];
   for (let m = start; m <= today; m = add(m, 7)) weeks.push({ monday: m, ...weekStatus(days, plan, m, today) });
   let run = 0, best = 0, gap = 0;
-  const reachedAt = {}; // run length → the Sunday it was first reached
+  const reachedAt = {}; // run length → the last day of the week it was first reached
   for (const w of weeks) {
     if (w.status === "hit") {
       run += 1; gap = 0;

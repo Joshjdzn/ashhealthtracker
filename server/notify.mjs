@@ -26,6 +26,7 @@
    Rules that watch your data live in notify-rules.mjs; one-off events
    (a failed sync, a password change) come in through event().
    ────────────────────────────────────────────────────────────────────────── */
+import { getWeekStart } from "../js/week.js";
 import { randomUUID } from "node:crypto";
 import { makeVapidKeys, sendPush } from "./webpush.mjs";
 
@@ -231,7 +232,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
     });
     for (const i of waiting) await deliver(i);
     for (const kind of ["daily", "weekly"]) {
-      if (kind === "weekly" && local.weekday !== 1) continue;
+      if (kind === "weekly" && local.weekday !== getWeekStart()) continue; // the first day of your week
       const made = await serial(async () => {
         const st = await loadState();
         if (st.digests[kind] === local.key) return null;

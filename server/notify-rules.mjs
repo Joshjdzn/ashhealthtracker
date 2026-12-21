@@ -20,7 +20,7 @@
    Strength trends are live: "fitness.decline" and "fitness.ready"; and
    readiness: "recovery.readiness".
    ────────────────────────────────────────────────────────────────────────── */
-import { DEFAULT_GOALS, addDays, range, foodStatus, sleepMinutes, mondayOf, fmtDur } from "../js/metrics.js";
+import { DEFAULT_GOALS, addDays, range, foodStatus, sleepMinutes, weekStartOf, fmtDur } from "../js/metrics.js";
 import { resolveDay, reviewItems, applyDayBoundary } from "../js/sources.js";
 import { evaluate, buildCatalog } from "../js/achievements.js";
 import { plannedFor, weekStatus, liftHistory, PLAN_LABELS } from "../js/training.js";
@@ -28,6 +28,7 @@ import { adaptiveTdee, plateau, calorieAdvice, weightTrend, intakeSummary } from
 import { strengthAnalysis } from "../js/liftstats.js";
 import { readiness, readinessAdvice } from "../js/readiness.js";
 import { hm, localNow } from "./notify.mjs";
+import { DEFAULT_WEEK_START, getWeekStart, setWeekStart } from "../js/week.js";
 
 const H = 3600_000;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -37,6 +38,7 @@ const sdev = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s +
 /** One picture of everything, in your time zone. */
 export async function buildContext({ store, cfg, storage, settings, at }) {
   const dayStart = cfg?.prefs?.dayStart ?? 3;
+  setWeekStart(cfg?.prefs?.weekStart ?? DEFAULT_WEEK_START);
   const local = localNow(settings.timeZone, at, dayStart);
   const today = local.key;
   const [all, plan, tiers, catalog, rewards] = await Promise.all([
@@ -129,7 +131,7 @@ export const RULES = [
       if (done.length < 5) return;
       const low = done.filter((d) => d.protein < g.protein);
       if (low.length < 5) return;
-      n.emit({ type: "nutrition.proteinLow", category: "nutrition", priority: "important", key: `nut:protein:${mondayOf(today)}`, title: "Protein has been under target", body: `Below ${g.protein} g on ${low.length} of the last ${done.length} complete days (averaging ${fmt(mean(done.map((d) => d.protein)))} g). Protein supports keeping muscle while you lose fat.`, link: "#/nutrition" });
+      n.emit({ type: "nutrition.proteinLow", category: "nutrition", priority: "important", key: `nut:protein:${weekStartOf(today)}`, title: "Protein has been under target", body: `Below ${g.protein} g on ${low.length} of the last ${done.length} complete days (averaging ${fmt(mean(done.map((d) => d.protein)))} g). Protein supports keeping muscle while you lose fat.`, link: "#/nutrition" });
     },
   },
   {
@@ -139,14 +141,14 @@ export const RULES = [
       if (done.length < 5 || !g.fiber) return;
       const low = done.filter((d) => d.fiber < g.fiber * 0.7);
       if (low.length < 5) return;
-      n.emit({ type: "nutrition.fiberLow", category: "nutrition", priority: "info", key: `nut:fiber:${mondayOf(today)}`, title: "Fiber is running low", body: `Under ${Math.round(g.fiber * 0.7)} g on ${low.length} of ${done.length} complete days (target ${g.fiber} g). Beans, berries, oats and vegetables are easy adds.`, link: "#/nutrition" });
+      n.emit({ type: "nutrition.fiberLow", category: "nutrition", priority: "info", key: `nut:fiber:${weekStartOf(today)}`, title: "Fiber is running low", body: `Under ${Math.round(g.fiber * 0.7)} g on ${low.length} of ${done.length} complete days (target ${g.fiber} g). Beans, berries, oats and vegetables are easy adds.`, link: "#/nutrition" });
     },
   },
   {
     id: "nutrition.week", category: "nutrition",
     run({ days, local, today, settings }, n) {
-      if (local.weekday !== 1 || local.minutes < hm(settings.digestTime)) return;
-      const mon = addDays(mondayOf(today), -7);
+      if (local.weekday !== getWeekStart() || local.minutes < hm(settings.digestTime)) return;
+      const mon = addDays(weekStartOf(today), -7);
       const done = range(mon, addDays(mon, 6)).map((k) => days[k]).filter((d) => foodStatus(d) === "complete" && d.kcal != null);
       if (done.length < 3) return;
       n.emit({ type: "nutrition.weekly", category: "nutrition", priority: "info", key: `nut:week:${mon}`, title: "Last week's nutrition", body: `${done.length} complete days · averaged ${fmt(mean(done.map((d) => d.kcal)))} kcal and ${fmt(mean(done.map((d) => d.protein || 0)))} g protein.`, link: "#/nutrition" });
@@ -169,7 +171,7 @@ export const RULES = [
   {
     id: "weight.week", category: "weight",
     run({ days, local, today, settings }, n) {
-      if (local.weekday !== 1 || local.minutes < hm(settings.digestTime)) return;
+      if (local.weekday !== getWeekStart() || local.minutes < hm(settings.digestTime)) return;
       const end = addDays(today, -1);
       const a = avg7(days, end), b = avg7(days, addDays(end, -7));
       if (a == null || b == null) return;
@@ -224,7 +226,7 @@ export const RULES = [
     id: "fitness.planWeek", category: "fitness",
     run({ days, today, g }, n) {
       if (!g.plan) return;
-      const mon = mondayOf(today);
+      const mon = weekStartOf(today);
       if (weekStatus(days, g.plan, mon, today).status === "hit") n.emit({ type: "fitness.planWeek", category: "fitness", priority: "info", key: `fit:plan:${mon}`, title: "Training plan done for the week", body: "Every planned session this week is in. Rest days count too.", link: "#/fitness" });
     },
   },
@@ -237,7 +239,7 @@ export const RULES = [
       if (strength.status !== "declining") return n.cancel("fit:decline");
       const lifts = strength.exercises.filter((e) => e.trend.status === "declining").map((e) => e.name);
       const why = strength.preservation.notes.filter((x) => x.kind === "concern" || x.kind === "watch").map((x) => x.text.split(" — ")[0].split(". ")[0]).slice(0, 2);
-      n.emit({ type: "fitness.decline", category: "fitness", priority: "important", key: "fit:decline", fp: mondayOf(today), minGapH: 6 * 24, title: "Strength has been slipping", body: `Down over several sessions on ${lifts.slice(0, 3).join(", ")}${lifts.length > 3 ? ` and ${lifts.length - 3} more` : ""}.${why.length ? ` Possible factors: ${why.join("; ")}.` : ""} Not a diagnosis — details on the Fitness page.`, link: "#/fitness" });
+      n.emit({ type: "fitness.decline", category: "fitness", priority: "important", key: "fit:decline", fp: weekStartOf(today), minGapH: 6 * 24, title: "Strength has been slipping", body: `Down over several sessions on ${lifts.slice(0, 3).join(", ")}${lifts.length > 3 ? ` and ${lifts.length - 3} more` : ""}.${why.length ? ` Possible factors: ${why.join("; ")}.` : ""} Not a diagnosis — details on the Fitness page.`, link: "#/fitness" });
     },
   },
   {
@@ -270,7 +272,7 @@ export const RULES = [
       if (mins.length < 5) return;
       const a = mean(mins);
       if (a >= g.sleepHours * 60 - 45) return;
-      n.emit({ type: "recovery.sleepLow", category: "recovery", priority: "important", key: `rec:sleep:${mondayOf(today)}`, title: "Sleep has been short this week", body: `Averaging ${fmtDur(a)} over ${mins.length} nights (goal ${g.sleepHours} h). Short sleep makes recovery and appetite harder while you cut.`, link: "#/sleep" });
+      n.emit({ type: "recovery.sleepLow", category: "recovery", priority: "important", key: `rec:sleep:${weekStartOf(today)}`, title: "Sleep has been short this week", body: `Averaging ${fmtDur(a)} over ${mins.length} nights (goal ${g.sleepHours} h). Short sleep makes recovery and appetite harder while you cut.`, link: "#/sleep" });
     },
   },
   {

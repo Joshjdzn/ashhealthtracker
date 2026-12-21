@@ -14,6 +14,7 @@
      { id, meal, name, brand, qty, unit, serving, kcal, protein, carbs,
        fat, fiber, time, notes, foodId, source, group }
    ────────────────────────────────────────────────────────────────────────── */
+import { weekStartOf } from "./week.js";
 
 export const MEALS = [
   { id: "breakfast", label: "Breakfast" },
@@ -253,13 +254,9 @@ const addDaysKey = (key, n) => {
   const dt = new Date(y, m - 1, d + n);
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
 };
-const mondayKey = (key) => {
-  const [y, m, d] = key.split("-").map(Number);
-  return addDaysKey(key, -((new Date(y, m - 1, d).getDay() + 6) % 7));
-};
 
 /**
- * The week (Monday → Sunday) against the weekly target, in neutral terms:
+ * The week (from your week's first day, Monday or Sunday) against the weekly target, in neutral terms:
  * what's been eaten, what remains of the weekly target, and the average
  * that leaves for each remaining day.
  *
@@ -279,7 +276,7 @@ export function weeklyBudget(days, g, today, { foodStatus }) {
   const daily = g.kcalTarget;
   const weekly = g.weeklyTarget || daily * 7;
   const maintenance = g.maintenance || null;
-  const mon = mondayKey(today);
+  const mon = weekStartOf(today);
   const keys = Array.from({ length: 7 }, (_, i) => addDaysKey(mon, i));
   const rows = keys.map((key) => {
     const d = days[key];

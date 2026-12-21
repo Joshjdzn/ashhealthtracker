@@ -455,7 +455,7 @@ export function weekBars(rows, { width, color, target, fmtLabel }) {
 }
 
 /**
- * The week's calories, Monday → Sunday: complete days solid, partial days
+ * The week's calories, first day to last: complete days solid, partial days
  * outlined, days with nothing logged marked "—". A line marks the daily
  * target. Descriptive only — no colour for "good" or "bad".
  */
