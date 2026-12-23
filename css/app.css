@@ -2025,3 +2025,60 @@ button.wchip:hover { background: #26262C; }
   .mmrow { grid-template-columns: 10px minmax(0, 1fr) auto 56px; }
   .mmfig svg { max-width: 170px; }
 }
+
+/* ── weekly goals ──────────────────────────────────────────────────────────
+   One bar per goal: fill = the week so far (the metric's colour), a light
+   band = the margin that still counts, a tick = the target, a small notch =
+   where an even pace would be by now. Dots underneath are the weeks before. */
+.wgoals .cardhead { margin-bottom: 6px; }
+.wg-sum { color: var(--ink3); font-size: 13px; margin-bottom: 14px; }
+.wg-sum b { color: var(--ink); font-weight: 700; }
+.wg-list { display: grid; grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr)); gap: 10px; }
+.wg { background: var(--sunk); border-radius: var(--r2); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wg-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wg-h .nm { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.wg-h .nm::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--c); }
+.wg-h .st { font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; background: var(--raised); color: var(--ink3); }
+.wg.hit .st, .wg.near .st, .wg.on .st { background: rgba(86,201,144,.14); color: var(--ok); }
+.wg.behind .st { background: rgba(238,154,85,.14); color: var(--warn); }
+.wg.miss .st { background: rgba(242,104,94,.14); color: var(--late); }
+.wg-h .st { white-space: nowrap; }
+.wg-v { font-variant-numeric: tabular-nums; margin-top: -2px; }
+.wg-v b { font-family: var(--display); font-size: 24px; letter-spacing: -0.03em; }
+.wg-v small { color: var(--dim); font-size: 12.5px; margin-left: 6px; }
+.wg-bar { position: relative; height: 12px; border-radius: 6px; background: var(--grid); }
+.wg-bar .zone { position: absolute; top: 0; bottom: 0; z-index: 1; background: rgba(255,255,255,.14); border-radius: 3px; }
+.wg-bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--c); opacity: .9; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.wg.none .wg-bar .fill { opacity: .45; }
+.wg-bar .tgt { position: absolute; z-index: 2; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.wg-bar .pace { position: absolute; z-index: 2; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--shell); box-shadow: 0 0 0 1.5px var(--ink2); }
+.wg-note { color: var(--ink3); font-size: 12.5px; line-height: 1.45; }
+.wg-hist { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; color: var(--dim); font-size: 11.5px; }
+.wg-hist > span:last-child { white-space: nowrap; }
+.wg-hist .dots { display: flex; gap: 4px; }
+.wg-hist i { width: 9px; height: 9px; border-radius: 50%; box-sizing: border-box; }
+.wg-hist i.hit { background: var(--c); }
+.wg-hist i.near { background: var(--c); opacity: .55; }
+.wg-hist i.miss { border: 1.5px solid var(--ink3); }
+.wg-hist i.none { height: 2px; border-radius: 1px; background: var(--line); align-self: center; }
+
+/* Settings → Goals → Weekly goals */
+.wgs { display: grid; gap: 8px; margin-bottom: 10px; }
+.wgs-row { display: grid; grid-template-columns: 250px minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+.wgs-row .chk { padding: 11px 12px; }
+.wgs-row .chk .kind { margin-left: auto; color: var(--dim); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+.wgs-row .field input { min-width: 4.5em; }
+.wgs-row .field em { white-space: nowrap; flex: none; }
+.wgs-row .field em.pre { margin: 0 4px 0 0; }
+
+@media (max-width: 1100px) {
+  .wg-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .wg-list { grid-template-columns: minmax(0, 1fr); }
+  .wgs-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wgs-row .chk { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wg-bar .fill { transition: none; }
+}

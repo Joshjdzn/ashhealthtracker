@@ -18,6 +18,7 @@ import { per100 } from "../js/recipes.js";
 import { DEFAULT_SUPPLEMENTS, dueOn, taken, suppLabel, periodsOf, isTaking } from "../js/supplements.js";
 import { MUSCLES } from "../js/liftstats.js";
 import { MEASURE_LABEL, BF_LABEL } from "../js/bodycomp.js";
+import { weeklyGoalsOf } from "../js/weekgoals.js";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SOURCE = { verified: "Verified", database: "Database", estimate: "Estimated (AI)", custom: "Custom", placeholder: "Placeholder" };
@@ -108,8 +109,10 @@ export function sheetTables(doc) {
 
   const settings = [
     ["Goals", "", ""],
-    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups"].includes(k)).map((k) => ["", k, g[k]]),
+    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly"].includes(k)).map((k) => ["", k, g[k]]),
     ["", "Counted in the daily score", (g.tracked || []).filter((id) => GOAL_IDS.includes(id)).map((id) => METRICS[id].label).join(", ")],
+    ["Weekly goals", "", ""],
+    ...weeklyGoalsOf(g).map((w) => ["", w.label, `${w.on ? "On" : "Off"} · ${w.target} ${w.per}, give or take ${w.margin}${w.custom ? "" : " (from your daily targets)"}`]),
     ["Supplements", "", ""],
     ...supps.map((s) => ["", suppLabel(s), `${isTaking(s) ? "Taking" : "Paused"} · ${periodsOf(s).map((p) => `${p.from || "from the start"} → ${p.to || "now"}`).join(", ") || "never started"}`]),
     ...(Object.keys(g.exerciseGroups || {}).length ? [["Muscle groups you set", "", ""], ...Object.entries(g.exerciseGroups).map(([ex, m]) => ["", ex, m === "none" ? "Not counted" : MUSCLES[m]?.label || m])] : []),

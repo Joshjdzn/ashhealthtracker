@@ -17,8 +17,8 @@
    the daily briefing ("insights.briefing"),
    nutrient gaps ("nutrition.micros"), custom challenges
    ("achievements.challenge") and phase transitions ("phases.transition").
-   Strength trends are live: "fitness.decline" and "fitness.ready"; and
-   readiness: "recovery.readiness".
+   Strength trends are live: "fitness.decline" and "fitness.ready";
+   readiness: "recovery.readiness"; and last week's weekly goals: "goals.weekly".
    ────────────────────────────────────────────────────────────────────────── */
 import { DEFAULT_GOALS, addDays, range, foodStatus, sleepMinutes, weekStartOf, fmtDur } from "../js/metrics.js";
 import { resolveDay, reviewItems, applyDayBoundary } from "../js/sources.js";
@@ -29,6 +29,7 @@ import { strengthAnalysis } from "../js/liftstats.js";
 import { readiness, readinessAdvice } from "../js/readiness.js";
 import { hm, localNow } from "./notify.mjs";
 import { DEFAULT_WEEK_START, getWeekStart, setWeekStart } from "../js/week.js";
+import { weeklyGoals, isMet, weeklyValueText } from "../js/weekgoals.js";
 
 const H = 3600_000;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -152,6 +153,25 @@ export const RULES = [
       const done = range(mon, addDays(mon, 6)).map((k) => days[k]).filter((d) => foodStatus(d) === "complete" && d.kcal != null);
       if (done.length < 3) return;
       n.emit({ type: "nutrition.weekly", category: "nutrition", priority: "info", key: `nut:week:${mon}`, title: "Last week's nutrition", body: `${done.length} complete days · averaged ${fmt(mean(done.map((d) => d.kcal)))} kcal and ${fmt(mean(done.map((d) => d.protein || 0)))} g protein.`, link: "#/nutrition" });
+    },
+  },
+
+  /* ── weekly goals ── */
+  {
+    id: "goals.week", category: "achievements",
+    run({ days, local, today, settings, g }, n) {
+      if (local.weekday !== getWeekStart() || local.minutes < hm(settings.digestTime)) return;
+      const r = weeklyGoals(days, g, today, addDays(weekStartOf(today), -7));
+      if (!r.judged) return;
+      const name = (x) => `${x.short || x.label} (${weeklyValueText(x)})`;
+      const met = r.goals.filter((x) => isMet(x.status)), missed = r.goals.filter((x) => x.status === "miss");
+      const thin = r.goals.filter((x) => x.status === "none");
+      const parts = [
+        met.length ? `Met: ${met.map(name).join(", ")}.` : "",
+        missed.length ? `Missed: ${missed.map(name).join(", ")}.` : "",
+        thin.length ? `Not enough data: ${thin.map((x) => x.short || x.label).join(", ")}.` : "",
+      ].filter(Boolean);
+      n.emit({ type: "goals.weekly", category: "achievements", priority: "info", key: `goals:week:${r.start}`, title: `Last week: ${r.met} of ${r.judged} weekly goals met`, body: parts.join(" "), link: "#/today" });
     },
   },
 

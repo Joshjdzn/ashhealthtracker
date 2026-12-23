@@ -26,6 +26,8 @@ import { projectionOut, fcValueText } from "./forecastview.js";
 import { calcState, saveCalc, patchCalc, recipeForm, groceryForm, groceryText, totalsHtml } from "./recipeview.js";
 import { cleanRecipe, cleanCombo, currentVersion, portionEntry, scaleIngredient, versionTotals } from "./recipes.js";
 import { navyBodyFat } from "./profile.js";
+import { cleanWeeklyGoals } from "./weekgoals.js";
+import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
 
@@ -89,12 +91,12 @@ const UI_KEY = "ash-health-ui";
 const PREF_KEYS = ["weightRange", "trendRange", "trendMetric", "sleepN"];
 const ui = {
   weightRange: "90", trendMetric: "calories", trendRange: 30, sleepN: 7,
-  heatWeek: 0, calMonth: 0, fitWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
+  heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
 };
 let sessionUi = {};
 try { const v = Number(localStorage.getItem("ash-health-advice-dismissed")); if (Number.isFinite(v) && v > 0) ui.adviceDismissed = v; } catch { /* fine */ }
 try { sessionUi = JSON.parse(sessionStorage.getItem(UI_KEY) || "{}") || {}; } catch { /* fresh */ }
-Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, foodDay: null, histDays: 14 });
+Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14 });
 const keepUi = () => {
   sessionUi = { ...ui };
   try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* fine */ }
@@ -385,6 +387,7 @@ const ACTS = {
   log: (el) => { if (daydlg.open) daydlg.close(); openLog(el.dataset.key || todayKey()); },
   day: (el) => { openDay(el.dataset.key); return false; },
   fitweek: (el) => { const v = Number(el.dataset.v); ui.fitWeek = v === 0 ? 0 : Math.min(0, ui.fitWeek + v); },
+  wgweek: (el) => { const v = Number(el.dataset.v); ui.wgWeek = v === 0 ? 0 : Math.min(0, (ui.wgWeek || 0) + v); },
   "review-all": (el) => {
     const on = el.dataset.v === "hand";
     document.querySelectorAll("#sec-review input[name=keep]").forEach((i) => {
@@ -1940,6 +1943,7 @@ const FORMS = {
       next.heightIn = ft || inch ? Math.round((ft * 12 + inch) * 10) / 10 : 0;
     }
     next.tracked = [...f.querySelectorAll("input[name=tracked]:checked")].map((i) => i.value).filter((id) => GOAL_IDS.includes(id));
+    if (f.elements.wk_steps_target) next.weekly = cleanWeeklyGoals(readWeeklyGoals(f));
     state.goals = next;
     const { plan, ...send } = next;
     commit(() => api.putGoals(send)).then(() => flash("#sec-goals", "Saved"));

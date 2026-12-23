@@ -72,6 +72,7 @@ import { cleanExerciseGroups } from "../js/liftstats.js";
 import { readUpload, MAX_PHOTOS } from "./photos.mjs";
 import { cleanSupplements } from "../js/supplements.js";
 import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
+import { cleanWeeklyGoals } from "../js/weekgoals.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
@@ -899,7 +900,8 @@ function cleanTiers(raw) {
 
 /**
  * Goals sent without a field that came later — the supplement list, the
- * profile (a page open from before, an older export) — keep the saved value.
+ * profile, weekly goals (a page open from before, an older export) — keep
+ * the saved value.
  */
 function keepSupplements(raw, prev) {
   if (!raw || typeof raw !== "object" || !prev || typeof prev !== "object") return raw;
@@ -907,6 +909,7 @@ function keepSupplements(raw, prev) {
   if (!Array.isArray(raw.supplements) && Array.isArray(prev.supplements)) out.supplements = prev.supplements;
   for (const k of PROFILE_KEYS) if (!(k in raw) && k in prev) out[k] = prev[k];
   if (!raw.exerciseGroups && prev.exerciseGroups) out.exerciseGroups = prev.exerciseGroups;
+  if (!raw.weekly && prev.weekly) out.weekly = prev.weekly;
   return out;
 }
 
@@ -914,7 +917,7 @@ function cleanGoals(raw) {
   const out = { ...DEFAULT_GOALS };
   if (!raw || typeof raw !== "object") return out;
   for (const k of Object.keys(DEFAULT_GOALS)) {
-    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || PROFILE_KEYS.includes(k)) continue;
+    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || PROFILE_KEYS.includes(k)) continue;
     if (typeof DEFAULT_GOALS[k] === "string") {
       if (typeof raw[k] === "string" && /^\d{2}:\d{2}$/.test(raw[k])) out[k] = raw[k];
       continue;
@@ -925,6 +928,7 @@ function cleanGoals(raw) {
   if (Array.isArray(raw.tracked)) out.tracked = raw.tracked.filter((id) => GOAL_IDS.includes(id));
   out.supplements = cleanSupplements(raw.supplements);
   out.exerciseGroups = cleanExerciseGroups(raw.exerciseGroups);
+  out.weekly = cleanWeeklyGoals(raw.weekly);
   Object.assign(out, cleanProfile(raw));
   if (out.kcalLow > out.kcalHigh) [out.kcalLow, out.kcalHigh] = [out.kcalHigh, out.kcalLow];
   return out;

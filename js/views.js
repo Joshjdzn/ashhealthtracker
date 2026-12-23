@@ -30,6 +30,8 @@ import { foodDiaryCard, dailySummaryCard, weeklyBudgetCard, foodHistoryCard, lib
 import { nextUnlockCard, achievementsPage } from "./trophies.js";
 import { strengthCard, setsText } from "./strength.js";
 import { muscleCard } from "./muscleview.js";
+import { weeklyGoalsCard, weeklyGoalsSettings } from "./weekgoalview.js";
+import { weeklyGoalsOf } from "./weekgoals.js";
 import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueOn, taken, suppCount, suppLabel } from "./supplements.js";
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
@@ -1022,7 +1024,7 @@ function overview(ctx) {
   const count = (t) => (plan ? Object.values(plan.days).filter((x) => x === t).length : 0);
   const fl = st.food;
   const rows = [
-    ["goals", `${fmtInt(g.kcalTarget)} kcal · ${g.protein}g protein · ${fmt1(g.goalWeight)} lb`],
+    ["goals", `${fmtInt(g.kcalTarget)} kcal · ${g.protein}g protein · ${fmt1(g.goalWeight)} lb · ${weeklyGoalsOf(g).filter((x) => x.on).length} weekly`],
     ["apple", sync],
     ["sources", "Food & sleep manual only"],
     ["food", fl ? `USDA ${fl.usda.set ? "key" : "demo key"}${fl.fatsecretId.set ? " · FatSecret" : ""}${fl.offEnabled ? " · Open Food Facts" : ""} · AI ${fl.anthropic.set ? "on" : "off"}` : ""],
@@ -1076,6 +1078,7 @@ function goalsSection(ctx) {
       ${num("maintenance", "Estimated maintenance", g.maintenance, 10, "kcal")}
     </div>
     <p class="hint small">Maintenance is context only — the site never treats eating below your range as better, and never suggests making up for a higher day by eating less than your range.</p>
+    ${weeklyGoalsSettings(g)}
     <h3>About you <span class="sub">optional — sharpens the energy, body-fat and forecast estimates</span></h3>
     <div class="fields">
       <label class="field"><span>Sex</span><span class="inp"><select name="sex">${[["", "Prefer not to say"], ["male", "Male"], ["female", "Female"]].map(([v, l]) => `<option value="${v}"${g.sex === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
@@ -1563,6 +1566,7 @@ export const PAGES = {
     title: "Today",
     render: (ctx) => `${pageHeader(ctx, "Today")}${demoBanner(ctx)}${reviewNudge(ctx)}
       <div class="grid top">${scoreCard(ctx)}<div class="topright">${nextUnlockCard(ctx)}${supplementsCard(ctx)}${statCards(ctx)}</div></div>
+      ${weeklyGoalsCard(ctx)}
       ${recoveryToday(ctx)}
       <div class="grid three">${calorieCard(ctx)}${macroCard(ctx)}${todayVsAvg(ctx)}</div>
       <div class="grid wide-right">${heatmap(ctx)}${streaksCard(ctx)}</div>
