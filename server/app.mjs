@@ -26,7 +26,7 @@
      POST /api/photos                 session  { date, pose, data: base64 JPEG } — metadata stripped
      GET  /api/photos/:id             session  the image (never cached, never public)
      DELETE /api/photos/:id           session  delete one
-     PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe or grooming product
+     PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe, grooming product or book
      DELETE /api/items/:kind/:id      session
      GET  /api/food/search?q=         session  saved + USDA / FatSecret / Open Food Facts (cached)
      POST /api/food/estimate          session  { text } → an AI estimate, labelled as one
@@ -78,6 +78,7 @@ import { cleanWeeklyGoals } from "../js/weekgoals.js";
 import { cleanRoutine, DEFAULT_PRODUCTS, cleanProduct } from "../js/grooming.js";
 import { cleanHydration } from "../js/hydration.js";
 import { cleanStepPlan } from "../js/steps.js";
+import { cleanReading } from "../js/reading.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
@@ -124,7 +125,7 @@ export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "
 
 const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo, product
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
-const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType"];
+const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 
 /**
@@ -456,7 +457,7 @@ export async function createApp({
           const merge = (k) => (body[k] && typeof body[k] === "object" ? { ...prev[k], ...body[k] } : k in body ? body[k] : prev[k]);
           const next = method === "PUT"
             ? cleanManual({ ...kept, ...body })
-            : cleanManual({ ...prev, ...body, supps: merge("supps"), groom: merge("groom"), water: merge("water"), lytes: merge("lytes") });
+            : cleanManual({ ...prev, ...body, supps: merge("supps"), groom: merge("groom"), water: merge("water"), lytes: merge("lytes"), reading: merge("reading") });
           await store.putManual(key, next);
           await countUses(prev.foods, next.foods);
           return next;
@@ -939,6 +940,7 @@ function keepSupplements(raw, prev) {
   if (!raw.weekly && prev.weekly) out.weekly = prev.weekly;
   if (!("hydration" in raw) && prev.hydration) out.hydration = prev.hydration;
   if (!("stepPlan" in raw) && prev.stepPlan) out.stepPlan = prev.stepPlan;
+  if (!("reading" in raw) && prev.reading) out.reading = prev.reading;
   return out;
 }
 
@@ -946,7 +948,7 @@ function cleanGoals(raw) {
   const out = { ...DEFAULT_GOALS };
   if (!raw || typeof raw !== "object") return out;
   for (const k of Object.keys(DEFAULT_GOALS)) {
-    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || k === "hydration" || k === "stepPlan" || PROFILE_KEYS.includes(k)) continue;
+    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || k === "hydration" || k === "stepPlan" || k === "reading" || PROFILE_KEYS.includes(k)) continue;
     if (typeof DEFAULT_GOALS[k] === "string") {
       if (typeof raw[k] === "string" && /^\d{2}:\d{2}$/.test(raw[k])) out[k] = raw[k];
       continue;
@@ -960,6 +962,7 @@ function cleanGoals(raw) {
   out.weekly = cleanWeeklyGoals(raw.weekly);
   out.hydration = cleanHydration(raw.hydration);
   out.stepPlan = cleanStepPlan(raw.stepPlan);
+  out.reading = cleanReading(raw.reading);
   Object.assign(out, cleanProfile(raw));
   if (out.kcalLow > out.kcalHigh) [out.kcalLow, out.kcalHigh] = [out.kcalHigh, out.kcalLow];
   return out;

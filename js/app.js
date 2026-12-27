@@ -33,6 +33,8 @@ import { hydrationOf, cleanHydration, toMl } from "./hydration.js";
 import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK } from "./hydrationview.js";
 import { withTargets, stepPlanOf, entryAt, cleanStepPlan, WEEKDAY_KEYS as STEP_WD } from "./steps.js";
 import { readStepPlanForm, stepsPct, stepsDayOf, STEPS_BACK } from "./stepsview.js";
+import { cleanReading, readingOf, cleanBook, timerMs, timerMinutes, timerText } from "./reading.js";
+import { sessionForm, bookForm, readingPct, readDayOf, READ_BACK, loadTimer } from "./readingview.js";
 import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
@@ -101,11 +103,13 @@ const ui = {
   groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, lookDay: null,
   hydDay: null, hydRange: "week", hydSettingsOpen: false,
   stepsDay: null, stepsRange: "week", stepsSettingsOpen: false,
+  readDay: null, readRange: "week", readTimer: null,
 };
 let sessionUi = {};
 try { const v = Number(localStorage.getItem("ash-health-advice-dismissed")); if (Number.isFinite(v) && v > 0) ui.adviceDismissed = v; } catch { /* fine */ }
 try { sessionUi = JSON.parse(sessionStorage.getItem(UI_KEY) || "{}") || {}; } catch { /* fresh */ }
-Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null, hydDay: null, stepsDay: null });
+Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null, hydDay: null, stepsDay: null, readDay: null });
+ui.readTimer = loadTimer(); // the reading timer lives in this browser, so it survives a reload
 const keepUi = () => {
   sessionUi = { ...ui };
   try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* fine */ }
@@ -259,6 +263,8 @@ function syncGroomNav(c = ctx()) {
   if (hy) { const p = hydPct(c); hy.textContent = p == null ? "" : `${p}%`; }
   const st = document.getElementById("stepsnav");
   if (st) { const p = stepsPct(c); st.textContent = p == null ? "" : `${p}%`; }
+  const rd = document.getElementById("readnav");
+  if (rd) { const p = readingPct(c); rd.textContent = ui.readTimer?.running ? "●" : p == null ? "" : `${p}%`; }
 }
 function syncAchievements(unseen) {
   const nav = document.getElementById("achnav");
@@ -948,6 +954,42 @@ const ACTS = {
     const next = v === 0 ? today : gAdd(cur, v);
     ui.hydDay = next >= today ? null : next < gAdd(today, -HYD_BACK) ? cur : next;
   },
+  "read-start": () => { saveTimer({ startedAt: Date.now(), acc: 0, running: true, format: lastReadFormat(), book: null }); },
+  "read-pause": () => { const t = ui.readTimer; if (t?.running) saveTimer({ ...t, acc: timerMs(t), startedAt: null, running: false }); },
+  "read-resume": () => { const t = ui.readTimer; if (t && !t.running) saveTimer({ ...t, startedAt: Date.now(), running: true }); },
+  "read-stop": () => {
+    const t = ui.readTimer;
+    if (!t) return false;
+    readDraft = { key: todayKey(), prefill: { min: timerMinutes(timerMs(t)), format: t.format, book: t.book, t: nowHM() }, fromTimer: true };
+    openPanel({ kind: "readsession" });
+    return false;
+  },
+  "read-discard": () => { if (confirm("Discard this timer without logging it?")) saveTimer(null); },
+  "read-quick": (el) => {
+    const m = Number(el.dataset.v);
+    saveSession(todayKey(), drinkId().replace(/^w/, "r"), { min: m, format: lastReadFormat(), t: nowHM() });
+    toast(`Logged ${m} minutes of reading`);
+    return false;
+  },
+  "read-edit": (el) => { readDraft = { key: el.dataset.key, id: el.dataset.v }; openPanel({ kind: "readsession" }); return false; },
+  "read-del": (el) => { saveSession(el.dataset.key, el.dataset.v, null); closePanel(); return false; },
+  "read-day": (el) => {
+    const v = Number(el.dataset.v), today = todayKey();
+    const cur = readDayOf(ctx());
+    const next = v === 0 ? today : gAdd(cur, v);
+    ui.readDay = next >= today ? null : next < gAdd(today, -READ_BACK) ? cur : next;
+  },
+  "read-range": (el) => { ui.readRange = ["month", "year"].includes(el.dataset.v) ? el.dataset.v : "week"; },
+  "book-open": (el) => { bookDraft = { id: el.dataset.v || null }; openPanel({ kind: "book" }); return false; },
+  "book-del": (el) => {
+    const b = (state.library.books || []).find((x) => x.id === el.dataset.v);
+    if (!b || !confirm(`Delete "${b.title}" from your library? Sessions logged with it keep their minutes.`)) return false;
+    state.library.books = state.library.books.filter((x) => x.id !== b.id);
+    closePanel();
+    commit(() => api.deleteItem("book", b.id));
+    if (b.cover) api.deletePhoto(b.cover).catch(() => {});
+    return false;
+  },
   "steps-day": (el) => {
     const v = Number(el.dataset.v), today = todayKey();
     const cur = stepsDayOf(ctx());
@@ -1178,7 +1220,7 @@ const dlg = document.getElementById("log");
 const form = document.getElementById("logform");
 const NUMS = ["weight", "kcal", "protein", "carbs", "fat", "fiber", "steps", "activeKcal", "exerciseMin"];
 /** Day fields edited elsewhere, which saving the day dialog leaves as they are. */
-const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType"];
+const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const APPLE_OK = ["weight", "steps", "activeKcal", "exerciseMin"];
 
 /** The dialog edits only what you logged; Apple's value for a field shows as its placeholder. */
@@ -1432,13 +1474,15 @@ function panelHtml() {
     case "groomskip": return skipForm(c, groomDraft);
     case "water": return waterForm(c, hydDraft);
     case "lytes": return lytesForm(c, hydDraft);
+    case "readsession": return sessionForm(c, readDraft);
+    case "book": return bookForm(c, bookDraft);
     default: return "";
   }
 }
 function openPanel(p) {
   panel = p;
   panelBody.innerHTML = panelHtml();
-  paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product"].includes(p.kind));
+  paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product", "book"].includes(p.kind));
   if (!paneldlg.open) paneldlg.showModal();
   const first = panelBody.querySelector("[data-focus]") || panelBody.querySelector("input:not([type=hidden]), select");
   if (first && matchMedia("(pointer: fine)").matches && p.kind !== "badge") first.focus();
@@ -1613,6 +1657,45 @@ let photoDraft = null; // { date, pose, album } for the add-photo form
 let groomDraft = null; // { id?, section?, key? } for the step editor and the skip dialog
 let productDraft = null; // { id?, category? } for the product form
 let hydDraft = null; // { key, id? } for changing a drink or logging electrolytes
+let readDraft = null; // { key, id?, prefill?, fromTimer? } for a reading session
+let bookDraft = null; // { id? } for a library title
+
+/* ── reading ───────────────────────────────────────────────────────────── */
+
+function saveTimer(t) {
+  ui.readTimer = t;
+  try { if (t) localStorage.setItem("ash-reading-timer", JSON.stringify(t)); else localStorage.removeItem("ash-reading-timer"); } catch { /* this browser only */ }
+}
+setInterval(() => {
+  if (!ui.readTimer?.running) return;
+  const txt = timerText(timerMs(ui.readTimer));
+  document.querySelectorAll("[data-reading-clock]").forEach((el) => { el.textContent = txt; });
+}, 1000);
+/** The format you read last, for new sessions. */
+function lastReadFormat() {
+  for (let i = 0; i < 30; i++) { const s = Object.values(state.days[gAdd(todayKey(), -i)]?.reading || {}).at(-1); if (s) return s.format; }
+  return "book";
+}
+/** Save a session (null removes it); a planned title you log time on becomes "currently reading". */
+function saveSession(key, id, value) {
+  leaveDemo();
+  const manual = { ...(state.raw[key]?.manual || {}) };
+  const map = { ...(manual.reading || {}) };
+  if (value == null) delete map[id]; else map[id] = value;
+  if (Object.keys(map).length) manual.reading = map; else delete manual.reading;
+  setDay(key, manual);
+  commit(() => api.patchDay(key, { reading: { [id]: value } }));
+  const b = value?.book && (state.library.books || []).find((x) => x.id === value.book);
+  if (b && (b.status === "planned" || !b.started)) saveBook({ ...b, status: b.status === "planned" ? "reading" : b.status, started: b.started || key });
+}
+function saveBook(b) {
+  const clean = cleanBook(b);
+  if (!clean) return null;
+  const list = state.library.books || [];
+  state.library.books = list.some((x) => x.id === clean.id) ? list.map((x) => (x.id === clean.id ? clean : x)) : [...list, clean];
+  commit(() => api.putItem("book", clean));
+  return clean;
+}
 
 /* ── hydration ─────────────────────────────────────────────────────────── */
 
@@ -2105,6 +2188,63 @@ const FORMS = {
     closePanel();
     saveBody(key, { meas: Object.keys(meas).length ? meas : null, bodyFat, bodyFatMethod: bodyFat == null ? null : f.elements.bodyFatMethod.value });
     toast(`Saved for ${fmtDay(key)}`);
+  },
+  readlog(f) {
+    const min = Math.round(Number(f.elements.min.value));
+    if (!(min >= 1)) return;
+    const key = f.dataset.key;
+    const e = { min, format: f.elements.format.value, t: key === todayKey() ? nowHM() : undefined };
+    if (f.elements.book.value) e.book = f.elements.book.value;
+    saveSession(key, drinkId().replace(/^w/, "r"), e);
+    f.reset();
+    toast(`Logged ${min} minutes`);
+  },
+  readsession(f) {
+    const el = f.elements;
+    const min = Math.round(Number(el.min.value));
+    if (!(min >= 1)) return;
+    const e = { min, format: el.format.value };
+    if (el.book.value) e.book = el.book.value;
+    if (el.t.value) e.t = el.t.value;
+    if (el.note.value.trim()) e.note = el.note.value.trim().slice(0, 300);
+    saveSession(f.dataset.key, f.dataset.id || drinkId().replace(/^w/, "r"), e);
+    if (readDraft?.fromTimer) saveTimer(null);
+    closePanel();
+    toast("Session saved");
+  },
+  async book(f) {
+    const el = f.elements;
+    const old = f.dataset.id ? (state.library.books || []).find((x) => x.id === f.dataset.id) : null;
+    const btn = f.querySelector("[data-book-save]"), err = f.querySelector("[data-book-err]");
+    let cover = old?.cover;
+    try {
+      const file = el.cover.files[0];
+      if (file) {
+        btn.disabled = true; btn.textContent = "Saving…";
+        const { data, width, height } = await shrinkPhoto(file, 600);
+        const r = await api.addPhoto({ date: todayKey(), pose: "cover", data, width, height });
+        if (old?.cover) api.deletePhoto(old.cover).catch(() => {});
+        cover = r.photo.id;
+      } else if (el.nocover?.checked && old?.cover) { api.deletePhoto(old.cover).catch(() => {}); cover = undefined; }
+    } catch (e) {
+      err.textContent = `Couldn't save the cover: ${e.message}`; err.hidden = false; btn.disabled = false; btn.textContent = "Save";
+      return;
+    }
+    leaveDemo();
+    const b = saveBook({
+      ...(old || {}), id: old?.id, title: el.title.value, author: el.author.value, format: el.format.value, status: el.status.value,
+      position: el.position.value, started: el.started.value, finished: el.finished.value || (el.status.value === "completed" && !old?.finished ? todayKey() : ""),
+      rating: el.rating.value, notes: el.notes.value, quotes: el.quotes.value.split("\n"), cover,
+    });
+    if (b) { closePanel(); toast("Saved to your library"); }
+  },
+  readset(f) {
+    const pick = f.querySelector("input[name=target]:checked")?.value;
+    const target = pick === "custom" ? Math.round(Number(f.elements.custom.value)) : Number(pick);
+    const next = cleanReading({ target: target > 0 ? target : readingOf(state.goals).target, reminder: { on: f.elements.remind.checked, time: f.elements.time.value } });
+    state.goals = { ...state.goals, reading: next };
+    const { plan, ...send } = state.goals;
+    commit(() => api.putGoals(send)).then(() => flash("#read-settings", "Saved"));
   },
   stepscustom(f) {
     const v = Math.round(Number(f.elements.target.value));

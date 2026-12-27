@@ -36,6 +36,7 @@ import { groomingPage } from "./groomview.js";
 import { hydrationPage, hydrationCard } from "./hydrationview.js";
 import { stepTarget } from "./steps.js";
 import { stepsPage, stepsTodayCard } from "./stepsview.js";
+import { readingPage, readingTodayCard } from "./readingview.js";
 import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueOn, taken, suppCount, suppLabel } from "./supplements.js";
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
@@ -1571,7 +1572,7 @@ export const PAGES = {
     title: "Today",
     render: (ctx) => `${pageHeader(ctx, "Today")}${demoBanner(ctx)}${reviewNudge(ctx)}
       <div class="grid top">${scoreCard(ctx)}<div class="topright">${nextUnlockCard(ctx)}${supplementsCard(ctx)}${statCards(ctx)}</div></div>
-      <div class="grid cppair">${hydrationCard(ctx)}${stepsTodayCard(ctx)}</div>
+      <div class="grid cppair">${hydrationCard(ctx)}${stepsTodayCard(ctx)}${readingTodayCard(ctx)}</div>
       ${weeklyGoalsCard(ctx)}
       ${recoveryToday(ctx)}
       <div class="grid three">${calorieCard(ctx)}${macroCard(ctx)}${todayVsAvg(ctx)}</div>
@@ -1619,6 +1620,10 @@ export const PAGES = {
       <div class="grid wide-right">${exerciseWeeksCard(ctx)}${workoutMixCard(ctx)}</div>
       ${activityCalendar(ctx)}
       <div class="grid narrow-left">${stepsCard(ctx)}${recentWorkouts(ctx) || `<section class="card"><h2>Recent workouts <button type="button" class="btn sm addw" data-act="workout-open" data-key="${ctx.today}">+ Add workout</button></h2><div class="nodata">No workouts synced yet.</div></section>`}</div>`,
+  },
+  reading: {
+    title: "Reading",
+    render: (ctx) => `${pageHeader(ctx, "Reading", false)}${demoBanner(ctx)}${readingPage(ctx)}`,
   },
   steps: {
     title: "Steps",

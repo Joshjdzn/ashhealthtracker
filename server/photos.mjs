@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 // Body photos (Weight page) and appearance photos (Grooming page) share one private store.
 export const BODY_POSES = ["front", "side", "back"];
 export const LOOK_POSES = ["face", "left", "right", "skin", "teeth", "hair"];
-export const POSES = [...BODY_POSES, ...LOOK_POSES];
+export const POSES = [...BODY_POSES, ...LOOK_POSES, "cover"]; // "cover": a book cover for the reading library
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 export const MAX_PHOTOS = 1000;
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;

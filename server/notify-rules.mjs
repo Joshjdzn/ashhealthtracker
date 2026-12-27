@@ -32,6 +32,7 @@ import { DEFAULT_WEEK_START, getWeekStart, setWeekStart } from "../js/week.js";
 import { weeklyGoals, isMet, weeklyValueText } from "../js/weekgoals.js";
 import { hydrationOf, hydrationDay, volText } from "../js/hydration.js";
 import { stepPlanOf, stepsDay } from "../js/steps.js";
+import { readingOf, readingDay, minText } from "../js/reading.js";
 import { clock12 } from "../js/checkpoints.js";
 
 const H = 3600_000;
@@ -135,6 +136,16 @@ export const RULES = [
           n.emit({ type: "reminder.steps", category: "fitness", priority: "reminder", key, title: `Step check · ${clock12(p.t)}`, body: `${d.current.toLocaleString("en-US")} steps so far; the ${clock12(p.t)} checkpoint is ${p.amount.toLocaleString("en-US")}. A ${walk}-minute walk when it suits — no need to make it all up at once.`, link: "#/steps" });
         }
       }
+    },
+  },
+  {
+    // Optional (Reading → Settings): once in the evening if today's reading isn't done yet; gone once it is.
+    id: "reminder.reading", category: "insights",
+    run({ days, today, min, g }, n) {
+      const r = readingOf(g), key = `rem:reading:${today}`;
+      const d = readingDay(days[today], g, today);
+      if (!r.reminder.on || d.met) return n.cancel(key);
+      if (min >= hm(r.reminder.time)) n.emit({ type: "reminder.reading", category: "insights", priority: "reminder", key, title: "A few pages tonight?", body: d.min ? `${minText(d.min)} read so far — ${minText(d.left)} to your ${minText(d.target)}. Any format counts.` : `Your ${minText(d.target)} of reading — a book, e-book, manga, comics or an audiobook all count.`, link: "#/reading" });
     },
   },
   {

@@ -26,7 +26,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 export const DATA_META = ["goals", "prefs", "trainingPlan", "grooming", "productsSeeded", "achievementTiers", "achievementCatalog", "achievementLedger", "lastSync", "fieldsSeen", "schema", "notifySettings", "recipesSeeded"];
-export const DATA_ITEMS = ["food", "meal", "reward", "recipe", "combo", "product"];
+export const DATA_ITEMS = ["food", "meal", "reward", "recipe", "combo", "product", "book"];
 export const EVERY_HOURS = [0, 1, 3, 6, 12, 24];
 export const DEFAULT_EVERY = 3;
 
@@ -63,7 +63,7 @@ export function toExport(p, takenAt) {
     format: "ash-health/backup-1", takenAt,
     days: p.days, goals: p.meta?.goals ?? undefined, plan: p.meta?.trainingPlan ?? null, prefs: p.meta?.prefs ?? undefined,
     grooming: p.meta?.grooming ?? null,
-    library: { foods: p.items?.food || [], meals: p.items?.meal || [], rewards: p.items?.reward || [], recipes: p.items?.recipe || [], combos: p.items?.combo || [], products: p.items?.product || [] },
+    library: { foods: p.items?.food || [], meals: p.items?.meal || [], rewards: p.items?.reward || [], recipes: p.items?.recipe || [], combos: p.items?.combo || [], products: p.items?.product || [], books: p.items?.book || [] },
     achievements: { tiers: p.meta?.achievementTiers ?? {}, ledger: p.meta?.achievementLedger ?? null },
   };
 }
