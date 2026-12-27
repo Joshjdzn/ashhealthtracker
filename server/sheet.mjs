@@ -19,6 +19,7 @@ import { DEFAULT_SUPPLEMENTS, dueOn, taken, suppLabel, periodsOf, isTaking } fro
 import { MUSCLES } from "../js/liftstats.js";
 import { MEASURE_LABEL, BF_LABEL } from "../js/bodycomp.js";
 import { weeklyGoalsOf } from "../js/weekgoals.js";
+import { hydrationOf, intakeOf, lytesOf } from "../js/hydration.js";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SOURCE = { verified: "Verified", database: "Database", estimate: "Estimated (AI)", custom: "Custom", placeholder: "Placeholder" };
@@ -64,6 +65,7 @@ export function sheetTables(doc) {
       (d.lifts || []).map((l) => l.exercise).join(", "),
       took.join(", "), skipped.join(", "),
       ...MEASURES.map((m) => d.meas?.[m] ?? ""), d.bodyFat ?? "", d.bodyFat != null ? BF_LABEL[d.bodyFatMethod] || d.bodyFatMethod || "" : "",
+      intakeOf(d) ?? "", lytesOf(d) || "", d.dayType || "",
     ];
   });
 
@@ -109,8 +111,10 @@ export function sheetTables(doc) {
 
   const settings = [
     ["Goals", "", ""],
-    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly"].includes(k)).map((k) => ["", k, g[k]]),
+    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly", "hydration"].includes(k)).map((k) => ["", k, g[k]]),
     ["", "Counted in the daily score", (g.tracked || []).filter((id) => GOAL_IDS.includes(id)).map((id) => METRICS[id].label).join(", ")],
+    ["Hydration", "", ""],
+    ...(() => { const h = hydrationOf(g); return [["", "Training-day target", `${h.targets.training} ml`], ["", "Rest-day target", `${h.targets.rest} ml`], ["", "Training checkpoints", h.checkpoints.training.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Rest checkpoints", h.checkpoints.rest.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Reminders", h.reminders ? "On" : "Off"]]; })(),
     ["Weekly goals", "", ""],
     ...weeklyGoalsOf(g).map((w) => ["", w.label, `${w.on ? "On" : "Off"} · ${w.target} ${w.per}, give or take ${w.margin}${w.custom ? "" : " (from your daily targets)"}`]),
     ["Supplements", "", ""],
@@ -125,7 +129,7 @@ export function sheetTables(doc) {
   return {
     Days: table(["Date", "Day", "Goals hit", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Fiber (g)", "Food log", "Diary entries",
       "Weight (lb)", "Steps", "Active kcal", "Exercise (min)", "Bedtime", "Woke", "Sleep (h)", "Worked out", "Apple workouts", "Lifts", "Supplements taken", "Supplements skipped",
-      ...MEASURES.map((m) => `${MEASURE_LABEL[m]} (in)`), "Body fat (%)", "Body fat from"], dayRows),
+      ...MEASURES.map((m) => `${MEASURE_LABEL[m]} (in)`), "Body fat (%)", "Body fat from", "Water (ml)", "Electrolytes", "Day type"], dayRows),
     "Food diary": table(["Date", "Meal", "Time", "Food", "Brand", "Amount", "Calories", "Protein (g)", "Carbs (g)", "Fat (g)", "Fiber (g)", "Numbers from", "From meal", "Notes"], foodRows),
     Lifts: table(["Date", "Exercise", "Set", "Reps", "Weight", "Unit", "Notes"], liftRows),
     Workouts: table(["Date", "Type", "Start", "End", "Minutes", "Calories", "Distance", "Avg HR", "Max HR"], workoutRows),

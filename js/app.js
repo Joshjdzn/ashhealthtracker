@@ -29,6 +29,8 @@ import { navyBodyFat } from "./profile.js";
 import { cleanWeeklyGoals } from "./weekgoals.js";
 import { withSched, pauseItem, resumeItem, removeItem, moveItem, newItemId, currentSched, cleanProduct, isOffNow, cleanRoutine, addDays as gAdd, LOOK_FIELDS, UNLOCK_WINDOW } from "./grooming.js";
 import { itemForm, productForm, skipForm, groomLeft, routineOf, groomDayOf, GROOM_BACK } from "./groomview.js";
+import { hydrationOf, cleanHydration, toMl } from "./hydration.js";
+import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK } from "./hydrationview.js";
 import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
@@ -95,11 +97,12 @@ const ui = {
   weightRange: "90", trendMetric: "calories", trendRange: 30, sleepN: 7,
   heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
   groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, lookDay: null,
+  hydDay: null, hydRange: "week", hydSettingsOpen: false,
 };
 let sessionUi = {};
 try { const v = Number(localStorage.getItem("ash-health-advice-dismissed")); if (Number.isFinite(v) && v > 0) ui.adviceDismissed = v; } catch { /* fine */ }
 try { sessionUi = JSON.parse(sessionStorage.getItem(UI_KEY) || "{}") || {}; } catch { /* fresh */ }
-Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null });
+Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null, hydDay: null });
 const keepUi = () => {
   sessionUi = { ...ui };
   try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* fine */ }
@@ -248,9 +251,9 @@ let shownUnlocks = [];
 /** Steps left in today's grooming routine, on the rail. */
 function syncGroomNav(c = ctx()) {
   const el = document.getElementById("groomnav");
-  if (!el) return;
-  const left = groomLeft(c);
-  el.textContent = left ? `${left} left` : "";
+  if (el) { const left = groomLeft(c); el.textContent = left ? `${left} left` : ""; }
+  const hy = document.getElementById("hydnav");
+  if (hy) { const p = hydPct(c); hy.textContent = p == null ? "" : `${p}%`; }
 }
 function syncAchievements(unseen) {
   const nav = document.getElementById("achnav");
@@ -911,6 +914,38 @@ const ACTS = {
     return false;
   },
 
+  /* hydration */
+  "water-add": (el) => {
+    const key = el.dataset.key || todayKey();
+    const ml = Math.round(Number(el.dataset.ml));
+    if (!(ml > 0)) return false;
+    saveDrink(key, "water", drinkId(), { t: key === todayKey() ? nowHM() : "12:00", ml });
+    const unit = hydrationOf(state.goals).unit;
+    toast(`Added ${unit === "oz" ? `${Math.round(ml / 29.5735)} fl oz` : `${ml} ml`}`);
+    return false;
+  },
+  "water-edit": (el) => { hydDraft = { key: el.dataset.key, id: el.dataset.v }; openPanel({ kind: "water" }); return false; },
+  "water-del": (el) => { saveDrink(el.dataset.key, "water", el.dataset.v, null); closePanel(); return false; },
+  "lytes-open": (el) => { hydDraft = { key: el.dataset.key || todayKey(), id: el.dataset.v || null }; openPanel({ kind: "lytes" }); return false; },
+  "lytes-del": (el) => { saveDrink(el.dataset.key, "lytes", el.dataset.v, null); closePanel(); return false; },
+  "daytype-set": (el) => {
+    const key = el.dataset.key, v = el.dataset.v || null;
+    leaveDemo();
+    const manual = { ...(state.raw[key]?.manual || {}) };
+    if (v) manual.dayType = v; else delete manual.dayType;
+    setDay(key, manual);
+    commit(() => api.patchDay(key, { dayType: v }));
+    return false;
+  },
+  "hyd-day": (el) => {
+    const v = Number(el.dataset.v), today = todayKey();
+    const cur = hydDayOf(ctx());
+    const next = v === 0 ? today : gAdd(cur, v);
+    ui.hydDay = next >= today ? null : next < gAdd(today, -HYD_BACK) ? cur : next;
+  },
+  "hyd-range": (el) => { ui.hydRange = el.dataset.v === "month" ? "month" : "week"; },
+  "hyd-settings": () => { ui.hydSettingsOpen = !ui.hydSettingsOpen; },
+
   /* supplements */
   "supp-toggle": (el) => {
     const key = el.dataset.key, id = el.dataset.v;
@@ -1128,7 +1163,7 @@ const dlg = document.getElementById("log");
 const form = document.getElementById("logform");
 const NUMS = ["weight", "kcal", "protein", "carbs", "fat", "fiber", "steps", "activeKcal", "exerciseMin"];
 /** Day fields edited elsewhere, which saving the day dialog leaves as they are. */
-const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look"];
+const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType"];
 const APPLE_OK = ["weight", "steps", "activeKcal", "exerciseMin"];
 
 /** The dialog edits only what you logged; Apple's value for a field shows as its placeholder. */
@@ -1380,6 +1415,8 @@ function panelHtml() {
     case "groomitem": return itemForm(c, groomDraft);
     case "product": return productForm(c, productDraft);
     case "groomskip": return skipForm(c, groomDraft);
+    case "water": return waterForm(c, hydDraft);
+    case "lytes": return lytesForm(c, hydDraft);
     default: return "";
   }
 }
@@ -1560,6 +1597,21 @@ view.addEventListener("input", (e) => {
 let photoDraft = null; // { date, pose, album } for the add-photo form
 let groomDraft = null; // { id?, section?, key? } for the step editor and the skip dialog
 let productDraft = null; // { id?, category? } for the product form
+let hydDraft = null; // { key, id? } for changing a drink or logging electrolytes
+
+/* ── hydration ─────────────────────────────────────────────────────────── */
+
+/** Change one drink or electrolyte entry on a day (null removes it), here and on the server. */
+function saveDrink(key, field, id, value) {
+  leaveDemo();
+  const manual = { ...(state.raw[key]?.manual || {}) };
+  const map = { ...(manual[field] || {}) };
+  if (value == null) delete map[id]; else map[id] = value;
+  if (Object.keys(map).length) manual[field] = map; else delete manual[field];
+  setDay(key, manual);
+  commit(() => api.patchDay(key, { [field]: { [id]: value } }));
+}
+const drinkId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /* ── grooming ──────────────────────────────────────────────────────────── */
 
@@ -2020,6 +2072,41 @@ const FORMS = {
     closePanel();
     saveBody(key, { meas: Object.keys(meas).length ? meas : null, bodyFat, bodyFatMethod: bodyFat == null ? null : f.elements.bodyFatMethod.value });
     toast(`Saved for ${fmtDay(key)}`);
+  },
+  watercustom(f) {
+    const key = f.dataset.key;
+    const unit = hydrationOf(state.goals).unit;
+    const ml = Math.round(toMl(f.elements.amount.value, unit));
+    if (!(ml > 0)) return;
+    const t = f.elements.t.value || (key === todayKey() ? nowHM() : "12:00");
+    saveDrink(key, "water", drinkId(), { t, ml });
+    f.reset();
+  },
+  wateredit(f) {
+    const unit = hydrationOf(state.goals).unit;
+    const ml = Math.round(toMl(f.elements.amount.value, unit));
+    if (!(ml > 0) || !f.elements.t.value) return;
+    saveDrink(f.dataset.key, "water", f.dataset.id, { t: f.elements.t.value, ml });
+    closePanel();
+  },
+  lytes(f) {
+    const key = f.dataset.key;
+    const unit = hydrationOf(state.goals).unit;
+    const el = f.elements;
+    const e = { t: el.t.value || (key === todayKey() ? nowHM() : "12:00"), n: Number(el.n.value) || 1 };
+    if (el.name.value.trim()) e.name = el.name.value.trim().slice(0, 40);
+    if (Number(el.mg.value) > 0) e.mg = Math.round(Number(el.mg.value));
+    if (Number(el.ml.value) > 0) e.ml = Math.round(toMl(el.ml.value, unit));
+    saveDrink(key, "lytes", f.dataset.id || drinkId(), e);
+    closePanel();
+    toast("Electrolytes logged");
+  },
+  hydration(f) {
+    const next = cleanHydration(readHydrationForm(f, hydrationOf(state.goals)));
+    if (!next) return;
+    state.goals = { ...state.goals, hydration: next };
+    const { plan, ...send } = state.goals;
+    commit(() => api.putGoals(send)).then(() => flash("#hyd-settings", "Saved"));
   },
   groomskip(f) {
     saveGroom(f.dataset.key, f.dataset.id, { skip: f.elements.reason.value.trim().slice(0, 120) });

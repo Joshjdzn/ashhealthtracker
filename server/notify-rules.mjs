@@ -30,6 +30,8 @@ import { readiness, readinessAdvice } from "../js/readiness.js";
 import { hm, localNow } from "./notify.mjs";
 import { DEFAULT_WEEK_START, getWeekStart, setWeekStart } from "../js/week.js";
 import { weeklyGoals, isMet, weeklyValueText } from "../js/weekgoals.js";
+import { hydrationOf, hydrationDay, volText } from "../js/hydration.js";
+import { clock12 } from "../js/checkpoints.js";
 
 const H = 3600_000;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -99,6 +101,22 @@ export const RULES = [
       if (!r.on || min < hm(r.time)) return;
       if (p === "rest") n.emit({ type: "reminder.rest", category: "fitness", priority: "reminder", key, title: "Planned rest day", body: "Rest is part of the plan — it counts toward your week.", link: "#/fitness" });
       else n.emit({ type: "reminder.workout", category: "fitness", priority: "reminder", key, title: `Today's plan: ${PLAN_LABELS[p]}${["push", "pull", "legs"].includes(p) ? " day" : ""}`, body: "Nothing logged yet today. Already trained? Log it and this goes away.", link: "#/fitness" });
+    },
+  },
+  {
+    // Optional (Hydration → Settings): a nudge at a checkpoint you haven't reached yet, for 45
+    // minutes after it — never later, never to make up a gap, and gone once you've reached it.
+    id: "reminder.water", category: "nutrition",
+    run({ days, today, min, g }, n) {
+      const h = hydrationOf(g);
+      const d = hydrationDay(days[today], g, today, { isToday: true, min });
+      for (const p of d.points) {
+        const key = `rem:water:${today}:${p.at}`;
+        if (!h.reminders || d.current >= p.amount || d.met) { n.cancel(key); continue; }
+        if (min >= p.t && min < p.t + 45) {
+          n.emit({ type: "reminder.water", category: "nutrition", priority: "reminder", key, title: `Hydration check · ${clock12(p.t)}`, body: `${volText(d.current, h.unit)} so far; the ${clock12(p.t)} checkpoint is ${volText(p.amount, h.unit)}. A glass now and steady sips from here — no need to catch up all at once.`, link: "#/hydration" });
+        }
+      }
     },
   },
   {

@@ -2279,3 +2279,81 @@ form[data-start]:not([data-start="date"]) .gstart-date { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .gtop-bar span, .gbar span, .gs-bar span, .gc-bar span, .gchev svg, .gchk { transition: none; }
 }
+
+/* ── checkpoints (hydration, and steps) ────────────────────────────────────
+   One panel for both: the number, a bar with the checkpoints as ticks and a
+   notch where the schedule is now, the checkpoints as chips, and one line of
+   guidance. Behind is amber, never red; a passed checkpoint is just quiet.  */
+.grid.cppair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.cpanel { display: flex; flex-direction: column; gap: 12px; }
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cp-head h2 { margin: 0; }
+.cp-hr { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cp-pill { font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--raised); color: var(--ink3); white-space: nowrap; }
+.cp-pill.done, .cp-pill.ahead, .cp-pill.on { background: rgba(86,201,144,.14); color: var(--ok); }
+.cp-pill.behind { background: rgba(238,154,85,.14); color: var(--warn); }
+.cp-num { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.cp-num b { font-family: var(--display); font-size: 34px; letter-spacing: -0.04em; color: var(--ink); }
+.cpanel.compact .cp-num b { font-size: 30px; }
+.cp-num span { color: var(--ink3); font-size: 13px; }
+.cp-bar { position: relative; height: 12px; border-radius: 6px; background: var(--grid); }
+.cp-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: var(--c); transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.cp-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: #4A4A54; z-index: 1; }
+.cp-tick.on { background: rgba(255,255,255,.7); }
+.cp-now { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--shell); box-shadow: 0 0 0 2px var(--ink2); z-index: 2; }
+.cp-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; }
+.cp-chips li { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; background: var(--sunk); font-size: 11.5px; color: var(--ink3); }
+.cp-chips li b { font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.cp-chips li.on { background: color-mix(in srgb, var(--c) 14%, var(--sunk)); }
+.cp-chips li.on b { color: var(--ink); }
+.cp-chips li.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
+.cp-chips li.past b { color: var(--dim); }
+.cp-guide { margin: 0; color: var(--ink2); font-size: 13.5px; line-height: 1.5; }
+.cp-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink3); }
+
+/* hydration */
+.hq { display: flex; flex-wrap: wrap; gap: 6px; }
+.hqb { border: 0; border-radius: 999px; padding: 9px 14px; font: 700 13px var(--ui); cursor: pointer; background: color-mix(in srgb, var(--c) 16%, var(--sunk)); color: var(--ink); transition: transform .1s ease, background .15s ease; }
+.hqb:hover { background: color-mix(in srgb, var(--c) 26%, var(--sunk)); }
+.hqb:active { transform: scale(.96); }
+.hqb.bottle { background: var(--sunk); color: var(--ink2); }
+.hcustom { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.hcustom .field { flex: 1 1 130px; }
+.hday { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink3); }
+.hlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.hrow { width: 100%; display: grid; grid-template-columns: 74px auto minmax(0, 1fr); align-items: baseline; gap: 10px; border: 0; background: var(--sunk); color: var(--ink); font: inherit; text-align: left; padding: 9px 12px; border-radius: 12px; cursor: pointer; }
+.hrow:hover { background: var(--raised); }
+.hrow .ht { color: var(--ink3); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.hrow b { font-variant-numeric: tabular-nums; }
+.hrow em { font-style: normal; color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrow.lytes b { color: #B5D86A; }
+.hstat-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.hstat-cells > div { background: var(--sunk); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.hstat-cells span { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3); font-weight: 700; }
+.hstat-cells b { font-family: var(--display); font-size: 20px; letter-spacing: -0.02em; }
+.hstat-cells em { font-style: normal; color: var(--dim); font-size: 12px; }
+.hbars { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; height: 120px; align-items: end; }
+.hbars.month { gap: 3px; }
+.hb { height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; position: relative; }
+.hb::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(100% - 18px); border-top: 1px dashed var(--line); pointer-events: none; }
+.hb span { display: block; width: 70%; max-width: 30px; background: #5CC8F0; opacity: .55; border-radius: 6px 6px 3px 3px; min-height: 0; max-height: calc(100% - 18px); }
+.hb.met span { opacity: .95; }
+.hb.future span { display: none; }
+.hb em { font-style: normal; font-size: 10px; color: var(--dim); height: 14px; }
+.hcps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.hcp { background: var(--sunk); border-radius: var(--r2); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.hcp > b { font-size: 13.5px; margin: 0 2px 2px; }
+.hcp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.hcp .field .inp, .hbottles .field .inp { background: var(--raised); }
+.hbottles { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 6px; margin-bottom: 14px; }
+.hsettings label.tab { display: inline-block; }
+.hsettings label.tab:has(input:checked) { background: var(--yellow); color: #101012; font-weight: 700; }
+
+@media (max-width: 860px) {
+  .hstat-cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hcps { grid-template-columns: minmax(0, 1fr); }
+  .hrow { grid-template-columns: 66px auto minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-fill { transition: none; }
+}

@@ -24,6 +24,7 @@
 import { dayFood, MEAL_IDS, UNIT_IDS } from "./nutrition.js";
 import { cleanSupps } from "./supplements.js";
 import { cleanGroomDay, cleanLook } from "./grooming.js";
+import { cleanWaterDay, cleanLytesDay, cleanDayType } from "./hydration.js";
 
 /**
  * For each metric, the buckets it may be read from, in priority order.
@@ -78,6 +79,7 @@ export function resolveDay(raw, key) {
     src: {}, foods: food.entries, food, lifts: Array.isArray(manual.lifts) ? manual.lifts : [], supps: cleanSupps(manual.supps) || {},
     meas: cleanMeasures(manual.meas) || null, checkin: cleanCheckin(manual.checkin) || null,
     groom: cleanGroomDay(manual.groom), look: cleanLook(manual.look),
+    water: cleanWaterDay(manual.water), lytes: cleanLytesDay(manual.lytes), dayType: cleanDayType(manual.dayType),
   };
   if (key) d.key = key;
   for (const [field, from] of Object.entries(RULES)) {
@@ -372,6 +374,12 @@ export function cleanManual(raw) {
   if (groom) d.groom = groom;
   const look = cleanLook(raw?.look);
   if (look) d.look = look;
+  const water = cleanWaterDay(raw?.water);
+  if (water) d.water = water;
+  const lytes = cleanLytesDay(raw?.lytes);
+  if (lytes) d.lytes = lytes;
+  const dayType = cleanDayType(raw?.dayType);
+  if (dayType) d.dayType = dayType;
   if (d.bodyFat === undefined) delete d.bodyFatMethod;
   return d;
 }

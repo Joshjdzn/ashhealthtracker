@@ -1,0 +1,202 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Hydration: how much you've drunk against the day's target and its
+   checkpoints. Pure functions, shared by the browser and the server.
+
+   Where things live
+     settings  goals.hydration (see DEFAULT_HYDRATION; null = the defaults)
+     a day     manual.water: { [id]: { t: "HH:MM", ml } }
+               manual.lytes: { [id]: { t, n (servings), name?, mg? (sodium), ml? } }
+               manual.dayType: "training" | "rest" — your override for the day,
+               shared with step tracking
+   Everything is stored in millilitres; fl oz is only how it's shown.
+
+   Training or rest: your override, else a workout logged that day, else
+   the training plan (Settings → Training), else rest.
+
+   Nothing here rewards drinking more: beyond the target counts the same
+   as reaching it, checkpoints are guidance (checkpoints.js), and a gap is
+   never to be made up quickly — suggestions are capped at MAX_ML_PER_HOUR.
+   ────────────────────────────────────────────────────────────────────────── */
+import { plannedFor } from "./training.js";
+import { TIME_RE, sortPoints, standing, catchUp, toMin } from "./checkpoints.js";
+
+export const ML_PER_OZ = 29.5735;
+export const QUICK_ML = [250, 500, 750, 1000];
+export const QUICK_OZ = [8, 16, 24, 32];
+export const DAY_TYPES = ["training", "rest"];
+/** The fastest pace any suggestion will ever ask for. Well under what the body handles comfortably. */
+export const MAX_ML_PER_HOUR = 500;
+
+const cp = (pairs) => pairs.map(([at, amount]) => ({ at, amount }));
+export const DEFAULT_HYDRATION = {
+  unit: "ml",
+  targets: { training: 3500, rest: 2750 },
+  checkpoints: {
+    training: cp([["10:30", 500], ["12:00", 1000], ["14:00", 1500], ["16:35", 2500], ["19:00", 3000], ["22:00", 3500]]),
+    rest: cp([["10:30", 500], ["12:00", 1000], ["14:00", 1250], ["16:35", 1750], ["19:00", 2250], ["22:00", 2750]]),
+  },
+  bottles: [{ id: "bottle", name: "Water bottle", ml: 750 }],
+  lytesTarget: 0, // servings a day; 0 = just track them
+  reminders: false,
+};
+
+/* ── settings ──────────────────────────────────────────────────────────── */
+
+const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+const num = (v, lo, hi) => { const n = Number(v); return v !== "" && v != null && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
+const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+
+function cleanPoints(list, max) {
+  if (!Array.isArray(list)) return null;
+  const seen = new Set();
+  const out = list.filter((p) => p && TIME_RE.test(p.at) && num(p.amount, 1, max) != null && !seen.has(p.at) && seen.add(p.at))
+    .map((p) => ({ at: p.at, amount: Math.round(Number(p.amount)) })).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 12);
+  return out.length ? out : null;
+}
+
+/** Your hydration settings, checked; anything missing or unusable falls back to the default. */
+export function cleanHydration(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const d = DEFAULT_HYDRATION;
+  const out = {
+    unit: raw.unit === "oz" ? "oz" : "ml",
+    targets: {
+      training: Math.round(num(raw.targets?.training, 250, 10000) ?? d.targets.training),
+      rest: Math.round(num(raw.targets?.rest, 250, 10000) ?? d.targets.rest),
+    },
+    checkpoints: {
+      training: cleanPoints(raw.checkpoints?.training, 10000) || d.checkpoints.training,
+      rest: cleanPoints(raw.checkpoints?.rest, 10000) || d.checkpoints.rest,
+    },
+    bottles: (Array.isArray(raw.bottles) ? raw.bottles : d.bottles)
+      .filter((b) => b && ID_RE.test(b.id || "") && str(b.name, 40) && num(b.ml, 30, 5000) != null).slice(0, 8)
+      .map((b) => ({ id: b.id, name: str(b.name, 40), ml: Math.round(Number(b.ml)) })),
+    lytesTarget: Math.round(num(raw.lytesTarget, 0, 20) ?? 0),
+    reminders: raw.reminders === true,
+  };
+  return out;
+}
+
+/** The settings in force: yours, or the defaults. */
+export const hydrationOf = (g) => (g?.hydration ? { ...DEFAULT_HYDRATION, ...g.hydration } : DEFAULT_HYDRATION);
+
+/* ── a day's entries ───────────────────────────────────────────────────── */
+
+/** Water entries for a day, checked: { [id]: { t, ml } }. */
+export function cleanWaterDay(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [id, e] of Object.entries(raw).slice(0, 200)) {
+    if (!ID_RE.test(id) || !e || typeof e !== "object" || !TIME_RE.test(e.t || "")) continue;
+    const ml = num(e.ml, 1, 5000);
+    if (ml != null) out[id] = { t: e.t, ml: Math.round(ml) };
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Electrolyte entries for a day: servings, and optionally a name, sodium (mg) and the fluid they came in. */
+export function cleanLytesDay(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [id, e] of Object.entries(raw).slice(0, 50)) {
+    if (!ID_RE.test(id) || !e || typeof e !== "object" || !TIME_RE.test(e.t || "")) continue;
+    const n = num(e.n, 0.25, 20);
+    if (n == null) continue;
+    const x = { t: e.t, n: Math.round(n * 4) / 4 };
+    const name = str(e.name, 40);
+    if (name) x.name = name;
+    const mg = num(e.mg, 1, 10000);
+    if (mg != null) x.mg = Math.round(mg);
+    const ml = num(e.ml, 1, 5000);
+    if (ml != null) x.ml = Math.round(ml);
+    out[id] = x;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+export const cleanDayType = (v) => (DAY_TYPES.includes(v) ? v : null);
+
+/** Entries as lists, by time. */
+export const entriesOf = (map) => Object.entries(map || {}).map(([id, e]) => ({ id, ...e })).sort((a, b) => a.t.localeCompare(b.t) || a.id.localeCompare(b.id));
+
+/** Fluid drunk in a day (water plus whatever electrolytes came in). Null when nothing's logged. */
+export function intakeOf(day) {
+  const w = entriesOf(day?.water), l = entriesOf(day?.lytes);
+  if (!w.length && !l.length) return null;
+  return w.reduce((s, e) => s + e.ml, 0) + l.reduce((s, e) => s + (e.ml || 0), 0);
+}
+export const lytesOf = (day) => entriesOf(day?.lytes).reduce((s, e) => s + e.n, 0);
+
+/** Training or rest, and why. */
+export function dayTypeOf(day, g, k) {
+  if (day?.dayType) return { type: day.dayType, why: "override" };
+  if (day?.workout === true) return { type: "training", why: "workout" };
+  const p = plannedFor(g?.plan, k);
+  if (p) return { type: p === "rest" ? "rest" : "training", why: "plan" };
+  return { type: "rest", why: "default" };
+}
+
+/* ── the day ───────────────────────────────────────────────────────────── */
+
+/**
+ * The day's hydration. Today also carries where you stand against the
+ * checkpoints (`min` is minutes into the day) and, if behind, a gentle pace.
+ */
+export function hydrationDay(day, g, k, { isToday = false, min = 0 } = {}) {
+  const h = hydrationOf(g);
+  const dt = dayTypeOf(day, g, k);
+  const target = h.targets[dt.type];
+  const points = sortPoints(h.checkpoints[dt.type]);
+  const logged = intakeOf(day);
+  const current = logged ?? 0;
+  const out = {
+    key: k, type: dt.type, why: dt.why, target, points, current, logged: logged != null,
+    pct: target ? current / target : 0, met: current >= target, lytes: lytesOf(day),
+    water: entriesOf(day?.water), lytesList: entriesOf(day?.lytes),
+  };
+  if (!isToday) return out;
+  const start = toMin(g?.wakeTarget || "07:00");
+  const st = standing({ points, current, min, start, target, tol: Math.max(150, target * 0.05) });
+  return { ...out, ...st, catchUp: st.status === "behind" ? catchUp({ next: st.next, current, min, maxPerHour: MAX_ML_PER_HOUR }) : null };
+}
+
+/**
+ * Days a..b (up to today). Days with nothing logged are left out of the
+ * average and the rate — missing is never zero — and today only counts
+ * once it's reached its target (until then it's still going).
+ */
+export function hydrationStats(days, g, a, b, today) {
+  const rows = [];
+  for (let k = a; k <= b; k = addDay(k, 1)) {
+    if (k > today) break;
+    const d = hydrationDay(days[k], g, k);
+    rows.push(d);
+  }
+  const counted = rows.filter((d) => d.logged && (d.key < today || d.met));
+  const n = counted.length;
+  return {
+    rows,
+    logged: n,
+    avg: n ? counted.reduce((s, d) => s + d.current, 0) / n : null,
+    met: counted.filter((d) => d.met).length,
+    rate: n ? counted.filter((d) => d.met).length / n : null,
+    lytesAvg: n ? counted.reduce((s, d) => s + d.lytes, 0) / n : null,
+  };
+}
+
+function addDay(k, n) {
+  const [y, m, d] = k.split("-").map(Number);
+  const x = new Date(y, m - 1, d + n, 12);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+}
+
+/* ── units ─────────────────────────────────────────────────────────────── */
+
+/** "1,250 ml" or "42 fl oz". */
+export function volText(ml, unit, { bare = false } = {}) {
+  if (ml == null) return "—";
+  if (unit === "oz") { const oz = ml / ML_PER_OZ; return `${oz >= 100 ? Math.round(oz) : Math.round(oz * 10) / 10}${bare ? "" : " fl oz"}`; }
+  return `${Math.round(ml).toLocaleString("en-US")}${bare ? "" : " ml"}`;
+}
+/** What you typed, in ml. */
+export const toMl = (v, unit) => (unit === "oz" ? Number(v) * ML_PER_OZ : Number(v));

@@ -11,7 +11,7 @@
      GET  /api/state                  session  everything the page draws
      PUT  /api/days/:key              session  save what you logged (the day's manual bucket);
                                                food, lifts, workouts, measurements, body fat, check-in and
-                                               grooming are kept unless sent
+                                               grooming and hydration are kept unless sent
      PATCH /api/days/:key             session  change some of what you logged ({ foods }, { foodDone }, { lifts }, { workouts }, { groom }…)
      DELETE /api/days/:key            session  clear what you logged; Apple's data stays
      DELETE /api/days                 session  erase every day
@@ -76,6 +76,7 @@ import { cleanSupplements } from "../js/supplements.js";
 import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
 import { cleanWeeklyGoals } from "../js/weekgoals.js";
 import { cleanRoutine, DEFAULT_PRODUCTS, cleanProduct } from "../js/grooming.js";
+import { cleanHydration } from "../js/hydration.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
@@ -122,7 +123,7 @@ export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "
 
 const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo, product
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
-const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look"];
+const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 
 /**
@@ -449,12 +450,12 @@ export async function createApp({
           // PUT replaces what you logged in the day dialog but keeps everything it doesn't edit
           // (the diary, lifts, workouts, measurements, body fat, the check-in, grooming) unless sent;
           // PATCH changes only the fields sent (null clears one) — and only the supplements and
-          // grooming steps sent, so checking off two in quick succession can't undo the first.
+          // grooming steps and drinks sent, so two taps in quick succession can't undo the first.
           const kept = Object.fromEntries(KEPT_ON_PUT.filter((k) => !(k in body) && k in prev).map((k) => [k, prev[k]]));
           const merge = (k) => (body[k] && typeof body[k] === "object" ? { ...prev[k], ...body[k] } : k in body ? body[k] : prev[k]);
           const next = method === "PUT"
             ? cleanManual({ ...kept, ...body })
-            : cleanManual({ ...prev, ...body, supps: merge("supps"), groom: merge("groom") });
+            : cleanManual({ ...prev, ...body, supps: merge("supps"), groom: merge("groom"), water: merge("water"), lytes: merge("lytes") });
           await store.putManual(key, next);
           await countUses(prev.foods, next.foods);
           return next;
@@ -935,6 +936,7 @@ function keepSupplements(raw, prev) {
   for (const k of PROFILE_KEYS) if (!(k in raw) && k in prev) out[k] = prev[k];
   if (!raw.exerciseGroups && prev.exerciseGroups) out.exerciseGroups = prev.exerciseGroups;
   if (!raw.weekly && prev.weekly) out.weekly = prev.weekly;
+  if (!("hydration" in raw) && prev.hydration) out.hydration = prev.hydration;
   return out;
 }
 
@@ -942,7 +944,7 @@ function cleanGoals(raw) {
   const out = { ...DEFAULT_GOALS };
   if (!raw || typeof raw !== "object") return out;
   for (const k of Object.keys(DEFAULT_GOALS)) {
-    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || PROFILE_KEYS.includes(k)) continue;
+    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || k === "hydration" || PROFILE_KEYS.includes(k)) continue;
     if (typeof DEFAULT_GOALS[k] === "string") {
       if (typeof raw[k] === "string" && /^\d{2}:\d{2}$/.test(raw[k])) out[k] = raw[k];
       continue;
@@ -954,6 +956,7 @@ function cleanGoals(raw) {
   out.supplements = cleanSupplements(raw.supplements);
   out.exerciseGroups = cleanExerciseGroups(raw.exerciseGroups);
   out.weekly = cleanWeeklyGoals(raw.weekly);
+  out.hydration = cleanHydration(raw.hydration);
   Object.assign(out, cleanProfile(raw));
   if (out.kcalLow > out.kcalHigh) [out.kcalLow, out.kcalHigh] = [out.kcalHigh, out.kcalLow];
   return out;

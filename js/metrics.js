@@ -64,6 +64,7 @@ export const DEFAULT_GOALS = {
   tracked: ["calories", "protein", "fiber", "steps", "active", "exercise", "sleep", "creatine"],
   supplements: DEFAULT_SUPPLEMENTS,
   exerciseGroups: {}, // your own muscle group for an exercise: { "bench press": "chest" } — see liftstats.js
+  hydration: null, // hydration targets, checkpoints, bottles — see hydration.js; null = the defaults
   weekly: {}, // weekly goals you've set: { steps: { on, target, margin } } — see weekgoals.js; unset ones follow the daily targets
   ...PROFILE_DEFAULTS, // about you: see profile.js
 };
