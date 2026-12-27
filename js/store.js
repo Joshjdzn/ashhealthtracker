@@ -69,6 +69,7 @@ export const api = {
   putFoodApis: (body) => call("PUT", "/api/food-apis", body),
   testFoodApi: (provider) => call("POST", "/api/food-apis/test", { provider }),
   putPlan: (plan) => call("PUT", "/api/plan", plan),
+  putGrooming: (routine) => call("PUT", "/api/grooming", routine),
   putTiers: (tiers) => call("PUT", "/api/achievement-tiers", tiers),
   ledger: (body) => call("POST", "/api/achievements/ledger", body),
 

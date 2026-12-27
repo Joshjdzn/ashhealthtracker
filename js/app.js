@@ -21,12 +21,14 @@ import { dayLabel } from "./diary.js";
 import { initFoodSheet, openAdd, openEntry, openLogFood, openFood, openMeal, openMealLog, openPlaceholder, closeSheet } from "./foodsheet.js";
 import { loadCopy, saveCopy, forgetCopy } from "./recovery.js";
 import { readNotifyForm, keyBytes } from "./notifyview.js";
-import { measureForm, photoForm, navyText, lastPhotoOf, photoSrc, ghostLabel } from "./bodyview.js";
+import { measureForm, photoForm, navyText, lastPhotoOf, photoSrc, ghostLabel, ALBUMS, photoUi, setPhotoUi } from "./bodyview.js";
 import { projectionOut, fcValueText } from "./forecastview.js";
 import { calcState, saveCalc, patchCalc, recipeForm, groceryForm, groceryText, totalsHtml } from "./recipeview.js";
 import { cleanRecipe, cleanCombo, currentVersion, portionEntry, scaleIngredient, versionTotals } from "./recipes.js";
 import { navyBodyFat } from "./profile.js";
 import { cleanWeeklyGoals } from "./weekgoals.js";
+import { withSched, pauseItem, resumeItem, removeItem, moveItem, newItemId, currentSched, cleanProduct, isOffNow, cleanRoutine, addDays as gAdd, LOOK_FIELDS, UNLOCK_WINDOW } from "./grooming.js";
+import { itemForm, productForm, skipForm, groomLeft, routineOf, groomDayOf, GROOM_BACK } from "./groomview.js";
 import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
@@ -92,11 +94,12 @@ const PREF_KEYS = ["weightRange", "trendRange", "trendMetric", "sleepN"];
 const ui = {
   weightRange: "90", trendMetric: "calories", trendRange: 30, sleepN: 7,
   heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
+  groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, lookDay: null,
 };
 let sessionUi = {};
 try { const v = Number(localStorage.getItem("ash-health-advice-dismissed")); if (Number.isFinite(v) && v > 0) ui.adviceDismissed = v; } catch { /* fine */ }
 try { sessionUi = JSON.parse(sessionStorage.getItem(UI_KEY) || "{}") || {}; } catch { /* fresh */ }
-Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14 });
+Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null });
 const keepUi = () => {
   sessionUi = { ...ui };
   try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* fine */ }
@@ -145,6 +148,7 @@ function render() {
   syncPill();
   syncBell(p);
   syncAchievements(p === "achievements" ? [] : unseenUnlocks(ach, ledgerNow()));
+  syncGroomNav(c);
   if (panel) refreshPanel();
 }
 
@@ -241,6 +245,13 @@ function ackUnlocks(ids) {
 
 const celebrateEl = document.getElementById("celebrate");
 let shownUnlocks = [];
+/** Steps left in today's grooming routine, on the rail. */
+function syncGroomNav(c = ctx()) {
+  const el = document.getElementById("groomnav");
+  if (!el) return;
+  const left = groomLeft(c);
+  el.textContent = left ? `${left} left` : "";
+}
 function syncAchievements(unseen) {
   const nav = document.getElementById("achnav");
   if (nav) nav.innerHTML = `${ach.unlockedCount}/${ach.total}${unseen.length ? `<i class="navdot" title="${unseen.length} new"></i><span class="sr-only">, ${unseen.length} new</span>` : ""}`;
@@ -318,6 +329,7 @@ async function commit(send) {
 function exportDoc() {
   return {
     days: state.demo ? {} : state.raw, goals: state.goals, library: state.demo ? state.serverLibrary : state.library, plan: state.savedPlan,
+    grooming: state.grooming || null,
     achievements: { tiers: state.achievements?.tiers || {}, ledger: state.demo ? null : state.achievements?.ledger || null },
     prefs: state.prefs,
     exportedAt: new Date().toISOString(), format: "ash-health/3 (per-source buckets, food diary, library)",
@@ -350,7 +362,7 @@ function leaveDemo() {
   state.days = {};
   // Sample foods leave with the sample days; anything you saved stays.
   const keep = (list) => (list || []).filter((x) => !String(x.id).startsWith("demo_"));
-  state.library = { foods: keep(state.library.foods), meals: keep(state.library.meals), rewards: state.library.rewards };
+  state.library = { ...state.library, foods: keep(state.library.foods), meals: keep(state.library.meals) }; // recipes, products… stay
   state.plan = state.savedPlan;
   state.goals = { ...state.goals, plan: state.savedPlan };
   state.achievements.ledger = null;
@@ -760,9 +772,15 @@ const ACTS = {
     saveBody(key, { bodyFat: null, bodyFatMethod: null });
     return false;
   },
-  "photo-open": () => { photoDraft = { date: todayKey(), pose: ui.photoPose || "front" }; openPanel({ kind: "photo" }); return false; },
-  "photo-pose": (el) => { ui.photoPose = el.dataset.v; ui.photoA = ui.photoB = null; },
-  "photo-mode": (el) => { ui.photoMode = el.dataset.v; },
+  "photo-open": (el) => {
+    const album = ALBUMS[el.dataset.album] ? el.dataset.album : "body";
+    const pose = el.dataset.pose || photoUi(ui, album).pose;
+    photoDraft = { date: el.dataset.key || todayKey(), album, pose: ALBUMS[album].poses.includes(pose) ? pose : ALBUMS[album].poses[0] };
+    openPanel({ kind: "photo" });
+    return false;
+  },
+  "photo-pose": (el) => { const a = el.dataset.album || "body"; setPhotoUi(ui, a, "pose", el.dataset.v); setPhotoUi(ui, a, "A", null); setPhotoUi(ui, a, "B", null); },
+  "photo-mode": (el) => { setPhotoUi(ui, el.dataset.album || "body", "mode", el.dataset.v); },
   "photo-del": (el) => {
     if (!confirm("Delete this photo? It can't be undone.")) return false;
     const id = el.dataset.v;
@@ -804,6 +822,95 @@ const ACTS = {
     const r = await api.pushTest().catch(failed);
     if (r) toast(r.sent ? "Test sent — it should appear in a few seconds" : "No device took it — try turning notifications off and on again");
   },
+  /* grooming */
+  "groom-day": (el) => {
+    const v = Number(el.dataset.v), today = todayKey();
+    const cur = groomDayOf(ctx());
+    const next = v === 0 ? today : gAdd(cur, v);
+    ui.groomDay = next >= today ? null : next < gAdd(today, -GROOM_BACK) ? cur : next;
+    ui.groomOpen = {};
+  },
+  "groom-pick": (el) => {
+    ui.groomDay = el.dataset.key >= todayKey() ? null : el.dataset.key;
+    ui.groomOpen = {};
+    setTimeout(() => document.getElementById("routine")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+  },
+  "groom-sec": (el) => {
+    const id = el.dataset.v;
+    ui.groomOpen = { ...ui.groomOpen, [id]: el.getAttribute("aria-expanded") !== "true" };
+  },
+  "groom-tick": (el) => {
+    const { key, v: id } = el.dataset;
+    saveGroom(key, id, groomEntry(key, id) === true ? null : true);
+    return false;
+  },
+  "groom-time": (el) => {
+    const { key, v: id } = el.dataset;
+    const times = [...(groomEntry(key, id)?.times || [])];
+    const t = nowHM();
+    if (!times.includes(t)) times.push(t);
+    saveGroom(key, id, { times: times.sort() });
+    return false;
+  },
+  "groom-time-del": (el) => {
+    const { key, v: id, t } = el.dataset;
+    const times = (groomEntry(key, id)?.times || []).filter((x) => x !== t);
+    saveGroom(key, id, times.length ? { times } : null);
+    return false;
+  },
+  "groom-skip": (el) => { groomDraft = { id: el.dataset.v, key: el.dataset.key }; openPanel({ kind: "groomskip" }); return false; },
+  "groom-unskip": (el) => { saveGroom(el.dataset.key, el.dataset.v, null); return false; },
+  "groom-reason": (el) => {
+    const input = el.closest("form")?.elements.reason;
+    if (input) { input.value = el.dataset.v; input.focus(); }
+    return false;
+  },
+  "groom-cycle-start": (el) => {
+    const today = todayKey();
+    editItem(el.dataset.v, (x) => ({ ...x, cycles: [...(x.cycles || []).filter((c) => c.start !== today), { start: today, stop: "" }] }));
+    toast("Cycle started — it's on tonight's checklist");
+    return false;
+  },
+  "groom-cycle-stop": (el) => {
+    if (!confirm("Stop this treatment cycle? What you've done stays in your history.")) return false;
+    const today = todayKey();
+    editItem(el.dataset.v, (x) => ({ ...x, cycles: (x.cycles || []).map((c, i, a) => (i === a.length - 1 && !c.stop ? { ...c, stop: today } : c)) }));
+    return false;
+  },
+  "groom-cal": (el) => { const v = Number(el.dataset.v); ui.groomCal = v === 0 ? 0 : Math.min(0, (ui.groomCal || 0) + v); },
+  "groom-editor": () => { ui.groomEditOpen = !ui.groomEditOpen; },
+  "groom-edit": (el) => { groomDraft = { id: el.dataset.v }; openPanel({ kind: "groomitem" }); return false; },
+  "groom-add": (el) => { groomDraft = { section: el.dataset.v }; openPanel({ kind: "groomitem" }); return false; },
+  "groom-move": (el) => { saveRoutine(moveItem(routineOf(ctx()), el.dataset.v, Number(el.dataset.dir), todayKey())); return false; },
+  "groom-onoff": (el) => {
+    const today = todayKey();
+    editItem(el.dataset.v, (x) => (isOffNow(x, today) ? resumeItem(x, today) : pauseItem(x, today)));
+    return false;
+  },
+  "groom-remove": (el) => {
+    const item = routineOf(ctx()).items.find((x) => x.id === el.dataset.v);
+    if (!item || !confirm(`Remove "${item.name}" from your routine? Days you've already logged keep it.`)) return false;
+    saveRoutine(removeItem(routineOf(ctx()), item.id, todayKey()));
+    closePanel();
+    return false;
+  },
+  "product-open": (el) => { productDraft = { id: el.dataset.v || null, category: el.dataset.cat || null }; openPanel({ kind: "product" }); return false; },
+  "product-replaced": (el) => {
+    const p = (state.library.products || []).find((x) => x.id === el.dataset.v);
+    if (!p) return false;
+    saveProduct({ ...p, replacedOn: todayKey(), replaceOn: undefined });
+    toast(`${p.replaceWhat ? `${p.replaceWhat[0].toUpperCase()}${p.replaceWhat.slice(1)}` : p.name} replaced today`);
+    return false;
+  },
+  "product-del": (el) => {
+    const p = (state.library.products || []).find((x) => x.id === el.dataset.v);
+    if (!p || !confirm(`Delete ${p.name} from your products?`)) return false;
+    state.library.products = state.library.products.filter((x) => x.id !== p.id);
+    closePanel();
+    commit(() => api.deleteItem("product", p.id));
+    return false;
+  },
+
   /* supplements */
   "supp-toggle": (el) => {
     const key = el.dataset.key, id = el.dataset.v;
@@ -1020,6 +1127,8 @@ addEventListener("hashchange", async () => {
 const dlg = document.getElementById("log");
 const form = document.getElementById("logform");
 const NUMS = ["weight", "kcal", "protein", "carbs", "fat", "fiber", "steps", "activeKcal", "exerciseMin"];
+/** Day fields edited elsewhere, which saving the day dialog leaves as they are. */
+const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look"];
 const APPLE_OK = ["weight", "steps", "activeKcal", "exerciseMin"];
 
 /** The dialog edits only what you logged; Apple's value for a field shows as its placeholder. */
@@ -1107,14 +1216,13 @@ form.addEventListener("submit", (e) => {
   }
   Object.assign(m, withSupps);
   if (form.elements.foodDone.checked) m.foodDone = true;
-  // The dialog edits the day's totals; its diary entries, lifts and workouts stay (the server keeps them too).
+  // The dialog edits the day's totals; everything it doesn't edit stays — the diary, lifts, workouts,
+  // measurements, body fat, the recovery check-in, grooming (the server keeps them too).
   const prev = state.raw[key]?.manual || {};
-  if (prev.foods) m.foods = prev.foods;
-  if (prev.lifts) m.lifts = prev.lifts;
-  if (prev.workouts) m.workouts = prev.workouts;
+  const send = { ...m };
+  for (const k of KEPT_ON_SAVE) if (prev[k] != null) m[k] = prev[k];
   setDay(key, m);
   dlg.close();
-  const { foods, lifts, workouts, ...send } = m;
   commit(() => api.putDay(key, send));
 });
 
@@ -1269,13 +1377,16 @@ function panelHtml() {
     case "photo": return photoForm(c, photoDraft);
     case "recipe": return recipeForm(c, recipeDraft);
     case "grocery": return groceryForm(c, groceryPicks, groceryHave);
+    case "groomitem": return itemForm(c, groomDraft);
+    case "product": return productForm(c, productDraft);
+    case "groomskip": return skipForm(c, groomDraft);
     default: return "";
   }
 }
 function openPanel(p) {
   panel = p;
   panelBody.innerHTML = panelHtml();
-  paneldlg.classList.toggle("wide", p.kind === "lifts" || p.kind === "next" || p.kind === "measure" || p.kind === "photo" || p.kind === "recipe" || p.kind === "grocery");
+  paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product"].includes(p.kind));
   if (!paneldlg.open) paneldlg.showModal();
   const first = panelBody.querySelector("[data-focus]") || panelBody.querySelector("input:not([type=hidden]), select");
   if (first && matchMedia("(pointer: fine)").matches && p.kind !== "badge") first.focus();
@@ -1446,7 +1557,40 @@ view.addEventListener("input", (e) => {
 
 /* ── body composition ──────────────────────────────────────────────────── */
 
-let photoDraft = null; // { date, pose } for the add-photo form
+let photoDraft = null; // { date, pose, album } for the add-photo form
+let groomDraft = null; // { id?, section?, key? } for the step editor and the skip dialog
+let productDraft = null; // { id?, category? } for the product form
+
+/* ── grooming ──────────────────────────────────────────────────────────── */
+
+function saveProduct(p) {
+  const list = state.library.products || [];
+  const clean = cleanProduct(p);
+  if (!clean) return;
+  delete clean.example; // saved from the page: yours now
+  state.library.products = list.some((x) => x.id === clean.id) ? list.map((x) => (x.id === clean.id ? clean : x)) : [...list, clean];
+  commit(() => api.putItem("product", clean));
+}
+
+/** Change one step on one day (true · { skip } · { times } · null to clear), here and on the server. */
+function saveGroom(key, id, value) {
+  leaveDemo();
+  const manual = { ...(state.raw[key]?.manual || {}) };
+  const groom = { ...(manual.groom || {}) };
+  if (value == null) delete groom[id]; else groom[id] = value;
+  if (Object.keys(groom).length) manual.groom = groom; else delete manual.groom;
+  setDay(key, manual);
+  commit(() => api.patchDay(key, { groom: { [id]: value } }));
+}
+const groomEntry = (key, id) => state.raw[key]?.manual?.groom?.[id];
+/** Save the routine (the first save also records the day it started). */
+function saveRoutine(next) {
+  const routine = cleanRoutine({ ...next, start: next.start || Object.keys(state.days).filter((k) => state.days[k]?.groom).sort()[0] || todayKey() });
+  state.grooming = routine;
+  commit(() => api.putGrooming(routine));
+}
+const editItem = (id, fn) => saveRoutine({ ...routineOf(ctx()), items: routineOf(ctx()).items.map((x) => (x.id === id ? fn(x) : x)) });
+const nowHM = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 function openMeasure(key) {
   const today = todayKey();
   if (!key || key > today) key = today;
@@ -1522,6 +1666,8 @@ paneldlg.addEventListener("change", (e) => {
     nf.elements.bodyFat.value = bf; nf.elements.bodyFatMethod.value = method;
     navyHint(nf);
   }
+  if (panel?.kind === "groomitem" && e.target.matches("[data-groom-type]")) e.target.form.dataset.type = e.target.value;
+  if (panel?.kind === "groomitem" && e.target.matches("[data-groom-start]")) e.target.form.dataset.start = e.target.value;
   if (panel?.kind === "photo" && e.target.matches("[data-photo-file]")) {
     const file = e.target.files[0];
     const box = panelBody.querySelector("[data-photo-prev]");
@@ -1541,17 +1687,19 @@ paneldlg.addEventListener("change", (e) => {
   }
 });
 view.addEventListener("change", (e) => {
+  if (e.target.matches?.("[data-look-day]")) { ui.lookDay = e.target.value || null; render(); return; }
   const p = e.target.dataset?.photo;
   if (!p || p === "x") return;
-  if (p === "A") ui.photoA = e.target.value;
-  else if (p === "B") ui.photoB = e.target.value;
-  else if (p === "grid") ui.photoGrid = e.target.checked;
+  const album = e.target.dataset.album || "body";
+  if (p === "A" || p === "B") setPhotoUi(ui, album, p, e.target.value);
+  else if (p === "grid") setPhotoUi(ui, album, "grid", e.target.checked);
   render();
 });
 view.addEventListener("input", (e) => {
   if (e.target.dataset?.photo !== "x") return;
-  ui.photoX = Number(e.target.value);
-  e.target.closest(".pslider")?.style.setProperty("--x", `${ui.photoX}%`);
+  const x = Number(e.target.value);
+  setPhotoUi(ui, e.target.dataset.album || "body", "x", x);
+  e.target.closest(".pslider")?.style.setProperty("--x", `${x}%`);
 });
 
 /* ── lifting ───────────────────────────────────────────────────────────── */
@@ -1873,6 +2021,77 @@ const FORMS = {
     saveBody(key, { meas: Object.keys(meas).length ? meas : null, bodyFat, bodyFatMethod: bodyFat == null ? null : f.elements.bodyFatMethod.value });
     toast(`Saved for ${fmtDay(key)}`);
   },
+  groomskip(f) {
+    saveGroom(f.dataset.key, f.dataset.id, { skip: f.elements.reason.value.trim().slice(0, 120) });
+    closePanel();
+  },
+  groomitem(f) {
+    const today = todayKey();
+    const routine = routineOf(ctx());
+    const old = f.dataset.id ? routine.items.find((x) => x.id === f.dataset.id) : null;
+    const el = f.elements;
+    const type = el.type.value;
+    const sched = { type };
+    const err = f.querySelector("[data-groom-err]");
+    if (type === "days") {
+      sched.days = [...f.querySelectorAll("input[name=day]:checked")].map((i) => Number(i.value));
+      if (!sched.days.length) { err.textContent = "Pick at least one day."; err.hidden = false; return; }
+    }
+    if (type === "every") { sched.min = Number(el.min.value) || 1; sched.max = Math.max(sched.min, Number(el.max.value) || sched.min); }
+    if (type === "cycle") sched.treatments = Number(el.treatments.value) || 20;
+    if (type === "asNeeded" && Number(el.everyHours.value) > 0) sched.everyHours = Number(el.everyHours.value);
+    if (el.optional.checked) sched.optional = true;
+    let item = old ? { ...old } : { id: newItemId(el.name.value), added: today, products: [], sched: [{ from: today, ...sched }] };
+    item.name = el.name.value.trim();
+    item.detail = el.detail.value.trim();
+    item.section = el.section.value;
+    item.products = [...f.querySelectorAll("input[name=product]:checked")].map((i) => i.value);
+    item.basic = el.basic.checked || undefined;
+    item.lastDone = type === "every" && el.lastDone.value ? el.lastDone.value : undefined;
+    const start = el.start.value;
+    item.unlock = start === "unlock" ? (old?.unlock || UNLOCK_WINDOW) : undefined;
+    item.startOn = start === "date" && el.startOn.value ? el.startOn.value : undefined;
+    // A schedule change applies from today; past days keep theirs.
+    const cur = old ? currentSched(old) : null;
+    const same = (a, b) => JSON.stringify({ ...a, from: "" }) === JSON.stringify({ ...b, from: "" });
+    if (old && !same(cur, sched)) item = withSched(item, sched, today);
+    if (old && el.status) {
+      const was = isOffNow(old, today);
+      const want = el.status.value;
+      if (want === "on" && was) item = resumeItem(item, today);
+      if (want === "paused") item = pauseItem(item, today, el.until.value || gAdd(today, 7));
+      if (want === "off") item = pauseItem(item, today, "");
+    }
+    const items = old ? routine.items.map((x) => (x.id === old.id ? item : x)) : [...routine.items, item];
+    saveRoutine({ ...routine, items });
+    closePanel();
+    toast(old ? "Step saved" : "Step added");
+  },
+  product(f) {
+    const el = f.elements;
+    const old = f.dataset.id ? (state.library.products || []).find((x) => x.id === f.dataset.id) : null;
+    const { example, ...base } = old || {};
+    const p = cleanProduct({
+      ...base, id: old?.id, name: el.name.value, brand: el.brand.value, category: el.category.value, purchased: el.purchased.value,
+      price: el.price.value, usage: el.usage.value, replaceWhat: el.replaceWhat.value, replaceEvery: el.replaceEvery.value,
+      replacedOn: el.replacedOn.value, replaceOn: el.replaceOn.value, notes: el.notes.value, archived: el.archived.checked,
+    });
+    if (!p) return;
+    saveProduct(p);
+    closePanel();
+    toast("Product saved");
+  },
+  look(f) {
+    const key = f.elements.date.value;
+    if (!key) return;
+    leaveDemo();
+    const look = {};
+    for (const [k] of LOOK_FIELDS) { const v = f.elements[k].value.trim(); if (v) look[k] = v; }
+    const manual = { ...(state.raw[key]?.manual || {}) };
+    if (Object.keys(look).length) manual.look = look; else delete manual.look;
+    setDay(key, manual);
+    commit(() => api.patchDay(key, { look: Object.keys(look).length ? look : null })).then(() => flash("#appearance", "Saved"));
+  },
   async photo(f) {
     const file = f.elements.file.files[0];
     if (!file) return;
@@ -1883,7 +2102,8 @@ const FORMS = {
       leaveDemo();
       const r = await api.addPhoto({ date: f.elements.date.value, pose: f.elements.pose.value, data, width, height });
       state.photos = [...(state.photos || []), r.photo];
-      ui.photoPose = r.photo.pose; ui.photoB = r.photo.date;
+      const album = photoDraft?.album || "body";
+      setPhotoUi(ui, album, "pose", r.photo.pose); setPhotoUi(ui, album, "B", r.photo.date);
       closePanel();
       render();
       toast("Photo saved");

@@ -18,8 +18,28 @@ const NOTE = { good: ["ok", "Looks good"], watch: ["mid", "Watch"], info: ["none
 const notesList = (notes) => (notes.length ? `<ul class="snotes">${notes.map((n) => `<li><span class="epill sm ${NOTE[n.kind][0]}">${NOTE[n.kind][1]}</span><span>${esc(n.text)}</span></li>`).join("")}</ul>` : "");
 const TAG = { est: "Estimated", logged: "Logged", measured: "Measured" , trend: "Measured trend" };
 const tag = (t) => `<span class="etag ${t === "trend" ? "measured" : t}">${TAG[t]}</span>`;
-export const POSES = ["front", "side", "back"];
-const POSE_LABEL = { front: "Front", side: "Side", back: "Back" };
+/*
+   Two albums share the private photo store: body photos here on the Weight
+   page, and appearance photos on the Grooming page. Each has its own poses,
+   its own before/after picks, and never shows the other's photos.
+*/
+export const ALBUMS = {
+  body: { poses: ["front", "side", "back"], title: "Progress photos", add: "Add progress photos" },
+  look: { poses: ["face", "left", "right", "skin", "teeth", "hair"], title: "Appearance photos", add: "Add appearance photos" },
+};
+export const POSES = ALBUMS.body.poses;
+const POSE_LABEL = { front: "Front", side: "Side", back: "Back", face: "Front-facing", left: "Left profile", right: "Right profile", skin: "Skin close-up", teeth: "Teeth", hair: "Hair" };
+export const albumOf = (pose) => (ALBUMS.look.poses.includes(pose) ? "look" : "body");
+export const poseLabel = (pose) => POSE_LABEL[pose] || pose;
+/** Each album's comparison picks (pose, before, after, mode, slider, grid). Body keeps its original keys. */
+export function photoUi(ui, album) {
+  if (album === "body") return { pose: ui.photoPose, A: ui.photoA, B: ui.photoB, mode: ui.photoMode, x: ui.photoX, grid: ui.photoGrid };
+  return ui.lookPhoto || {};
+}
+export function setPhotoUi(ui, album, k, v) {
+  if (album === "body") ui[{ pose: "photoPose", A: "photoA", B: "photoB", mode: "photoMode", x: "photoX", grid: "photoGrid" }[k]] = v;
+  else ui.lookPhoto = { ...(ui.lookPhoto || {}), [k]: v };
+}
 export const BF_METHOD_LABEL = BF_LABEL;
 
 /** Inches → the unit you chose, as text. */
@@ -171,52 +191,64 @@ function tipsHtml() {
 
 const photoUrl = (p) => `/api/photos/${encodeURIComponent(p.id)}`;
 
-export function photosCard(ctx) {
+/**
+ * The photo card for one album. `opts` (appearance album): `id`, `empty` text, `tips` html,
+ * `wAt(date)` for the weight shown with each date, `extra(date)` html under a date in the
+ * gallery (notes), `after` html at the end of the card.
+ */
+export function photosCard(ctx, album = "body", opts = {}) {
   if (ctx.state.demo) return "";
-  const photos = ctx.state.photos || [];
+  const A = ALBUMS[album];
+  const POSES = A.poses;
+  const photos = (ctx.state.photos || []).filter((p) => POSES.includes(p.pose));
   const byDate = {};
   for (const p of photos) (byDate[p.date] ||= []).push(p);
   const dates = Object.keys(byDate).sort();
-  const wAt = (k) => ctx.days[k]?.weight ?? null;
-  if (!dates.length) return `<section class="card photocard" id="photos">
-    <div class="cardhead"><h2>Progress photos <span class="sub">private — only you, signed in, can see them</span></h2><button type="button" class="btn primary" data-act="photo-open">Add photos</button></div>
-    <div class="nodata">No photos yet. Front, side and back every 2–4 weeks, in the same spot and light, show changes the scale and tape miss.</div>
-    ${photoTips()}
+  const wAt = opts.wAt || ((k) => ctx.days[k]?.weight ?? null);
+  const id = opts.id || "photos";
+  const addBtn = `<button type="button" class="btn primary" data-act="photo-open" data-album="${album}">Add photos</button>`;
+  const head = `<div class="cardhead"><h2>${esc(A.title)} <span class="sub">private — only you, signed in, can see them</span></h2>${addBtn}</div>`;
+  const tips = opts.tips ?? photoTips();
+  if (!dates.length) return `<section class="card photocard" id="${id}">
+    ${head}
+    <div class="nodata">${opts.empty || "No photos yet. Front, side and back every 2–4 weeks, in the same spot and light, show changes the scale and tape miss."}</div>
+    ${tips}${opts.after || ""}
   </section>`;
-  const ui = ctx.ui;
-  const pose = POSES.includes(ui.photoPose) ? ui.photoPose : POSES.find((x) => photos.some((p) => p.pose === x)) || "front";
+  const ui = photoUi(ctx.ui, album);
+  const pose = POSES.includes(ui.pose) ? ui.pose : POSES.find((x) => photos.some((p) => p.pose === x)) || POSES[0];
   const withPose = dates.filter((d) => byDate[d].some((p) => p.pose === pose));
-  const a = withPose.includes(ui.photoA) ? ui.photoA : withPose[0];
-  const bDate = withPose.includes(ui.photoB) ? ui.photoB : withPose.at(-1);
+  const a = withPose.includes(ui.A) ? ui.A : withPose[0];
+  const bDate = withPose.includes(ui.B) ? ui.B : withPose.at(-1);
   const pa = a && byDate[a].filter((p) => p.pose === pose).at(-1), pb = bDate && byDate[bDate].filter((p) => p.pose === pose).at(-1);
   const opt = (sel) => withPose.map((d) => `<option value="${d}"${d === sel ? " selected" : ""}>${esc(dayShort(d))}${wAt(d) != null ? ` · ${wAt(d).toFixed(1)} lb` : ""}</option>`).join("");
-  const mode = ui.photoMode === "slider" ? "slider" : "side";
+  const mode = ui.mode === "slider" ? "slider" : "side";
   const cap = (d) => `${esc(dayShort(d))}${wAt(d) != null ? ` · ${wAt(d).toFixed(1)} lb` : ""}`;
   const compare = withPose.length >= 1 ? `<div class="pcompare">
       <div class="pc-ctl">
-        <div class="tabs">${POSES.map((x) => `<button type="button" class="tab${x === pose ? " on" : ""}" data-act="photo-pose" data-v="${x}">${POSE_LABEL[x]}</button>`).join("")}</div>
-        <label class="field"><span>Before</span><span class="inp"><select data-photo="A">${opt(a)}</select></span></label>
-        <label class="field"><span>After</span><span class="inp"><select data-photo="B">${opt(bDate)}</select></span></label>
-        <div class="tabs">${[["side", "Side by side"], ["slider", "Slider"]].map(([v, l]) => `<button type="button" class="tab${v === mode ? " on" : ""}" data-act="photo-mode" data-v="${v}">${l}</button>`).join("")}</div>
-        <label class="chk"><input type="checkbox" data-photo="grid"${ui.photoGrid ? " checked" : ""}><i style="--c:#9D8CF5"></i>Grid lines</label>
+        <div class="tabs">${POSES.map((x) => `<button type="button" class="tab${x === pose ? " on" : ""}" data-act="photo-pose" data-album="${album}" data-v="${x}">${POSE_LABEL[x]}</button>`).join("")}</div>
+        <label class="field"><span>Before</span><span class="inp"><select data-photo="A" data-album="${album}">${opt(a)}</select></span></label>
+        <label class="field"><span>After</span><span class="inp"><select data-photo="B" data-album="${album}">${opt(bDate)}</select></span></label>
+        <div class="tabs">${[["side", "Side by side"], ["slider", "Slider"]].map(([v, l]) => `<button type="button" class="tab${v === mode ? " on" : ""}" data-act="photo-mode" data-album="${album}" data-v="${v}">${l}</button>`).join("")}</div>
+        <label class="chk"><input type="checkbox" data-photo="grid" data-album="${album}"${ui.grid ? " checked" : ""}><i style="--c:#9D8CF5"></i>Grid lines</label>
       </div>
       ${mode === "side" || !pa || !pb
-        ? `<div class="pside${ui.photoGrid ? " grid" : ""}">${[[a, pa], [bDate, pb]].map(([d, p]) => (p ? `<figure><div class="pframe"><img src="${photoUrl(p)}" alt="${POSE_LABEL[pose]} photo, ${esc(dayShort(d))}" loading="lazy"></div><figcaption>${cap(d)}</figcaption></figure>` : "")).join("")}</div>`
-        : `<div class="pslider${ui.photoGrid ? " grid" : ""}" style="--x:${ui.photoX ?? 50}%">
+        ? `<div class="pside${ui.grid ? " grid" : ""}">${[[a, pa], [bDate, pb]].map(([d, p]) => (p ? `<figure><div class="pframe"><img src="${photoUrl(p)}" alt="${POSE_LABEL[pose]} photo, ${esc(dayShort(d))}" loading="lazy"></div><figcaption>${cap(d)}</figcaption></figure>` : "")).join("")}</div>`
+        : `<div class="pslider${ui.grid ? " grid" : ""}" style="--x:${ui.x ?? 50}%">
             <div class="pframe"><img src="${photoUrl(pa)}" alt="Before, ${esc(dayShort(a))}"><img class="after" src="${photoUrl(pb)}" alt="After, ${esc(dayShort(bDate))}"><span class="pdiv"></span></div>
-            <input type="range" min="0" max="100" value="${ui.photoX ?? 50}" data-photo="x" aria-label="Before / after">
+            <input type="range" min="0" max="100" value="${ui.x ?? 50}" data-photo="x" data-album="${album}" aria-label="Before / after">
             <div class="pcaps"><span>Before · ${cap(a)}</span><span>After · ${cap(bDate)}</span></div>
           </div>`}
       ${a && bDate && a !== bDate ? `<p class="hint small">${daysBetween(a, bDate)} days apart${wAt(a) != null && wAt(bDate) != null ? ` · ${(wAt(bDate) - wAt(a) > 0 ? "+" : "−")}${Math.abs(wAt(bDate) - wAt(a)).toFixed(1)} lb` : ""}.</p>` : ""}
+      ${opts.compareExtra ? opts.compareExtra(a, bDate) : ""}
     </div>` : "";
-  const gallery = [...dates].reverse().map((d) => `<div class="pday"><div class="pday-h"><b>${esc(dayShort(d))}</b>${wAt(d) != null ? `<span>${wAt(d).toFixed(1)} lb</span>` : ""}</div>
+  const gallery = [...dates].reverse().map((d) => `<div class="pday"><div class="pday-h"><b>${esc(dayShort(d))}</b>${wAt(d) != null ? `<span>${wAt(d).toFixed(1)} lb</span>` : ""}</div>${opts.extra ? opts.extra(d) : ""}
       <div class="pthumbs">${POSES.map((x) => byDate[d].filter((p) => p.pose === x).map((p) => `<figure class="pthumb"><img src="${photoUrl(p)}" alt="${POSE_LABEL[x]}, ${esc(dayShort(d))}" loading="lazy"><figcaption>${POSE_LABEL[x]}</figcaption>
         <button type="button" class="ib" data-act="photo-del" data-v="${esc(p.id)}" title="Delete photo" aria-label="Delete photo">×</button></figure>`).join("")).join("")}</div></div>`).join("");
-  return `<section class="card photocard" id="photos">
-    <div class="cardhead"><h2>Progress photos <span class="sub">private — only you, signed in, can see them</span></h2><button type="button" class="btn primary" data-act="photo-open">Add photos</button></div>
+  return `<section class="card photocard" id="${id}">
+    ${head}
     ${compare}
     <details class="howto"${dates.length <= 3 ? " open" : ""}><summary>All photos (${photos.length})</summary><div class="pgallery">${gallery}</div></details>
-    ${photoTips()}
+    ${tips}${opts.after || ""}
     <p class="hint small">Stored in this site's database and sent only to a signed-in browser, never cached and never on a public link. Location and camera details are stripped on upload. Photos aren't in the Google Sheet copy, automatic backups or exports (they'd be far too large) — right-click a photo to save your own copy.</p>
   </section>`;
 }
@@ -284,12 +316,13 @@ export const photoSrc = photoUrl;
 export const ghostLabel = (ghost, pose) => (ghost ? `Your last ${POSE_LABEL[pose].toLowerCase()} photo (${dayShort(ghost.date)}) over it` : `Your next ${POSE_LABEL[pose].toLowerCase()} photo will show this one faintly over it, to line them up.`);
 
 export function photoForm(ctx, draft) {
+  const A = ALBUMS[draft.album || albumOf(draft.pose)];
   const ghost = lastPhotoOf(ctx.state.photos, draft.pose);
   return `<form data-form="photo">
-    <header><div><div class="eyebrow">Private</div><h2>Add progress photos</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <header><div><div class="eyebrow">Private</div><h2>${esc(A.add)}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="fields">
       <label class="field"><span>Taken on</span><span class="inp"><input type="date" name="date" value="${draft.date}" max="${ctx.today}" required></span></label>
-      <label class="field"><span>Pose</span><span class="inp"><select name="pose" data-photo-pose>${POSES.map((x) => `<option value="${x}"${x === draft.pose ? " selected" : ""}>${POSE_LABEL[x]}</option>`).join("")}</select></span></label>
+      <label class="field"><span>${A === ALBUMS.look ? "Category" : "Pose"}</span><span class="inp"><select name="pose" data-photo-pose>${A.poses.map((x) => `<option value="${x}"${x === draft.pose ? " selected" : ""}>${POSE_LABEL[x]}</option>`).join("")}</select></span></label>
     </div>
     <label class="pfile"><input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/heic,image/*" data-photo-file required><span>Choose a photo</span></label>
     <div class="pprev" data-photo-prev hidden>

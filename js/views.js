@@ -32,6 +32,7 @@ import { strengthCard, setsText } from "./strength.js";
 import { muscleCard } from "./muscleview.js";
 import { weeklyGoalsCard, weeklyGoalsSettings } from "./weekgoalview.js";
 import { weeklyGoalsOf } from "./weekgoals.js";
+import { groomingPage } from "./groomview.js";
 import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueOn, taken, suppCount, suppLabel } from "./supplements.js";
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
@@ -1465,7 +1466,7 @@ function backupsSection(ctx) {
     ${row("This browser's copy", copy ? `A recovery copy of your log is also kept in this browser (saved ${esc(whenText(copy.savedAt))} · ${copy.days} days), in case the server's storage is ever lost.` : "Each browser you use keeps a recovery copy of your log, refreshed as you use the site.",
       copy ? `<div class="actions"><button type="button" class="btn" data-act="copy-download">Download</button><button type="button" class="btn danger ghost" data-act="copy-forget">Forget</button></div>` : "")}
     ${sheetBackup(ctx)}
-    <p class="hint small">Kept: everything from the last 2 days, the newest of each day for 30 days, then one a week for 6 months, plus up to 30 you make yourself. Backups hold your days, food diary, lifts, saved foods, meals, rewards, goals, training plan and achievement settings — not your password, upload tokens or lookup keys, so a rollback can never lock you out. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
+    <p class="hint small">Kept: everything from the last 2 days, the newest of each day for 30 days, then one a week for 6 months, plus up to 30 you make yourself. Backups hold your days (grooming checklists included), food diary, lifts, saved foods, meals, rewards, goals, training plan, grooming routine and products, and achievement settings — not your password, upload tokens or lookup keys, so a rollback can never lock you out. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
   </section>`;
 }
 
@@ -1518,7 +1519,7 @@ function sheetBackup(ctx) {
       <ol>
         <li>Open the sheet and choose <b>Ash Health → Restore a backup to the website…</b></li>
         <li>Press OK for the newest backup, or type one of the last 7 days listed.</li>
-        <li>Type the password you sign in to this site with. Everything comes back: days, food diary, lifts, saved foods, meals, rewards, goals, supplements, training plan and achievement settings.</li>
+        <li>Type the password you sign in to this site with. Everything comes back: days, food diary, lifts, saved foods, meals, rewards, goals, supplements, training plan, grooming routine and products, and achievement settings.</li>
         <li>The site backs up what it has first, so a restore can itself be undone here.</li>
       </ol>
       <p class="hint small">Works even on a brand-new site after everything was lost: the password is the key, and the sheet's nightly copies pick up again on their own. If the site's address ever changes, change <code>SITE</code> at the top of the script.</p>
@@ -1532,7 +1533,7 @@ function dataSection(ctx) {
     ${secHead("data", ctx.state.demo ? "Showing sample days — nothing is stored yet." : `${n} day${n === 1 ? "" : "s"} stored.`)}
     <span class="saved" data-saved hidden></span>
     ${row("Stored in", esc(where), "")}
-    ${row("Backup", "A JSON file of every day, your goals, saved foods, meals, rewards and training plan. Import replaces the stored days.",
+    ${row("Backup", "A JSON file of every day, your goals, saved foods, meals, rewards, training plan, grooming routine and products. Import replaces the stored days.",
       `<div class="actions"><button type="button" class="btn" data-act="export">Export</button>
         <label class="btn">Import<input type="file" accept="application/json,.json" id="importfile" hidden></label></div>`)}
     ${ctx.state.demo ? "" : row("Erase all days", "Removes every logged and synced day. Goals, tokens and settings stay.",
@@ -1613,6 +1614,10 @@ export const PAGES = {
       <div class="grid wide-right">${exerciseWeeksCard(ctx)}${workoutMixCard(ctx)}</div>
       ${activityCalendar(ctx)}
       <div class="grid narrow-left">${stepsCard(ctx)}${recentWorkouts(ctx) || `<section class="card"><h2>Recent workouts <button type="button" class="btn sm addw" data-act="workout-open" data-key="${ctx.today}">+ Add workout</button></h2><div class="nodata">No workouts synced yet.</div></section>`}</div>`,
+  },
+  grooming: {
+    title: "Grooming",
+    render: (ctx) => `${pageHeader(ctx, "Grooming", false)}${demoBanner(ctx)}${groomingPage(ctx)}`,
   },
   sleep: {
     title: "Sleep",

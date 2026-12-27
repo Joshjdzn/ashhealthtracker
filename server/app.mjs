@@ -10,8 +10,9 @@
      POST /api/restore                password the Google Sheet's Restore: { password, backup, link } — replaces the log
      GET  /api/state                  session  everything the page draws
      PUT  /api/days/:key              session  save what you logged (the day's manual bucket);
-                                               food entries, lifts and workouts are kept unless sent
-     PATCH /api/days/:key             session  change some of what you logged ({ foods }, { foodDone }, { lifts }, { workouts }…)
+                                               food, lifts, workouts, measurements, body fat, check-in and
+                                               grooming are kept unless sent
+     PATCH /api/days/:key             session  change some of what you logged ({ foods }, { foodDone }, { lifts }, { workouts }, { groom }…)
      DELETE /api/days/:key            session  clear what you logged; Apple's data stays
      DELETE /api/days                 session  erase every day
      PUT  /api/goals                  session
@@ -25,12 +26,13 @@
      POST /api/photos                 session  { date, pose, data: base64 JPEG } — metadata stripped
      GET  /api/photos/:id             session  the image (never cached, never public)
      DELETE /api/photos/:id           session  delete one
-     PUT  /api/items/:kind/:id        session  save a food, meal or reward
+     PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe or grooming product
      DELETE /api/items/:kind/:id      session
      GET  /api/food/search?q=         session  saved + USDA / FatSecret / Open Food Facts (cached)
      POST /api/food/estimate          session  { text } → an AI estimate, labelled as one
      POST /api/lifts/read             session  { photos: [base64…], today, known, unit } → the sets read from a workout log photo (nothing saved)
      PUT  /api/plan                   session  weekly training plan
+     PUT  /api/grooming               session  skincare & grooming routine (js/grooming.js)
      PUT  /api/achievement-tiers      session  your own tier thresholds
      POST /api/achievements/ledger    session  { init: [ids] } first run · { ack: [ids] } celebrated
 
@@ -73,6 +75,7 @@ import { readUpload, MAX_PHOTOS } from "./photos.mjs";
 import { cleanSupplements } from "../js/supplements.js";
 import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
 import { cleanWeeklyGoals } from "../js/weekgoals.js";
+import { cleanRoutine, DEFAULT_PRODUCTS, cleanProduct } from "../js/grooming.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
@@ -117,7 +120,9 @@ const PREFS = {
 };
 export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3, weekStart: 1 };
 
-const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo
+const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo, product
+/** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
+const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 
 /**
@@ -224,6 +229,7 @@ export async function createApp({
       }
     }
     if (body.plan !== undefined) await store.setMeta("trainingPlan", cleanPlan(body.plan));
+    if (body.grooming !== undefined) await store.setMeta("grooming", body.grooming === null ? null : cleanRoutine(body.grooming));
     // Backups and recovery copies also carry achievement settings and dashboard defaults.
     const tiers = cleanTiers(body.achievements?.tiers);
     if (tiers) await store.setMeta("achievementTiers", tiers);
@@ -387,15 +393,17 @@ export async function createApp({
   async function api(req, res, method, path) {
     if (path === "/api/state" && method === "GET") {
       await seedRecipes();
-      const [s, library, plan, tiers, catalog, ledger, bst, recovery] = await Promise.all([
+      await seedProducts();
+      const [s, library, plan, tiers, catalog, ledger, bst, recovery, grooming] = await Promise.all([
         store.getAll(), loadLibrary(), store.getMeta("trainingPlan"), store.getMeta("achievementTiers"),
         store.getMeta("achievementCatalog"), store.getMeta("achievementLedger"), backups.status(), backups.recovery(),
+        store.getMeta("grooming"),
       ]);
       const k = foodKeys();
       return json(res, 200, {
         days: s.days, goals: { ...DEFAULT_GOALS, ...(s.goals || {}) }, lastSync: s.lastSync,
         prefs: cfg.prefs, storage: store.kind, open: isOpen(),
-        library, plan: plan || null,
+        library, plan: plan || null, grooming: grooming || null,
         achievements: { tiers: tiers || {}, catalog: catalog || [], ledger: ledger || { initializedAt: null, entries: {} } },
         lookup: { usda: k.usdaKey ? "key" : "demo", fatsecret: !!(k.fatsecretId && k.fatsecretSecret), off: k.offEnabled, ai: !!k.anthropicKey },
         backup: { persistent: storage.persistent, where: storage.where, everyHours: bst.everyHours, lastAt: bst.lastAt, count: bst.count, recovery },
@@ -438,12 +446,15 @@ export async function createApp({
         if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "Send an object" });
         const manual = await withLock(key, async () => {
           const prev = (await store.getDay(key))?.manual || {};
-          // PUT replaces what you logged but keeps the diary, lifts and workouts unless they're sent;
-          // PATCH changes only the fields sent (null clears one) — and only the supplements sent,
-          // so checking off two in quick succession can't undo the first.
+          // PUT replaces what you logged in the day dialog but keeps everything it doesn't edit
+          // (the diary, lifts, workouts, measurements, body fat, the check-in, grooming) unless sent;
+          // PATCH changes only the fields sent (null clears one) — and only the supplements and
+          // grooming steps sent, so checking off two in quick succession can't undo the first.
+          const kept = Object.fromEntries(KEPT_ON_PUT.filter((k) => !(k in body) && k in prev).map((k) => [k, prev[k]]));
+          const merge = (k) => (body[k] && typeof body[k] === "object" ? { ...prev[k], ...body[k] } : k in body ? body[k] : prev[k]);
           const next = method === "PUT"
-            ? cleanManual({ ...body, foods: "foods" in body ? body.foods : prev.foods, lifts: "lifts" in body ? body.lifts : prev.lifts, workouts: "workouts" in body ? body.workouts : prev.workouts })
-            : cleanManual({ ...prev, ...body, supps: body.supps && typeof body.supps === "object" ? { ...prev.supps, ...body.supps } : "supps" in body ? body.supps : prev.supps });
+            ? cleanManual({ ...kept, ...body })
+            : cleanManual({ ...prev, ...body, supps: merge("supps"), groom: merge("groom") });
           await store.putManual(key, next);
           await countUses(prev.foods, next.foods);
           return next;
@@ -508,6 +519,13 @@ export async function createApp({
       if (body !== null && body?.days !== null && !plan) return json(res, 400, { error: "Send { days: { mon: 'strength', … } }" });
       await store.setMeta("trainingPlan", plan);
       return json(res, 200, { ok: true, plan });
+    }
+    if (path === "/api/grooming" && method === "PUT") {
+      const body = await readJson(req);
+      const routine = body === null ? null : cleanRoutine(body);
+      if (body !== null && !routine) return json(res, 400, { error: "Send { items: [...] }" });
+      await store.setMeta("grooming", routine);
+      return json(res, 200, { ok: true, grooming: routine });
     }
     if (path === "/api/achievement-tiers" && method === "PUT") {
       const body = await readJson(req);
@@ -640,6 +658,13 @@ export async function createApp({
     if (await store.getMeta("recipesSeeded")) return;
     if (!(await store.listItems("recipe")).length) for (const r of EXAMPLE_RECIPES) await store.putItem("recipe", r.id, cleanRecipe(r));
     await store.setMeta("recipesSeeded", true);
+  }
+
+  /** Your grooming products, once — never again after you delete them, and not on top of restored ones. */
+  async function seedProducts() {
+    if (await store.getMeta("productsSeeded")) return;
+    if (!(await store.listItems("product")).length) for (const p of DEFAULT_PRODUCTS) await store.putItem("product", p.id, cleanProduct({ ...p, example: true }));
+    await store.setMeta("productsSeeded", true);
   }
 
   async function loadLibrary() {

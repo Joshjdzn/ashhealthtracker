@@ -11,7 +11,10 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { randomBytes } from "node:crypto";
 
-export const POSES = ["front", "side", "back"];
+// Body photos (Weight page) and appearance photos (Grooming page) share one private store.
+export const BODY_POSES = ["front", "side", "back"];
+export const LOOK_POSES = ["face", "left", "right", "skin", "teeth", "hair"];
+export const POSES = [...BODY_POSES, ...LOOK_POSES];
 export const MAX_PHOTO_BYTES = 4 * 1024 * 1024;
 export const MAX_PHOTOS = 1000;
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -50,7 +53,7 @@ export function readUpload(body) {
   const date = String(body.date || "");
   if (!KEY_RE.test(date)) return { error: "Pick the date the photo was taken" };
   const pose = POSES.includes(body.pose) ? body.pose : null;
-  if (!pose) return { error: "Pose must be front, side or back" };
+  if (!pose) return { error: `Pose must be one of: ${POSES.join(", ")}` };
   if (typeof body.data !== "string" || !body.data) return { error: "No photo in the upload" };
   const raw = Buffer.from(body.data.replace(/^data:image\/jpeg;base64,/, ""), "base64");
   if (raw.length > MAX_PHOTO_BYTES) return { error: "That photo is too large (over 4 MB after shrinking)" };
