@@ -6,7 +6,7 @@
      settings  goals.hydration (see DEFAULT_HYDRATION; null = the defaults)
      a day     manual.water: { [id]: { t: "HH:MM", ml } }
                manual.lytes: { [id]: { t, n (servings), name?, mg? (sodium), ml? } }
-               manual.dayType: "training" | "rest" — your override for the day,
+               manual.dayType: "training" | "rest" | "recovery" — your override for the day,
                shared with step tracking
    Everything is stored in millilitres; fl oz is only how it's shown.
 
@@ -23,7 +23,7 @@ import { TIME_RE, sortPoints, standing, catchUp, toMin } from "./checkpoints.js"
 export const ML_PER_OZ = 29.5735;
 export const QUICK_ML = [250, 500, 750, 1000];
 export const QUICK_OZ = [8, 16, 24, 32];
-export const DAY_TYPES = ["training", "rest"];
+export const DAY_TYPES = ["training", "rest", "recovery"]; // recovery: a rest day you mark yourself (rest hydration, its own step target)
 /** The fastest pace any suggestion will ever ask for. Well under what the body handles comfortably. */
 export const MAX_ML_PER_HOUR = 500;
 
@@ -145,8 +145,9 @@ export function dayTypeOf(day, g, k) {
 export function hydrationDay(day, g, k, { isToday = false, min = 0 } = {}) {
   const h = hydrationOf(g);
   const dt = dayTypeOf(day, g, k);
-  const target = h.targets[dt.type];
-  const points = sortPoints(h.checkpoints[dt.type]);
+  const kind = dt.type === "training" ? "training" : "rest"; // a recovery day drinks like a rest day
+  const target = h.targets[kind];
+  const points = sortPoints(h.checkpoints[kind]);
   const logged = intakeOf(day);
   const current = logged ?? 0;
   const out = {

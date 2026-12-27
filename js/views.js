@@ -34,6 +34,8 @@ import { weeklyGoalsCard, weeklyGoalsSettings } from "./weekgoalview.js";
 import { weeklyGoalsOf } from "./weekgoals.js";
 import { groomingPage } from "./groomview.js";
 import { hydrationPage, hydrationCard } from "./hydrationview.js";
+import { stepTarget } from "./steps.js";
+import { stepsPage, stepsTodayCard } from "./stepsview.js";
 import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueOn, taken, suppCount, suppLabel } from "./supplements.js";
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
@@ -98,7 +100,7 @@ function remaining(id, day, g) {
     }
     case "protein": return left(day?.protein, g.protein, "g", "logged");
     case "fiber": return left(day?.fiber, g.fiber, "g", "logged");
-    case "steps": return day?.steps == null ? "No steps synced yet" : `${fmtInt(g.steps - day.steps)} steps remaining`;
+    case "steps": return day?.steps == null ? "No steps synced yet" : `${fmtInt(stepTarget(g, day, day.key).target - day.steps)} steps remaining`;
     case "active": return day?.activeKcal == null ? "Nothing synced yet" : `${fmtInt(g.activeKcal - day.activeKcal)} kcal remaining`;
     case "exercise": return day?.exerciseMin == null ? "Nothing synced yet" : `${fmtInt(g.exerciseMin - day.exerciseMin)} min remaining`;
     case "sleep": return "Log last night's sleep";
@@ -235,7 +237,7 @@ export function statCards(ctx) {
       sparkline(trend, { width: 300, height: 34, color: color("weight") }), " wide")}
     ${card("calories", fmtInt(d.kcal), "", d.kcal == null ? "Nothing logged" : `of ${fmtInt(g.kcalTarget)} kcal${foodStatus(d) === "partial" ? " · so far" : ""}`, of(d.kcal, g.kcalTarget), st("calories"))}
     ${card("protein", d.protein ?? "—", "g", d.protein == null ? "Nothing logged" : `of ${g.protein}g`, of(d.protein, g.protein), st("protein"))}
-    ${card("steps", fmtInt(d.steps), "", d.steps == null ? "No data" : `of ${fmtInt(g.steps)}`, of(d.steps, g.steps), st("steps"))}
+    ${(() => { const t = stepTarget(g, d, today).target; return card("steps", fmtInt(d.steps), "", d.steps == null ? "No data" : `of ${fmtInt(t)}`, of(d.steps, t), st("steps")); })()}
     ${card("sleep", esc(fmtDur(sleep)), "", sleep == null ? "Not logged" : `of ${g.sleepHours}h`, of(sleep, g.sleepHours * 60), st("sleep"))}
     ${card("active", fmtInt(d.activeKcal), "", d.activeKcal == null ? "No data" : `of ${fmtInt(g.activeKcal)} kcal`, of(d.activeKcal, g.activeKcal), st("active"))}
     ${card("exercise", fmtInt(d.exerciseMin), "min", d.exerciseMin == null ? "No data" : `of ${g.exerciseMin} min`, of(d.exerciseMin, g.exerciseMin), st("exercise"))}
@@ -675,7 +677,7 @@ export function activityCard(ctx) {
   const rings = [
     { id: "active", v: d.activeKcal, t: g.activeKcal, fmt: (v) => `${fmtInt(v)} / ${fmtInt(g.activeKcal)} kcal` },
     { id: "exercise", v: d.exerciseMin, t: g.exerciseMin, fmt: (v) => `${fmtInt(v)} / ${g.exerciseMin} min` },
-    { id: "steps", v: d.steps, t: g.steps, fmt: (v) => `${fmtInt(v)} / ${fmtInt(g.steps)}` },
+    { id: "steps", v: d.steps, t: stepTarget(g, d, today).target, fmt: (v) => `${fmtInt(v)} / ${fmtInt(stepTarget(g, d, today).target)}` },
   ];
   const ws = d.workouts || [];
   const legend = rings.map((r) => `<div class="ar" style="--c:${color(r.id)}">
@@ -822,13 +824,14 @@ export function recentWorkouts(ctx) {
 export function stepsCard(ctx) {
   const { g, today } = ctx;
   const s = ctx.days[today]?.steps;
+  const tgt = stepTarget(g, ctx.days[today], today).target;
   const avg7 = averageOf("steps", ctx.days, addDays(today, -6), today);
   const rows = range(addDays(today, -6), today).map((k) => ({ key: k, v: valueOf("steps", ctx.days[k]), today: k === today }));
   return `<section class="card steps">
     <h2>Steps</h2>
     <div class="bigring sm">
-      ${ring({ pct: (s ?? 0) / g.steps, size: 184, stroke: 15, color: color("steps"), label: s == null ? "No step data" : `${s} of ${g.steps} steps` })}
-      <div class="center"><div class="n">${s == null ? "—" : fmtInt(s)}</div><div class="of">of ${fmtInt(g.steps)}</div></div>
+      ${ring({ pct: (s ?? 0) / tgt, size: 184, stroke: 15, color: color("steps"), label: s == null ? "No step data" : `${s} of ${tgt} steps` })}
+      <div class="center"><div class="n">${s == null ? "—" : fmtInt(s)}</div><div class="of">of ${fmtInt(tgt)}</div></div>
     </div>
     <div class="stepmeta"><span>7-day average${avg7.value != null ? ` · ${avg7.n} days` : ""}</span><b>${avg7.value == null ? NOT_ENOUGH : fmtInt(avg7.value)}</b></div>
     ${miniBars(rows, { color: color("steps"), target: g.steps, fmtDay })}
@@ -1067,7 +1070,7 @@ function goalsSection(ctx) {
       ${num("carbs", "Carbs", g.carbs, 1, "g")}
       ${num("fat", "Fat", g.fat, 1, "g")}
       ${num("fiber", "Fiber", g.fiber, 1, "g")}
-      ${num("steps", "Steps", g.steps, 100)}
+      ${num("steps", g.stepPlan ? "Steps (when no step plan applies)" : "Steps", g.steps, 100)}
       ${num("activeKcal", "Active calories", g.activeKcal, 10, "kcal")}
       ${num("exerciseMin", "Exercise", g.exerciseMin, 5, "min")}
       ${num("sleepHours", "Sleep", g.sleepHours, 0.25, "h")}
@@ -1568,7 +1571,7 @@ export const PAGES = {
     title: "Today",
     render: (ctx) => `${pageHeader(ctx, "Today")}${demoBanner(ctx)}${reviewNudge(ctx)}
       <div class="grid top">${scoreCard(ctx)}<div class="topright">${nextUnlockCard(ctx)}${supplementsCard(ctx)}${statCards(ctx)}</div></div>
-      <div class="grid cppair">${hydrationCard(ctx)}</div>
+      <div class="grid cppair">${hydrationCard(ctx)}${stepsTodayCard(ctx)}</div>
       ${weeklyGoalsCard(ctx)}
       ${recoveryToday(ctx)}
       <div class="grid three">${calorieCard(ctx)}${macroCard(ctx)}${todayVsAvg(ctx)}</div>
@@ -1616,6 +1619,10 @@ export const PAGES = {
       <div class="grid wide-right">${exerciseWeeksCard(ctx)}${workoutMixCard(ctx)}</div>
       ${activityCalendar(ctx)}
       <div class="grid narrow-left">${stepsCard(ctx)}${recentWorkouts(ctx) || `<section class="card"><h2>Recent workouts <button type="button" class="btn sm addw" data-act="workout-open" data-key="${ctx.today}">+ Add workout</button></h2><div class="nodata">No workouts synced yet.</div></section>`}</div>`,
+  },
+  steps: {
+    title: "Steps",
+    render: (ctx) => `${pageHeader(ctx, "Steps", false)}${demoBanner(ctx)}${stepsPage(ctx)}`,
   },
   hydration: {
     title: "Hydration",

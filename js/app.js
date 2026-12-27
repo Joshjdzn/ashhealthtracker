@@ -31,6 +31,8 @@ import { withSched, pauseItem, resumeItem, removeItem, moveItem, newItemId, curr
 import { itemForm, productForm, skipForm, groomLeft, routineOf, groomDayOf, GROOM_BACK } from "./groomview.js";
 import { hydrationOf, cleanHydration, toMl } from "./hydration.js";
 import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK } from "./hydrationview.js";
+import { withTargets, stepPlanOf, entryAt, cleanStepPlan, WEEKDAY_KEYS as STEP_WD } from "./steps.js";
+import { readStepPlanForm, stepsPct, stepsDayOf, STEPS_BACK } from "./stepsview.js";
 import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
@@ -98,11 +100,12 @@ const ui = {
   heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
   groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, lookDay: null,
   hydDay: null, hydRange: "week", hydSettingsOpen: false,
+  stepsDay: null, stepsRange: "week", stepsSettingsOpen: false,
 };
 let sessionUi = {};
 try { const v = Number(localStorage.getItem("ash-health-advice-dismissed")); if (Number.isFinite(v) && v > 0) ui.adviceDismissed = v; } catch { /* fine */ }
 try { sessionUi = JSON.parse(sessionStorage.getItem(UI_KEY) || "{}") || {}; } catch { /* fresh */ }
-Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null, hydDay: null });
+Object.assign(ui, sessionUi, { heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, foodDay: null, histDays: 14, groomDay: null, groomCal: 0, lookDay: null, hydDay: null, stepsDay: null });
 const keepUi = () => {
   sessionUi = { ...ui };
   try { sessionStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch { /* fine */ }
@@ -254,6 +257,8 @@ function syncGroomNav(c = ctx()) {
   if (el) { const left = groomLeft(c); el.textContent = left ? `${left} left` : ""; }
   const hy = document.getElementById("hydnav");
   if (hy) { const p = hydPct(c); hy.textContent = p == null ? "" : `${p}%`; }
+  const st = document.getElementById("stepsnav");
+  if (st) { const p = stepsPct(c); st.textContent = p == null ? "" : `${p}%`; }
 }
 function syncAchievements(unseen) {
   const nav = document.getElementById("achnav");
@@ -943,6 +948,16 @@ const ACTS = {
     const next = v === 0 ? today : gAdd(cur, v);
     ui.hydDay = next >= today ? null : next < gAdd(today, -HYD_BACK) ? cur : next;
   },
+  "steps-day": (el) => {
+    const v = Number(el.dataset.v), today = todayKey();
+    const cur = stepsDayOf(ctx());
+    const next = v === 0 ? today : gAdd(cur, v);
+    ui.stepsDay = next >= today ? null : next < gAdd(today, -STEPS_BACK) ? cur : next;
+  },
+  "steps-range": (el) => { ui.stepsRange = ["month", "year"].includes(el.dataset.v) ? el.dataset.v : "week"; },
+  "steps-settings": () => { ui.stepsSettingsOpen = !ui.stepsSettingsOpen; },
+  "steps-preset": (el) => { setStepTarget(el.dataset.b, Number(el.dataset.v), el.dataset.key); toast(`Target set to ${Number(el.dataset.v).toLocaleString("en-US")} from today`); return false; },
+  "steps-clear": (el) => { saveBody(el.dataset.key, { steps: null }); return false; },
   "hyd-range": (el) => { ui.hydRange = el.dataset.v === "month" ? "month" : "week"; },
   "hyd-settings": () => { ui.hydSettingsOpen = !ui.hydSettingsOpen; },
 
@@ -1611,6 +1626,24 @@ function saveDrink(key, field, id, value) {
   setDay(key, manual);
   commit(() => api.patchDay(key, { [field]: { [id]: value } }));
 }
+/** Save new step targets (from today), keeping the rest of the plan. */
+function saveStepPlan(plan) {
+  const clean = cleanStepPlan(plan);
+  if (!clean) return;
+  state.goals = { ...state.goals, stepPlan: clean };
+  const { plan: _p, ...send } = state.goals;
+  commit(() => api.putGoals(send)).then(() => flash("#steps-settings", "Saved"));
+}
+/** The plan with one of today's targets changed: every day, a day type, or this weekday. */
+function setStepTarget(bucket, value, key) {
+  const today = todayKey();
+  const plan = stepPlanOf(state.goals);
+  const e = { ...entryAt(plan, today), days: { ...(entryAt(plan, today).days || {}) } };
+  if (bucket === "weekday") { const [y, m, d] = key.split("-").map(Number); e.days[STEP_WD[new Date(y, m - 1, d, 12).getDay()]] = value; }
+  else e[bucket] = value;
+  const { from, ...entry } = e;
+  saveStepPlan(withTargets(state.goals, entry, today));
+}
 const drinkId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /* ── grooming ──────────────────────────────────────────────────────────── */
@@ -2072,6 +2105,31 @@ const FORMS = {
     closePanel();
     saveBody(key, { meas: Object.keys(meas).length ? meas : null, bodyFat, bodyFatMethod: bodyFat == null ? null : f.elements.bodyFatMethod.value });
     toast(`Saved for ${fmtDay(key)}`);
+  },
+  stepscustom(f) {
+    const v = Math.round(Number(f.elements.target.value));
+    if (!(v >= 500 && v <= 100000)) return;
+    setStepTarget(f.dataset.b, v, f.dataset.key);
+    toast(`Target set to ${v.toLocaleString("en-US")} from today`);
+  },
+  stepsset(f) {
+    const raw = f.elements.steps.value.trim();
+    if (raw === "") return;
+    const v = Math.round(Number(raw));
+    if (!(v >= 0)) return;
+    saveBody(f.dataset.key, { steps: v });
+    toast("Steps saved — your count wins for that day");
+  },
+  stepplan(f) {
+    const r = readStepPlanForm(f);
+    if (!(r.entry.base >= 500)) return;
+    const today = todayKey();
+    const plan = stepPlanOf(state.goals);
+    const cur = entryAt(plan, today);
+    const same = ["base", "training", "rest", "recovery"].every((k) => (cur[k] ?? null) === (r.entry[k] ?? null)) && JSON.stringify(cur.days || {}) === JSON.stringify(r.entry.days || {});
+    const { implicit, ...base } = plan;
+    const next = same && !implicit ? base : withTargets(state.goals, r.entry, today);
+    saveStepPlan({ ...next, checkpoints: r.checkpoints.length ? r.checkpoints : plan.checkpoints, pace: r.pace || plan.pace, reminders: r.reminders });
   },
   watercustom(f) {
     const key = f.dataset.key;

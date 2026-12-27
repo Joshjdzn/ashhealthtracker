@@ -21,6 +21,7 @@ import { plannedFor } from "./training.js";
 import { DEFAULT_SUPPLEMENTS, suppStatus } from "./supplements.js";
 import { PROFILE_DEFAULTS } from "./profile.js";
 import { weekStartOf } from "./week.js";
+import { stepTarget } from "./steps.js";
 
 /** One colour per metric. Protein/Carbs/Fat are validated as a set (they
     share the composition bar); the rest only ever sit beside a label. */
@@ -64,6 +65,7 @@ export const DEFAULT_GOALS = {
   tracked: ["calories", "protein", "fiber", "steps", "active", "exercise", "sleep", "creatine"],
   supplements: DEFAULT_SUPPLEMENTS,
   exerciseGroups: {}, // your own muscle group for an exercise: { "bench press": "chest" } — see liftstats.js
+  stepPlan: null, // step targets by day type / weekday, with history, and checkpoints — see steps.js; null = the Steps goal every day
   hydration: null, // hydration targets, checkpoints, bottles — see hydration.js; null = the defaults
   weekly: {}, // weekly goals you've set: { steps: { on, target, margin } } — see weekgoals.js; unset ones follow the daily targets
   ...PROFILE_DEFAULTS, // about you: see profile.js
@@ -178,7 +180,7 @@ export function goalStatus(id, day, g, isToday = false) {
     }
     case "protein": return atLeast(day?.protein, g.protein, food === "complete");
     case "fiber": return atLeast(day?.fiber, g.fiber, food === "complete");
-    case "steps": return atLeast(day?.steps, g.steps, !isToday);
+    case "steps": return atLeast(day?.steps, stepTarget(g, day, day?.key || "").target, !isToday); // the day's target from the Steps page (or the Steps goal)
     case "active": return atLeast(day?.activeKcal, g.activeKcal, !isToday);
     case "exercise": return atLeast(day?.exerciseMin, g.exerciseMin, !isToday);
     case "sleep": {

@@ -31,6 +31,7 @@ import { hm, localNow } from "./notify.mjs";
 import { DEFAULT_WEEK_START, getWeekStart, setWeekStart } from "../js/week.js";
 import { weeklyGoals, isMet, weeklyValueText } from "../js/weekgoals.js";
 import { hydrationOf, hydrationDay, volText } from "../js/hydration.js";
+import { stepPlanOf, stepsDay } from "../js/steps.js";
 import { clock12 } from "../js/checkpoints.js";
 
 const H = 3600_000;
@@ -115,6 +116,23 @@ export const RULES = [
         if (!h.reminders || d.current >= p.amount || d.met) { n.cancel(key); continue; }
         if (min >= p.t && min < p.t + 45) {
           n.emit({ type: "reminder.water", category: "nutrition", priority: "reminder", key, title: `Hydration check · ${clock12(p.t)}`, body: `${volText(d.current, h.unit)} so far; the ${clock12(p.t)} checkpoint is ${volText(p.amount, h.unit)}. A glass now and steady sips from here — no need to catch up all at once.`, link: "#/hydration" });
+        }
+      }
+    },
+  },
+  {
+    // Optional (Steps → Targets & checkpoints): a nudge at a step checkpoint not reached yet, for
+    // 45 minutes after it — a short walk when it suits, never a make-up session.
+    id: "reminder.steps", category: "fitness",
+    run({ days, today, min, g }, n) {
+      const plan = stepPlanOf(g);
+      const d = stepsDay(days[today], g, today, { isToday: true, min });
+      for (const p of d.points) {
+        const key = `rem:steps:${today}:${p.at}`;
+        if (!plan.reminders || d.current >= p.amount || d.met) { n.cancel(key); continue; }
+        if (min >= p.t && min < p.t + 45) {
+          const walk = Math.min(15, Math.ceil((p.amount - d.current) / plan.pace));
+          n.emit({ type: "reminder.steps", category: "fitness", priority: "reminder", key, title: `Step check · ${clock12(p.t)}`, body: `${d.current.toLocaleString("en-US")} steps so far; the ${clock12(p.t)} checkpoint is ${p.amount.toLocaleString("en-US")}. A ${walk}-minute walk when it suits — no need to make it all up at once.`, link: "#/steps" });
         }
       }
     },

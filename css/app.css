@@ -2301,7 +2301,7 @@ form[data-start]:not([data-start="date"]) .gstart-date { visibility: hidden; }
 .cp-tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: #4A4A54; z-index: 1; }
 .cp-tick.on { background: rgba(255,255,255,.7); }
 .cp-now { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--shell); box-shadow: 0 0 0 2px var(--ink2); z-index: 2; }
-.cp-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 5px; }
+.cp-chips { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 5px; }
 .cp-chips li { display: flex; flex-direction: column; gap: 1px; padding: 6px 10px; border-radius: 10px; background: var(--sunk); font-size: 11.5px; color: var(--ink3); }
 .cp-chips li b { font-size: 13px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .cp-chips li.on { background: color-mix(in srgb, var(--c) 14%, var(--sunk)); }
@@ -2357,3 +2357,17 @@ form[data-start]:not([data-start="date"]) .gstart-date { visibility: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .cp-fill { transition: none; }
 }
+
+/* steps (the checkpoint panel above, plus the target selector) */
+.ssel { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--ink3); }
+.scustom { display: flex; align-items: center; gap: 6px; }
+.scustom .field .inp { padding: 0 10px; }
+.scustom input { width: 90px; padding: 8px 0 !important; }
+.sset { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.sset .field { flex: 1 1 200px; }
+.sstats .hb span { background: var(--c); }
+.scp { max-width: 560px; margin-bottom: 8px; }
+.shist { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.shist li { display: flex; gap: 10px; flex-wrap: wrap; }
+.shist b { min-width: 120px; }
+.shist span { color: var(--ink3); }

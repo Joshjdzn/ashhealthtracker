@@ -77,6 +77,7 @@ import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
 import { cleanWeeklyGoals } from "../js/weekgoals.js";
 import { cleanRoutine, DEFAULT_PRODUCTS, cleanProduct } from "../js/grooming.js";
 import { cleanHydration } from "../js/hydration.js";
+import { cleanStepPlan } from "../js/steps.js";
 import { DEFAULT_CATALOG } from "../js/achievements.js";
 import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
@@ -937,6 +938,7 @@ function keepSupplements(raw, prev) {
   if (!raw.exerciseGroups && prev.exerciseGroups) out.exerciseGroups = prev.exerciseGroups;
   if (!raw.weekly && prev.weekly) out.weekly = prev.weekly;
   if (!("hydration" in raw) && prev.hydration) out.hydration = prev.hydration;
+  if (!("stepPlan" in raw) && prev.stepPlan) out.stepPlan = prev.stepPlan;
   return out;
 }
 
@@ -944,7 +946,7 @@ function cleanGoals(raw) {
   const out = { ...DEFAULT_GOALS };
   if (!raw || typeof raw !== "object") return out;
   for (const k of Object.keys(DEFAULT_GOALS)) {
-    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || k === "hydration" || PROFILE_KEYS.includes(k)) continue;
+    if (k === "tracked" || k === "supplements" || k === "exerciseGroups" || k === "weekly" || k === "hydration" || k === "stepPlan" || PROFILE_KEYS.includes(k)) continue;
     if (typeof DEFAULT_GOALS[k] === "string") {
       if (typeof raw[k] === "string" && /^\d{2}:\d{2}$/.test(raw[k])) out[k] = raw[k];
       continue;
@@ -957,6 +959,7 @@ function cleanGoals(raw) {
   out.exerciseGroups = cleanExerciseGroups(raw.exerciseGroups);
   out.weekly = cleanWeeklyGoals(raw.weekly);
   out.hydration = cleanHydration(raw.hydration);
+  out.stepPlan = cleanStepPlan(raw.stepPlan);
   Object.assign(out, cleanProfile(raw));
   if (out.kcalLow > out.kcalHigh) [out.kcalLow, out.kcalHigh] = [out.kcalHigh, out.kcalLow];
   return out;

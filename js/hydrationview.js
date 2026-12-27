@@ -20,6 +20,7 @@ const parse = (k) => { const [y, m, d] = k.split("-").map(Number); return new Da
 const short = (k) => { const d = parse(k); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 const dayName = (k) => { const d = parse(k); return `${WD[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 const WHY = { override: "set by you", workout: "workout logged", plan: "from your plan", default: "no plan for today" };
+const TYPE = { training: "Training", rest: "Rest", recovery: "Recovery" };
 
 /** The hydration day being shown (today unless you stepped back). */
 export const hydDayOf = (ctx) => { const k = ctx.ui.hydDay; return k && k < ctx.today && k >= addDays(ctx.today, -HYD_BACK) ? k : ctx.today; };
@@ -62,7 +63,7 @@ export function hydrationCard(ctx) {
   const d = hydNow(ctx);
   return checkpointPanel({
     id: "hydration-today", title: "Hydration", color: WATER_COLOR, compact: true,
-    sub: `${d.type === "training" ? "Training" : "Rest"} day · ${WHY[d.why]}`,
+    sub: `${TYPE[d.type]} day · ${WHY[d.why]}`,
     value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: d, met: d.met,
     guidance: guidance(d, h, ctx.g),
     actions: quickAdds(ctx, ctx.today, h),
@@ -83,7 +84,7 @@ export function hydrationTodayCard(ctx) {
       <button type="button" class="nav" data-act="hyd-day" data-v="1" aria-label="Next day"${isToday ? " disabled" : ""}>›</button>
     </div>`;
   const override = ctx.days[k]?.dayType || "";
-  const seg = [["", `Auto (${d.why === "override" ? "plan" : d.type})`], ["training", "Training"], ["rest", "Rest"]]
+  const seg = [["", `Auto (${d.why === "override" ? "plan" : d.type})`], ["training", "Training"], ["rest", "Rest"], ["recovery", "Recovery"]]
     .map(([v, l]) => `<button type="button" class="tab${v === override ? " on" : ""}" data-act="daytype-set" data-v="${v}" data-key="${k}" aria-pressed="${v === override}">${esc(l)}</button>`).join("");
   const unitLabel = h.unit === "oz" ? "fl oz" : "ml";
   const custom = `<form class="hcustom" data-form="watercustom" data-key="${k}">
@@ -95,7 +96,7 @@ export function hydrationTodayCard(ctx) {
   return `<div class="hpage-top">
     ${checkpointPanel({
       id: "hydration-day", title: isToday ? "Today" : dayName(k), color: WATER_COLOR,
-      sub: `${d.type === "training" ? "Training" : "Rest"} day · ${WHY[d.why]}`,
+      sub: `${TYPE[d.type]} day · ${WHY[d.why]}`,
       value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: isToday ? d : null, met: d.met,
       guidance: guidance(d, h, ctx.g), nav,
       actions: `${isToday ? quickAdds(ctx, k, h) : ""}${custom}<div class="hday"><span>Day type</span><div class="tabs">${seg}</div></div>`,

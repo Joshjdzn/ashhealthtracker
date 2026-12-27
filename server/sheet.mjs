@@ -20,6 +20,7 @@ import { MUSCLES } from "../js/liftstats.js";
 import { MEASURE_LABEL, BF_LABEL } from "../js/bodycomp.js";
 import { weeklyGoalsOf } from "../js/weekgoals.js";
 import { hydrationOf, intakeOf, lytesOf } from "../js/hydration.js";
+import { stepPlanOf } from "../js/steps.js";
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SOURCE = { verified: "Verified", database: "Database", estimate: "Estimated (AI)", custom: "Custom", placeholder: "Placeholder" };
@@ -111,10 +112,13 @@ export function sheetTables(doc) {
 
   const settings = [
     ["Goals", "", ""],
-    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly", "hydration"].includes(k)).map((k) => ["", k, g[k]]),
+    ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly", "hydration", "stepPlan"].includes(k)).map((k) => ["", k, g[k]]),
     ["", "Counted in the daily score", (g.tracked || []).filter((id) => GOAL_IDS.includes(id)).map((id) => METRICS[id].label).join(", ")],
     ["Hydration", "", ""],
     ...(() => { const h = hydrationOf(g); return [["", "Training-day target", `${h.targets.training} ml`], ["", "Rest-day target", `${h.targets.rest} ml`], ["", "Training checkpoints", h.checkpoints.training.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Rest checkpoints", h.checkpoints.rest.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Reminders", h.reminders ? "On" : "Off"]]; })(),
+    ["Step targets", "", ""],
+    ...stepPlanOf(g).history.map((e) => ["", e.from ? `From ${e.from}` : "From the start", [`${e.base} steps`, e.training ? `training ${e.training}` : "", e.rest ? `rest ${e.rest}` : "", e.recovery ? `recovery ${e.recovery}` : "", ...Object.entries(e.days || {}).map(([d, v]) => `${d} ${v}`)].filter(Boolean).join(" · ")]),
+    ["", "Checkpoints", stepPlanOf(g).checkpoints.map((p) => `${p.at} ${p.pct}%`).join(", ")],
     ["Weekly goals", "", ""],
     ...weeklyGoalsOf(g).map((w) => ["", w.label, `${w.on ? "On" : "Off"} · ${w.target} ${w.per}, give or take ${w.margin}${w.custom ? "" : " (from your daily targets)"}`]),
     ["Supplements", "", ""],
