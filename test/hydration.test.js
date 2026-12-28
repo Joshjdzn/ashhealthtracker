@@ -171,3 +171,33 @@ test("drinks merge one by one, survive the day dialog, and settings save with yo
   assert.equal(kept.hydration.targets.training, 3700);
   assert.equal((await call("PUT", "/api/goals", { ...DEFAULT_GOALS, hydration: null })).goals.hydration, null);
 });
+
+test("a drink can be typed in any unit and is stored in ml", async () => {
+  const { parseVolume, convText, toMl } = await import("../js/hydration.js");
+  const ml = (t, u = "ml") => { const p = parseVolume(t, u); return p && Math.round(p.ml); };
+  // a unit in the text wins over the picked one
+  assert.equal(ml("16 oz"), 473);
+  assert.equal(ml("16oz"), 473);
+  assert.equal(ml("16 fl oz"), 473);
+  assert.equal(ml("12 ounces"), 355);
+  assert.equal(ml("1.5 L"), 1500);
+  assert.equal(ml("1,5 l"), 1500);
+  assert.equal(ml("0.5 liters"), 500);
+  assert.equal(ml("2 cups"), 473);
+  assert.equal(ml("1,000 ml"), 1000);
+  // a bare number is read in the picked unit
+  assert.equal(ml("500"), 500);
+  assert.equal(ml("16", "oz"), 473);
+  assert.equal(ml("1.5", "l"), 1500);
+  assert.equal(ml("2", "cup"), 473);
+  assert.equal(parseVolume("16 oz", "l").unit, "oz");
+  // nothing readable, nothing logged
+  for (const bad of ["", "abc", "2 gallons", "0", "-3", "1.2.3"]) assert.equal(parseVolume(bad, "ml"), null, bad);
+  // the conversion line names the units you didn't type
+  assert.equal(convText(473.176, "oz"), "= 473 ml");
+  assert.equal(convText(1500, "l"), "= 1,500 ml · 50.7 fl oz");
+  assert.equal(convText(500, "ml"), "= 16.9 fl oz");
+  // the old two-unit calls still work
+  assert.equal(Math.round(toMl(8, "oz")), 237);
+  assert.equal(toMl(250, "ml"), 250);
+});

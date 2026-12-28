@@ -32,7 +32,7 @@ import { navyBodyFat } from "./profile.js";
 import { cleanWeeklyGoals } from "./weekgoals.js";
 import { withSched, pauseItem, resumeItem, removeItem, moveItem, newItemId, currentSched, cleanProduct, isOffNow, cleanRoutine, addDays as gAdd, LOOK_FIELDS, UNLOCK_WINDOW } from "./grooming.js";
 import { itemForm, productForm, skipForm, groomLeft, routineOf, groomDayOf, GROOM_BACK } from "./groomview.js";
-import { hydrationOf, cleanHydration, toMl } from "./hydration.js";
+import { hydrationOf, cleanHydration, toMl, parseVolume, convText, volText, VOL_UNITS } from "./hydration.js";
 import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK } from "./hydrationview.js";
 import { withTargets, stepPlanOf, entryAt, cleanStepPlan, WEEKDAY_KEYS as STEP_WD } from "./steps.js";
 import { readStepPlanForm, stepsPct, stepsDayOf, STEPS_BACK } from "./stepsview.js";
@@ -169,6 +169,33 @@ function render() {
   afterDraw(view, p);
   if (panel) refreshPanel();
 }
+
+/* ── drink amounts in any unit: "16 oz", "1.5 L", "2 cups", or a number in the picked unit ── */
+const MAX_DRINK_ML = 5000;
+/** The amount box `name` in form f → { ml, unit }, or null (with a word to say why). */
+function readAmount(f, name) {
+  const box = f.elements[name];
+  const p = parseVolume(box.value, f.elements[`${name}Unit`]?.value || "ml");
+  if (!p) { toast("Type an amount, like 16 oz, 500 ml or 1.5 L."); box.focus(); return null; }
+  if (p.ml > MAX_DRINK_ML) { toast("That's over 5 L — log it as a few drinks."); box.focus(); return null; }
+  return { ml: Math.round(p.ml), unit: p.unit, value: p.value };
+}
+/** Keep the conversion line under an amount box current; a unit typed in the box selects itself. */
+function volPreview(wrap, from) {
+  const box = wrap.querySelector('input[type="text"]');
+  const radios = [...wrap.querySelectorAll('input[type="radio"]')];
+  const out = wrap.querySelector(".hconv");
+  if (from?.type === "radio") box.value = box.value.replace(/[^\d.,\s]+.*$/, "").trim(); // picking a unit: the number stays, the unit word goes
+  const picked = radios.find((r) => r.checked)?.value || "ml";
+  const p = parseVolume(box.value, picked);
+  if (p && p.unit !== picked) { const r = radios.find((x) => x.value === p.unit); if (r) r.checked = true; }
+  out.textContent = !box.value.trim() ? "" : !p ? "Type a number, like 16 oz or 0.5 L" : p.ml > MAX_DRINK_ML ? "Over 5 L — split it into a few drinks" : convText(p.ml, p.unit);
+}
+document.addEventListener("input", (e) => {
+  const wrap = e.target.closest?.("[data-vol]");
+  if (wrap) volPreview(wrap, e.target);
+});
+document.addEventListener("reset", (e) => { for (const w of e.target.querySelectorAll?.("[data-vol] .hconv") || []) w.textContent = ""; }, true);
 
 /* ── phones: a tab bar along the bottom, and the rail as a "More" sheet ── */
 const moreBtn = document.querySelector(".tabbar .tmore");
@@ -2404,28 +2431,33 @@ const FORMS = {
   },
   watercustom(f) {
     const key = f.dataset.key;
-    const unit = hydrationOf(state.goals).unit;
-    const ml = Math.round(toMl(f.elements.amount.value, unit));
-    if (!(ml > 0)) return;
-    const t = f.elements.t.value || (key === todayKey() ? nowHM() : "12:00");
-    saveDrink(key, "water", drinkId(), { t, ml });
+    const a = readAmount(f, "amount");
+    if (!a) return;
+    ui.hydUnit = a.unit; // the next box starts in the unit you just used
+    const t = f.elements.t?.value || (key === todayKey() ? nowHM() : "12:00");
+    saveDrink(key, "water", drinkId(), { t, ml: a.ml });
     f.reset();
+    const shown = hydrationOf(state.goals).unit === "oz" ? "oz" : "ml";
+    toast(a.unit === shown ? `Added ${volText(a.ml, shown)}` : `Added ${a.value} ${VOL_UNITS[a.unit].label} · ${volText(a.ml, shown)}`);
   },
   wateredit(f) {
-    const unit = hydrationOf(state.goals).unit;
-    const ml = Math.round(toMl(f.elements.amount.value, unit));
+    const a = readAmount(f, "amount");
+    const ml = a?.ml;
     if (!(ml > 0) || !f.elements.t.value) return;
     saveDrink(f.dataset.key, "water", f.dataset.id, { t: f.elements.t.value, ml });
     closePanel();
   },
   lytes(f) {
     const key = f.dataset.key;
-    const unit = hydrationOf(state.goals).unit;
     const el = f.elements;
     const e = { t: el.t.value || (key === todayKey() ? nowHM() : "12:00"), n: Number(el.n.value) || 1 };
     if (el.name.value.trim()) e.name = el.name.value.trim().slice(0, 40);
     if (Number(el.mg.value) > 0) e.mg = Math.round(Number(el.mg.value));
-    if (Number(el.ml.value) > 0) e.ml = Math.round(toMl(el.ml.value, unit));
+    if (el.ml.value.trim()) {
+      const a = readAmount(f, "ml");
+      if (!a) return;
+      e.ml = a.ml;
+    }
     saveDrink(key, "lytes", f.dataset.id || drinkId(), e);
     closePanel();
     toast("Electrolytes logged");

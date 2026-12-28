@@ -4,7 +4,7 @@
    delete), electrolytes, training/rest, week and month, and settings.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  hydrationOf, hydrationDay, hydrationStats, volText, QUICK_ML, QUICK_OZ, ML_PER_OZ, MAX_ML_PER_HOUR,
+  hydrationOf, hydrationDay, hydrationStats, volText, QUICK_ML, QUICK_OZ, ML_PER_OZ, MAX_ML_PER_HOUR, VOL_UNITS,
 } from "./hydration.js";
 import { nowMinutes, clock12, toMin } from "./checkpoints.js";
 import { checkpointPanel, vessel } from "./checkpointview.js";
@@ -57,6 +57,26 @@ function quickAdds(ctx, k, h) {
   return `<div class="hq">${list.map(([ml, l]) => `<button type="button" class="hqb" data-act="water-add" data-ml="${ml}" data-key="${k}">+ ${esc(l)}</button>`).join("")}${bottles.map(([ml, l]) => `<button type="button" class="hqb bottle" data-act="water-add" data-ml="${ml}" data-key="${k}">+ ${esc(l)}</button>`).join("")}</div>`;
 }
 
+/**
+ * An amount you can type in any unit: pick ml, L, fl oz or cups, or just write
+ * "16 oz" / "1.5 L" in the box. The conversion shows underneath as you type
+ * (js/app.js keeps it live); it's stored in ml.
+ */
+export const UNIT_KEYS = ["ml", "l", "oz", "cup"];
+export function amountBox({ name = "amount", label = "Amount", value = "", unit = "ml", required = true, focus = false, hideLabel = false } = {}) {
+  return `<div class="hamount" data-vol>
+    <label class="field"><span${hideLabel ? ' class="sr-only"' : ""}>${esc(label)}</span><span class="inp"><input type="text" name="${name}" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(value)}"
+      placeholder="${unit === "oz" ? "16" : unit === "l" ? "0.5" : unit === "cup" ? "2" : "330"}"${required ? " required" : ""}${focus ? " data-focus" : ""}></span></label>
+    <div class="tabs hunits" role="radiogroup" aria-label="Unit">${UNIT_KEYS.map((u) =>
+      `<label class="tab"><input type="radio" name="${name}Unit" value="${u}"${u === unit ? " checked" : ""}>${VOL_UNITS[u].label}</label>`).join("")}</div>
+    <span class="hconv" aria-live="polite"></span>
+  </div>`;
+}
+/** The unit the amount box starts in: the last one you typed in, else your display unit. */
+export const typingUnit = (ctx, h) => (UNIT_KEYS.includes(ctx.ui?.hydUnit) ? ctx.ui.hydUnit : h.unit === "oz" ? "oz" : "ml");
+/** A drink amount in the display unit, for a box that starts in it. */
+const inUnit = (ml, unit) => (ml === "" || ml == null ? "" : unit === "ml" ? Math.round(ml) : Math.round((ml / VOL_UNITS[unit].ml) * 100) / 100);
+
 /** The card on Today. */
 export function hydrationCard(ctx) {
   const h = hydrationOf(ctx.g);
@@ -66,7 +86,8 @@ export function hydrationCard(ctx) {
     sub: `${TYPE[d.type]} day · ${WHY[d.why]}`,
     value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: d, met: d.met, art: vessel(d.current / d.target),
     guidance: guidance(d, h, ctx.g),
-    actions: quickAdds(ctx, ctx.today, h),
+    actions: `${quickAdds(ctx, ctx.today, h)}<form class="hcustom compact" data-form="watercustom" data-key="${ctx.today}">
+      ${amountBox({ label: "Other amount", unit: typingUnit(ctx, h), hideLabel: true })}<button type="submit" class="btn">Add</button></form>`,
     foot: `<div class="cp-foot">${d.lytes ? `<span>${d.lytes} electrolyte serving${d.lytes === 1 ? "" : "s"}</span>` : ""}<a class="linkbtn" href="#/hydration">Details, custom amounts &amp; electrolytes</a></div>`,
   });
 }
@@ -86,10 +107,9 @@ export function hydrationTodayCard(ctx) {
   const override = ctx.days[k]?.dayType || "";
   const seg = [["", `Auto (${d.why === "override" ? "plan" : d.type})`], ["training", "Training"], ["rest", "Rest"], ["recovery", "Recovery"]]
     .map(([v, l]) => `<button type="button" class="tab${v === override ? " on" : ""}" data-act="daytype-set" data-v="${v}" data-key="${k}" aria-pressed="${v === override}">${esc(l)}</button>`).join("");
-  const unitLabel = h.unit === "oz" ? "fl oz" : "ml";
   const custom = `<form class="hcustom" data-form="watercustom" data-key="${k}">
-      <label class="field"><span>Amount</span><span class="inp"><input type="number" name="amount" min="1" max="${h.unit === "oz" ? 170 : 5000}" step="any" inputmode="decimal" required placeholder="${h.unit === "oz" ? "12" : "330"}"><em>${unitLabel}</em></span></label>
-      <label class="field"><span>Time</span><span class="inp"><input type="time" name="t" value="${isToday ? "" : "12:00"}" placeholder="now"></span></label>
+      ${amountBox({ unit: typingUnit(ctx, h) })}
+      <label class="field htime"><span>Time</span><span class="inp"><input type="time" name="t" value="${isToday ? "" : "12:00"}" placeholder="now"></span></label>
       <button type="submit" class="btn">Add</button>
       <button type="button" class="btn" data-act="lytes-open" data-key="${k}">+ Electrolytes</button>
     </form>`;
@@ -232,11 +252,11 @@ export function waterForm(ctx, draft) {
   const h = hydrationOf(ctx.g);
   const e = ctx.days[draft.key]?.water?.[draft.id];
   if (!e) return "";
-  const v = h.unit === "oz" ? Math.round((e.ml / ML_PER_OZ) * 10) / 10 : e.ml;
+  const unit = h.unit === "oz" ? "oz" : "ml";
   return `<form data-form="wateredit" data-key="${draft.key}" data-id="${esc(draft.id)}">
     <header><div><div class="eyebrow">${esc(dayName(draft.key))}</div><h2>Change this drink</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    ${amountBox({ unit, value: inUnit(e.ml, unit), focus: true })}
     <div class="fields">
-      <label class="field"><span>Amount</span><span class="inp"><input type="number" name="amount" min="1" step="any" value="${v}" required data-focus><em>${h.unit === "oz" ? "fl oz" : "ml"}</em></span></label>
       <label class="field"><span>Time</span><span class="inp"><input type="time" name="t" value="${esc(e.t)}" required></span></label>
     </div>
     <footer><button type="button" class="btn danger ghost" data-act="water-del" data-v="${esc(draft.id)}" data-key="${draft.key}">Delete</button><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></footer>
@@ -248,16 +268,16 @@ export function lytesForm(ctx, draft) {
   const e = draft.id ? ctx.days[draft.key]?.lytes?.[draft.id] : null;
   const last = (() => { for (let i = 0; i < 30; i++) { const l = Object.values(ctx.days[addDays(ctx.today, -i)]?.lytes || {}).at(-1); if (l) return l; } return null; })();
   const v = e || { n: 1, name: last?.name || "", mg: last?.mg || "", ml: last?.ml || "" };
-  const fl = (ml) => (ml === "" || ml == null ? "" : h.unit === "oz" ? Math.round((ml / ML_PER_OZ) * 10) / 10 : ml);
+  const unit = h.unit === "oz" ? "oz" : "ml";
   return `<form data-form="lytes" data-key="${draft.key}" data-id="${esc(draft.id || "")}">
     <header><div><div class="eyebrow">${esc(dayName(draft.key))}</div><h2>${e ? "Change electrolytes" : "Log electrolytes"}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="fields">
       <label class="field"><span>What</span><span class="inp"><input name="name" value="${esc(v.name || "")}" maxlength="40" placeholder="e.g. LMNT, Liquid I.V."></span></label>
       <label class="field"><span>Servings</span><span class="inp"><input type="number" name="n" min="0.25" max="20" step="0.25" value="${v.n}" required data-focus></span></label>
       <label class="field"><span>Sodium (optional)</span><span class="inp"><input type="number" name="mg" min="0" max="10000" step="any" value="${v.mg || ""}"><em>mg</em></span></label>
-      <label class="field"><span>Mixed in (optional)</span><span class="inp"><input type="number" name="ml" min="0" step="any" value="${fl(v.ml)}"><em>${h.unit === "oz" ? "fl oz" : "ml"}</em></span></label>
       <label class="field"><span>Time</span><span class="inp"><input type="time" name="t" value="${esc(e?.t || "")}"></span></label>
     </div>
+    ${amountBox({ name: "ml", label: "Mixed in (optional)", unit, value: inUnit(v.ml, unit), required: false })}
     <p class="hint small">Tracked on their own. Anything they're mixed into also counts toward the day's fluid.</p>
     <footer>${e ? `<button type="button" class="btn danger ghost" data-act="lytes-del" data-v="${esc(draft.id)}" data-key="${draft.key}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></footer>
   </form>`;

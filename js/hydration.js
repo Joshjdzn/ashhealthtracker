@@ -199,5 +199,51 @@ export function volText(ml, unit, { bare = false } = {}) {
   if (unit === "oz") { const oz = ml / ML_PER_OZ; return `${oz >= 100 ? Math.round(oz) : Math.round(oz * 10) / 10}${bare ? "" : " fl oz"}`; }
   return `${Math.round(ml).toLocaleString("en-US")}${bare ? "" : " ml"}`;
 }
-/** What you typed, in ml. */
-export const toMl = (v, unit) => (unit === "oz" ? Number(v) * ML_PER_OZ : Number(v));
+/** Units a drink can be typed in. Amounts are always stored in ml. */
+export const VOL_UNITS = {
+  ml: { label: "ml", ml: 1 },
+  l: { label: "L", ml: 1000 },
+  oz: { label: "fl oz", ml: ML_PER_OZ },
+  cup: { label: "cups", ml: 236.588 },
+};
+const UNIT_WORDS = [
+  [/^(ml|mls|millilit(er|re)s?)$/, "ml"],
+  [/^(l|lt|ltr|lit(er|re)s?)$/, "l"],
+  [/^(oz|ozs|fl\.?\s*oz|floz|(fluid\s+)?ounces?)$/, "oz"],
+  [/^(c|cups?)$/, "cup"],
+];
+
+/** What you typed, in ml: a number in `unit` (ml, l, oz or cup). */
+export const toMl = (v, unit) => Number(v) * (VOL_UNITS[unit]?.ml ?? 1);
+
+/**
+ * A typed amount → { value, unit, ml }, or null if it can't be read.
+ * "16 oz", "16oz", "1.5 L", "1,5 l", "2 cups", "500 ml", "1,000 ml" — or a bare number,
+ * read in `unit`. A unit written in the text wins over `unit`.
+ */
+export function parseVolume(text, unit = "ml") {
+  const s = String(text ?? "").trim().toLowerCase()
+    .replace(/(\d),(\d{3})(?!\d)/g, "$1$2") // 1,000 → 1000
+    .replace(/(\d),(\d)/, "$1.$2"); // 1,5 → 1.5
+  const m = s.match(/^(\d+(?:\.\d+)?|\.\d+)\s*([a-z][a-z.\s]*)?$/);
+  if (!m) return null;
+  let u = unit in VOL_UNITS ? unit : "ml";
+  if (m[2]) {
+    const word = m[2].trim().replace(/\s+/g, " ");
+    const hit = UNIT_WORDS.find(([re]) => re.test(word));
+    if (!hit) return null;
+    u = hit[1];
+  }
+  const value = Number(m[1]);
+  if (!(value > 0)) return null;
+  return { value, unit: u, ml: value * VOL_UNITS[u].ml };
+}
+
+/** "= 473 ml" for 16 oz; "= 1,500 ml · 50.7 fl oz" for 1.5 L — the amount in the units you didn't type. */
+export function convText(ml, from) {
+  const parts = [];
+  if (from !== "ml") parts.push(volText(ml, "ml"));
+  if (from !== "oz") parts.push(volText(ml, "oz"));
+  if (from === "ml" && ml >= 1000) parts.push(`${Math.round(ml / 10) / 100} L`);
+  return `= ${parts.join(" · ")}`;
+}
