@@ -6,7 +6,7 @@
    every chart reads, and that one result feeds Today's Next Unlock, the
    trophy room, the sidebar count, rewards and the unlock moment.
    ────────────────────────────────────────────────────────────────────────── */
-import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
+import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
 import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
@@ -20,6 +20,7 @@ import { liftForm, liftTyped, liftDirty, liftWrites, lastTimeHtml } from "./stre
 import { cleanPlan, WEEKDAYS, copyLifts, lastTime, knownExercises } from "./training.js";
 import { cleanMeal, cleanReward, cleanFood, newId } from "./library.js";
 import { dayLabel } from "./diary.js";
+import { dayFood } from "./nutrition.js";
 import { initFoodSheet, openAdd, openEntry, openLogFood, openFood, openMeal, openMealLog, openPlaceholder, closeSheet } from "./foodsheet.js";
 import { loadCopy, saveCopy, forgetCopy } from "./recovery.js";
 import { readNotifyForm, keyBytes } from "./notifyview.js";
@@ -1253,7 +1254,13 @@ const NUMS = ["weight", "kcal", "protein", "carbs", "fat", "fiber", "steps", "ac
 const KEPT_ON_SAVE = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const APPLE_OK = ["weight", "steps", "activeKcal", "exerciseMin"];
 
-/** The dialog edits only what you logged; Apple's value for a field shows as its placeholder. */
+/**
+ * The Log sheet: weight, sleep, food, supplements and training for one day, each with
+ * a line saying where it stands. It edits only what you logged; Apple's value for a
+ * field shows as its placeholder. The food diary, lifts, workouts and everything else
+ * logged elsewhere are kept as they are.
+ */
+let logDirty = false;
 function openLog(key) {
   form.reset();
   form.elements.date.value = key;
@@ -1271,17 +1278,74 @@ function fillLog(key) {
     const other = APPLE_OK.includes(n) && resolved.src?.[n] && resolved.src[n] !== "manual" ? resolved[n] : null;
     el.placeholder = other != null ? `Apple: ${Number(other).toLocaleString("en-US")}` : "";
   }
+  // Weight: the number to beat shows faintly in the box; where it came from shows beside the label.
+  const wEl = form.elements.weight;
+  if (wEl.placeholder) {
+    wEl.placeholder = wEl.placeholder.replace(/^Apple: /, "");
+    logWeightHint = `Apple: ${wEl.placeholder} lb`;
+  } else {
+    const last = Object.keys(state.days).filter((k) => k < key && state.days[k]?.weight != null).sort().at(-1);
+    wEl.placeholder = last ? String(state.days[last].weight) : "";
+    logWeightHint = last ? `Last: ${state.days[last].weight} lb` : "Not logged";
+  }
   form.elements.bed.value = manual.bed ?? "";
   form.elements.wake.value = manual.wake ?? "";
   form.elements.workout.checked = manual.workout === true;
   const supps = shownOn(state.goals.supplements || DEFAULT_SUPPLEMENTS, manual, key);
-  document.getElementById("supplist").innerHTML = supps.map((s) => `<label class="chk"><input type="checkbox" name="supp" value="${s.id}"${taken(manual, s.id) === true ? " checked" : ""}><i style="--c:#62D6C4"></i>${esc(suppLabel(s))}</label>`).join("")
-    || `<p class="hint small">Nothing on your list — add what you take in Settings → Supplements.</p>`;
+  document.getElementById("supplist").innerHTML = supps.map((s) => `<label class="lpill"><input type="checkbox" name="supp" value="${s.id}"${taken(manual, s.id) === true ? " checked" : ""}><span>${esc(suppLabel(s))}</span></label>`).join("")
+    || `<p class="lnote">Nothing on your list. Add what you take in Settings → Supplements.</p>`;
   form.elements.foodDone.checked = manual.foodDone === true;
-  const ws = resolved.workouts?.length || 0;
-  document.getElementById("workouthint").textContent = ws ? `Apple Health has ${ws} workout${ws === 1 ? "" : "s"} for this day.` : "";
-  dlg.querySelector(".dlg-day").textContent = fmtDay(key);
+  const diary = dayFood({ foods: manual.foods });
+  document.getElementById("foodnote").textContent = diary.entries.length
+    ? `In your diary: ${diary.entries.length} item${diary.entries.length === 1 ? "" : "s"} · ${fmtNum(diary.totals.kcal)} kcal · ${fmtNum(diary.totals.protein)} g protein`
+    : "Nothing in the food diary for this day yet.";
+  logDiary = diary.totals;
+  document.getElementById("foodtotals").open = FOOD_NUMS.some((n) => manual[n] != null);
+  document.getElementById("applefix").open = ["steps", "activeKcal", "exerciseMin"].some((n) => manual[n] != null);
+  const ws = resolved.workouts || [];
+  document.getElementById("workouthint").textContent = ws.filter((w) => w.type).map((w) => workoutLine(w)).join("\n");
+  logWorkouts = ws.length;
+  const today = todayKey();
+  dlg.querySelector(".dlg-day").textContent = key === today ? `Today · ${fmtDay(key)}` : key === addDays(today, -1) ? `Yesterday · ${fmtDay(key)}` : fmtDay(key);
+  dlg.querySelector('[data-logday="1"]').disabled = key >= today;
+  dlg.querySelector("#logdelete").hidden = !Object.keys(manual).length || state.demo;
+  logDirty = false;
   macroHint();
+  logStatus();
+}
+
+const FOOD_NUMS = ["kcal", "protein", "carbs", "fat", "fiber"];
+let logDiary = {};
+let logWeightHint = "Not logged";
+let logWorkouts = 0;
+const fmtNum = (v) => (v == null ? "0" : Math.round(v).toLocaleString("en-US"));
+
+/** Each section's line, from what's in the form right now. */
+function logStatus() {
+  const val = (n) => form.elements[n].value.trim();
+  const set = (sec, text, has) => {
+    const el = dlg.querySelector(`.lsec[data-sec="${sec}"]`);
+    el.querySelector(".lst").textContent = text;
+    el.classList.toggle("has", !!has);
+  };
+  const w = val("weight");
+  set("weight", w ? `${w} lb` : logWeightHint, !!w);
+  const bed = val("bed"), wake = val("wake");
+  let sleep = null;
+  if (bed && wake) {
+    const toM = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    sleep = (toM(wake) - toM(bed) + 1440) % 1440 || 1440;
+  }
+  set("sleep", sleep ? fmtDur(sleep) : bed || wake ? "Add both times" : "Not logged", !!sleep);
+  const typed = Number(val("kcal")) || 0;
+  const kcal = (logDiary.kcal || 0) + typed;
+  const done = form.elements.foodDone.checked;
+  set("food", kcal ? `${fmtNum(kcal)} kcal${done ? " · done" : ""}` : done ? "Done" : "Not logged", kcal > 0 || done);
+  const boxes = [...form.querySelectorAll("input[name=supp]")];
+  const took = boxes.filter((b) => b.checked).length;
+  set("supps", boxes.length ? `${took} of ${boxes.length}` : "None", boxes.length > 0 && took === boxes.length);
+  const wo = form.elements.workout.checked;
+  set("training", wo ? "Worked out" : logWorkouts ? `${logWorkouts} workout${logWorkouts === 1 ? "" : "s"}` : "Not logged", wo || logWorkouts > 0);
 }
 
 function macroHint() {
@@ -1292,15 +1356,47 @@ function macroHint() {
 }
 
 form.addEventListener("input", (e) => {
+  if (e.target.name === "date") return;
+  logDirty = true;
   if (["protein", "carbs", "fat"].includes(e.target.name)) macroHint();
+  logStatus();
+});
+form.addEventListener("change", (e) => {
+  if (e.target.name === "date") return;
+  logDirty = true;
+  logStatus();
 });
 form.elements.date.addEventListener("change", () => {
   if (form.elements.date.value) fillLog(form.elements.date.value);
 });
+// Tapping the date opens the calendar (the input itself is invisible, laid over the date).
+form.elements.date.addEventListener("click", (e) => { try { e.target.showPicker(); } catch { /* not supported: the browser opens its own */ } });
 dlg.addEventListener("click", (e) => {
   if (e.target.id === "usemacros") {
     const v = (n) => Number(form.elements[n].value) || 0;
     form.elements.kcal.value = v("protein") * 4 + v("carbs") * 4 + v("fat") * 9;
+    logDirty = true;
+    logStatus();
+  }
+  const day = e.target.closest("[data-logday]");
+  if (day) {
+    if (logDirty && !confirm("Switch days without saving what you typed?")) return;
+    const next = addDays(form.elements.date.value || todayKey(), Number(day.dataset.logday));
+    if (next > todayKey()) return;
+    form.reset();
+    form.elements.date.value = next;
+    fillLog(next);
+    return;
+  }
+  // Add food / Add a workout: keep what's typed, then go there.
+  const then = e.target.closest("[data-then]");
+  if (then) {
+    const key = form.elements.date.value || todayKey();
+    if (logDirty) saveLog();
+    dlg.close();
+    if (then.dataset.then === "food") openAdd(key);
+    else openWorkout(key);
+    return;
   }
   if (e.target === dlg || e.target.closest("[data-close]")) dlg.close();
 });
@@ -1311,10 +1407,9 @@ function setDay(key, manual) {
   state.days[key] = resolveDay(applyDayBoundary({ [key]: state.raw[key], ...(state.raw[next] ? { [next]: state.raw[next] } : {}) }, getDayStart())[key], key);
 }
 
-form.addEventListener("submit", (e) => {
-  e.preventDefault();
+function saveLog() {
   const key = form.elements.date.value;
-  if (!key) return;
+  if (!key) return false;
   leaveDemo();
   const isToday = key === todayKey();
   const m = {};
@@ -1344,8 +1439,14 @@ form.addEventListener("submit", (e) => {
   const send = { ...m };
   for (const k of KEPT_ON_SAVE) if (prev[k] != null) m[k] = prev[k];
   setDay(key, m);
-  dlg.close();
+  logDirty = false;
   commit(() => api.putDay(key, send));
+  return true;
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  if (saveLog()) dlg.close();
 });
 
 document.getElementById("logdelete").addEventListener("click", () => {
