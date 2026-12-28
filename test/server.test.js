@@ -53,6 +53,24 @@ test("server files are never served, even signed in", async () => {
   assert.equal((await fetch(`${base}/js/app.js`, { headers: { cookie: c } })).status, 200);
 });
 
+test("the home-screen manifest and icons load signed out; nothing else does", async () => {
+  const m = await fetch(`${base}/manifest.webmanifest`);
+  assert.equal(m.status, 200);
+  assert.match(m.headers.get("content-type"), /^application\/manifest\+json/);
+  const doc = await m.json();
+  assert.equal(doc.start_url, "/#/today");
+  for (const i of doc.icons) {
+    const r = await fetch(`${base}${i.src}`);
+    assert.equal(r.status, 200, i.src);
+  }
+  assert.equal((await fetch(`${base}/icons/apple-touch-icon.png`)).status, 200);
+  // the public door is only for those files
+  for (const p of ["/css/app.css", "/js/app.js", "/index.html", "/icons/../server/app.mjs", "/icons/x.json"]) {
+    const r = await fetch(`${base}${p}`, { redirect: "manual" });
+    assert.notEqual(r.status, 200, p);
+  }
+});
+
 test("ingest needs the token and merges without erasing hand-logged fields", async () => {
   const c = await login();
   const put = await fetch(`${base}/api/days/2026-09-27`, { method: "PUT", headers: { cookie: c, "content-type": "application/json" },

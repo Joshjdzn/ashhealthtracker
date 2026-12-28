@@ -94,7 +94,11 @@ const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
 };
+/** What a phone needs to add the site to its home screen. Fetched without the
+ *  sign-in cookie, so served to anyone — none of it holds any of your data. */
+const PUBLIC_FILES = /^\/(manifest\.webmanifest|icons\/[\w-]+\.(png|svg))$/;
 const HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
@@ -257,6 +261,7 @@ export async function createApp({
       await store.ping();
       return send(res, 200, "ok", "text/plain");
     }
+    if (PUBLIC_FILES.test(path) && (method === "GET" || method === "HEAD")) return serveStatic(res, path);
     if (!hasPassword() && requireAuth) {
       return send(res, 503, "APP_PASSWORD is not set. Add it in Railway → Variables, then redeploy.", "text/plain");
     }
@@ -847,7 +852,7 @@ export async function createApp({
   async function serveStatic(res, path) {
     const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
     // sw.js sits at the root so it can show push notifications for the whole site.
-    const allowed = rel === "index.html" || rel === "sw.js" || /^(css|js)\/[\w.-]+\.(css|js)$/.test(rel);
+    const allowed = rel === "index.html" || rel === "sw.js" || /^(css|js)\/[\w.-]+\.(css|js)$/.test(rel) || PUBLIC_FILES.test(`/${rel}`);
     const file = normalize(join(root, rel));
     if (!allowed || !file.startsWith(root + sep)) return send(res, 404, "Not found", "text/plain");
     try {
@@ -1017,7 +1022,9 @@ function redirect(res, to) {
 
 function loginPage(error = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#040705">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#03110A">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ash Health">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <title>Sign in · Ash Health</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
@@ -1025,9 +1032,9 @@ function loginPage(error = "") {
   :root { color-scheme: dark; }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #E7F3EB; padding: 16px;
     font: 400 14px/1.5 "Archivo", ui-sans-serif, system-ui, sans-serif;
-    background: radial-gradient(70vmax 55vmax at 100% 0%, rgba(57,240,143,.28), rgba(29,186,107,.08) 55%, transparent 75%), #040705; }
-  form { width: min(380px, 100%); border-radius: 26px; padding: 32px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    background: linear-gradient(180deg, rgba(200,255,225,.06), transparent 40%), rgba(10,19,14,.7);
+    background: radial-gradient(90vmax 60vmax at 50% -10%, rgba(60,240,142,.4), rgba(30,180,100,.12) 55%, transparent 80%), #03110A; }
+  form { box-sizing: border-box; width: min(380px, 100%); border-radius: 26px; padding: 32px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    background: linear-gradient(180deg, rgba(160,255,200,.14), rgba(4,26,14,.4)), rgba(14,48,30,.42);
     box-shadow: inset 0 0 0 1px rgba(170,255,210,.09), inset 0 1px 0 rgba(220,255,235,.1), 0 30px 70px -30px rgba(0,0,0,.9);
     backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
   @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
@@ -1036,11 +1043,11 @@ function loginPage(error = "") {
   h1 span { color: #39F08F; text-shadow: 0 0 18px rgba(57,240,143,.45); }
   label { display: block; font-size: 12px; font-weight: 600; color: #8AA092; margin-bottom: 6px; }
   input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 14px; border: 0;
-    background: rgba(150,255,195,.05); box-shadow: inset 0 0 0 1px rgba(170,255,210,.08); color: #fff; font: inherit; font-size: 15px; outline: 0; }
+    background: rgba(150,255,195,.05); box-shadow: inset 0 0 0 1px rgba(170,255,210,.08); color: #fff; font: inherit; font-size: 16px; outline: 0; }
   input:focus { box-shadow: inset 0 0 0 1px rgba(57,240,143,.7), 0 0 0 4px rgba(57,240,143,.12); }
   button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 999px; cursor: pointer;
-    background: linear-gradient(180deg, #62FFAC, #22C872); color: #03130A; font: 700 14px "Archivo", sans-serif;
-    box-shadow: 0 10px 26px -12px rgba(57,240,143,.85), inset 0 1px 0 rgba(255,255,255,.55); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+    background: linear-gradient(180deg, #FFFFFF, #DDF8E7); color: #04150B; font: 700 15px "Archivo", sans-serif;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), 0 0 24px -3px rgba(200,255,222,.6), 0 10px 22px -12px rgba(0,0,0,.7); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
   button:active { transform: scale(0.97); }
   .err { color: #FF8F86; font-weight: 600; margin: -8px 0 14px; }
 </style></head><body>

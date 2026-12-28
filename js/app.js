@@ -11,6 +11,7 @@ import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
+import { decorateHeads } from "./hud.js";
 import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
 import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlog.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
@@ -154,8 +155,10 @@ function render() {
   const c = ctx();
   beforeDraw(view, p);
   view.innerHTML = PAGES[p].render(c);
+  decorateHeads(view);
   document.title = `${PAGES[p].title} · Ash Health`;
   document.querySelectorAll("aside [data-page]").forEach((a) => a.classList.toggle("on", a.dataset.page === p));
+  syncTabbar(p);
   mountCharts(c);
   animateJourney();
   syncPill();
@@ -165,6 +168,28 @@ function render() {
   afterDraw(view, p);
   if (panel) refreshPanel();
 }
+
+/* ── phones: a tab bar along the bottom, and the rail as a "More" sheet ── */
+const moreBtn = document.querySelector(".tabbar .tmore");
+function syncTabbar(p) {
+  const tabs = [...document.querySelectorAll(".tabbar [data-page]")];
+  tabs.forEach((a) => a.classList.toggle("on", a.dataset.page === p));
+  moreBtn?.classList.toggle("on", !tabs.some((a) => a.dataset.page === p));
+}
+function setMore(open) {
+  if (document.body.classList.contains("sheet-open") === open) return;
+  document.body.classList.toggle("sheet-open", open);
+  moreBtn?.setAttribute("aria-expanded", String(open));
+  if (open) document.querySelector("aside nav a.on, aside nav a")?.focus({ preventScroll: true });
+  else if (document.activeElement?.closest("aside")) moreBtn?.focus({ preventScroll: true });
+}
+document.addEventListener("click", (e) => {
+  const m = e.target.closest("[data-more]");
+  if (m) return setMore(m.dataset.more === "toggle" ? !document.body.classList.contains("sheet-open") : false);
+  if (document.body.classList.contains("sheet-open") && e.target.closest("aside a, aside button")) setMore(false);
+});
+addEventListener("hashchange", () => setMore(false));
+addEventListener("keydown", (e) => { if (e.key === "Escape") setMore(false); });
 
 /* ── notifications: the bell, and this device's push ─────────────────── */
 

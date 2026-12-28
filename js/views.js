@@ -41,10 +41,12 @@ import { DEFAULT_SUPPLEMENTS, currentSupps, pausedSupps, pausedOn, shownOn, dueO
 import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
 import { metabolismCard, energyOf } from "./energyview.js";
+import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const WD_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** "Sat, Sep 27" · axis: "Sep 27" · "short": "Sat 27" · "letter": "S" */
 export function fmtDay(key, mode) {
@@ -134,8 +136,35 @@ export function pageHeader(ctx, title, withGoals = true) {
       <div class="gm-n"><b>${s.hit}/${s.total}</b> goals hit</div>
       <div class="gm-segs">${segs}</div>
     </div>` : ""}
-    <button type="button" class="btn primary" data-act="log" data-key="${ctx.today}">Log today</button>
+    ${logButton(ctx)}
   </header>`;
+}
+
+/** What the Log dialog covers, and whether today has it yet. */
+export function logStatus(ctx) {
+  const d = dayAt(ctx.days, ctx.today);
+  const sc = suppCount(d.key ? d : { ...d, key: ctx.today }, ctx.g.supplements || DEFAULT_SUPPLEMENTS);
+  const parts = [
+    { id: "food", name: "Food", on: d.kcal != null },
+    { id: "sleep", name: "Sleep", on: sleepMinutes(d) != null },
+    { id: "weight", name: "Weight", on: d.weight != null && d.weight !== "" },
+  ];
+  if (sc) parts.push({ id: "supps", name: "Supplements", on: sc.done === sc.of });
+  return { parts, done: parts.filter((p) => p.on).length };
+}
+
+/** The Log button: a lit capsule that also shows what today still needs. */
+function logButton(ctx) {
+  const { parts, done } = logStatus(ctx);
+  const all = done === parts.length;
+  const left = parts.filter((p) => !p.on).map((p) => p.name);
+  const line = all ? "All logged" : `${done} of ${parts.length} logged`;
+  return `<button type="button" class="logcta${all ? " all" : ""}" data-act="log" data-key="${ctx.today}"
+      aria-label="Log today. ${esc(line)}${left.length ? `; still to log: ${esc(left.join(", "))}` : ""}">
+    <span class="lc-plus" aria-hidden="true">${all ? CHECK : plusIcon()}</span>
+    <span class="lc-t"><b>Log today</b><span class="lc-sub"><span class="lc-dots">${parts.map((p) =>
+      `<i class="${p.on ? "on" : ""}" title="${esc(p.name)}: ${p.on ? "logged" : "not yet"}"></i>`).join("")}</span>${esc(line)}</span></span>
+  </button>`;
 }
 
 const whenText = (iso) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -203,11 +232,20 @@ export function scoreCard(ctx) {
   const done = hit.length
     ? `<div class="sec-l">Done</div><div class="donechips">${hit.map((x) => `<span ${tip(label(x.id), goalValue(x.id, day, ctx.g))}>${CHECK}${esc(METRICS[x.id].short || label(x.id))}</span>`).join("")}</div>`
     : "";
+  const dt = parseKey(ctx.today);
+  const pct = Math.round(s.pct * 100);
   return `<section class="card score">
-    <div class="lbl">Today</div>
-    <div class="big">${s.hit}<small>/${s.total}</small></div>
-    <div class="of">goals hit · ${Math.round(s.pct * 100)}%</div>
+    <div class="hero-top">
+      <div class="hero-date">
+        <div class="hd-big">${MONTHS[dt.getMonth()]} ${dt.getDate()}</div>
+        <div class="hd-wd">${WD_LONG[dt.getDay()]}</div>
+      </div>
+      <div class="hero-ring">${ring({ pct: s.pct, size: 92, stroke: 7, color: "#04160C", label: `${s.hit} of ${s.total} goals hit today` })}
+        <span class="hr-c"><b class="big">${s.hit}<small>/${s.total}</small></b><em>goals</em></span></div>
+    </div>
     ${finish}${miss}${done}
+    <div class="hero-foot"><span>${MONTHS_LONG[dt.getMonth()]} ${dt.getFullYear()}</span><span>${pct}% today</span></div>
+    <div class="hero-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
   </section>`;
 }
 
@@ -219,29 +257,41 @@ export function statCards(ctx) {
   const gp = goalProgress(ctx.days, g, today);
   const sleep = sleepMinutes(d);
   const trend = weightSeries(ctx.days, addDays(today, -29), today).map((x) => x.avg);
+  const week = range(addDays(today, -6), today);
   const st = (id) => goalStatus(id, d, g, true);
-  const card = (id, value, unit, sub, pct, status, extra = "", cls = "") => `<div class="stat${status === "hit" ? " met" : ""}${value === "—" ? " empty" : ""}${cls}" style="--c:${color(id)}">
-      <div class="txt">
-        <div class="l">${esc(METRICS[id].short || label(id))}</div>
-        <div class="n">${value}${unit && value !== "—" ? `<small>${unit}</small>` : ""}</div>
-        <div class="s">${sub}</div>
-        ${extra}
-      </div>
-      <div class="r">${ring({ pct, size: 58, stroke: 6, color: color(id), label: `${label(id)} ${Math.round(pct * 100)}%` })}
-        ${status === "hit" ? `<span class="okdot">${CHECK}</span>` : ""}</div>
+  const ICO = { weight: "trend", calories: "flame", protein: "protein", steps: "steps", sleep: "sleep", active: "bolt", exercise: "pulse" };
+  /* viz: "dots" (a row of ten), "pills" (the last seven days), "ring" (beside the number) or html */
+  const card = (id, value, unit, sub, pct, status, viz = "", cls = "") => {
+    const ringHtml = viz === "ring" ? `<div class="r">${ring({ pct, size: 52, stroke: 5, color: color(id), label: `${label(id)} ${Math.round(pct * 100)}%` })}</div>` : "";
+    const below = viz === "dots" ? dots(pct, 10, `${label(id)} ${Math.round(pct * 100)}% of goal`) : viz === "ring" ? "" : viz;
+    return `<div class="stat k-${id}${status === "hit" ? " met" : ""}${value === "—" ? " empty" : ""}${cls}" style="--c:${color(id)}">
+      <div class="st-h">${headIcon(ICO[id])}<span class="l">${esc(METRICS[id].short || label(id))}</span>${status === "hit" ? `<span class="okdot" title="Goal hit">${CHECK}</span>` : ""}</div>
+      <div class="st-b"><div class="txt"><div class="n">${value}${unit && value !== "—" ? `<small>${unit}</small>` : ""}</div>
+        <div class="s">${sub}</div></div>${ringHtml}</div>
+      ${below ? `<div class="viz">${below}</div>` : ""}
     </div>`;
+  };
   const of = (v, t) => (v == null ? 0 : v / t);
   const weightSub = gp.current == null ? "No weigh-ins yet"
     : `${gp.basis}${gp.basis === "7-day average" && gp.latest ? ` · latest ${fmt1(gp.latest.value)}` : ""} · ${gp.lost >= 0 ? "−" : "+"}${fmt1(Math.abs(gp.lost))} since start`;
+  const stepWeek = pillBars(week.map((k) => {
+    const x = dayAt(ctx.days, k);
+    const t = stepTarget(g, x, k).target;
+    return { v: x.steps == null ? null : x.steps / t, today: k === today, tip: `${fmtDay(k, "short")}: ${x.steps == null ? "no data" : `${fmtInt(x.steps)} of ${fmtInt(t)}`}` };
+  }), "Steps, last 7 days");
+  const sleepWeek = pillBars(week.map((k) => {
+    const m = sleepMinutes(dayAt(ctx.days, k));
+    return { v: m == null ? null : m / (g.sleepHours * 60), today: k === today, tip: `${fmtDay(k, "short")}: ${m == null ? "not logged" : fmtDur(m)}` };
+  }), "Sleep, last 7 nights");
   return `<section class="stats">
     ${card("weight", fmt1(gp.current), "lb", weightSub, gp.pct, null,
-      sparkline(trend, { width: 300, height: 34, color: color("weight") }), " wide")}
-    ${card("calories", fmtInt(d.kcal), "", d.kcal == null ? "Nothing logged" : `of ${fmtInt(g.kcalTarget)} kcal${foodStatus(d) === "partial" ? " · so far" : ""}`, of(d.kcal, g.kcalTarget), st("calories"))}
-    ${card("protein", d.protein ?? "—", "g", d.protein == null ? "Nothing logged" : `of ${g.protein}g`, of(d.protein, g.protein), st("protein"))}
-    ${(() => { const t = stepTarget(g, d, today).target; return card("steps", fmtInt(d.steps), "", d.steps == null ? "No data" : `of ${fmtInt(t)}`, of(d.steps, t), st("steps")); })()}
-    ${card("sleep", esc(fmtDur(sleep)), "", sleep == null ? "Not logged" : `of ${g.sleepHours}h`, of(sleep, g.sleepHours * 60), st("sleep"))}
-    ${card("active", fmtInt(d.activeKcal), "", d.activeKcal == null ? "No data" : `of ${fmtInt(g.activeKcal)} kcal`, of(d.activeKcal, g.activeKcal), st("active"))}
-    ${card("exercise", fmtInt(d.exerciseMin), "min", d.exerciseMin == null ? "No data" : `of ${g.exerciseMin} min`, of(d.exerciseMin, g.exerciseMin), st("exercise"))}
+      sparkline(trend, { width: 300, height: 34, color: "#E9FFF1" }), " wide")}
+    ${card("calories", fmtInt(d.kcal), "", d.kcal == null ? "Nothing logged" : `of ${fmtInt(g.kcalTarget)} kcal${foodStatus(d) === "partial" ? " · so far" : ""}`, of(d.kcal, g.kcalTarget), st("calories"), "dots")}
+    ${card("protein", d.protein ?? "—", "g", d.protein == null ? "Nothing logged" : `of ${g.protein}g`, of(d.protein, g.protein), st("protein"), "dots")}
+    ${(() => { const t = stepTarget(g, d, today).target; return card("steps", fmtInt(d.steps), "", d.steps == null ? "No data" : `of ${fmtInt(t)}`, of(d.steps, t), st("steps"), stepWeek); })()}
+    ${card("sleep", esc(fmtDur(sleep)), "", sleep == null ? "Not logged" : `of ${g.sleepHours}h`, of(sleep, g.sleepHours * 60), st("sleep"), sleepWeek)}
+    ${card("active", fmtInt(d.activeKcal), "", d.activeKcal == null ? "No data" : `of ${fmtInt(g.activeKcal)} kcal`, of(d.activeKcal, g.activeKcal), st("active"), "ring")}
+    ${card("exercise", fmtInt(d.exerciseMin), "min", d.exerciseMin == null ? "No data" : `of ${g.exerciseMin} min`, of(d.exerciseMin, g.exerciseMin), st("exercise"), "ring")}
   </section>`;
 }
 

@@ -189,7 +189,7 @@ function glideNav() {
   const glow = nav?.querySelector(".navglow");
   if (!nav || !glow) return;
   const on = nav.querySelector("a.on");
-  const stacked = getComputedStyle(nav).display !== "flex"; // on phones the links wrap in a row: no glide
+  const stacked = getComputedStyle(nav).display !== "flex" && !matchMedia("(max-width: 860px)").matches; // on phones the rail is a sheet: no glide
   if (!on || !stacked) { nav.classList.remove("glides"); placed = false; return; }
   if (!placed || reduced()) glow.style.transition = "none";
   glow.style.transform = `translateY(${on.offsetTop}px)`;
