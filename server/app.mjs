@@ -1017,23 +1017,31 @@ function redirect(res, to) {
 
 function loginPage(error = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#0B0B0D">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#040705">
 <title>Sign in · Ash Health</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Archivo:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0B0B0D; color: #F3F3F5;
-    font: 400 14px/1.5 "Archivo", ui-sans-serif, system-ui, sans-serif; padding: 16px; }
-  form { width: min(380px, 100%); background: #151518; border-radius: 26px; padding: 32px 28px; }
-  h1 { font: 800 30px/1 "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif; letter-spacing: -0.045em; margin: 0 0 24px; }
-  h1 span { color: #F2A79C; }
-  label { display: block; font-size: 12px; font-weight: 600; color: #94949E; margin-bottom: 6px; }
-  input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 14px; border: 1px solid transparent;
-    background: #222227; color: #fff; font: inherit; font-size: 15px; outline: 0; }
-  input:focus { border-color: #F2A79C; }
-  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 999px; background: #F3E96C;
-    color: #101012; font: 700 14px "Archivo", sans-serif; cursor: pointer; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #E7F3EB; padding: 16px;
+    font: 400 14px/1.5 "Archivo", ui-sans-serif, system-ui, sans-serif;
+    background: radial-gradient(70vmax 55vmax at 100% 0%, rgba(57,240,143,.28), rgba(29,186,107,.08) 55%, transparent 75%), #040705; }
+  form { width: min(380px, 100%); border-radius: 26px; padding: 32px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    background: linear-gradient(180deg, rgba(200,255,225,.06), transparent 40%), rgba(10,19,14,.7);
+    box-shadow: inset 0 0 0 1px rgba(170,255,210,.09), inset 0 1px 0 rgba(220,255,235,.1), 0 30px 70px -30px rgba(0,0,0,.9);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+  @media (prefers-reduced-motion: reduce) { form { animation: none; } }
+  h1 { font: 800 34px/1 "Archivo", ui-sans-serif, system-ui, sans-serif; font-stretch: 78%; letter-spacing: -0.01em; margin: 0 0 24px; }
+  h1 span { color: #39F08F; text-shadow: 0 0 18px rgba(57,240,143,.45); }
+  label { display: block; font-size: 12px; font-weight: 600; color: #8AA092; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 14px; border: 0;
+    background: rgba(150,255,195,.05); box-shadow: inset 0 0 0 1px rgba(170,255,210,.08); color: #fff; font: inherit; font-size: 15px; outline: 0; }
+  input:focus { box-shadow: inset 0 0 0 1px rgba(57,240,143,.7), 0 0 0 4px rgba(57,240,143,.12); }
+  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 999px; cursor: pointer;
+    background: linear-gradient(180deg, #62FFAC, #22C872); color: #03130A; font: 700 14px "Archivo", sans-serif;
+    box-shadow: 0 10px 26px -12px rgba(57,240,143,.85), inset 0 1px 0 rgba(255,255,255,.55); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  button:active { transform: scale(0.97); }
   .err { color: #FF8F86; font-weight: 600; margin: -8px 0 14px; }
 </style></head><body>
 <form method="post" action="/login">

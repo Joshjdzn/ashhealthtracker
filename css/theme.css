@@ -1,0 +1,282 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   Ash Health · emerald instrument theme
+   Loaded after app.css. app.css is the layout and every component; this file
+   is the look: one emerald light source in a dark field, smoked-glass panels
+   that catch it, one lit hero panel (Today's score), condensed instrument
+   numerals, segmented LED-style meters — and the motion that goes with them
+   (driven by js/motion.js). Data colours (calories, protein, steps…) are
+   untouched: they come from metrics.js and stay as they were.
+
+   Palette
+     void      #040705   the field
+     glass     rgba(10,19,14,.66) with a mint edge and top highlight
+     phosphor  #39F08F   the light: active, primary, lit
+     mint      #E3FFEE   pills that are on
+     calm      #9DB8C9   "a little behind" — steady, never alarming
+   Type: Archivo throughout; condensed (72–78%) and heavy for headings and
+   numbers, normal width for everything you read.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --shell: #040705; --rail: rgba(9, 17, 12, .72); --card: rgba(10, 19, 14, .66); --dark: rgba(150, 255, 195, .04);
+  --sunk: rgba(150, 255, 195, .045); --raised: rgba(150, 255, 195, .085); --line: rgba(150, 255, 195, .14); --grid: rgba(150, 255, 195, .075);
+  --ink: #E7F3EB; --ink2: #B6C9BC; --ink3: #8AA092; --dim: #6F8577;
+  --salmon: #39F08F; /* the old accent token: everything that used it now takes the light */
+  --phosphor: #39F08F; --phosphor-hot: #8CFFC0; --mint: #E3FFEE; --calm: #9DB8C9;
+  --ok: #6CF0B0; --warn: #EBB45E;
+  --display: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --ui: "Archivo", ui-sans-serif, -apple-system, system-ui, sans-serif;
+  --edge: inset 0 0 0 1px rgba(170, 255, 210, .085), inset 0 1px 0 rgba(220, 255, 235, .09);
+  --lift: 0 26px 50px -30px rgba(0, 0, 0, .9);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  color-scheme: dark;
+}
+
+/* ── the field: one emerald light, top right, breathing very slowly ─────── */
+html, body { background: var(--shell); }
+.ambient { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.ambient i { position: absolute; border-radius: 50%; filter: blur(60px); will-change: transform; }
+.ambient i:nth-child(1) { width: 78vmax; height: 62vmax; right: -24vmax; top: -30vmax; background: radial-gradient(closest-side, rgba(57, 240, 143, .30), rgba(29, 186, 107, .12) 55%, transparent); animation: drift-a 26s var(--ease-in-out) infinite alternate; }
+.ambient i:nth-child(2) { width: 60vmax; height: 52vmax; left: -26vmax; bottom: -30vmax; background: radial-gradient(closest-side, rgba(16, 120, 72, .26), transparent 70%); animation: drift-b 34s var(--ease-in-out) infinite alternate; }
+.ambient i:nth-child(3) { width: 34vmax; height: 34vmax; right: 18vmax; top: 30vh; background: radial-gradient(closest-side, rgba(57, 240, 143, .07), transparent 70%); animation: drift-c 40s var(--ease-in-out) infinite alternate; }
+/* film grain + a faint dot grid: the glass sits on something with texture */
+.ambient::before { content: ""; position: absolute; inset: 0; opacity: .5;
+  background-image: radial-gradient(rgba(170, 255, 210, .06) 1px, transparent 1.2px); background-size: 22px 22px;
+  mask-image: radial-gradient(120% 90% at 85% 0%, #000 10%, transparent 75%); }
+.ambient::after { content: ""; position: absolute; inset: -50%; opacity: .07; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+@keyframes drift-a { to { transform: translate3d(-6vmax, 5vmax, 0) scale(1.08); } }
+@keyframes drift-b { to { transform: translate3d(7vmax, -4vmax, 0) scale(1.1); } }
+@keyframes drift-c { to { transform: translate3d(-10vmax, 6vmax, 0) scale(.9); } }
+.shell { position: relative; z-index: 1; }
+
+/* ── type: condensed and heavy where it's a headline or a number ────────── */
+h1, h2, h3 { font-family: var(--display); }
+header.page h1 { font-size: 54px; font-stretch: 74%; font-weight: 800; text-transform: uppercase; letter-spacing: .005em; line-height: .92; }
+.card h2, dialog h2 { font-stretch: 78%; font-weight: 750; letter-spacing: -0.005em; }
+.n, .big, .wk-n, .jstats b, .wjstats b, .trstats b, .sleepstats b, .stepmeta b, .mring .center b, .complegend b, .tva .t,
+.cp-num b, .wg-v b, .gtop-n b, .gs-today b, .hstat-cells b, .gc-prog b, .rclock, .lbody > div b, .score .of, .rv-n b,
+.gm-n b, .cal .num, .gcal-c span, .lbody b, .wbstats b, .pacerow b, .bigring .n {
+  font-family: var(--display); font-stretch: 72%; letter-spacing: -0.012em; font-variant-numeric: tabular-nums;
+}
+.score .big { font-stretch: 68%; font-size: 112px; letter-spacing: -0.03em; }
+aside .mark { font-stretch: 78%; letter-spacing: -0.01em; }
+aside .mark span { color: var(--phosphor); text-shadow: 0 0 18px rgba(57, 240, 143, .45); }
+
+/* ── glass ──────────────────────────────────────────────────────────────── */
+.card, .stat {
+  background:
+    linear-gradient(180deg, rgba(200, 255, 225, .05), rgba(200, 255, 225, 0) 40%),
+    radial-gradient(120% 80% at 100% 0%, rgba(57, 240, 143, .06), transparent 60%),
+    var(--card);
+  box-shadow: var(--edge), var(--lift);
+}
+.stat { background:
+    radial-gradient(90% 120% at 100% 50%, color-mix(in srgb, var(--c) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, rgba(200, 255, 225, .05), rgba(200, 255, 225, 0) 40%), var(--card); }
+aside .inner {
+  background: linear-gradient(180deg, rgba(200, 255, 225, .05), transparent 30%), var(--rail);
+  box-shadow: var(--edge), var(--lift);
+  backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+dialog {
+  background: linear-gradient(180deg, rgba(200, 255, 225, .06), transparent 35%), rgba(8, 15, 11, .88) !important;
+  box-shadow: var(--edge), 0 40px 120px -40px rgba(0, 0, 0, .95), 0 0 80px -30px rgba(57, 240, 143, .25) !important;
+  backdrop-filter: blur(22px) saturate(150%); -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+dialog::backdrop { background: rgba(2, 6, 4, .62); backdrop-filter: blur(6px); }
+#tip { background: rgba(10, 20, 14, .92); box-shadow: var(--edge), 0 14px 34px -10px rgba(0, 0, 0, .8); backdrop-filter: blur(12px); }
+.banner { background: var(--dark); box-shadow: var(--edge); }
+
+/* the one lit panel: today's score */
+.card.score {
+  background:
+    radial-gradient(110% 80% at 100% 0%, rgba(210, 255, 230, .55), transparent 55%),
+    linear-gradient(158deg, #4BF79C 0%, #1DBF6C 52%, #0B7A43 100%);
+  color: #03130A;
+  box-shadow: 0 34px 90px -34px rgba(57, 240, 143, .6), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(255, 255, 255, .16);
+  overflow: hidden;
+}
+.card.score::after { /* the sheen that crosses it once, as the page powers on */
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .38) 50%, transparent 65%);
+  transform: translateX(-100%);
+}
+.score .why li { background: rgba(3, 19, 10, .09); }
+.score .why li.met { background: rgba(3, 19, 10, .17); }
+.score .why li:not(.met) { color: rgba(3, 19, 10, .66); }
+
+/* ── controls ───────────────────────────────────────────────────────────── */
+.btn { background: var(--sunk); box-shadow: var(--edge); transition: transform 160ms var(--ease-out), background-color 180ms ease, box-shadow 180ms ease; }
+.btn.primary {
+  background: linear-gradient(180deg, #62FFAC, #22C872); color: #03130A;
+  box-shadow: 0 10px 26px -12px rgba(57, 240, 143, .85), inset 0 1px 0 rgba(255, 255, 255, .55);
+}
+.btn.ghost { box-shadow: none; }
+.btn:active, .nav:active:not(:disabled), .tab:active, .hqb:active, .gnotc:active, .greason:active, .pmain:active, .rbook:active, .hrow:active { transform: scale(0.97); }
+.nav, .hqb, .greason, .gnotc { transition: transform 160ms var(--ease-out), background-color 180ms ease, color 180ms ease; }
+.nav { background: var(--sunk); box-shadow: var(--edge); }
+.linkbtn { color: #7DF5B5; text-decoration-color: rgba(125, 245, 181, .4); text-underline-offset: 3px; }
+.tabs { background: rgba(0, 0, 0, .32); box-shadow: var(--edge); }
+.card .tabs { background: rgba(0, 0, 0, .32); }
+.tab { transition: background-color 180ms ease, color 180ms ease, transform 160ms var(--ease-out); }
+.tab.on, .hsettings label.tab:has(input:checked), .rsettings label.tab:has(input:checked) {
+  background: var(--mint); color: #03130A; box-shadow: 0 0 22px -6px rgba(57, 240, 143, .7);
+}
+.field .inp, .lfields .inp, .hcp .field .inp, .hbottles .field .inp, .lform-h .field .inp { background: rgba(150, 255, 195, .045); box-shadow: inset 0 0 0 1px rgba(170, 255, 210, .07); transition: box-shadow 180ms ease, background-color 180ms ease; }
+.field .inp:focus-within { border-color: transparent; background: rgba(150, 255, 195, .07); box-shadow: inset 0 0 0 1px rgba(57, 240, 143, .7), 0 0 0 4px rgba(57, 240, 143, .12); }
+.chk input, .rvrow input { accent-color: var(--phosphor); }
+.switch.on { background: var(--phosphor); box-shadow: 0 0 16px -4px rgba(57, 240, 143, .8); }
+:focus-visible { outline-color: var(--phosphor); }
+
+/* the rail: a pill that glides to the page you're on (js/motion.js places it) */
+aside nav { position: relative; }
+aside nav a, aside .settings-link { position: relative; z-index: 1; transition: color 200ms ease, background-color 200ms ease; }
+aside nav a.on, aside .settings-link.on { background: var(--mint); color: #03130A; box-shadow: 0 0 26px -6px rgba(57, 240, 143, .75); }
+aside nav.glides a.on { background: transparent; box-shadow: none; }
+.navglow { position: absolute; left: 0; top: 0; width: 100%; z-index: 0; border-radius: 14px; background: var(--mint); box-shadow: 0 0 26px -6px rgba(57, 240, 143, .75); pointer-events: none; opacity: 0;
+  transition: transform 320ms var(--ease-out), height 320ms var(--ease-out), opacity 200ms ease; }
+aside nav.glides .navglow { opacity: 1; }
+aside nav a.on .navcount { color: rgba(3, 19, 10, .6); }
+
+/* ── meters read like LED segments ──────────────────────────────────────── */
+.cp-bar, .gtop-bar, .gs-bar, .gbar, .gc-bar, .cons .cb {
+  background: repeating-linear-gradient(90deg, rgba(150, 255, 195, .1) 0 7px, transparent 7px 9px) !important; border-radius: 3px;
+}
+.cp-fill, .gtop-bar > span, .gs-bar > span, .gbar > span, .gc-bar > span, .cons .cb > span {
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px); mask: repeating-linear-gradient(90deg, #000 0 7px, transparent 7px 9px);
+  border-radius: 2px !important; box-shadow: none;
+}
+.cp-fill { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--c) 55%, transparent)); }
+.gtop-bar > span, .gs-bar > span, .gbar > span { background: var(--phosphor) !important; filter: drop-shadow(0 0 5px rgba(57, 240, 143, .55)); }
+.cons .cb > span { background: linear-gradient(90deg, rgba(57, 240, 143, .45), var(--phosphor)) !important; }
+.cp-tick { background: rgba(170, 255, 210, .22); }
+.cp-tick.on { background: var(--mint); box-shadow: 0 0 6px rgba(227, 255, 238, .7); }
+
+/* statuses: behind is calm steel, never alarm */
+.cp-pill.behind, .wg.behind .st { background: rgba(157, 184, 201, .13); color: var(--calm); }
+.cp-pill.done, .cp-pill.ahead, .cp-pill.on, .wg.hit .st, .wg.near .st, .wg.on .st { background: rgba(57, 240, 143, .14); color: var(--phosphor); }
+
+/* ── the old salmon, everywhere it was hard-coded ───────────────────────── */
+.cal .cell { background: linear-gradient(rgba(57, 240, 143, var(--a)), rgba(57, 240, 143, var(--a))), var(--sunk); }
+.calscale i { background: rgba(57, 240, 143, var(--a)); }
+.cal .cell.perfect { box-shadow: 0 0 24px -8px rgba(57, 240, 143, .8), inset 0 0 0 1px rgba(57, 240, 143, .5); }
+.cal .cell.today, .gcal-c.today { box-shadow: inset 0 0 0 2px var(--phosphor); }
+.hc.today { outline-color: rgba(57, 240, 143, .55); }
+.pd.today { box-shadow: inset 0 0 0 1.5px rgba(57, 240, 143, .55); }
+.wjstats .hl { box-shadow: inset 0 0 0 1px rgba(57, 240, 143, .28); }
+.wjstats .hl b small { color: rgba(57, 240, 143, .75); }
+.jtrack { background: rgba(150, 255, 195, .08); }
+.jfill { background: linear-gradient(90deg, rgba(57, 240, 143, .35), var(--phosphor)); box-shadow: 0 0 18px rgba(57, 240, 143, .4); }
+.jmark { box-shadow: 0 0 0 4px var(--shell), 0 0 24px rgba(57, 240, 143, .7); }
+
+/* ── grooming, hydration, steps, reading: glass wells, a bit of light ───── */
+.gsec, .wg, .pgroup, .esec, .gcycles .gcycle, .lbody, .lform, .hcp, .hstat-cells > div, .gs-list li, .cp-chips li, .hrow, .rbook, .tva, .rg, .gnotc, .hqb.bottle, .gtag {
+  box-shadow: inset 0 0 0 1px rgba(170, 255, 210, .06);
+}
+.gi.done .gchk { background: var(--phosphor); border-color: var(--phosphor); color: #03130A; box-shadow: 0 0 16px -2px rgba(57, 240, 143, .65); }
+.gchk { border-color: rgba(170, 255, 210, .28); }
+.gchk:hover { border-color: var(--phosphor); }
+.gsec-h, .pmain, .rbook, .hrow, .ename { transition: background-color 180ms ease, transform 160ms var(--ease-out); }
+.hqb { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 28%, transparent); }
+.cp-chips li.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 18px -8px var(--c); }
+.rtimer.running { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 30px -14px var(--c); }
+.rtimer.running .rclock { text-shadow: 0 0 18px color-mix(in srgb, var(--c) 70%, transparent); }
+
+/* the water glass: liquid at today's level, a slow wave on top */
+.vessel { position: relative; flex: none; width: 46px; height: 62px; margin-left: auto; border-radius: 5px 5px 13px 13px; overflow: hidden;
+  background: linear-gradient(90deg, rgba(255, 255, 255, .06), transparent 40%, rgba(255, 255, 255, .04)), rgba(0, 0, 0, .3);
+  box-shadow: inset 0 0 0 1.5px rgba(210, 245, 255, .3), 0 0 26px -12px var(--c); }
+.vessel .liquid { position: absolute; inset: 0; transform: translateY(calc((1 - var(--p)) * 100%)); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 80%, #fff), color-mix(in srgb, var(--c) 75%, #062033)); }
+.vessel .wave { position: absolute; left: 0; top: -7px; width: 200%; height: 8px; color: color-mix(in srgb, var(--c) 80%, #fff); animation: wave 3.6s linear infinite; }
+.vessel::after { content: ""; position: absolute; left: 7px; top: 6px; bottom: 8px; width: 4px; border-radius: 2px; background: rgba(255, 255, 255, .18); }
+@keyframes wave { to { transform: translateX(-50%); } }
+
+/* the cursor catches the glass it's over (pointer devices only; js/motion.js) */
+.card.hot::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(57, 240, 143, .075), transparent 60%);
+  -webkit-mask: linear-gradient(#000, #000); }
+.card.hot { box-shadow: inset 0 0 0 1px rgba(170, 255, 210, .13), inset 0 1px 0 rgba(220, 255, 235, .12), var(--lift); }
+
+/* ══ motion ════════════════════════════════════════════════════════════════
+   One power-on per page visit: panels rise into place in order, numbers count
+   up, meters and rings sweep. Re-draws within a page (ticking a step, adding
+   water) don't replay it — js/motion.js animates just what changed. */
+.ring .arc { animation: none; }
+[data-enter] .ring .arc { animation: ringfill 1.1s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+[data-enter] .ppanel { opacity: 0; transform: translateY(14px) scale(.985); animation: panel-in 520ms var(--ease-out) forwards; animation-delay: calc(var(--i, 0) * 45ms); }
+[data-enter] header.page > * { opacity: 0; transform: translateY(8px); animation: panel-in 420ms var(--ease-out) forwards; }
+[data-enter] header.page > *:nth-child(2) { animation-delay: 50ms; }
+[data-enter] header.page > *:nth-child(3) { animation-delay: 100ms; }
+@keyframes panel-in { to { opacity: 1; transform: none; } }
+[data-enter] .cp-fill, [data-enter] .gtop-bar > span, [data-enter] .gs-bar > span, [data-enter] .gbar > span, [data-enter] .gc-bar > span,
+[data-enter] .cons .cb > span, [data-enter] .wg-bar .fill {
+  transform-origin: left center; animation: meter-in 900ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 160ms);
+}
+@keyframes meter-in { from { transform: scaleX(0); } }
+[data-enter] .vessel .liquid { animation: fill-up 1100ms var(--ease-out) both; animation-delay: 200ms; }
+@keyframes fill-up { from { transform: translateY(100%); } }
+[data-enter] .hb span, [data-enter] .gw span { transform-origin: bottom; animation: bar-up 700ms var(--ease-out) both; animation-delay: calc(var(--j, 0) * 22ms + 200ms); }
+@keyframes bar-up { from { transform: scaleY(0); } }
+[data-enter] .card.score::after { animation: sheen 1100ms var(--ease-in-out) 300ms 1 both; }
+@keyframes sheen { 0% { opacity: 1; transform: translateX(-100%); } 100% { opacity: 1; transform: translateX(100%); } }
+
+/* once a visit: the instrument panel powers on — a scan of light down the field */
+.boot-scan { position: fixed; left: 0; right: 0; top: 0; height: 30vh; z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(57, 240, 143, .10) 70%, rgba(140, 255, 192, .32) 98%, transparent);
+  animation: scan 950ms var(--ease-in-out) forwards; }
+@keyframes scan { from { transform: translateY(-30vh); opacity: 1; } 80% { opacity: 1; } to { transform: translateY(100vh); opacity: 0; } }
+body.booting .ambient { animation: field-on 1400ms var(--ease-out) both; }
+@keyframes field-on { from { opacity: 0; } }
+
+/* a tick lands: the check pops and a ring of light leaves it */
+.gi.just .gchk, .gnotc.just { animation: check-pop 360ms var(--ease-out); }
+.gi.just .gchk { position: relative; }
+.gi.just .gchk::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; box-shadow: 0 0 0 2px var(--phosphor); animation: ring-out 520ms var(--ease-out) forwards; pointer-events: none; }
+@keyframes check-pop { 0% { transform: scale(.82); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes ring-out { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.7); } }
+
+/* dialogs open from slightly small; the backdrop fades with them */
+dialog[open] { animation: dlg-in 260ms var(--ease-out); }
+dialog[open]::backdrop { animation: fade-in 260ms var(--ease-out); }
+@keyframes dlg-in { from { opacity: 0; transform: scale(.96) translateY(6px); } }
+@keyframes fade-in { from { opacity: 0; } }
+/* the toast rises from the bottom edge */
+#toast:not([hidden]) { transition: opacity 400ms ease, transform 400ms ease; box-shadow: var(--edge), 0 16px 40px -14px rgba(0, 0, 0, .9), 0 0 30px -12px rgba(57, 240, 143, .45); }
+@starting-style { #toast:not([hidden]) { opacity: 0; transform: translate(-50%, 24px); } }
+#tip:not([hidden]) { animation: tip-in 140ms var(--ease-out); }
+@keyframes tip-in { from { opacity: 0; transform: translateY(3px); } }
+
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover { filter: brightness(1.07); box-shadow: 0 12px 30px -10px rgba(57, 240, 143, .95), inset 0 1px 0 rgba(255, 255, 255, .6); }
+  .hqb:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent), 0 0 20px -8px var(--c); }
+  aside nav a:not(.on):hover, aside .settings-link:not(.on):hover { background: rgba(150, 255, 195, .07); }
+}
+
+@media (max-width: 860px) {
+  .score .big { font-size: 88px; }
+  header.page h1 { font-size: 40px; }
+  .ambient i { filter: blur(40px); }
+}
+
+/* fewer and gentler: no travel, no drift, no wave — fades and states only */
+@media (prefers-reduced-motion: reduce) {
+  .ambient i, .vessel .wave { animation: none; }
+  [data-enter] .ppanel, [data-enter] header.page > * { animation: fade-in 200ms ease forwards; transform: none; }
+  [data-enter] .cp-fill, [data-enter] .gtop-bar > span, [data-enter] .gs-bar > span, [data-enter] .gbar > span, [data-enter] .gc-bar > span,
+  [data-enter] .cons .cb > span, [data-enter] .wg-bar .fill, [data-enter] .vessel .liquid,
+  [data-enter] .hb span, [data-enter] .gw span, [data-enter] .ring .arc, [data-enter] .card.score::after { animation: none; }
+  .boot-scan { display: none; }
+  .gi.just .gchk, .gnotc.just, .gi.just .gchk::after { animation: none; }
+  dialog[open] { animation: fade-in 160ms ease; }
+  #toast:not([hidden]) { transition: opacity 200ms ease; }
+  .btn:active, .nav:active, .tab:active, .hqb:active { transform: none; }
+  .navglow { transition: opacity 200ms ease; }
+}
+.cp-num:has(.vessel) { align-items: center; }
+.logbtn { background: var(--sunk); box-shadow: var(--edge); transition: background-color 180ms ease, transform 160ms var(--ease-out); }
+.logbtn:active { transform: scale(0.98); }
+.logbtn .plus { background: linear-gradient(180deg, #62FFAC, #22C872); color: #03130A; box-shadow: 0 0 14px -2px rgba(57, 240, 143, .7); }
+@media (hover: hover) and (pointer: fine) { .logbtn:hover { background: var(--raised); } }

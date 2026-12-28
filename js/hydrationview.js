@@ -7,7 +7,7 @@ import {
   hydrationOf, hydrationDay, hydrationStats, volText, QUICK_ML, QUICK_OZ, ML_PER_OZ, MAX_ML_PER_HOUR,
 } from "./hydration.js";
 import { nowMinutes, clock12, toMin } from "./checkpoints.js";
-import { checkpointPanel } from "./checkpointview.js";
+import { checkpointPanel, vessel } from "./checkpointview.js";
 import { esc, tip } from "./charts.js";
 import { weekStartOf } from "./week.js";
 import { getDayStart, addDays } from "./metrics.js";
@@ -64,7 +64,7 @@ export function hydrationCard(ctx) {
   return checkpointPanel({
     id: "hydration-today", title: "Hydration", color: WATER_COLOR, compact: true,
     sub: `${TYPE[d.type]} day · ${WHY[d.why]}`,
-    value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: d, met: d.met,
+    value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: d, met: d.met, art: vessel(d.current / d.target),
     guidance: guidance(d, h, ctx.g),
     actions: quickAdds(ctx, ctx.today, h),
     foot: `<div class="cp-foot">${d.lytes ? `<span>${d.lytes} electrolyte serving${d.lytes === 1 ? "" : "s"}</span>` : ""}<a class="linkbtn" href="#/hydration">Details, custom amounts &amp; electrolytes</a></div>`,
@@ -97,7 +97,7 @@ export function hydrationTodayCard(ctx) {
     ${checkpointPanel({
       id: "hydration-day", title: isToday ? "Today" : dayName(k), color: WATER_COLOR,
       sub: `${TYPE[d.type]} day · ${WHY[d.why]}`,
-      value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: isToday ? d : null, met: d.met,
+      value: d.current, target: d.target, fmt: (ml) => volText(ml, h.unit), st: isToday ? d : null, met: d.met, art: vessel(d.current / d.target),
       guidance: guidance(d, h, ctx.g), nav,
       actions: `${isToday ? quickAdds(ctx, k, h) : ""}${custom}<div class="hday"><span>Day type</span><div class="tabs">${seg}</div></div>`,
     })}

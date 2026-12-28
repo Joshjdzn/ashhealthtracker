@@ -14,7 +14,7 @@ export const STATUS_WORD = { done: "Target reached", ahead: "Ahead", on: "On tra
 
 /**
  * opts: { id, title, sub, color, value, target, fmt(amount) → text, st (standing, or null
- * for a finished day), guidance (text), actions (html), foot (html), nav (html, beside the status), compact, met }
+ * for a finished day), guidance (text), actions (html), foot (html), nav (html, beside the status), art (html, right of the number), compact, met }
  */
 export function checkpointPanel(o) {
   const pct = o.target ? Math.min(1, o.value / o.target) : 0;
@@ -30,7 +30,7 @@ export function checkpointPanel(o) {
   }).join("");
   return `<section class="card cpanel${o.compact ? " compact" : ""}" ${o.id ? `id="${o.id}"` : ""} style="--c:${o.color}">
     <div class="cp-head"><h2>${esc(o.title)}${o.sub ? ` <span class="sub">${o.sub}</span>` : ""}</h2><div class="cp-hr">${pill}${o.nav || ""}</div></div>
-    <div class="cp-num"><b>${esc(o.fmt(o.value))}</b><span>of ${esc(o.fmt(o.target))} · ${Math.round((o.target ? o.value / o.target : 0) * 100)}%</span></div>
+    <div class="cp-num"><b>${esc(o.fmt(o.value))}</b><span>of ${esc(o.fmt(o.target))} · ${Math.round((o.target ? o.value / o.target : 0) * 100)}%</span>${o.art || ""}</div>
     <div class="cp-bar" role="img" aria-label="${esc(`${o.fmt(o.value)} of ${o.fmt(o.target)}`)}"><span class="cp-fill" style="width:${(pct * 100).toFixed(1)}%"></span>${ticks}${now}</div>
     ${chips ? `<ol class="cp-chips">${chips}</ol>` : ""}
     ${o.guidance ? `<p class="cp-guide">${esc(o.guidance)}</p>` : ""}
@@ -38,3 +38,6 @@ export function checkpointPanel(o) {
     ${o.foot || ""}
   </section>`;
 }
+
+/** A glass of water at a level (0–1): liquid with a slow wave on top. */
+export const vessel = (p) => `<div class="vessel" style="--p:${Math.max(0, Math.min(1, p)).toFixed(3)}" role="img" aria-label="${Math.round(Math.min(1, p) * 100)}% of the day's water"><div class="liquid"><svg class="wave" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 Q 7.5 0 15 4 T 30 4 T 45 4 T 60 4 T 75 4 T 90 4 T 105 4 T 120 4 V8 H0Z" fill="currentColor"/></svg></div></div>`;

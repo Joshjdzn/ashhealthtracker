@@ -10,6 +10,7 @@ import { ago, addDays, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDaySta
 import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
+import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
 import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
 import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlog.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
@@ -116,6 +117,7 @@ const keepUi = () => {
 };
 
 const view = document.getElementById("view");
+initPointerLight(view);
 /* The achievements result for the current draw, and badges first seen on this trophy-room visit. */
 let ach = null;
 let fresh = new Set();
@@ -150,6 +152,7 @@ function render() {
     if (unseen.length) ackUnlocks(unseen.map((t) => t.id));
   } else fresh = new Set();
   const c = ctx();
+  beforeDraw(view, p);
   view.innerHTML = PAGES[p].render(c);
   document.title = `${PAGES[p].title} · Ash Health`;
   document.querySelectorAll("aside [data-page]").forEach((a) => a.classList.toggle("on", a.dataset.page === p));
@@ -159,6 +162,7 @@ function render() {
   syncBell(p);
   syncAchievements(p === "achievements" ? [] : unseenUnlocks(ach, ledgerNow()));
   syncGroomNav(c);
+  afterDraw(view, p);
   if (panel) refreshPanel();
 }
 
@@ -855,6 +859,7 @@ const ACTS = {
   },
   "groom-tick": (el) => {
     const { key, v: id } = el.dataset;
+    if (groomEntry(key, id) !== true) popAfterDraw(`[data-act="groom-tick"][data-v="${id}"][data-key="${key}"]`, ".gi");
     saveGroom(key, id, groomEntry(key, id) === true ? null : true);
     return false;
   },
