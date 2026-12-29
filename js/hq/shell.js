@@ -183,6 +183,8 @@ export function initShell() {
     if (e.key === "ArrowDown") { palSel = Math.min(palItems.length - 1, palSel + 1); drawPalette(); e.preventDefault(); }
     else if (e.key === "ArrowUp") { palSel = Math.max(0, palSel - 1); drawPalette(); e.preventDefault(); }
     else if (e.key === "Enter") { choose(palSel); e.preventDefault(); }
+    // a search box would only clear its text on Escape; the palette's hint says Esc closes it, so it does
+    else if (e.key === "Escape") { e.preventDefault(); pal.close(); }
   });
   pal.addEventListener("click", (e) => {
     const b = e.target.closest("[data-pal]");

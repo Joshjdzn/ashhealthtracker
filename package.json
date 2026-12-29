@@ -9,7 +9,9 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/smoke.mjs",
+    "light-theme": "node scripts/light-theme.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.129.0",
