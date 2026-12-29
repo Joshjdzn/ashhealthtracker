@@ -91,8 +91,13 @@ async function startServer() {
 }
 function stopServer() {
   server?.kill();
+  server = null;
   if (dir) rmSync(dir, { recursive: true, force: true });
+  dir = null;
 }
+// also when interrupted (Ctrl+C, a closed pipe): never leave a server or temp files behind
+process.on("exit", stopServer);
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
 
 /* ── the checks ── */
 const failures = [];
