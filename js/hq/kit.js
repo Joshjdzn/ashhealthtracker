@@ -89,7 +89,7 @@ export function header(ctx, o = {}) {
   const title = o.title ?? info?.label ?? "";
   return `<header class="page hq-head">
     <div class="hh-txt">
-      <div class="eyebrow">${dept ? `<a href="#/${dept.home}">${esc(dept.name)}</a>${o.eyebrow ? ` <span>·</span> ${esc(o.eyebrow)}` : ""}` : esc(o.eyebrow || "Ash HQ")}</div>
+      <div class="eyebrow">${dept ? `<a href="#/${dept.home}">${esc(dept.name)}</a>${o.eyebrow ? ` <span>·</span> ${esc(o.eyebrow)}` : ""}` : esc(o.eyebrow || "Ash HQ")}${ctx.state?.demo ? ` <em class="hh-sample" title="Made-up records to show how this works. They're never saved and go away when you add your own.">Sample data</em>` : ""}</div>
       <h1>${esc(title)}</h1>
       ${o.sub ? `<p class="hh-sub">${o.sub}</p>` : ""}
     </div>

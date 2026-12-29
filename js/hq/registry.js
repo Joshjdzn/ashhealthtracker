@@ -20,6 +20,8 @@ export const R = {
   after: {},   // record kind → fn(rec, prev) after saving
   quick: [],   // quick actions: { id, label, icon, dept, act, data, when?(ctx) }
   summaries: {}, // dept id → fn(ctx) → { value, label, detail, items… } for the Overview
+  counts: {},  // nav count element id → fn(ctx) → number or "" (the small numbers in the rail)
+  drafts: {},  // record kind → fn(rec) → the draft its form opens with (e.g. split an instant into date and time)
 };
 
 export let H = null;
@@ -70,13 +72,14 @@ const parsePreset = (s) => { try { return s ? JSON.parse(s) : {}; } catch { retu
 R.acts["hq-new"] = (el) => {
   const kind = el.dataset.kind;
   if (!KINDS[kind]) return false;
-  H.openPanel({ kind: "record", rk: kind, draft: { _new: true, ...parsePreset(el.dataset.preset) } });
+  const draft = { _new: true, ...parsePreset(el.dataset.preset) };
+  H.openPanel({ kind: "record", rk: kind, draft: R.drafts[kind]?.(draft) || draft });
   return false;
 };
 R.acts["hq-edit"] = (el) => {
   const rec = byId(H.state(), el.dataset.kind, el.dataset.id);
   if (!rec) return false;
-  H.openPanel({ kind: "record", rk: el.dataset.kind, draft: { ...rec } });
+  H.openPanel({ kind: "record", rk: el.dataset.kind, draft: R.drafts[el.dataset.kind]?.({ ...rec }) || { ...rec } });
   return false;
 };
 R.acts["hq-del"] = (el) => {

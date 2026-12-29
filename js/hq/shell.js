@@ -162,9 +162,7 @@ function choose(i) {
   palDlg().close();
   if (it.quick) runQuick(it.quick);
   else if (it.href) {
-    const [path, qs] = it.href.split("?");
-    H.setRouteParams(qs ? Object.fromEntries(new URLSearchParams(qs)) : {});
-    if (location.hash === path) H.render(); else location.hash = path;
+    if (location.hash === it.href) H.render(); else location.hash = it.href;
   }
 }
 

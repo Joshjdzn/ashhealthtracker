@@ -38,6 +38,8 @@ export const LAYOUTS = {
     { f: "notes", label: "Notes", rows: 3 },
   ],
   timeentry: (ctx) => [
+    { f: "_date", label: "Date", type: "date" },
+    { f: "_start", label: "Started", type: "time" }, { f: "_end", label: "Ended", type: "time", hint: "Leave empty while it's still going" },
     { f: "category", label: "Category", opts: [["", "Unclassified"], ...hqOf(ctx.state).time.categories.map((c) => [c.id, c.name])] },
     { f: "project", label: "Project (optional)", type: "suggest", opts: [...new Set(lib(ctx, "timeentry").map((e) => e.project).filter(Boolean))] },
     { f: "note", label: "Note", wide: true },

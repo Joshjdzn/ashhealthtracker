@@ -146,11 +146,20 @@ function evaluateAll() {
 let routeParams = {};
 function page() {
   const [raw, qs] = location.hash.replace(/^#\/?/, "").split("?");
-  if (qs) routeParams = Object.fromEntries(new URLSearchParams(qs));
+  routeParams = qs ? Object.fromEntries(new URLSearchParams(qs)) : {};
   const h = ALIASES[raw] ?? raw;
   return PAGES[h] ? h : "overview";
 }
-const setRouteParams = (p) => { routeParams = p || {}; };
+/** Change this page's params (calendar view and date, a task list…): kept in the address, without a scroll jump. */
+function setRouteParams(p) {
+  const path = location.hash.replace(/^#\/?/, "").split("?")[0];
+  const clean = Object.fromEntries(Object.entries(p || {}).filter(([, v]) => v != null && v !== ""));
+  const qs = new URLSearchParams(clean).toString();
+  history.replaceState(null, "", `#/${path}${qs ? `?${qs}` : ""}`);
+  routeParams = clean;
+  keepUi();
+  render();
+}
 
 /* ── drawing ───────────────────────────────────────────────────────────── */
 
@@ -183,6 +192,8 @@ function render() {
   syncAchievements(p === "achievements" ? [] : unseenUnlocks(ach, ledgerNow()));
   syncGroomNav(c);
   afterDraw(view, p);
+  for (const [id, fn] of Object.entries(R.counts)) { const el = document.getElementById(id); if (el) el.textContent = fn(c) || ""; }
+  PAGES[p].mount?.(view, c);
   if (panel) refreshPanel();
 }
 
@@ -2712,6 +2723,8 @@ initShell();
 Object.assign(PAGES, R.pages);
 for (const [k, fn] of Object.entries(R.acts)) if (!ACTS[k]) ACTS[k] = fn;
 for (const [k, fn] of Object.entries(R.forms)) if (!FORMS[k]) FORMS[k] = fn;
+// Forms that only hold live controls: Enter must not submit them (inline handlers are blocked by the CSP).
+for (const k of ["fc", "grocery"]) if (!FORMS[k]) FORMS[k] = () => {};
 // Department pages not built yet get an honest placeholder rather than bouncing to the overview.
 for (const d of DEPARTMENTS) for (const pg of d.pages) if (!PAGES[pg.id]) PAGES[pg.id] = soonPage(pg, d);
 

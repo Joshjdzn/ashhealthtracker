@@ -141,7 +141,7 @@ export function projectionCard(ctx) {
       <div class="tabs">${[["weight", "Weight"], ["bf", "Body fat"], ["lean", "Lean mass"]].map(([k, l]) => `<button type="button" class="tab${k === view ? " on" : ""}" data-act="fc-view" data-v="${k}">${l}</button>`).join("")}</div></div>
     <div class="tabs fcspan">${[[91, "3 months"], [182, "6 months"], [365, "1 year"], [730, "2 years"]].map(([d, l]) => `<button type="button" class="tab${d === span ? " on" : ""}" data-act="fc-span" data-v="${d}">${l}</button>`).join("")}</div>
     <div data-fc-out>${projectionOut(ctx)}</div>
-    <form class="fcwhatif" data-form="fc" onsubmit="return false">
+    <form class="fcwhatif" data-form="fc">
       <div class="sec-l">What if… <span class="sub">drag to see how a change would play out — nothing here changes your targets</span></div>
       <div class="fcsls">
         ${slider("kcal", "Calories a day", v.kcal, Math.max(1000, Math.floor(floor / 25) * 25), 4000, 25, (x) => `${fmtInt(x)} kcal`, `now ~${fmtInt(start.intakeNow)} · floor ${fmtInt(floor)}`)}

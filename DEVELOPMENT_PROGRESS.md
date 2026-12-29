@@ -13,7 +13,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | 1 | Foundation: record layer (`js/hq/records.js`), recurrence (`js/hq/recur.js`), server wiring (items, `PUT /api/hq`, backups, export and import, off-site privacy filter) | Done |
 | 2 | Design system, shell (rail, phone tab bar, quick add, ⌘K palette) and the ASH/HQ rebrand (manifest, icons, sign-in page) | Done. Verified at 1440 and 390. |
 | 3 | Overview page, and existing pages redesigned to the new system | Done. Overview built; every Health page, Grooming, Reading, Achievements, Notifications and Settings checked in the new theme. Unbuilt department pages show an honest "Not built yet" page. |
-| 4 | Time: dashboard, calendar, tasks, time log, planning, leverage, insights | Not started |
+| 4 | Time: dashboard, calendar, tasks, time log, planning, leverage, insights | Done. Calendar (day/week/month/agenda, drag and resize for one-off events, click-to-add, source filters, `.ics` import as read-only copies), tasks (inbox/today/upcoming/ideas/done/archived, quick capture, repeats, subtasks, estimates), time log (live timer, manual entries, categories editor, planned vs recorded), plan & review (day priorities and exceptions, week priorities and review, time-block template with starters, work week), leverage (estimates labelled), dashboard with transparent insights. |
 | 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Not started |
 | 6 | Lifestyle: home care, maintenance, supplies, admin and renewals, travel, people and experiences | Not started |
 | 7 | Wealth: accounts, transactions with CSV import, budgets and bills, net worth, savings goals, scenarios | Not started |
@@ -34,11 +34,14 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Dark theme only this sprint.** A light theme is deferred.
 
 ## Next action
-Time department (`js/hq/timeview.js` or similar): dashboard, calendar (day/week/month/agenda), tasks, time log with a running timer, planning, leverage. Logic already exists in `js/hq/time.js`; demo records in `js/hq/demo.js`.
+Mind department: dashboard, journal (autosave, prompts, search, export/delete, never scored), meditation timer, learning with spaced review, decisions; reading stays as it is with a link in. Logic is in `js/hq/mind.js`; sample records in `js/hq/demo.js`.
+
+Live calendar subscriptions (an ICS URL fetched by the server) need the owner's go-ahead, since such URLs usually carry a private token. `.ics` file import works now.
 
 ## Tests
-`npm test` passes 283/283. New HQ logic has no tests yet; they're planned with each department.
+`npm test` passes 301/301 (`test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
 
 ## Known issues
-- The Health → On track? page logs one CSP warning (an inline handler blocked). It predates Ash HQ; nothing visible breaks.
+- Fixed in passing: the forecast "what if" and grocery forms used inline `onsubmit` handlers the CSP blocks, so Enter could reload the page. They now have no-op form handlers.
+- Sample mode is decided by "no Health days yet" (unchanged from Health). Saving a real HQ record ends it for the visit; a reload with still no days brings the samples back, but only for kinds with no real records.
 - HQ action names are prefixed `hq-` (`hq-new`, `hq-edit`, …) because `rec-new`/`rec-edit` already belong to recipes.

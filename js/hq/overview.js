@@ -8,7 +8,7 @@
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
-import { R, H, list, byId, saveRecord, patchRecord } from "./registry.js";
+import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
 import { eventsOn, taskBuckets, timeTotals, blocksOn, running, entryMinutes, completeTask } from "./time.js";
@@ -364,20 +364,20 @@ function dayPlan(k) {
 R.forms["pri-add"] = (f) => {
   const title = f.elements.title.value.trim();
   if (!title) return;
-  const k = H.ctx().today;
+  const k = f.dataset.d || H.ctx().today;
   const p = dayPlan(k);
   saveRecord("plan", { ...p, priorities: [...(p.priorities || []), { title }] });
   f.reset();
 };
 R.acts["pri-toggle"] = (el) => {
-  const k = H.ctx().today;
+  const k = el.dataset.d || H.ctx().today;
   const p = dayPlan(k);
   const pr = (p.priorities || []).map((x, i) => (i === Number(el.dataset.i) ? { ...x, done: !x.done } : x));
   saveRecord("plan", { ...p, priorities: pr });
   return false;
 };
 R.acts["pri-del"] = (el) => {
-  const k = H.ctx().today;
+  const k = el.dataset.d || H.ctx().today;
   const p = dayPlan(k);
   saveRecord("plan", { ...p, priorities: (p.priorities || []).filter((_, i) => i !== Number(el.dataset.i)) });
   return false;
@@ -390,8 +390,10 @@ R.acts["task-done"] = (el) => {
   if (!t) return false;
   if (t.status === "done") { patchRecord("task", t.id, { status: "open", completedAt: undefined }); return false; }
   const { done, next } = completeTask(t, H.ctx().today);
+  // the next one of a sample task is a sample too: it must never reach real data
+  if (next && isDemo(t)) next.id = `demo_${Math.random().toString(36).slice(2, 10)}`;
   saveRecord("task", done, { silent: true });
-  if (next) { saveRecord("task", next, { silent: true }); H.toast(`Done — next one ${next.due ? `due ${next.due}` : "added"}`); }
+  if (next) { saveRecord("task", next, { silent: true }); H.toast(`Done. The next one is ${next.due ? `due ${relDays(next.due, H.ctx().today)}` : "added"}`); }
   else H.toast("Done");
   return false;
 };

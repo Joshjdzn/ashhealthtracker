@@ -224,7 +224,7 @@ export function groceryForm(ctx, picks, onHand) {
   const all = liveRecipes(ctx);
   const chosen = all.filter((r) => picks[r.id] > 0).map((r) => ({ recipe: r, batches: picks[r.id] }));
   const list = groceryList(chosen, onHand);
-  return `<form data-form="grocery" onsubmit="return false">
+  return `<form data-form="grocery">
     <header><div><div class="eyebrow">From your recipes</div><h2>Grocery list</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="gpicks">${all.map((r) => `<label class="gpick"><span>${esc(r.name)} <em>${esc(currentVersion(r).label)}</em></span><span class="inp sm"><input type="number" min="0" max="20" step="0.5" value="${picks[r.id] || 0}" data-gpick="${r.id}" aria-label="Batches of ${esc(r.name)}"><em>batch${(picks[r.id] || 0) === 1 ? "" : "es"}</em></span></label>`).join("")}</div>
     ${list.length ? `<div class="glist">${list.map((c) => `<div class="gcat"><span class="ea-l">${esc(c.category)}</span>${c.items.map((x) => `<div class="gitem${x.done ? " done" : ""}">
