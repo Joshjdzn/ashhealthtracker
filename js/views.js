@@ -46,6 +46,7 @@ import { subnav } from "./hq/kit.js";
 import { deptOf } from "./hq/depts.js";
 import { SENSITIVE_GROUPS } from "./hq/records.js";
 import { hqSettingsSection } from "./hq/settings.js";
+import { THEMES, themePref } from "./theme.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1475,10 +1476,17 @@ function sampleRow(ctx) {
   return row("Sample data", `${st.hasReal ? "Off for good now that you've started using Ash HQ." : "Off."} You can still look around with made-up records in this tab: yours stay hidden and untouched, and nothing is saved.`, `<button type="button" class="btn" data-act="demo-explore">Explore sample data</button>`);
 }
 
+function themeSeg() {
+  const cur = themePref();
+  return `<div class="tabs" role="radiogroup" aria-label="Theme">${THEMES.map(([v, l]) =>
+    `<button type="button" role="radio" class="tab${v === cur ? " on" : ""}" aria-checked="${v === cur}" data-act="theme-set" data-v="${v}">${l}</button>`).join("")}</div>`;
+}
+
 function displaySection(ctx) {
   const p = ctx.state.prefs || {};
   return `<section class="card sc" id="sec-display">
-    ${secHead("display", "How the dashboard opens. Saved to your account, so every device starts the same way.")}
+    ${secHead("display", "How the dashboard looks and opens. The theme is saved on this device; the rest is saved to your account, so every device starts the same way.")}
+    ${row("Theme", "System follows this device's light or dark setting.", themeSeg())}
     ${row("Weight chart range", "The window the weight journey opens on.", seg("weightRange", [["30", "30D"], ["90", "90D"], ["all", "All"]], p.weightRange))}
     ${row("Nutrition trend range", "Days shown on the nutrition trends chart.", seg("trendRange", [[7, "7D"], [30, "30D"], [90, "90D"]], p.trendRange))}
     ${row("Nutrition trend metric", "Which macro the trends chart shows first.", seg("trendMetric", ["calories", "protein", "carbs", "fat", "fiber"].map((m) => [m, METRICS[m].label]), p.trendMetric))}

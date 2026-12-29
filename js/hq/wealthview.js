@@ -16,6 +16,8 @@ import { parseCSV, guessMapping, guessDateOrder, toTxns, markDuplicates } from "
 import { categorize, matchTransfers, likelyRefund, merchantKey, merchantName, reconcile, detectRecurring, monthlyFlow, freshness } from "./wealthintel.js";
 import { addDays, daysBetween, isKey, nextAfter, ruleText } from "./recur.js";
 import { saveHQ } from "./overview.js";
+import { seriesChart, rangeTabs } from "./chart.js";
+import { tip } from "../charts.js";
 
 const cur = (ctx) => hqOf(ctx.state).wealth.currency;
 const M = (v, c, o) => money(v, c, { cents: false, ...o });
@@ -23,23 +25,25 @@ const monthLabel = (k) => `${MO_LONG[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)
 const isMonth = (m) => /^\d{4}-\d{2}$/.test(m || "");
 const GROUPS = [["Cash", ["checking", "savings", "cash"]], ["Investments", ["investment", "retirement"]], ["Credit & loans", ["credit", "loan"]], ["Other", ["asset", "liability"]]];
 
-/** A small line chart of month-end values; gaps where nothing was recorded. */
-function lineChart(points, { h = 120, fmt = (v) => v } = {}) {
-  const vals = points.filter((p) => p.v != null).map((p) => p.v);
-  if (vals.length < 2) return `<p class="hint small">The trend appears once there are balances from at least two months.</p>`;
-  const W = 600, pad = 6;
-  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || Math.abs(hi) || 1;
-  const x = (i) => pad + (i / (points.length - 1)) * (W - pad * 2);
-  const y = (v) => pad + (1 - (v - lo) / span) * (h - pad * 2);
-  let d = "", open = false;
-  points.forEach((p, i) => { if (p.v == null) { open = false; return; } d += `${open ? "L" : "M"}${x(i).toFixed(1)} ${y(p.v).toFixed(1)} `; open = true; });
-  const last = [...points].reverse().find((p) => p.v != null);
-  const li = points.lastIndexOf(last);
-  return `<svg class="wchart" viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" role="img" aria-label="Trend from ${esc(fmt(vals[0]))} to ${esc(fmt(last.v))}">
-    <path d="${d}" fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round"/>
-    <circle cx="${x(li)}" cy="${y(last.v)}" r="3.5" fill="var(--acc)"/>
-  </svg><div class="wchart-x">${points.filter((_, i) => i === 0 || i === points.length - 1 || i === Math.floor(points.length / 2)).map((p) => `<span>${MO[Number(p.k.slice(5, 7)) - 1]}</span>`).join("")}</div>`;
+/** Net worth by month on the shared chart: assets and liabilities can be
+ *  compared against it; months before any balance was recorded are gaps. */
+function nwChart(points, c, span, params) {
+  const show = (params.nwv || "").split(",");
+  const keys = points.map((p) => p.k.slice(0, 7));
+  const series = [{ name: "Net worth", values: points.map((p) => p.v), color: "var(--a-wealth)", note: "calculated" }];
+  if (show.includes("al")) {
+    series.push({ name: "Assets", values: points.map((p) => p.assets), color: "var(--ok)", dashed: true });
+    series.push({ name: "Liabilities", values: points.map((p) => (p.liabilities == null ? null : -Math.abs(p.liabilities))), color: "var(--bad)", dashed: true });
+  }
+  const known = points.filter((p) => p.v != null);
+  const label = known.length
+    ? `Net worth by month-end over ${span} months: from ${M(known[0].v, c)} in ${monthLabel(known[0].k.slice(0, 7))} to ${M(known.at(-1).v, c)} now${known.length < points.length ? `; ${points.length - known.length} months have no balances` : ""}.`
+    : "No balances recorded in this period.";
+  return `<div class="nw-tools">${rangeTabs("nw-range", [[6, "6M"], [12, "12M"], [24, "24M"]], span)}<button type="button" class="srcchip${show.includes("al") ? " on" : ""}" data-act="nw-compare" aria-pressed="${show.includes("al")}">Assets &amp; liabilities</button></div>
+    ${seriesChart({ keys, series, fmt: (v) => M(v, c), fmtAxis: (v) => M(v, c, { compact: true }), short: (m) => `${MO[Number(m.slice(5, 7)) - 1]}${span > 12 || m.endsWith("-01") ? ` ’${m.slice(2, 4)}` : ""}`, long: (m) => monthLabel(m), label, href: (m) => `#/transactions?m=${m}`, h: 130, empty: "The trend appears once balances are recorded." })}`;
 }
+R.acts["nw-range"] = (el) => { H.setRouteParams({ ...H.ctx().params, nw: el.dataset.v === "12" ? null : el.dataset.v }); return false; };
+R.acts["nw-compare"] = () => { const p = H.ctx().params || {}; H.setRouteParams({ ...p, nwv: p.nwv ? null : "al" }); return false; };
 
 /* ── Dashboard ─────────────────────────────────────────────────────────── */
 
@@ -49,7 +53,8 @@ R.pages.wealth = {
     const st = ctx.state, hq = hqOf(st), k = ctx.today, c = cur(ctx);
     const accts = scopedAccounts(st), txs = scopedTxns(st);
     const nw = netWorth(accts, k, c, hq.wealth.fx);
-    const series = netWorthSeries(accts, k, 12, c, hq.wealth.fx);
+    const span = [6, 24].includes(Number(ctx.params?.nw)) ? Number(ctx.params.nw) : 12;
+    const series = netWorthSeries(accts, k, span, c, hq.wealth.fx);
     const mo = moneyOpts(st);
     const flow = cashFlow(txs, monthStart(k), k, mo);
     const last = cashFlow(txs, prevMonth(k), monthEnd(prevMonth(k)), mo);
@@ -66,7 +71,7 @@ R.pages.wealth = {
         <span class="hs-s">${nw.asOf ? `from balances recorded ${nw.oldest && nw.oldest !== nw.asOf ? `${shortDate(nw.oldest)} to ${shortDate(nw.asOf)}` : `up to ${shortDate(nw.asOf)}`}` : "no balances recorded yet"}${nw.missing.length ? ` · incomplete: ${plural(nw.missing.length, "account")} left out (${[nw.missing.length - nw.noRate.length ? "no balance" : "", nw.noRate.length ? `no ${[...new Set(nw.noRate.map((x) => x.currency))].join("/")} exchange rate` : ""].filter(Boolean).join(", ")})` : ""}${nw.stale.length ? ` · ${plural(nw.stale.length, "balance")} older than ${STALE_DAYS} days` : ""}${nw.converted.length ? ` · ${plural(nw.converted.length, "account")} converted at rates you entered` : ""}</span>
         <div class="nw-split"><div><span>Assets</span><b>${M(nw.assets, c)}</b></div><div><span>Liabilities</span><b>${M(nw.liabilities, c)}</b></div><div><span>Liquid</span><b>${M(nw.liquid, c)}</b></div></div>
       </div>
-      <div class="nw-r">${lineChart(series, { fmt: (v) => M(v, c) })}</div>
+      <div class="nw-r">${nwChart(series, c, span, ctx.params || {})}</div>
     </section>
     ${bizLine(ctx)}
     ${trendsCard(ctx, txs, accts, nw)}` : `<section class="card">${empty({ ico: "wallet", title: "Start with your accounts", text: "Add your accounts and today's balances by hand: checking, savings, cards, investments, loans. Ash HQ never asks for bank passwords. Transactions can come from a CSV your bank exports.", action: `<button type="button" class="btn primary" data-act="hq-new" data-kind="account">${icon("plus")}<span>Add an account</span></button>` })}</section>`}
@@ -183,7 +188,7 @@ function trendsCard(ctx, txs, accts, nw) {
   const uncategorised = txs.filter((t) => (t.kind === "expense") && !t.category && t.date >= monthStart(k)).length;
   const lastImport = hq.wealth.imports.at(-1);
   return `<div class="hq-cols">
-    <div class="col">${section("Income and spending by month", `<div class="mf" role="img" aria-label="${esc(`Last 12 months: ${known.length} months with transactions${avg((m) => m.spending) != null ? `, average spending ${M(avg((m) => m.spending), c)}` : ""}`)}">${months.map((m) => `<a class="mf-m${m.n ? "" : " none"}${m.partial ? " part" : ""}" href="#/transactions?m=${m.m}" title="${esc(`${MON(m.m)} ${m.m.slice(0, 4)}: ${m.n ? `in ${M(m.income, c)}, out ${M(m.spending, c)}${m.partial ? " (month so far)" : ""}` : "no transactions recorded"}`)}">
+    <div class="col">${section("Income and spending by month", `<div class="mf" role="img" aria-label="${esc(`Last 12 months: ${known.length} months with transactions${avg((m) => m.spending) != null ? `, average spending ${M(avg((m) => m.spending), c)}` : ""}`)}">${months.map((m) => `<a class="mf-m${m.n ? "" : " none"}${m.partial ? " part" : ""}" href="#/transactions?m=${m.m}" ${tip(`${MO_LONG[Number(m.m.slice(5, 7)) - 1]} ${m.m.slice(0, 4)}${m.partial ? " (so far)" : ""}`, ...(m.n ? [`Income: ${M(m.income, c)}`, `Spending: ${M(m.spending, c)}`] : ["No transactions recorded"]))}>
         <span class="mf-bars">${m.n ? `<i class="in" style="height:${(m.income / max) * 100}%"></i><i class="out" style="height:${(m.spending / max) * 100}%"></i>` : `<i class="gap"></i>`}</span><em>${MON(m.m)[0]}</em></a>`).join("")}</div>
       <div class="mf-leg"><span class="in">Income</span><span class="out">Spending</span><span class="gap">No transactions</span></div>
       ${known.length ? `<p class="hint small">Average over ${plural(known.length, "complete month")} with transactions: in ${M(avg((m) => m.income), c)}, out ${M(avg((m) => m.spending), c)} (calculated). Months with nothing recorded are left out, not counted as zero. Click a month to see it.</p>` : `<p class="hint small">Once a full month has transactions, averages appear here.</p>`}`, { ico: "trend" })}</div>

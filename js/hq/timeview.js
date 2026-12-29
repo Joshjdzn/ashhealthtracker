@@ -9,11 +9,12 @@ import { esc, icon, header, section, empty, chip, bar, dur, hours, money, timeTe
 import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
 import { hqOf, TIME_CLASSES } from "./records.js";
 import { repeatedTasks } from "./setup.js";
-import { taskBuckets, timeTotals, entryMinutes, localKey, running, blocksOn, plannedMinutes, freeWindows, leverageMath, leverageTotals, eventsBetween, eventsOn, entryOverlaps, unrecordedEvents, estimateVsRecorded, hoursByClass } from "./time.js";
+import { taskBuckets, timeTotals, entryMinutes, localKey, running, blocksOn, plannedMinutes, freeWindows, leverageMath, leverageTotals, eventsBetween, eventsOn, entryOverlaps, unrecordedEvents, weeklyHours, estimateVsRecorded, hoursByClass } from "./time.js";
 import { addDays, parseKey, weekdayOf, toMin, fromMin, isKey, daysBetween } from "./recur.js";
 import { agendaFor, saveHQ } from "./overview.js";
 import { planDay, deadlineRisk, workLifeBalance } from "./planner.js";
 import { eventColor } from "./calitems.js";
+import { seriesChart } from "./chart.js";
 
 const GROUPS = [["work", "Work", "#72BBFF"], ["growth", "Growth", "#B09EFF"], ["health", "Health", "#FF8A7A"], ["personal", "Personal", "#62D4AE"]];
 const groupColor = (g) => GROUPS.find((x) => x[0] === g)?.[2] || "#8A91A1";
@@ -285,6 +286,7 @@ R.pages.tracking = {
           <div class="hq-stats"><div class="hq-stat"><span class="hs-l">Recorded</span><b class="hs-v">${hours(wk.total)}</b></div><div class="hq-stat"><span class="hs-l">Focus</span><b class="hs-v">${hours(wk.focus)}</b></div></div>
           <ul class="catlist">${Object.entries(wk.byCat).sort((x, y) => y[1] - x[1]).map(([id, m]) => `<li style="--ec:${esc(catColor(hq, id))}"><span>${esc(catOf(hq, id)?.name || id)}</span>${bar(m / wk.total, "")}<b>${hours(m)}</b></li>`).join("")}${wk.unclassified ? `<li style="--ec:#4A505C"><span>Unclassified</span>${bar(wk.unclassified / wk.total, "")}<b>${hours(wk.unclassified)}</b></li>` : ""}</ul>`
           : empty({ ico: "timer", title: "Nothing recorded this week" }), { ico: "pie" })}
+        ${weeksCard(ctx)}
         ${evr.length ? section("Estimated vs recorded", `<ul class="evr">${evr.map((x) => `<li><span>${esc(x.task.title)}</span><b>${dur(x.recorded)}</b><em>estimated ${dur(x.estimate)}${x.recorded > x.estimate * 1.25 ? " · took longer" : x.recorded < x.estimate * 0.75 ? " · quicker" : ""}</em></li>`).join("")}</ul><p class="hint small">Tasks finished this week that had an estimate and time recorded against them (start a timer from a task to link it).</p>`, { ico: "target" }) : ""}
         ${categoriesCard(hq)}
       </div>
@@ -306,6 +308,25 @@ R.acts["te-from-event"] = (el) => {
   H.toast(`“${ev.title}” recorded, ${timeText(s)}–${timeText(f)}`);
   return false;
 };
+/** Twelve weeks of recorded time on the shared chart; weeks with nothing recorded are gaps. */
+function weeksCard(ctx) {
+  const w = weeklyHours(list(ctx.state, "timeentry"), ctx.today, 12);
+  const known = w.filter((x) => x.total != null);
+  if (!known.length) return "";
+  const h = (m) => (m == null ? null : Math.round((m / 60) * 10) / 10);
+  const avg = known.filter((x) => !x.partial);
+  const label = `Recorded hours per week over 12 weeks: ${known.length} weeks with entries${avg.length ? `, about ${hours(avg.reduce((n, x) => n + x.total, 0) / avg.length)} a week` : ""}.`;
+  return section("Week by week", `${seriesChart({
+    keys: w.map((x) => x.a),
+    series: [
+      { name: "Recorded", values: w.map((x) => h(x.total)), color: "var(--a-time)" },
+      { name: "Focus", values: w.map((x) => h(x.focus)), color: "var(--a-mind)", dashed: true },
+    ],
+    fmt: (v) => `${v} h`, short: (k) => shortDate(k), long: (k) => `Week of ${shortDate(k)}${k === w.at(-1).a ? " (so far)" : ""}`,
+    href: (k) => `#/tracking?d=${k}`, label, zero: true, h: 120,
+  })}<p class="hint small">${avg.length ? `About ${hours(avg.reduce((n, x) => n + x.total, 0) / avg.length)} a week over ${plural(avg.length, "full week")} with entries (calculated). ` : ""}Weeks with nothing recorded are left as gaps, not counted as zero.</p>`, { ico: "trend" });
+}
+
 R.acts["tl-day"] = (el) => { H.setRouteParams({ d: el.dataset.d }); return false; };
 
 function categoriesCard(hq) {

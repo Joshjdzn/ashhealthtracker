@@ -63,7 +63,7 @@ export function netWorthSeries(accounts, today, n = 12, base, fx) {
     const d = new Date(y, m - 1 - i + 1, 0, 12);
     const k = i === 0 ? today : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const nw = netWorth(accounts, k, base, fx);
-    out.push({ k, v: nw.asOf ? nw.total : null });
+    out.push({ k, v: nw.asOf ? nw.total : null, assets: nw.asOf ? nw.assets : null, liabilities: nw.asOf ? nw.liabilities : null });
   }
   return out;
 }

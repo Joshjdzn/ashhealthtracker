@@ -314,14 +314,65 @@ function editor(ctx) {
   const ov = hqOf(ctx.state).overview;
   return `<section class="card ov-editor">
     <div class="cardhead"><h2 data-ico="sliders">Customize the overview</h2><button type="button" class="btn primary" data-act="ov-edit">Done</button></div>
-    <ol class="ove-list">${ov.order.filter((id) => WIDGETS[id] && !WIDGETS[id].fixed).map((id, i, arr) => `<li class="${ov.hidden.includes(id) ? "off" : ""}">
+    <ol class="ove-list">${ov.order.filter((id) => WIDGETS[id] && !WIDGETS[id].fixed).map((id, i, arr) => `<li class="${ov.hidden.includes(id) ? "off" : ""}" data-w="${id}">
+      <span class="ove-grip" aria-hidden="true" title="Drag to reorder">${icon("grip")}</span>
       <span class="ove-n">${esc(WIDGETS[id].label)}</span>
       <button type="button" class="nav" data-act="ov-move" data-w="${id}" data-v="-1"${i === 0 ? " disabled" : ""} aria-label="Move ${esc(WIDGETS[id].label)} up">↑</button>
       <button type="button" class="nav" data-act="ov-move" data-w="${id}" data-v="1"${i === arr.length - 1 ? " disabled" : ""} aria-label="Move ${esc(WIDGETS[id].label)} down">↓</button>
       <button type="button" class="switch${ov.hidden.includes(id) ? "" : " on"}" role="switch" aria-checked="${!ov.hidden.includes(id)}" data-act="ov-hide" data-w="${id}" aria-label="Show ${esc(WIDGETS[id].label)}"><i></i></button>
     </li>`).join("")}</ol>
-    <p class="hint small">Departments you switch off in Settings → Departments leave the overview too.</p>
+    <p class="hint small">Drag the handles, or use the arrows. Departments you switch off in Settings → Departments leave the overview too.</p>
   </section>`;
+}
+
+/* Drag to reorder in the editor: the row follows the pointer (mouse or
+   finger), its neighbours make room, and the order saves on release. The
+   arrow buttons stay for keyboards and screen readers. */
+function mountEditor(view) {
+  const listEl = view.querySelector(".ove-list");
+  if (!listEl) return;
+  listEl.addEventListener("pointerdown", (e) => {
+    const grip = e.target.closest(".ove-grip");
+    if (!grip || e.button > 0) return;
+    const row = grip.closest("li");
+    const rows = [...listEl.children];
+    const from = rows.indexOf(row);
+    const tops = rows.map((r) => r.getBoundingClientRect());
+    const startY = e.clientY;
+    const h = tops[from].height + 6;
+    let to = from;
+    e.preventDefault();
+    grip.setPointerCapture(e.pointerId);
+    row.classList.add("dragging");
+    const move = (ev) => {
+      const dy = ev.clientY - startY;
+      row.style.transform = `translateY(${dy}px)`;
+      const mid = tops[from].top + tops[from].height / 2 + dy;
+      to = tops.filter((r) => r.top + r.height / 2 < mid).length - (tops[from].top + tops[from].height / 2 < mid ? 1 : 0);
+      to = Math.max(0, Math.min(rows.length - 1, to));
+      rows.forEach((r, i) => {
+        if (r === row) return;
+        const shift = from < to && i > from && i <= to ? -h : from > to && i >= to && i < from ? h : 0;
+        r.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    const up = () => {
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", up);
+      grip.removeEventListener("pointercancel", up);
+      rows.forEach((r) => { r.style.transform = ""; });
+      row.classList.remove("dragging");
+      if (to === from) return;
+      const ids = rows.map((r) => r.dataset.w);
+      ids.splice(to, 0, ids.splice(from, 1)[0]);
+      const hq = hqOf(H.state());
+      const fixed = hq.overview.order.filter((id) => !ids.includes(id));
+      saveHQ({ ...hq, overview: { ...hq.overview, order: [...fixed, ...ids] } });
+    };
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", up);
+    grip.addEventListener("pointercancel", up);
+  });
 }
 
 R.pages.overview = {
@@ -340,6 +391,7 @@ R.pages.overview = {
     flush();
     return `${demoBanner(ctx)}${setupStrip(ctx)}${ctx.ui.ovEdit ? editor(ctx) : ""}<div class="overview">${out}</div>`;
   },
+  mount: (view) => mountEditor(view),
 };
 
 /* ── actions ───────────────────────────────────────────────────────────── */
@@ -350,14 +402,13 @@ R.acts["ov-edit"] = () => { H.ui.ovEdit = !H.ui.ovEdit; };
 R.acts["ov-move"] = (el) => {
   const hq = hqOf(H.state());
   const order = [...hq.overview.order];
-  const i = order.indexOf(el.dataset.w), j = i + Number(el.dataset.v);
+  const i = order.indexOf(el.dataset.w);
   const movable = order.filter((id) => WIDGETS[id] && !WIDGETS[id].fixed);
   const a = movable.indexOf(el.dataset.w), b = a + Number(el.dataset.v);
   if (i < 0 || b < 0 || b >= movable.length) return false;
   const target = movable[b];
   const ti = order.indexOf(target);
   [order[i], order[ti]] = [order[ti], order[i]];
-  void j;
   saveHQ({ ...hq, overview: { ...hq.overview, order } });
   return false;
 };

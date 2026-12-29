@@ -290,4 +290,29 @@ export function hoursByClass(entries, cats, today, weeks = 8) {
   return out;
 }
 
+/**
+ * Recorded and focus minutes per week (Monday starts), oldest first, for the
+ * weekly chart. A week with no entries at all is null, not 0: nothing was
+ * recorded, which says nothing about how the week was spent. Breaks are left
+ * out; a running timer counts up to now. Weeks after today aren't listed.
+ */
+export function weeklyHours(entries, today, weeks = 12, now = Date.now()) {
+  const ws = addDays(today, -((weekdayOf(today) + 6) % 7));
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const a = addDays(ws, -7 * i), b = addDays(a, 6);
+    let total = 0, focus = 0, n = 0;
+    for (const e of entries || []) {
+      if (e.archived || e.isBreak) continue;
+      const k = localKey(e.start);
+      if (k < a || k > b) continue;
+      const m = entryMinutes(e, now);
+      n += 1; total += m;
+      if (e.focus) focus += m;
+    }
+    out.push({ a, n, total: n ? total : null, focus: n ? focus : null, partial: b > today });
+  }
+  return out;
+}
+
 export { toMin, fromMin, addDays, weekdayOf, daysBetween };

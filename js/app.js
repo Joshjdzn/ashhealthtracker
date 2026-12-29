@@ -31,6 +31,7 @@ import { dayLabel } from "./diary.js";
 import { dayFood } from "./nutrition.js";
 import { initFoodSheet, openAdd, openEntry, openLogFood, openFood, openMeal, openMealLog, openPlaceholder, closeSheet } from "./foodsheet.js";
 import { loadCopy, saveCopy, forgetCopy, measure } from "./recovery.js";
+import { setThemePref, watchTheme } from "./theme.js";
 import { readNotifyForm, keyBytes } from "./notifyview.js";
 import { measureForm, photoForm, navyText, lastPhotoOf, photoSrc, ghostLabel, ALBUMS, photoUi, setPhotoUi } from "./bodyview.js";
 import { projectionOut, fcValueText } from "./forecastview.js";
@@ -606,21 +607,47 @@ function showTip(target, x, y) {
   if (top < 8) top = y + 18;
   tipEl.style.transform = `translate(${Math.max(8, left)}px, ${top}px)`;
 }
+/* Charts: the column under the pointer gets .on (a shared chart draws its
+   guide line from it). A finger keeps its first target while it moves, so a
+   touch drag looks up what's under it: dragging sideways across a chart
+   scrubs through its columns (charts allow only vertical panning). */
+let tipOn = null, touchTipped = null, lastPointer = "mouse";
+function markTip(t) {
+  if (tipOn === t) return;
+  tipOn?.classList.remove("on");
+  tipOn = t;
+  t?.classList.add("on");
+}
+function hideTip() { tipEl.hidden = true; markTip(null); }
 document.addEventListener("pointermove", (e) => {
-  const t = e.target.closest?.("[data-tip]");
-  if (t) showTip(t, e.clientX, e.clientY);
-  else tipEl.hidden = true;
+  const under = e.pointerType === "mouse" ? e.target : document.elementFromPoint(e.clientX, e.clientY);
+  const t = under?.closest?.("[data-tip]");
+  if (t) { showTip(t, e.clientX, e.clientY); markTip(t); }
+  else if (e.pointerType === "mouse") hideTip();
 });
+document.addEventListener("pointerdown", (e) => {
+  lastPointer = e.pointerType;
+  if (e.pointerType === "mouse") return;
+  const t = e.target.closest?.("[data-tip]");
+  if (t) { showTip(t, e.clientX, e.clientY); markTip(t); } else { hideTip(); touchTipped = null; }
+});
+// A tap on a chart column that links somewhere shows its numbers first; a second tap follows the link.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.("svg a[data-tip]");
+  if (!a || lastPointer === "mouse") return;
+  if (touchTipped !== a) { e.preventDefault(); e.stopPropagation(); touchTipped = a; }
+}, true);
 document.addEventListener("focusin", (e) => {
   const t = e.target.closest?.("[data-tip]");
-  if (t) { const r = t.getBoundingClientRect(); showTip(t, r.left + r.width / 2, r.top); }
+  if (t) { const r = t.getBoundingClientRect(); showTip(t, r.left + r.width / 2, r.top); markTip(t); }
 });
-document.addEventListener("focusout", () => { tipEl.hidden = true; });
-addEventListener("scroll", () => { tipEl.hidden = true; }, { passive: true });
+document.addEventListener("focusout", hideTip);
+addEventListener("scroll", hideTip, { passive: true });
 
 /* ── actions ───────────────────────────────────────────────────────────── */
 
 const ACTS = {
+  "theme-set": (el) => { setThemePref(el.dataset.v); },
   log: (el) => { if (daydlg.open) daydlg.close(); openLog(el.dataset.key || todayKey()); },
   day: (el) => { openDay(el.dataset.key); return false; },
   fitweek: (el) => { const v = Number(el.dataset.v); ui.fitWeek = v === 0 ? 0 : Math.min(0, ui.fitWeek + v); },
@@ -2895,6 +2922,7 @@ function flash(section, msg) {
   setTimeout(() => { el.hidden = true; }, 4000);
 }
 
+watchTheme(() => render());
 let booted = false;
 try {
   await refresh();

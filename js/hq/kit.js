@@ -28,13 +28,14 @@ const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WD_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 export { MO, MO_LONG, WD, WD_LONG };
 
-export function money(v, cur = "USD", { sign = false, cents = null } = {}) {
+export function money(v, cur = "USD", { sign = false, cents = null, compact = false } = {}) {
   if (v == null || !Number.isFinite(Number(v))) return "—";
   const n = Number(v);
-  const showCents = cents ?? Math.abs(n) < 1000;
+  const short = compact && Math.abs(n) >= 10000; // $162K, for chart axes
+  const showCents = !short && (cents ?? Math.abs(n) < 1000);
   let s;
   try {
-    s = new Intl.NumberFormat("en-US", { style: "currency", currency: cur, minimumFractionDigits: showCents ? 2 : 0, maximumFractionDigits: showCents ? 2 : 0 }).format(Math.abs(n));
+    s = new Intl.NumberFormat("en-US", { style: "currency", currency: cur, ...(short ? { notation: "compact", maximumFractionDigits: 1 } : { minimumFractionDigits: showCents ? 2 : 0, maximumFractionDigits: showCents ? 2 : 0 }) }).format(Math.abs(n));
   } catch { s = `${Math.abs(n).toFixed(showCents ? 2 : 0)} ${cur}`; }
   return `${n < 0 ? "−" : sign && n > 0 ? "+" : ""}${s}`;
 }

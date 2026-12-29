@@ -299,3 +299,26 @@ test("the planning assistant keeps scheduled, available, estimated and recorded 
   assert.equal(risk[0].free, 60, "only the hour left today is open");
   assert.equal(workLifeBalance({ entries: [], categories: [], today: day }), null, "not enough recorded: nothing said");
 });
+
+test("weeklyHours: a week with nothing recorded is missing, not zero", async () => {
+  const { weeklyHours } = await import("../js/hq/time.js");
+  const at = (d, h) => new Date(`${d}T${String(h).padStart(2, "0")}:00:00`).toISOString();
+  const e = (id, d, h1, h2, extra = {}) => ({ id, start: at(d, h1), end: at(d, h2), ...extra });
+  const entries = [
+    e("a", "2026-12-28", 9, 12, { focus: true }), // this week (Mon 28th)
+    e("b", "2026-12-29", 9, 10),
+    e("c", "2026-12-14", 9, 11),                    // two weeks back
+    e("brk", "2026-12-14", 12, 13, { isBreak: true }),
+    e("old", "2026-12-07", 9, 10, { archived: true }),
+  ];
+  const w = weeklyHours(entries, "2026-12-29", 4, Date.parse("2026-12-29T18:00:00"));
+  assert.deepEqual(w.map((x) => x.a), ["2026-12-07", "2026-12-14", "2026-12-21", "2026-12-28"]);
+  assert.equal(w[0].total, null, "only an archived entry: nothing recorded");
+  assert.equal(w[1].total, 120, "breaks are left out");
+  assert.equal(w[2].total, null);
+  assert.equal(w[2].focus, null);
+  assert.equal(w[3].total, 240);
+  assert.equal(w[3].focus, 180);
+  assert.equal(w[3].partial, true);
+  assert.equal(w[1].partial, false);
+});
