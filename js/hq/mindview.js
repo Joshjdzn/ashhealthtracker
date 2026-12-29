@@ -77,9 +77,20 @@ let medTick = null;
 let audio = null;
 
 function meditateCard() {
+  if (med && !med.done) return section("Meditate", `<p>A session is ${med.running ? "running" : "paused"}: ${fmt(medElapsed() / 1000)} so far.</p><div class="med-pick"><button type="button" class="btn primary" data-act="med-open">Back to it</button></div>`, { ico: "lotus" });
   return section("Meditate", `<div class="med-pick">${PRESETS.map((m) => `<button type="button" class="catchip" data-act="med-open" data-min="${m}">${m} min</button>`).join("")}<button type="button" class="catchip" data-act="med-open" data-min="0">Open-ended</button></div>
     <p class="hint small">A quiet timer. Finished sessions go in your mindfulness log; stopping early keeps what you did.</p>`, { ico: "lotus" });
 }
+
+/* A session survives a refresh or a closed tab: it's kept in this browser (a timer, nothing private) until finished or discarded. */
+const MED_KEY = "ash-med-timer";
+function keepMed() {
+  try { if (med && !med.done) localStorage.setItem(MED_KEY, JSON.stringify({ ...med, chime: !!med.chime })); else localStorage.removeItem(MED_KEY); } catch { /* this browser only */ }
+}
+try {
+  const m = JSON.parse(localStorage.getItem(MED_KEY) || "null");
+  if (m && !m.done && typeof m.startedAt === "number" && typeof m.acc === "number") { med = { ...m, logged: false }; setTimeout(() => { if (med?.running) medLoop(); }, 1500); }
+} catch { /* nothing kept */ }
 
 const medElapsed = () => (med ? med.acc + (med.running ? Date.now() - med.startedAt : 0) : 0);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -123,6 +134,7 @@ function medLoop() {
   clearInterval(medTick);
   medTick = setInterval(() => {
     if (!med || med.done) { clearInterval(medTick); return; }
+    if (!H?.state()?.hq) return; // the page is still loading: a session restored after a refresh waits for it
     const el = medElapsed() / 1000;
     if (med.total && el >= med.total) { finish(true); return; }
     const t = document.querySelector("[data-med-time]");
@@ -137,6 +149,7 @@ function finish(complete) {
   const sec = Math.min(medElapsed() / 1000, med.total || Infinity);
   med.acc = sec * 1000; med.running = false; med.done = true;
   clearInterval(medTick);
+  keepMed();
   if (complete) chime();
   const minutes = Math.round((sec / 60) * 10) / 10;
   if (minutes >= 0.5) {
@@ -157,16 +170,17 @@ R.acts["med-open"] = (el) => {
 function startMed(min, chimeOn) {
   try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
   med = { total: min > 0 ? min * 60 : null, startedAt: Date.now(), acc: 0, running: true, done: false, chime: chimeOn, logged: false };
+  keepMed();
   H.openPanel({ kind: "meditate" });
   medLoop();
 }
 R.acts["med-start"] = (el) => { startMed(Number(el.dataset.min), !!document.querySelector("[data-med-chime]")?.checked); return false; };
-R.acts["med-pause"] = () => { if (med?.running) { med.acc = medElapsed(); med.running = false; H.refreshPanel(); } return false; };
-R.acts["med-resume"] = () => { if (med && !med.running && !med.done) { med.startedAt = Date.now(); med.running = true; H.refreshPanel(); medLoop(); } return false; };
+R.acts["med-pause"] = () => { if (med?.running) { med.acc = medElapsed(); med.running = false; keepMed(); H.refreshPanel(); } return false; };
+R.acts["med-resume"] = () => { if (med && !med.running && !med.done) { med.startedAt = Date.now(); med.running = true; keepMed(); H.refreshPanel(); medLoop(); } return false; };
 R.acts["med-finish"] = () => { finish(med?.total ? medElapsed() / 1000 >= med.total : false); return false; };
 R.acts["med-cancel"] = () => {
   if (med && medElapsed() > 60000 && !confirm("Discard this session without logging it?")) return false;
-  clearInterval(medTick); med = null; H.closePanel();
+  clearInterval(medTick); med = null; keepMed(); H.closePanel();
   return false;
 };
 
@@ -200,15 +214,16 @@ const hasWords = (e) => (e.title || "").trim() || (e.body || "").trim() || (e.an
 function saveEditor(f, { quiet = true } = {}) {
   const raw = readEditor(f);
   if (!hasWords(raw) && !f.dataset.id) return null; // nothing written yet: nothing to keep
-  const st = H.state();
-  if (!f.dataset.id && st.demo) raw.id = `demo_j${Date.now().toString(36)}`; // a new entry while looking at samples stays a sample
-  const rec = saveRecord("journal", raw, { silent: true, quiet });
+  // the status line only says "Saved" once the server has confirmed it
+  const status = (text, ok) => { const s = document.querySelector("[data-jstatus]"); if (s) { s.textContent = text; s.classList.toggle("ok", ok); s.classList.toggle("bad", !ok); } };
+  const rec = saveRecord("journal", raw, {
+    silent: true, quiet,
+    onSaved: (r) => status(r === "saved" ? `Saved ${timeText(hhmmNow())}` : r === "sample" ? "Kept on this page (sample data isn't saved)" : r === "queued" ? "Offline: saved here, sent when you're back online" : "Not saved: check your connection and keep this page open", r === "saved" || r === "sample"),
+  });
   if (rec && !f.dataset.id) {
     f.dataset.id = rec.id;
     history.replaceState(null, "", `#/journal?id=${encodeURIComponent(rec.id)}`);
   }
-  const s = document.querySelector("[data-jstatus]");
-  if (s && rec) { s.textContent = isDemo(rec) ? "Kept on this page (sample mode)" : `Saved ${timeText(hhmmNow())}`; s.classList.add("ok"); }
   return rec;
 }
 

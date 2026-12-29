@@ -24,6 +24,7 @@ export const LAYOUTS = {
     { f: "leverage", label: "Could be handled with less of you?", opts: [["", "No"], ["delegate", "Delegate"], ["automate", "Automate"], ["eliminate", "Eliminate"], ["simplify", "Simplify"], ["batch", "Batch"]] },
     { f: "goalId", label: "Part of a goal", opts: [["", "—"], ...lib(ctx, "goal").map((g) => [g.id, g.title])] },
     { f: "notes", label: "Notes", rows: 3 },
+    { f: "private", label: "Private (kept off-site, out of search and never named in notifications)" },
   ],
   event: (ctx) => [
     { f: "title", label: "Title", focus: true, wide: true },
@@ -36,6 +37,7 @@ export const LAYOUTS = {
     { f: "remind", label: "Remind me", opts: [["", "No reminder"], ["0", "At the start"], ["10", "10 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["1440", "1 day before"]], type: "choice" },
     { f: "status", label: "Status", opts: [["confirmed", "Confirmed"], ["tentative", "Tentative"], ["cancelled", "Cancelled"]] },
     { f: "notes", label: "Notes", rows: 3 },
+    { f: "private", label: "Private (kept off-site, out of search and never named in notifications)" },
   ],
   timeentry: (ctx) => [
     { f: "_date", label: "Date", type: "date" },
@@ -88,6 +90,7 @@ export const LAYOUTS = {
     { f: "body", label: "Note", rows: 6 },
     { f: "tags", label: "Tags" },
     { f: "review", label: "Help me remember this (spaced review)" },
+    { f: "private", label: "Private (kept off-site, out of search and never named in notifications)" },
   ],
   decision: () => [
     { f: "title", label: "Decision", focus: true, wide: true },
@@ -176,7 +179,7 @@ export const LAYOUTS = {
     const h = hqOf(ctx.state).wealth;
     return [
       { f: "date", label: "Date" }, { f: "amount", label: "Amount", hint: "Money in is positive, money out negative — or pick the kind and type a plain amount." },
-      { f: "kind", label: "Kind", opts: [["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer between accounts"], ["refund", "Refund"], ["payment", "Card or loan payment"]] },
+      { f: "kind", label: "Kind", opts: [["expense", "Expense"], ["income", "Income"], ["transfer", "Transfer between accounts"], ["refund", "Refund"], ["reimbursement", "Reimbursement (money back for something you paid)"], ["payment", "Card or loan payment"]] },
       { f: "accountId", label: "Account", opts: [["", "—"], ...lib(ctx, "account").map((a) => [a.id, a.name])] },
       { f: "toAccountId", label: "To account (transfers, payments)", opts: [["", "—"], ...lib(ctx, "account").map((a) => [a.id, a.name])] },
       { f: "category", label: "Category", type: "suggest", opts: [...h.spend, ...h.income] },
@@ -219,7 +222,7 @@ export const LAYOUTS = {
     { f: "priority", label: "Priority", opts: opts(["low", "medium", "high"]) },
     { f: "start", label: "Started" }, { f: "target", label: "Target date (optional)" },
     { f: "measure", label: "Measured by", opts: [["milestones", "Milestones"], ["number", "A number I update"], ["linked", "A number another department keeps"], ["done", "Done or not"]] },
-    { f: "link", label: "Linked number", opts: [["", "—"], ["weight", "Weight (7-day average)"], ["reading-total", "Reading minutes (total since start)"], ["books-done", "Books finished"], ["savings", "A savings goal's balance"], ["networth", "Net worth"], ["focus-week", "Focus hours this week"]] },
+    { f: "link", label: "Linked number", opts: [["", "—"], ["weight", "Weight (7-day average)"], ["reading-total", "Reading minutes (total since start)"], ["books-done", "Books finished"], ["savings", "A savings goal's balance"], ["networth", "Net worth"], ["debt", "Total debt (cards, loans): counts down"], ["focus-week", "Focus hours this week"]] },
     { f: "startValue", label: "Starting value" }, { f: "targetValue", label: "Target value" }, { f: "unit", label: "Unit" },
     { f: "milestones", label: "Milestones", type: "lines", key: "title", rows: 4 },
     { f: "motivation", label: "Why it matters", rows: 2 },

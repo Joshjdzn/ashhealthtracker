@@ -10,7 +10,8 @@
 
    What's in one: every day (food diary, sleep, lifts, Apple Health),
    saved foods, meals, rewards, goals, training plan, achievement
-   settings and history, dashboard defaults. What isn't: the password,
+   settings and history, dashboard defaults, and every Ash HQ record and
+   setting (tasks, events, journal, money, home, travel, goals…). What isn't: the password,
    sessions, upload tokens and lookup keys — those are security, not
    data, so a rollback can never lock you out or bring back a token you
    revoked — and the food-lookup caches, which refill themselves.
@@ -57,8 +58,8 @@ export function summarize(p) {
   };
 }
 
-// the example recipes alone don't make a log worth backing up
-const isEmpty = (p) => !Object.keys(p.days || {}).length && !DATA_ITEMS.some((k) => p.items?.[k]?.some((x) => !x.example));
+// the example recipes alone don't make a log worth backing up; HQ records (tasks, money, journal…) do, Health days or not
+export const isEmpty = (p) => !Object.keys(p.days || {}).length && !DATA_ITEMS.some((k) => p.items?.[k]?.some((x) => !x.example));
 
 /** A backup as an export file: the same shape Settings → Export writes, so Import reads it. */
 export function toExport(p, takenAt) {
@@ -69,6 +70,20 @@ export function toExport(p, takenAt) {
     library: Object.fromEntries(DATA_ITEMS.map((k) => [`${k}s`, p.items?.[k] || []])),
     hq: p.meta?.hq ?? null,
     achievements: { tiers: p.meta?.achievementTiers ?? {}, ledger: p.meta?.achievementLedger ?? null },
+  };
+}
+
+/**
+ * What a rollback replaces. A backup from before Ash HQ holds no HQ record
+ * kinds at all: rolling back to it keeps today's HQ records and settings
+ * (it never knew them) and replaces only what it did hold.
+ */
+export function restoreScope(payload) {
+  const items = payload?.items || {};
+  const legacy = !RECORD_KINDS.some((k) => k in items);
+  return {
+    itemKinds: legacy ? DATA_ITEMS.filter((k) => !RECORD_KINDS.includes(k)) : DATA_ITEMS,
+    metaKeys: legacy ? DATA_META.filter((k) => k !== "hq") : DATA_META,
   };
 }
 
@@ -125,7 +140,7 @@ export function createBackups({ store, persistent = true, version = "", now = ()
     if (!found) throw Object.assign(new Error("That backup no longer exists"), { status: 404 });
     const when = new Date(found.info.createdAt).toISOString().slice(0, 16).replace("T", " ");
     const before = await take(`Before rolling back to ${when} UTC`, { kind: "safety" });
-    await store.restore(found.payload, { metaKeys: DATA_META, itemKinds: DATA_ITEMS });
+    await store.restore(found.payload, restoreScope(found.payload));
     return { restored: found.info, undo: before.snapshot || before.latest || null };
   }
 
@@ -191,10 +206,8 @@ export function createBackups({ store, persistent = true, version = "", now = ()
 
   /** A backup that could refill an empty log, if the log is empty. */
   async function recovery() {
-    const d = await store.dump();
-    const empty = !Object.keys(d.days).length && !DATA_ITEMS.some((k) => d.items[k]?.some((x) => !x.example));
-    if (!empty) return null;
-    const best = (await store.listSnapshots()).find((s) => s.summary?.days > 0 || s.summary?.foods > 0);
+    if (!isEmpty(await store.dump())) return null;
+    const best = (await store.listSnapshots()).find((s) => s.summary?.days > 0 || s.summary?.foods > 0 || s.summary?.records > 0);
     return best ? { id: best.id, createdAt: best.createdAt, summary: best.summary } : null;
   }
 

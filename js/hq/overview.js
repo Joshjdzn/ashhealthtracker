@@ -115,9 +115,9 @@ function deptLines(ctx) {
   {
     const accts = list(st, "account");
     const nw = netWorth(accts, k, hq.wealth.currency, hq.wealth.fx);
-    const cf = cashFlow(list(st, "txn"), monthStart(k), k);
+    const cf = cashFlow(list(st, "txn"), monthStart(k), k, { accounts: accts, base: hq.wealth.currency, fx: hq.wealth.fx });
     lines.wealth = accts.length
-      ? { value: nw.asOf ? money(nw.total, hq.wealth.currency, { cents: false }) : "—", label: nw.asOf ? `net worth · as of ${shortDate(nw.asOf)}` : "no balances recorded", detail: cf.n ? `${money(cf.spending, hq.wealth.currency, { cents: false })} spent this month` : "No transactions this month", frac: null }
+      ? { value: nw.asOf ? money(nw.total, hq.wealth.currency, { cents: false }) : "—", label: nw.asOf ? `net worth · as of ${shortDate(nw.asOf)}${nw.missing.length ? " · incomplete" : ""}` : "no balances recorded", detail: cf.n ? `${money(cf.spending, hq.wealth.currency, { cents: false })} spent this month` : "No transactions this month", frac: null }
       : { value: "—", label: "no accounts yet", detail: "Add accounts to see your position", frac: null };
   }
   {

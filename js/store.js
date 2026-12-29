@@ -8,7 +8,18 @@
 import { DEFAULT_GOALS, addDays } from "./metrics.js";
 import { nutrientsFor } from "./nutrition.js";
 
+/**
+ * While you explore sample data (Settings → Display), writes to your records
+ * are refused here, before they leave the page: days, photos, records,
+ * imports, restores. Settings still save.
+ */
+export const sampleGuard = { on: false };
+const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
+
 async function call(method, path, body) {
+  if (sampleGuard.on && method !== "GET" && RECORD_WRITES.test(path)) {
+    throw Object.assign(new Error("You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
+  }
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
@@ -84,11 +95,16 @@ export const api = {
 export function readExport(text) {
   const s = JSON.parse(text);
   if (!s || typeof s !== "object" || typeof s.days !== "object" || Array.isArray(s.days)) throw new Error("Not an Ash Health export");
-  const out = { days: s.days, goals: { ...DEFAULT_GOALS, ...s.goals } };
-  // Newer exports and backups also carry your library, training plan, achievement settings and defaults.
+  const out = { days: s.days };
+  // a department export carries no Health targets: leave yours alone rather than resetting them
+  if (s.goals && typeof s.goals === "object") out.goals = { ...DEFAULT_GOALS, ...s.goals };
+  else if (s.partial !== true) out.goals = { ...DEFAULT_GOALS };
+  // Newer exports and backups also carry your library, training plan, grooming routine, Ash HQ, achievement settings and defaults.
   if (s.library && typeof s.library === "object") out.library = s.library;
   if (s.hq && typeof s.hq === "object") out.hq = s.hq;
   if (s.plan !== undefined) out.plan = s.plan;
+  if (s.grooming !== undefined) out.grooming = s.grooming;
+  if (s.partial === true) { out.partial = true; out.departments = Array.isArray(s.departments) ? s.departments.map(String).slice(0, 10) : []; }
   if (s.achievements && typeof s.achievements === "object") out.achievements = s.achievements;
   if (s.prefs && typeof s.prefs === "object") out.prefs = s.prefs;
   return out;

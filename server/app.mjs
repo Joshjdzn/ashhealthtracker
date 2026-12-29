@@ -86,11 +86,11 @@ import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
 import { createLiftReader } from "./liftread.mjs";
 import { setWeekStart } from "../js/week.js";
-import { createBackups, toExport, summarize } from "./backup.mjs";
+import { createBackups, toExport, summarize, isEmpty as isEmptyLog } from "./backup.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
-import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS } from "../js/hq/records.js";
+import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens of MB
@@ -134,8 +134,6 @@ export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "
 // (task, event, journal, txn… — js/hq/records.js). All share the items table and its route.
 const ITEMS_CLEAN = { ...CLEAN, ...RECORD_CLEAN };
 const ITEM_KINDS = Object.keys(ITEMS_CLEAN);
-/** Record kinds a privacy group holds, and which leave through the off-site backup link (Settings → Privacy & data). */
-const offsiteHidden = (hq) => Object.keys(RECORD_KINDS).filter((k) => RECORD_KINDS[k].sensitive && !cleanHQ(hq).privacy.offsite[RECORD_KINDS[k].sensitive]);
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
 const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
@@ -233,7 +231,9 @@ export async function createApp({
     const days = {};
     for (const [k, d] of Object.entries(body.days)) if (KEY_RE.test(k)) days[k] = cleanStored(d);
     await backups.take(reason, { kind: "safety" });
-    await store.replaceDays(days);
+    // A department export or a privacy-filtered copy is partial: it adds and updates what it
+    // carries and never clears Health days (or anything else) it doesn't.
+    if (body.partial === true) { for (const [k, d] of Object.entries(days)) await store.putDay(k, d); } else await store.replaceDays(days);
     if (body.goals) await store.setMeta("goals", cleanGoals(keepSupplements(body.goals, await store.getMeta("goals"))));
     // Exports since the food diary carry your library and training plan too.
     let items = 0;
@@ -262,7 +262,7 @@ export async function createApp({
       setWeekStart(cfg.prefs.weekStart);
       await store.setMeta("prefs", cfg.prefs);
     }
-    return { days: Object.keys(days).length, items };
+    return { days: Object.keys(days).length, items, partial: body.partial === true };
   }
 
   async function handle(req, res) {
@@ -288,15 +288,13 @@ export async function createApp({
       for (const l of cfg.backupLinks) if (sameSecret(given, l.token, secret) && !match) match = l;
       if (!given || !match) return json(res, 401, { error: "Bad or missing backup link" });
       const p = await backups.collect();
-      if (!Object.keys(p.days).length && !p.items.food.length) return json(res, 409, { error: "Your log is empty — nothing sent, so your last copy stays as it was" });
+      if (isEmptyLog(p)) return json(res, 409, { error: "Nothing's recorded yet: nothing sent, so your last copy stays as it was" });
       const at = new Date().toISOString();
       match.lastUsedAt = at;
       await store.setMeta("backupLinks", cfg.backupLinks);
-      const doc = toExport(p, at);
-      // Journals, finances, relationships and trips stay on the server unless Settings → Privacy & data lets them out.
-      const hidden = offsiteHidden(p.meta.hq);
-      for (const k of hidden) delete doc.library[`${k}s`];
-      if (hidden.includes("account") && doc.hq) doc.hq = { ...doc.hq, wealth: undefined };
+      // Journals, finances, relationships, trips and records marked private stay on the server
+      // unless Settings → Ash HQ → Off-site copies lets them out.
+      const doc = stripPrivate(toExport(p, at), cleanHQ(p.meta.hq).privacy.offsite);
       if (url.searchParams.get("sheet") === "1") return json(res, 200, { takenAt: at, summary: summarize(p), tables: sheetTables(doc), backup: doc });
       res.setHeader("content-disposition", `attachment; filename="ash-health-backup-${at.slice(0, 10)}.json"`);
       return json(res, 200, doc);
@@ -316,7 +314,7 @@ export async function createApp({
       }
       if (!isExport(body?.backup)) return json(res, 400, { error: "That backup can't be read" });
       const r = await importDoc(body.backup, "Before restoring from your Google Sheet");
-      notifier.event("restored", { from: "your Google Sheet", days: r.days });
+      notifier.event("restored", { from: "your Google Sheet", ...r });
       soon();
       const link = typeof body.link === "string" && /^[\w-]{20,200}$/.test(body.link) ? body.link : null;
       if (link && !cfg.backupLinks.some((l) => sameSecret(link, l.token, secret)) && cfg.backupLinks.length < 5) {
@@ -596,7 +594,7 @@ export async function createApp({
       const body = await readJson(req);
       if (!isExport(body)) return json(res, 400, { error: "Not an Ash Health export" });
       const r = await importDoc(body, "Before importing a file");
-      notifier.event("restored", { from: "an imported file", days: r.days });
+      notifier.event("restored", { from: "an imported file", ...r });
       soon();
       return json(res, 200, { ok: true, ...r });
     }

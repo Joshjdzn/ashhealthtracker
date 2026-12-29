@@ -82,6 +82,10 @@ export const pct = (f) => (f == null ? "—" : `${Math.round(f * 100)}%`);
  * The page header every HQ page uses. opts: { title, sub, actions (html),
  * eyebrow (defaults to the department), tabs: false to hide the subsection strip }.
  */
+/** Notices every page shows under its header: recovery offers, storage warnings, sample data (set by app.js). */
+let pageNotices = () => "";
+export function setPageNotices(fn) { pageNotices = fn; }
+
 export function header(ctx, o = {}) {
   const page = ctx.page;
   const dept = deptOf(page);
@@ -94,7 +98,7 @@ export function header(ctx, o = {}) {
       ${o.sub ? `<p class="hh-sub">${o.sub}</p>` : ""}
     </div>
     ${o.actions ? `<div class="hh-act">${o.actions}</div>` : ""}
-  </header>${o.tabs === false ? "" : subnav(ctx)}`;
+  </header>${o.tabs === false ? "" : subnav(ctx)}${o.notices === false ? "" : pageNotices(ctx)}`;
 }
 
 /** The department's pages as a strip (all sizes; on desktop the rail also lists them). */

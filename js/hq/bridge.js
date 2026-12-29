@@ -11,7 +11,7 @@ import { groomWalk } from "../groomview.js";
 import { list } from "./registry.js";
 import { hqOf } from "./records.js";
 import { timeTotals, localKey } from "./time.js";
-import { goalProgress as savingsProgress, netWorth } from "./wealth.js";
+import { goalProgress as savingsProgress, netWorth, LIABILITY } from "./wealth.js";
 import { addDays, weekdayOf } from "./recur.js";
 
 export function sourcesFor(ctx) {
@@ -43,6 +43,7 @@ export function sourcesFor(ctx) {
         case "books-done": return (lib.books || []).filter((b) => b.status === "done" && (!g?.start || !b.finished || b.finished >= g.start)).length;
         case "savings": { const fg = savingsGoalFor(lib); return fg ? savingsProgress(fg, list(st, "account"), ctx.today).current : null; }
         case "networth": { const nw = netWorth(list(st, "account"), ctx.today, hq.wealth.currency, hq.wealth.fx); return nw.asOf ? Math.round(nw.total) : null; }
+        case "debt": return owedOn(st, hq, ctx.today);
         case "focus-week": {
           const ws = addDays(ctx.today, -((weekdayOf(ctx.today) + 6) % 7));
           return Math.round((timeTotals(entries, hq.time.categories, ws, ctx.today).focus / 60) * 10) / 10;
@@ -50,10 +51,19 @@ export function sourcesFor(ctx) {
         default: return null;
       }
     },
-    linkedTarget: (link) => (link === "savings" ? savingsGoalFor(lib)?.target ?? null : null),
+    linkedTarget: (link) => (link === "savings" ? savingsGoalFor(lib)?.target ?? null : link === "debt" ? 0 : null),
+    // where a counting-down number stood when the goal began (its start date, else when it was made)
+    linkedStart: (link, g) => (link === "debt" ? owedOn(st, hq, g?.start || g?.createdAt?.slice(0, 10) || ctx.today) : null),
   };
   ctx._src = src;
   return src;
+}
+
+/** What you owed on a date: every card, loan and liability with a recorded balance, as a positive number (null if none). */
+function owedOn(st, hq, k) {
+  const debts = list(st, "account").filter((a) => LIABILITY.has(a.type));
+  const nw = netWorth(debts, k, hq.wealth.currency, hq.wealth.fx);
+  return nw.counted ? Math.round(Math.abs(nw.liabilities)) : null;
 }
 
 /** The savings goal a "savings" link means: your emergency reserve, else your first active one. */

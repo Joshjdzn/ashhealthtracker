@@ -3,7 +3,8 @@
    birthdays and decisions due for review. They go through the same notifier
    as everything else (categories, quiet hours, digests, daily limit).
 
-   Private groups (finance, relationships, decisions) are discreet by
+   Tasks and events marked private are never named. Private groups
+   (finance, relationships, decisions) are discreet by
    default (Settings → Ash HQ → Privacy): the notification says something
    needs a look without naming it, because notifications show on lock
    screens and in browser pushes.
@@ -42,7 +43,8 @@ export const HQ_RULES = [
       n.emit({
         type: "hq.tasks", category: "hq", priority: "info", key, fp: due.map((t) => t.id).sort().join(","), minGapH: 3,
         title: `${due.length} task${due.length === 1 ? "" : "s"} for today${b.overdue.length ? ` (${b.overdue.length} overdue)` : ""}`,
-        body: due.slice(0, 3).map((t) => t.title).join(" · "), link: "#/tasks",
+        // tasks marked private are counted but never named (notifications show on lock screens)
+        body: [...due.filter((t) => !t.private).slice(0, 3).map((t) => t.title), ...(due.some((t) => t.private) ? [`${due.filter((t) => t.private).length} private`] : [])].join(" · "), link: "#/tasks",
       });
     },
   },
@@ -56,7 +58,8 @@ export const HQ_RULES = [
         const key = `hq:ev:${o.ev.id}:${today}`;
         if (min >= o.finish) { n.cancel(key); continue; }
         if (min < o.start - r || min > o.start + 5) continue;
-        n.emit({ type: "hq.event", category: "hq", priority: "reminder", key, fp: `${o.start}`, title: `${o.ev.title} at ${clock(o.start)}`, body: [o.ev.location, r ? `in ${o.start - min > 0 ? o.start - min : 0} min` : ""].filter(Boolean).join(" · ") || "Starting now", link: "#/calendar?v=day" });
+        const priv = o.ev.private === true; // a private event says when, never what or where
+        n.emit({ type: "hq.event", category: "hq", priority: "reminder", key, fp: `${o.start}`, title: `${priv ? "Private event" : o.ev.title} at ${clock(o.start)}`, body: [priv ? "" : o.ev.location, r ? `in ${o.start - min > 0 ? o.start - min : 0} min` : ""].filter(Boolean).join(" · ") || "Starting now", link: "#/calendar?v=day" });
       }
     },
   },

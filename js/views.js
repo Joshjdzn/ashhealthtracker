@@ -44,6 +44,7 @@ import { metabolismCard, energyOf } from "./energyview.js";
 import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
 import { subnav } from "./hq/kit.js";
 import { deptOf } from "./hq/depts.js";
+import { SENSITIVE_GROUPS } from "./hq/records.js";
 import { hqSettingsSection } from "./hq/settings.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -177,18 +178,28 @@ const whenText = (iso) => new Date(iso).toLocaleString("en-US", { month: "short"
  * Shown on every page when it matters: the log came back empty but a
  * backup exists, or the data sits somewhere an update will erase it.
  */
+/** "40 Health days and 112 records" — what a backup or copy holds, in every department. */
+export function holdsText(sum) {
+  const n = (v, one, many) => (v ? `${v} ${v === 1 ? one : many}` : "");
+  const records = sum?.records ?? 0;
+  const lib = (sum?.foods || 0) + (sum?.meals || 0) + (sum?.rewards || 0) + (sum?.recipes || 0) + (sum?.products || 0);
+  return [n(sum?.days, "Health day", "Health days"), n(records + (sum?.records === undefined ? lib : 0), "record", "records")].filter(Boolean).join(" and ") || "nothing yet";
+}
+const copyHolds = (copy) => holdsText({ days: copy?.days, records: copy?.records ?? copy?.foods ?? 0 });
+const hasCopy = (copy) => !!(copy && (copy.days || copy.records || copy.foods));
+
 export function safetyNotices(ctx) {
   const b = ctx.state.backup;
   let out = "";
   const rec = b?.recovery;
   const copy = ctx.state.localCopy;
-  if (rec || copy?.days) {
+  if (rec || hasCopy(copy)) {
     const parts = [];
-    if (rec) parts.push(`the server backed up ${rec.summary.days} day${rec.summary.days === 1 ? "" : "s"} on ${esc(whenText(rec.createdAt))}`);
-    if (copy?.days) parts.push(`this browser kept a copy with ${copy.days} day${copy.days === 1 ? "" : "s"} from ${esc(whenText(copy.savedAt))}`);
-    out += `<div class="banner recover"><span><b>Your log is empty — but it can be put back:</b> ${parts.join("; ")}.</span>
+    if (rec) parts.push(`the server backed up ${holdsText(rec.summary)} on ${esc(whenText(rec.createdAt))}`);
+    if (hasCopy(copy)) parts.push(`this browser kept a copy with ${copyHolds(copy)} from ${esc(whenText(copy.savedAt))}${copy.omitted?.length ? " (private groups weren't in it)" : ""}`);
+    out += `<div class="banner recover"><span><b>Everything's empty, but it can be put back:</b> ${parts.join("; ")}.</span>
       ${rec ? `<button type="button" class="btn light" data-act="backup-restore" data-id="${esc(rec.id)}" data-when="${esc(whenText(rec.createdAt))}">Restore the backup</button>` : ""}
-      ${copy?.days ? `<button type="button" class="btn${rec ? "" : " light"}" data-act="recover-copy">Restore this browser's copy</button>` : ""}
+      ${hasCopy(copy) ? `<button type="button" class="btn${rec ? "" : " light"}" data-act="recover-copy">Restore this browser's copy</button>` : ""}
     </div>`;
   }
   if (b && !b.persistent) {
@@ -201,11 +212,18 @@ export function safetyNotices(ctx) {
 
 export function demoBanner(ctx) {
   const safety = safetyNotices(ctx);
-  if (!ctx.state.demo || ctx.ui.demoHidden) return safety;
+  if (!ctx.state.demo) return safety;
+  if (ctx.state.explore) {
+    return `${safety}<div class="banner sample">
+      <span><b>Exploring sample data.</b> Your own records are hidden and untouched, and nothing you change here is saved.</span>
+      <button type="button" class="btn light" data-act="demo-clear">Back to my data</button>
+    </div>`;
+  }
+  if (ctx.ui.demoHidden) return safety;
   return `${safety}<div class="banner">
-    <span><b>Sample data.</b> Made-up days so every chart has something to show, until your first real log or Apple Health sync.</span>
+    <span><b>Sample data.</b> Made-up records so every page has something to show. They're never saved, and they go for good once you add something of your own or Apple Health syncs.</span>
     <button type="button" class="btn" data-act="demo-hide">Keep exploring</button>
-    <button type="button" class="btn light" data-act="demo-clear">Start my own log</button>
+    <button type="button" class="btn light" data-act="demo-clear">Start with my own data</button>
   </div>`;
 }
 
@@ -1449,6 +1467,14 @@ function achievementsSection(ctx) {
   </form>`;
 }
 
+/** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with nothing saved. */
+function sampleRow(ctx) {
+  const st = ctx.state;
+  if (st.explore) return row("Sample data", "You're exploring sample data in this tab. Your own records are hidden and untouched, and nothing you change is saved.", `<button type="button" class="btn" data-act="demo-clear">Back to my data</button>`);
+  if (st.demo) return row("Sample data", "Made-up records fill the empty pages until you add your own. They're never saved or backed up.", `<button type="button" class="btn" data-act="demo-clear">Turn off sample data</button>`);
+  return row("Sample data", `${st.hasReal ? "Off for good now that you've started using Ash HQ." : "Off."} You can still look around with made-up records in this tab: yours stay hidden and untouched, and nothing is saved.`, `<button type="button" class="btn" data-act="demo-explore">Explore sample data</button>`);
+}
+
 function displaySection(ctx) {
   const p = ctx.state.prefs || {};
   return `<section class="card sc" id="sec-display">
@@ -1459,7 +1485,7 @@ function displaySection(ctx) {
     ${row("Sleep timeline", "Nights shown on the sleep chart.", seg("sleepN", [[7, "7 nights"], [14, "14 nights"]], p.sleepN))}
     ${row("Your day ends at", `Until then it's still the day before — so a workout or a snack after midnight counts toward the day you were living, and Apple Health's steps, workouts and weigh-ins from after midnight are moved back too. Times are this device's (${esc((Intl.DateTimeFormat().resolvedOptions().timeZone || "local time").replace(/_/g, " "))}).`, seg("dayStart", [[0, "Midnight"], [1, "1 AM"], [2, "2 AM"], [3, "3 AM"], [4, "4 AM"], [5, "5 AM"]], p.dayStart ?? 3))}
     ${row("Your week starts on", "Every “this week” goes by it: weekly totals and reviews, the weekly calorie budget, your training plan's week and streak, the calendars, and the weekly notifications and digest (sent on the first day of your week).", seg("weekStart", [[1, "Monday"], [0, "Sunday"]], p.weekStart ?? 1))}
-    ${row("Sample data", "Show made-up days until your first real day arrives, so the charts aren't empty.", toggle("showSample", p.showSample !== false, "Show sample data"))}
+    ${sampleRow(ctx)}
   </section>`;
 }
 
@@ -1507,7 +1533,7 @@ function backupsSection(ctx) {
   const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
   const rows = st.snapshots.slice(0, 40).map((b) => {
     const sm = b.summary || {};
-    const what = [`${sm.days} day${sm.days === 1 ? "" : "s"}`, sm.entries ? `${fmtInt(sm.entries)} diary entries` : null, sm.foods ? `${sm.foods} saved foods` : null, sm.rewards ? `${sm.rewards} rewards` : null].filter(Boolean).join(" · ");
+    const what = [`${sm.days} Health day${sm.days === 1 ? "" : "s"}`, sm.entries ? `${fmtInt(sm.entries)} diary entries` : null, sm.foods ? `${sm.foods} saved foods` : null, sm.rewards ? `${sm.rewards} rewards` : null, sm.records ? `${fmtInt(sm.records)} Ash HQ record${sm.records === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
     return `<div class="bkrow">
       <div class="bk-main"><b>${esc(whenText(b.createdAt))}</b><span><em class="bkkind ${esc(b.kind)}">${esc(kindWord[b.kind] || b.kind)}</em> ${esc(b.reason)} · ${esc(what)} · ${kb(b.bytes)}</span></div>
       <div class="bk-acts"><a class="btn" href="/api/backups/${encodeURIComponent(b.id)}/download" download>Download</a>
@@ -1523,11 +1549,19 @@ function backupsSection(ctx) {
       `<button type="button" class="btn primary" data-act="backup-now">Back up now</button>`)}
     <h3>Rollback points</h3>
     <div class="bklist">${rows || `<div class="empty-row">None yet.</div>`}</div>
-    ${row("This browser's copy", copy ? `A recovery copy of your log is also kept in this browser (saved ${esc(whenText(copy.savedAt))} · ${copy.days} days), in case the server's storage is ever lost.` : "Each browser you use keeps a recovery copy of your log, refreshed as you use the site.",
+    ${row("This browser's copy", browserCopyText(ctx, copy),
       copy ? `<div class="actions"><button type="button" class="btn" data-act="copy-download">Download</button><button type="button" class="btn danger ghost" data-act="copy-forget">Forget</button></div>` : "")}
     ${sheetBackup(ctx)}
-    <p class="hint small">Kept: everything from the last 2 days, the newest of each day for 30 days, then one a week for 6 months, plus up to 30 you make yourself. Backups hold your days (grooming checklists included), food diary, lifts, saved foods, meals, rewards, goals, training plan, grooming routine and products, and achievement settings — not your password, upload tokens or lookup keys, so a rollback can never lock you out. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
+    <p class="hint small">Kept: everything from the last 2 days, the newest of each day for 30 days, then one a week for 6 months, plus up to 30 you make yourself. Backups hold your Health days (grooming checklists included), food diary, lifts, saved foods, meals, rewards, goals, training plan, grooming routine and products, achievement settings, and every Ash HQ record and setting (tasks, calendar, time, journal, learning, decisions, home, trips, people, money, goals and habits) — not your password, upload tokens or lookup keys, so a rollback can never lock you out. Rolling back to a backup from before Ash HQ existed leaves your Ash HQ records as they are. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
   </section>`;
+}
+
+function browserCopyText(ctx, copy) {
+  const priv = ctx.state.hq?.privacy || {};
+  if (priv.browserCopy === false) return "Turned off in Settings → Ash HQ → Privacy, so this browser keeps nothing. The server's backups and the Google Sheet still protect you.";
+  const left = copy?.omitted?.length ? ` Left out for privacy: ${esc(copy.omitted.map((g) => SENSITIVE_GROUPS[g] || g).join(", ").toLowerCase())}.` : "";
+  return copy ? `A recovery copy is also kept in this browser (saved ${esc(whenText(copy.savedAt))}, holding ${esc(holdsText({ days: copy.days, records: copy.records ?? copy.foods ?? 0 }))}), in case the server's storage is ever lost.${left}`
+    : "Each browser you use keeps a recovery copy, refreshed as you use the site. Private groups stay out of it unless you let them in under Settings → Ash HQ → Privacy.";
 }
 
 /**

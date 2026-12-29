@@ -7,16 +7,16 @@
    trophy room, the sidebar count, rewards and the unlock moment.
    ────────────────────────────────────────────────────────────────────────── */
 import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
-import { fetchState, api, readExport, seed, DEMO_PLAN } from "./store.js";
-import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
+import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard } from "./store.js";
+import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } from "./views.js";
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
 import { decorateHeads } from "./hud.js";
 import { R, initHQ } from "./hq/registry.js";
 import { rail, initShell } from "./hq/shell.js";
 import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
-import { soonPage } from "./hq/kit.js";
-import { KIND_IDS } from "./hq/records.js";
+import { soonPage, setPageNotices } from "./hq/kit.js";
+import { KIND_IDS, cleanHQ, stripPrivate, SENSITIVE_GROUPS } from "./hq/records.js";
 import { demoRecords } from "./hq/demo.js";
 import "./hq/index.js";
 import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
@@ -29,7 +29,7 @@ import { cleanMeal, cleanReward, cleanFood, newId } from "./library.js";
 import { dayLabel } from "./diary.js";
 import { dayFood } from "./nutrition.js";
 import { initFoodSheet, openAdd, openEntry, openLogFood, openFood, openMeal, openMealLog, openPlaceholder, closeSheet } from "./foodsheet.js";
-import { loadCopy, saveCopy, forgetCopy } from "./recovery.js";
+import { loadCopy, saveCopy, forgetCopy, measure } from "./recovery.js";
 import { readNotifyForm, keyBytes } from "./notifyview.js";
 import { measureForm, photoForm, navyText, lastPhotoOf, photoSrc, ghostLabel, ALBUMS, photoUi, setPhotoUi } from "./bodyview.js";
 import { projectionOut, fcValueText } from "./forecastview.js";
@@ -73,16 +73,28 @@ async function refresh() {
   ]);
   setDayStart(s.prefs?.dayStart ?? DEFAULT_DAY_START);
   setWeekStart(s.prefs?.weekStart ?? DEFAULT_WEEK_START);
-  const demo = !Object.keys(s.days).length && s.prefs?.showSample !== false;
+  const lib = s.library || { foods: [], meals: [], rewards: [] };
+  // Real use has begun once anything of yours is stored: Health days or any record (examples aside),
+  // in any department. From then on samples never come back on their own, even if everything is deleted.
+  const held = measure({ days: s.days, library: lib });
+  const real = held.days > 0 || held.records > 0;
+  if (real && s.prefs?.showSample !== false) {
+    s.prefs = { ...s.prefs, showSample: false };
+    api.putPrefs({ showSample: false }).catch(() => {});
+  }
+  // Exploring is chosen in Settings, for this tab only: your records are hidden and nothing is saved.
+  const explore = exploring();
+  const demo = explore || (!real && s.prefs?.showSample !== false);
+  sampleGuard.on = explore;
   const sample = demo ? seed(todayKey()) : null;
   const raw = demo ? sample.days : s.days;
-  const lib = s.library || { foods: [], meals: [], rewards: [] };
-  const plan = s.plan || (demo ? DEMO_PLAN : null);
+  const plan = explore ? DEMO_PLAN : s.plan || (demo ? DEMO_PLAN : null);
+  const base = explore ? { foods: [], meals: [], rewards: [] } : lib; // explore shows samples only, never yours mixed in
   state = {
-    ...s, demo, raw, days: resolveAll(raw),
+    ...s, demo, explore, hasReal: real, raw, days: resolveAll(raw),
     goals: { ...s.goals, plan }, plan, savedPlan: s.plan || null,
-    library: demo ? { ...lib, foods: [...lib.foods, ...sample.library.foods], meals: [...lib.meals, ...sample.library.meals], ...demoRecords(lib, todayKey()) } : lib,
-    serverLibrary: lib,
+    library: demo ? { ...base, foods: [...(base.foods || []), ...sample.library.foods], meals: [...(base.meals || []), ...sample.library.meals], ...demoRecords(base, todayKey()) } : lib,
+    serverLibrary: lib, serverRaw: explore ? s.days : null, // exploring: your own days, kept for Export only
     achievements: s.achievements || { tiers: {}, catalog: [], ledger: { initializedAt: null, entries: {} } },
   };
   if (demo) state.achievements = { ...state.achievements, ledger: null }; // a sample ledger is made on first draw
@@ -97,10 +109,10 @@ async function refresh() {
   }
   checkPushHere();
   // This browser's recovery copy: refreshed from real data, offered back if the log ever comes back empty.
-  const empty = !Object.keys(s.days).length && !lib.foods.length && !lib.meals.length && !lib.rewards.length;
-  if (!empty) await saveCopy(exportDoc());
+  if (real && !explore) await saveCopy(copyDoc());
+  if (cleanHQ(s.hq).privacy.browserCopy === false) await forgetCopy();
   state.copyInfo = await loadCopy();
-  state.localCopy = empty ? state.copyInfo : null;
+  state.localCopy = real || explore ? null : state.copyInfo;
   // Saved defaults open the charts; a tab clicked this session wins until the tab closes.
   for (const k of PREF_KEYS) if (!(k in sessionUi) && s.prefs?.[k] !== undefined) ui[k] = s.prefs[k];
 }
@@ -331,7 +343,8 @@ function ledgerNow() {
     if (!a.ledger) {
       // Show the sample's most recent unlock as new; everything older as already seen.
       const unlocked = ach.tiers.filter((t) => t.unlocked).sort((x, y) => (y.unlockedAt || "").localeCompare(x.unlockedAt || ""));
-      a.ledger = { initializedAt: "sample", entries: Object.fromEntries(unlocked.slice(1).map((t) => [t.id, { ackAt: "sample" }])) };
+      // a first look at samples celebrates one unlock to show how it works; exploring on purpose celebrates none
+      a.ledger = { initializedAt: "sample", entries: Object.fromEntries(unlocked.slice(state.explore ? 0 : 1).map((t) => [t.id, { ackAt: "sample" }])) };
     }
     return a.ledger;
   }
@@ -426,26 +439,122 @@ new ResizeObserver(() => {
  */
 async function commit(send) {
   render();
+  await deliver(send, { loud: true });
+}
+
+/* ── saving honestly ───────────────────────────────────────────────────────
+   Every save is counted until the server confirms it. A save that fails
+   because the connection dropped is kept, in order, and sent again when
+   you're back online — the page says so and never claims it was saved. A
+   save the server refuses is reported and the page redraws from what the
+   server holds. Leaving the page while anything is unsent asks first. */
+const saving = { pending: 0, waiting: [], failed: null };
+const offline = (err) => err instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false);
+const saveEl = document.getElementById("savestate");
+function showSaving() {
+  if (!saveEl) return;
+  const n = saving.waiting.length;
+  saveEl.hidden = !(saving.pending || n);
+  saveEl.className = `savestate${n ? " off" : ""}`;
+  saveEl.textContent = n ? `Offline · ${n} change${n === 1 ? "" : "s"} not saved yet` : "Saving…";
+}
+/**
+ * Send one save. Resolves "saved", "queued" (offline: retried later),
+ * "sample" (exploring) or "failed". loud: on a refusal, alert and redraw from
+ * the server (form saves); quiet saves (autosave) only report.
+ */
+async function deliver(send, { loud = false } = {}) {
+  saving.pending += 1; showSaving();
   try {
     await send();
     queueCopy();
+    announce();
+    return "saved";
   } catch (err) {
-    if (err.message === "Signed out") return;
-    alert(`Couldn't save: ${err.message}`);
-    await refresh().catch(() => {});
-    render();
+    if (err.message === "Signed out") return "failed";
+    if (err.sample) { toast(err.message); return "sample"; } // exploring samples: the change stays on this page only
+    if (offline(err)) {
+      saving.waiting.push(send);
+      toast("You're offline: that change isn't saved yet. It's sent as soon as you're back online.");
+      return "queued";
+    }
+    if (loud) {
+      alert(`Couldn't save: ${err.message}`);
+      await refresh().catch(() => {});
+      render();
+    } else toast(`Couldn't save: ${err.message}`);
+    return "failed";
+  } finally {
+    saving.pending -= 1; showSaving();
   }
+}
+/** Back online: send what waited, oldest first (each save is the whole record or day, so the last one wins). */
+async function sendWaiting() {
+  if (!saving.waiting.length) return;
+  const list = saving.waiting.splice(0);
+  let sent = 0;
+  for (const send of list) {
+    try { await send(); sent += 1; } catch (err) {
+      if (offline(err)) { saving.waiting.push(send); continue; }
+      toast(`Couldn't save one change: ${err.message}`);
+    }
+  }
+  showSaving();
+  if (sent && !saving.waiting.length) { toast(`Back online: ${sent} change${sent === 1 ? "" : "s"} saved`); queueCopy(); announce(); }
+}
+addEventListener("online", sendWaiting);
+setInterval(() => { if (saving.waiting.length && navigator.onLine !== false) sendWaiting(); }, 30_000);
+addEventListener("beforeunload", (e) => {
+  if (saving.pending || saving.waiting.length) { e.preventDefault(); e.returnValue = ""; }
+});
+
+/* Several tabs: a save in one tells the others, which redraw from the server
+   once you're not in the middle of something there. */
+const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("ash-hq") : null;
+let staleTimer = null;
+function announce() { try { tabs?.postMessage({ type: "saved", at: Date.now() }); } catch { /* fine */ } }
+function busyHere() {
+  const a = document.activeElement;
+  return !!document.querySelector("dialog[open]") || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) || saving.pending > 0;
+}
+function syncFromOtherTab() {
+  clearTimeout(staleTimer);
+  staleTimer = setTimeout(async () => {
+    if (document.hidden || busyHere()) { syncFromOtherTab(); return; }
+    try { await refresh(); render(); } catch { /* the next save or refresh will catch up */ }
+  }, document.hidden ? 4000 : 1200);
+}
+if (tabs) tabs.onmessage = (e) => { if (e.data?.type === "saved") syncFromOtherTab(); };
+
+const EXPLORE_KEY = "ash-explore";
+/** Exploring sample data (Settings → Display): this tab only, so a reload elsewhere never shows samples by surprise. */
+function exploring() { try { return sessionStorage.getItem(EXPLORE_KEY) === "1"; } catch { return false; } }
+function setExploring(on) { try { if (on) sessionStorage.setItem(EXPLORE_KEY, "1"); else sessionStorage.removeItem(EXPLORE_KEY); } catch { /* fine */ } }
+
+/** This browser's recovery copy: your export without the private groups you haven't allowed in (Settings → Ash HQ). */
+function copyDoc() {
+  const hq = cleanHQ(state.hq);
+  if (hq.privacy.browserCopy === false) return null;
+  return stripPrivate(exportDoc(), hq.privacy.local);
 }
 
 /** Everything you've logged and chosen, as one file (Export, and this browser's recovery copy). */
 function exportDoc() {
   return {
-    days: state.demo ? {} : state.raw, goals: state.goals, library: state.demo ? state.serverLibrary : state.library, plan: state.savedPlan,
+    days: state.explore ? state.serverRaw || {} : state.demo ? {} : state.raw, goals: state.goals, library: state.demo ? state.serverLibrary : state.library, plan: state.savedPlan,
     grooming: state.grooming || null, hq: state.hq || null,
     achievements: { tiers: state.achievements?.tiers || {}, ledger: state.demo ? null : state.achievements?.ledger || null },
     prefs: state.prefs,
     exportedAt: new Date().toISOString(), format: "ash-health/3 (per-source buckets, food diary, library)",
   };
+}
+/** Rewrite (or delete) this browser's copy at once, after its privacy settings change. */
+async function refreshCopy() {
+  clearTimeout(copyTimer);
+  const doc = copyDoc();
+  if (!doc) { await forgetCopy(); state.copyInfo = null; return; }
+  if (state.demo) return;
+  if (await saveCopy(doc, { force: true })) state.copyInfo = await loadCopy();
 }
 let copyTimer;
 /** After a save, refresh this browser's copy a few seconds later (it skips itself if one is fresh). */
@@ -453,7 +562,8 @@ function queueCopy() {
   if (state.demo) return;
   clearTimeout(copyTimer);
   copyTimer = setTimeout(async () => {
-    if (await saveCopy(exportDoc())) state.copyInfo = await loadCopy();
+    const doc = copyDoc();
+    if (doc && await saveCopy(doc)) state.copyInfo = await loadCopy();
   }, 4000);
 }
 
@@ -468,7 +578,7 @@ function download(doc, name) {
 
 /** A first real save replaces the sample days rather than joining them. */
 function leaveDemo() {
-  if (!state.demo) return;
+  if (!state.demo || state.explore) return; // while exploring, nothing leaves sample mode but “Back to my data”
   state.demo = false;
   state.raw = {};
   state.days = {};
@@ -529,10 +639,18 @@ const ACTS = {
   cal: (el) => { const v = Number(el.dataset.v); ui.calMonth = v === 0 ? 0 : Math.min(0, ui.calMonth + v); },
   "demo-hide": () => { ui.demoHidden = true; },
   "copy-text": (el) => { copy(el.dataset.v, el); return false; },
-  "demo-clear": () => {
+  "demo-clear": async () => {
+    if (state.explore) { setExploring(false); await refresh(); render(); toast("Back to your own records"); return false; }
     leaveDemo();
     state.prefs = { ...state.prefs, showSample: false };
     api.putPrefs({ showSample: false }).catch(failed);
+  },
+  "demo-explore": async () => {
+    setExploring(true);
+    await refresh();
+    if (location.hash !== "#/overview") location.hash = "#/overview"; else render();
+    toast("Exploring sample data. Nothing you change here is saved");
+    return false;
   },
   jump: (el) => {
     document.getElementById(el.dataset.v)?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1208,7 +1326,7 @@ const ACTS = {
     flash("#sec-achievements", "Back to defaults");
   },
   export: () => {
-    if (state.demo) { alert("Nothing to export yet — these are sample days."); return false; }
+    if (state.demo && !state.hasReal) { alert("Nothing to export yet: these are sample records."); return false; }
     download(exportDoc(), `ash-health-${todayKey()}.json`);
     return false;
   },
@@ -1224,7 +1342,7 @@ const ACTS = {
     await reload();
   },
   "backup-restore": async (el) => {
-    if (!confirm(`Roll back to the backup from ${el.dataset.when}?\n\nYour log, saved foods, meals, rewards and settings go back to how they were then. How things are right now is backed up first, so you can undo this from Settings → Backups.`)) return;
+    if (!confirm(`Roll back to the backup from ${el.dataset.when}?\n\nYour Health log, saved foods, meals, rewards, Ash HQ records (tasks, calendar, journal, money, goals…) and settings go back to how they were then. How things are right now is backed up first, so you can undo this from Settings → Backups.`)) return;
     const r = await api.restoreBackup(el.dataset.id).catch(failed);
     if (!r) return;
     state.localCopy = null;
@@ -1234,12 +1352,14 @@ const ACTS = {
   "recover-copy": async () => {
     const copy = state.localCopy || (await loadCopy());
     if (!copy?.doc) return;
-    if (!confirm(`Put back this browser's copy from ${new Date(copy.savedAt).toLocaleString()} (${copy.days} days)?`)) return;
+    const holds = holdsText({ days: copy.days, records: copy.records ?? copy.foods ?? 0 });
+    const left = copy.omitted?.length ? `\n\nIt doesn't include ${copy.omitted.map((g) => SENSITIVE_GROUPS[g] || g).join(", ").toLowerCase()}: those were kept out of this browser for privacy. Restore them from a server backup or the Google Sheet if you have one.` : "";
+    if (!confirm(`Put back this browser's copy from ${new Date(copy.savedAt).toLocaleString()} (${holds})?${left}`)) return;
     const r = await api.importAll(copy.doc).catch(failed);
     if (!r) return;
     state.localCopy = null;
     await reload();
-    toast(`Restored ${r.days} days from this browser's copy`);
+    toast(`Restored ${holdsText({ days: r.days, records: r.items })} from this browser's copy`);
   },
   "copy-download": async () => {
     const copy = await loadCopy();
@@ -1723,8 +1843,17 @@ paneldlg.addEventListener("submit", (e) => {
   const f = e.target.closest("[data-form]");
   if (!f || !FORMS[f.dataset.form]) return;
   e.preventDefault();
-  FORMS[f.dataset.form](f);
+  submitOnce(f);
 });
+
+/** A double click or a double Enter saves once: the same form can't submit again within 700 ms. */
+const lastSubmit = new WeakMap();
+function submitOnce(f) {
+  const now = Date.now();
+  if (now - (lastSubmit.get(f) || 0) < 700) return;
+  lastSubmit.set(f, now);
+  FORMS[f.dataset.form](f);
+}
 
 /* ── portion calculator & recipes ──────────────────────────────────────── */
 
@@ -2716,9 +2845,10 @@ function runAct(act, data = {}) {
 }
 initHQ({
   state: () => state, ctx, render, commit, openPanel, closePanel, refreshPanel, panel: () => panel, toast, leaveDemo, api,
-  runAct, setRouteParams, keepUi, ui,
+  runAct, setRouteParams, keepUi, ui, exportDoc, download, refreshCopy, deliver, refresh: async () => { await refresh(); render(); },
 });
 initShell();
+setPageNotices(demoBanner); // Ash HQ pages show the same recovery, storage and sample notices as Health's
 // After initShell, so the shell's own actions (palette, quick add) are included.
 Object.assign(PAGES, R.pages);
 for (const [k, fn] of Object.entries(R.acts)) if (!ACTS[k]) ACTS[k] = fn;
@@ -2732,7 +2862,7 @@ view.addEventListener("submit", (e) => {
   const f = e.target.closest("[data-form]");
   if (!f || !FORMS[f.dataset.form]) return;
   e.preventDefault();
-  FORMS[f.dataset.form](f);
+  submitOnce(f);
 });
 
 view.addEventListener("change", async (e) => {
@@ -2741,9 +2871,15 @@ view.addEventListener("change", async (e) => {
   if (!file) return;
   try {
     const next = readExport(await file.text());
-    if (!confirm(`Replace every stored day with the ${Object.keys(next.days).length} days in this file?`)) return;
-    await api.importAll(next);
+    const held = measure(next);
+    const what = holdsText({ days: held.days, records: held.records });
+    const ask = next.partial
+      ? `Add the ${what} in this file (${(next.departments || []).join(", ") || "part of Ash HQ"})?\n\nRecords already here with the same id are updated; nothing else is removed. What's here now is backed up first.`
+      : `Import this file (${what})?\n\nEvery stored Health day is replaced by the file's days; records are added or updated, and nothing else is removed. What's here now is backed up first, so you can undo this from Settings → Backups.`;
+    if (!confirm(ask)) return;
+    const r = await api.importAll(next);
     await reload();
+    toast(`Imported ${holdsText({ days: r.days, records: r.items })}`);
   } catch (err) {
     alert(`Couldn't import that file: ${err.message}`);
   }
@@ -2757,12 +2893,15 @@ function flash(section, msg) {
   setTimeout(() => { el.hidden = true; }, 4000);
 }
 
+let booted = false;
 try {
   await refresh();
+  booted = true;
 } catch (err) {
   if (err.message !== "Signed out") view.innerHTML = `<div class="banner"><span><b>Couldn't reach the server.</b> ${esc(err.message)}</span></div>`;
 }
-if (!view.firstElementChild) render();
+// Always draw once everything has loaded: something may have drawn mid-load (the push check on Settings).
+if (booted || !view.firstElementChild) render();
 
 // Pick up Apple Health syncs that land while the page is open.
 document.addEventListener("visibilitychange", async () => {

@@ -22,7 +22,7 @@ import { dayAt, dayScore } from "../metrics.js";
 import { readingDay } from "../reading.js";
 
 const AREA_DEPT = { health: "health", appearance: "appearance", time: "time", mind: "mind", wealth: "wealth", lifestyle: "lifestyle", personal: "goals", professional: "goals" };
-const LINK_LABEL = { weight: "your weight log", "reading-total": "your reading log", "books-done": "books you've finished", savings: "your savings goal", networth: "your recorded balances", "focus-week": "your time log" };
+const LINK_LABEL = { weight: "your weight log", "reading-total": "your reading log", "books-done": "books you've finished", savings: "your savings goal", networth: "your recorded balances", debt: "your card and loan balances", "focus-week": "your time log" };
 const HABIT_LINK = { reading: "Reading", workout: "Workouts", grooming: "Grooming routine", focus: "Focus time", meditation: "Meditation", journal: "Journal", steps: "Steps", water: "Water", sleep: "Sleep" };
 const weekStart = (k) => addDays(k, -((weekdayOf(k) + 6) % 7));
 
@@ -178,8 +178,9 @@ R.pages.review = {
     const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= z).length;
     const tt = timeTotals(list(st, "timeentry"), hq.time.categories, a, end);
     const chores = list(st, "chore").reduce((n, ch) => n + (ch.done || []).filter((d) => d >= a && d <= end).length, 0);
-    const flow = cashFlow(list(st, "txn"), a, end);
-    const flowPrev = cashFlow(list(st, "txn"), addDays(a, -7), addDays(end, -7));
+    const mo = { accounts: list(st, "account"), base: hqOf(st).wealth.currency, fx: hqOf(st).wealth.fx };
+    const flow = cashFlow(list(st, "txn"), a, end, mo);
+    const flowPrev = cashFlow(list(st, "txn"), addDays(a, -7), addDays(end, -7), mo);
     const msDone = list(st, "goal").flatMap((g) => (g.milestones || []).filter((m) => m.done && m.doneOn >= a && m.doneOn <= z).map((m) => ({ g, m })));
     const habits = list(st, "habit").filter((h) => !h.paused);
     const habitRows = habits.map((h) => ({ h, n: days.filter((d) => habitMet(h, d, src)).length, asked: days.filter((d) => habitScheduled(h, d)).length }));

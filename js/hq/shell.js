@@ -85,16 +85,16 @@ function index(ctx) {
   for (const q of R.quick) if (!q.dept || hq.departments[q.dept] !== false) out.push({ type: "action", dept: DEPARTMENTS.find((d) => d.id === q.dept), label: q.label, sub: "Action", icon: q.icon, quick: q.id, words: `${q.label} ${q.words || ""}` });
   const sensitiveOk = hq.privacy.searchSensitive;
   // a record goes to its page and opens there (id), unless its page shows it already (open: false)
-  const add = (kind, title, sub, href, words, ico, id = null, open = true) => {
+  const add = (kind, title, sub, href, words, ico, id = null, open = true, rec = null) => {
     const def = KINDS[kind];
-    if (def?.sensitive && !sensitiveOk) return;
+    if ((def?.sensitive || rec?.private) && !sensitiveOk) return;
     if (def?.dept && hq.departments[def.dept] === false) return;
     out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === def?.dept), label: title, sub, icon: ico, href, words, rk: kind, id: open ? id : null });
   };
   const st = ctx.state;
-  for (const t of list(st, "task")) add("task", t.title, `Task${t.due ? ` · due ${t.due}` : ""}${t.status === "done" ? " · done" : ""}`, "#/tasks", `${t.title} ${t.notes || ""} ${t.category || ""} ${(t.tags || []).join(" ")}`, "tasks", t.id);
-  for (const e of list(st, "event")) add("event", e.title, `Event · ${e.start}${e.startTime ? ` ${e.startTime}` : ""}`, `#/calendar?v=day&d=${e.start}`, `${e.title} ${e.location || ""} ${e.notes || ""} ${e.category || ""}`, "calendar", e.id);
-  for (const n of list(st, "note")) add("note", n.title, `Note${n.kind !== "note" ? ` · ${n.kind}` : ""}`, `#/learning${n.topicId ? `?t=${n.topicId}` : ""}`, `${n.title} ${n.body || ""} ${(n.tags || []).join(" ")}`, "bulb", n.id);
+  for (const t of list(st, "task")) add("task", t.title, `Task${t.due ? ` · due ${t.due}` : ""}${t.status === "done" ? " · done" : ""}`, "#/tasks", `${t.title} ${t.notes || ""} ${t.category || ""} ${(t.tags || []).join(" ")}`, "tasks", t.id, true, t);
+  for (const e of list(st, "event")) add("event", e.title, `Event · ${e.start}${e.startTime ? ` ${e.startTime}` : ""}`, `#/calendar?v=day&d=${e.start}`, `${e.title} ${e.location || ""} ${e.notes || ""} ${e.category || ""}`, "calendar", e.id, true, e);
+  for (const n of list(st, "note")) add("note", n.title, `Note${n.kind !== "note" ? ` · ${n.kind}` : ""}`, `#/learning${n.topicId ? `?t=${n.topicId}` : ""}`, `${n.title} ${n.body || ""} ${(n.tags || []).join(" ")}`, "bulb", n.id, true, n);
   for (const t of list(st, "topic")) add("topic", t.name, `Learning · ${t.kind}`, `#/learning?t=${t.id}`, `${t.name} ${t.description || ""}`, "bulb", t.id, false);
   for (const b of list(st, "book")) out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === "mind"), label: b.title, sub: `Book${b.author ? ` · ${b.author}` : ""}`, icon: "book", href: "#/reading", words: `${b.title} ${b.author || ""}` });
   for (const g of list(st, "goal")) add("goal", g.title, `Goal · ${g.status}`, `#/goals?s=${g.status}`, `${g.title} ${g.description || ""} ${g.motivation || ""}`, "goals", g.id);

@@ -7,7 +7,7 @@
    H holds the app's helpers (state, commit, render, openPanel, toast…),
    handed over once at start by app.js (initHQ).
    ────────────────────────────────────────────────────────────────────────── */
-import { cleanRecord, cleanHQ, KIND_IDS, KINDS } from "./records.js";
+import { cleanRecord, cleanHQ, KIND_IDS, KINDS, newId } from "./records.js";
 import { recordForm, readRecordForm } from "./kit.js";
 import { layoutFor } from "./forms.js";
 
@@ -34,9 +34,11 @@ export const byId = (state, kind, id) => (state?.library?.[`${kind}s`] || []).fi
 export const isDemo = (rec) => String(rec?.id || "").startsWith("demo_");
 
 /** Save a record: checked here, kept in state at once, then sent. Leaves sample mode first. */
-export function saveRecord(kind, raw, { silent = false, quiet = false } = {}) {
+export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved = null } = {}) {
   const st = H.state();
-  if (st.demo && !isDemo(raw)) H.leaveDemo();
+  // exploring samples: anything new is a sample too, kept on this page only
+  if (st.explore && !isDemo(raw)) raw = { ...raw, id: `demo_${raw.id || newId(kind.slice(0, 2))}` };
+  else if (st.demo && !isDemo(raw)) H.leaveDemo();
   const prev = byId(H.state(), kind, raw.id);
   let rec = cleanRecord(kind, { ...raw, createdAt: prev?.createdAt || raw.createdAt });
   if (!rec) { H.toast(`That ${KINDS[kind].label.toLowerCase()} is missing something it needs.`); return null; }
@@ -44,10 +46,11 @@ export function saveRecord(kind, raw, { silent = false, quiet = false } = {}) {
   // an edited record keeps its place in its list; a new one goes on the end
   const cur = s.library?.[`${kind}s`] || [];
   s.library = { ...s.library, [`${kind}s`]: cur.some((r) => r.id === rec.id) ? cur.map((r) => (r.id === rec.id ? rec : r)) : [...cur, rec] };
-  if (isDemo(rec)) { if (!quiet) H.render(); return rec; } // sample records are never sent
-  // quiet: saved without redrawing the page (autosave while you type)
-  if (quiet) H.api.putItem(kind, rec).catch((err) => H.toast(`Couldn't save: ${err.message}`));
-  else H.commit(() => H.api.putItem(kind, rec));
+  if (isDemo(rec)) { if (!quiet) H.render(); onSaved?.("sample"); return rec; } // sample records are never sent
+  // quiet: saved without redrawing the page (autosave while you type). onSaved hears how it went:
+  // "saved" once the server has it, "queued" while offline, "failed" if it was refused.
+  if (quiet) H.deliver(() => H.api.putItem(kind, rec)).then((r) => onSaved?.(r));
+  else { const p = H.commit(() => H.api.putItem(kind, rec)); if (onSaved) Promise.resolve(p).then(() => onSaved("sent")); }
   R.after[kind]?.(rec, prev);
   if (!silent && !prev) H.flashSaved?.();
   return rec;

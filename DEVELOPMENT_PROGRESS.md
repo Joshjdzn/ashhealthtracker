@@ -2,24 +2,62 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 01. Turning Ash Health Tracker into Ash HQ, following the owner's master development prompt.
+- **Sprint:** 02, "Automation, intelligence & premium refinement" (milestones M1–M9 below).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
-- **Last stable deployed commit:** see `git log`; milestone 2–3 (design system, shell, Overview) is the first HQ push.
+- **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test` and a browser check.
 
-## Status by milestone
+## Sprint 02 status
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Foundation: record layer (`js/hq/records.js`), recurrence (`js/hq/recur.js`), server wiring (items, `PUT /api/hq`, backups, export and import, off-site privacy filter) | Done |
-| 2 | Design system, shell (rail, phone tab bar, quick add, ⌘K palette) and the ASH/HQ rebrand (manifest, icons, sign-in page) | Done. Verified at 1440 and 390. |
-| 3 | Overview page, and existing pages redesigned to the new system | Done. Overview built; every Health page, Grooming, Reading, Achievements, Notifications and Settings checked in the new theme. Unbuilt department pages show an honest "Not built yet" page. |
-| 4 | Time: dashboard, calendar, tasks, time log, planning, leverage, insights | Done. Calendar (day/week/month/agenda, drag and resize for one-off events, click-to-add, source filters, `.ics` import as read-only copies), tasks (inbox/today/upcoming/ideas/done/archived, quick capture, repeats, subtasks, estimates), time log (live timer, manual entries, categories editor, planned vs recorded), plan & review (day priorities and exceptions, week priorities and review, time-block template with starters, work week), leverage (estimates labelled), dashboard with transparent insights. |
-| 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Done. Dashboard (reading, mindfulness, journal days as a count, review queue, time-of-day reflection prompts), meditation timer with optional end tone that logs sessions, private journal (free/morning/evening, autosave without redraws, search, Markdown export, per-entry delete, editable questions), learning (topics, notes, spaced review session), decisions (open/review due/reviewed). |
-| 6 | Lifestyle: home care, maintenance, supplies, admin and renewals, travel, people and experiences | Done. Dashboard; home care by when or by area with done/skip (skips and optional/paused never count as missed) and a 30-day count; appliances with maintenance intervals, warranties and service history; supplies with a shopping list, stock levels and checklists (templates); admin renewals that roll forward when renewed (reminders only, no documents); travel with itinerary, reservations, packing from templates (travel days set the time-block template aside); people and experiences, never scored. |
-| 7 | Wealth: accounts, transactions with CSV import, budgets and bills, net worth, savings goals, scenarios | Done. Dashboard (calculated net worth with assets/liabilities/liquid and a month-end trend, this month's cash flow, bills, savings goals, stale balances, business metrics entered by hand); accounts with dated balance history and an honest "Not connected" bank status; transactions by month with filters, search and category totals; CSV import with column mapping, date-order and sign handling, preview, duplicate detection and whole-import undo; budgets that keep their history; bills with monthly commitments; savings goals from an account or contributions; scenarios that are plain arithmetic on your assumptions. |
-| 8 | Goals: goals, habits linked to existing data, milestones, achievements | Done. Goals by status with progress from milestones, logged numbers or linked numbers (weight, reading, books, savings, net worth, focus), a time-elapsed mark shown as context, inline milestones and logging, completion with a reflection, and automatic revisions when a target changes. Habits counted from existing data or ticked/entered by hand, a 7-day strip that distinguishes done, not yet recorded and not asked for, weekly targets judged per week. Weekly review page (`#/review`) with the week's facts, your review, habits, milestones and next week. |
-| 9 | Intelligence: global calendar sources, search, notifications, daily briefing, weekly review, insights, business metrics | Done. Calendar gathers every department's dated items; ⌘K palette covers pages, actions and records (private ones only if allowed); HQ notification rules (tasks, event reminders, bills, renewals, home tasks, dates, decisions) with discreet mode for private groups; deterministic briefing on the overview; weekly review; Time insights that show their inputs; business metrics entered by hand. Settings → Ash HQ: name, departments on/off, privacy (search, discreet notifications, AI off), off-site toggles per private group with a confirmation, calendar sources. Server tests prove private groups stay out of the backup link and that a sheet restore keeps what the copy left out. |
-| 10 | Refinement passes, verification, `SPRINT_REPORT.md`, `ASH_HQ_SPRINT_01_REVIEW.zip` | Done. Phone overflow check (none), render times (20–110 ms), palette records now open on their page and respect switched-off departments, overview customizing verified. Docs: `docs/SPRINT_01_REPORT.md`, `docs/PROJECT_OVERVIEW.md`, README and CLAUDE.md updated. Review archive built from the pushed commit. |
+| M1 | Data integrity, reliability & privacy | Done (see below) |
+| M2 | Setup Center, optional templates, progressive suggestions | Next |
+| M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Pending |
+| M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Pending |
+| M5 | Mind, Lifestyle, Goals refinement | Pending |
+| M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Pending |
+| M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Pending |
+| M8 | Automation Center in Settings | Pending |
+| M9 | QA, smoke-test script, performance, Sprint 02 review archive | Pending |
+
+### M1 — what changed
+- **Sample mode** (`js/app.js` `refresh()`, `js/store.js` `sampleGuard`, `js/views.js` `demoBanner`/`sampleRow`):
+  - Sample data no longer depends on Health days.
+  - Samples show on their own only until real use begins. Real use means any Health day or any record in any department (examples aside, `measure()` in `js/recovery.js`).
+  - Once real use begins, `prefs.showSample` is set to false for good, so samples never come back, even if everything is deleted.
+  - Settings → Display → Sample data offers **Explore sample data** instead: this tab only (sessionStorage), your records hidden, and every write to records refused before it leaves the page (days, photos, items, import, review, ledger, restores). New records made while exploring get `demo_` ids and stay on the page.
+  - **Back to my data** ends it. The auto mode's first real save still ends samples, as before.
+  - Ash HQ pages now show the same banners as Health pages (sample, explore, recovery, temporary-storage), via `setPageNotices` in `kit.js`.
+- **Backups:**
+  - The empty check counts every department (`isEmpty` in `server/backup.mjs`), so someone who only uses Ash HQ gets backups, the off-site link (no more 409) and the recovery offer.
+  - Rolling back to a backup from before Ash HQ keeps today's HQ records and settings (`restoreScope`).
+  - Backup rows, the recovery banner and the restore dialogs describe Health days and Ash HQ records.
+  - `readExport` now keeps the grooming routine (it was dropped on import).
+- **Partial imports:** a file marked `partial` (department exports) adds and updates only. It never clears Health days or resets targets.
+- **Privacy:**
+  - Tasks, events and notes can be marked **private**. Private ones join the "Decisions & private items" group: off-site only if allowed, out of search unless allowed, and never named in notifications.
+  - One filter, `stripPrivate` in `js/hq/records.js`, serves the off-site link, the Google Sheet and the browser copy. It records what it left out in `omitted`.
+- **Browser recovery copy:**
+  - It now covers HQ-only data and leaves private groups out unless allowed (`hq.privacy.local`). It can be switched off (`hq.privacy.browserCopy`), which deletes it.
+  - Settings → Ash HQ has the controls, plus **department exports** (`departmentExport`, optionally without private groups) and "Clear this browser's copy".
+- **Wealth accuracy** (`js/hq/wealth.js`):
+  - Debt goals count down: progress is paid off over the amount to pay off, and the balance left is shown.
+  - Other currencies are never added at face value. Net worth and cash flow convert with a rate you enter (with its source and date, flagged when old), or leave the amount out and list it.
+  - Net worth shows coverage and flags balances older than 45 days.
+  - New transaction kind **reimbursement** (reduces spending, like a refund).
+  - Splits always add up: the uncovered part stays in the transaction's category, and any excess is shown as "Split difference".
+  - Budget history is kept in date order.
+  - Life goals that count down need a real start, so they can't read as done because none was set. There's a new linked number, **Total debt**.
+- **Saving honestly** (`deliver()` in `js/app.js`):
+  - Every save is counted until the server confirms it.
+  - A save that fails because the connection dropped is kept and resent when you're back online. A status pill says "Offline · N changes not saved yet"; on phones it's a slim bar.
+  - Leaving the page with unsent changes asks first.
+  - Journal autosave says "Saved" only once the server confirms it.
+  - A double click or Enter saves once (`submitOnce`).
+  - Other tabs redraw after a save, via BroadcastChannel, once you're not typing.
+  - The meditation timer survives a refresh.
+  - Startup always redraws once loading finishes. Before, Settings could draw before the browser copy loaded.
+- **Tests:** `test/hqintegrity.test.js` (empty checks, legacy rollbacks, private filtering, department exports, an HQ-only server end to end, partial imports) and `test/hqmoney.test.js` (debt goals, currencies, stale balances, refunds and reimbursements, splits, budget history, count-down life goals).
 
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
@@ -29,21 +67,18 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Wealth: account, txn, bill, fgoal, bizmetric.
   - Goals: goal, habit.
 - **HQ settings** are one meta key, `hq`, cleaned by `cleanHQ`.
-- **Off-site privacy:** the backup link leaves out journal, decision, finance, people and trip records unless allowed in `hq.privacy.offsite`. Server-side snapshots still include everything, so restores are complete.
-- **Routes:** Health's routes are unchanged. The old Health month grid moves from `#/calendar` to `#/history`; `#/calendar` is now the global calendar. `#/overview` is the new home, and `#/` lands there.
-- **Dark theme only this sprint.** A light theme is deferred.
+- **Privacy:** private groups are journal, private (decisions and records marked private), finance, relationships and travel. They stay out of the backup link, the Google Sheet and browser copies unless allowed, separately for off-site (`privacy.offsite`) and browser (`privacy.local`). Server snapshots always include everything, so restores are complete.
+- **Sample data** is never mixed with real data. Exploring it is explicit and session-only, and it is refused at the API layer.
+- **Routes:** Health's routes are unchanged. `#/calendar` is the global calendar; the Health month grid is `#/history`.
+- **Bank connections** need the owner's decision (a paid aggregator and their consent), so none is set up. CSV import is the supported path.
+- **Live calendar subscriptions** need the owner to paste a private ICS URL. The server-side fetch is built in M3 but stays off until a URL is added.
 
 ## Next action
-Sprint 01 is complete. Start Sprint 02 from the owner's feedback on the review archive, and the open decisions in `docs/SPRINT_01_REPORT.md` (bank connections, live calendar subscriptions, external calendar writes, AI in the briefing). Suggested work: light theme, CSV category rules and recurring-transaction detection, moving one occurrence of a repeating event, cross-department insights.
-
-Bank connections need the owner's decision (a paid aggregator and their consent), so none is set up.
-
-Live calendar subscriptions (an ICS URL fetched by the server) need the owner's go-ahead, since such URLs usually carry a private token. `.ics` file import works now.
+M2: Setup Center (per-department setup, skippable, prefilled only from established preferences), optional templates, progressive suggestions.
 
 ## Tests
-`npm test` passes 343/343 (`test/hqserver.test.js` covers items, HQ settings, the off-site filter and restores; `test/hqnotify.test.js` the HQ notification rules; `test/hqgoals.test.js` covers goals, habits and revisions; `test/hqwealth.test.js` covers Wealth and CSV import; `test/hqlifestyle.test.js` covers Lifestyle; `test/hqmind.test.js` Mind; `test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
+`npm test` passes 360/360 (the Sprint 01 suites, plus `hqintegrity` and `hqmoney`).
 
 ## Known issues
-- Fixed in passing: the forecast "what if" and grocery forms used inline `onsubmit` handlers the CSP blocks, so Enter could reload the page. They now have no-op form handlers.
-- Sample mode is decided by "no Health days yet" (unchanged from Health). Saving a real HQ record ends it for the visit; a reload with still no days brings the samples back, but only for kinds with no real records.
-- HQ action names are prefixed `hq-` (`hq-new`, `hq-edit`, …) because `rec-new`/`rec-edit` already belong to recipes.
+- A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.
+- The "Saving…" pill only covers saves made through `commit`/`deliver`. A few Health-side writes that call the API directly (achievement acknowledgements, push subscription) aren't counted; they're not record data.

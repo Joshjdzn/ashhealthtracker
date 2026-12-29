@@ -10,6 +10,12 @@
    It's refreshed at most every 10 minutes, and only from real data —
    never from sample days or an empty log. Nothing here is sent anywhere
    unless you press Restore.
+
+   Private groups (journal, decisions and records marked private, money,
+   people, trips) stay out of it unless Settings → Ash HQ → Privacy lets
+   them in, and the copy can be turned off there altogether. A copy that
+   left something out says so (`omitted`), and restoring it only adds and
+   updates: nothing it doesn't carry is removed.
    ────────────────────────────────────────────────────────────────────────── */
 
 const DB = "ash-health";
@@ -42,7 +48,17 @@ async function run(mode, fn) {
   }
 }
 
-/** { savedAt, days, foods, doc } or null. Never throws: a browser without storage just has no copy. */
+/** How much an export holds: Health days, and records of every kind (examples and samples aside). */
+export function measure(doc) {
+  const days = Object.keys(doc?.days || {}).length;
+  let records = 0;
+  for (const list of Object.values(doc?.library || {})) {
+    if (Array.isArray(list)) records += list.filter((x) => x && !x.example && !String(x.id || "").startsWith("demo_")).length;
+  }
+  return { days, records };
+}
+
+/** { savedAt, days, records, foods, omitted, doc } or null. Never throws: a browser without storage just has no copy. */
 export async function loadCopy() {
   try {
     return (await run("readonly", (s) => s.get(KEY))) || null;
@@ -53,13 +69,13 @@ export async function loadCopy() {
 
 /** Keep `doc` (an export) as this browser's copy, unless a fresh one was saved moments ago. */
 export async function saveCopy(doc, { force = false } = {}) {
-  const days = Object.keys(doc?.days || {}).length;
+  const { days, records } = measure(doc);
   const foods = doc?.library?.foods?.length || 0;
-  if (!days && !foods) return false; // never overwrite a good copy with an empty log
+  if (!days && !records) return false; // never overwrite a good copy with an empty log
   try {
     const prev = await loadCopy();
-    if (!force && prev && Date.now() - Date.parse(prev.savedAt) < EVERY_MS && prev.days === days) return false;
-    await run("readwrite", (s) => s.put({ savedAt: new Date().toISOString(), days, foods, doc }, KEY));
+    if (!force && prev && Date.now() - Date.parse(prev.savedAt) < EVERY_MS && prev.days === days && prev.records === records) return false;
+    await run("readwrite", (s) => s.put({ savedAt: new Date().toISOString(), days, records, foods, omitted: doc.omitted || [], doc }, KEY));
     return true;
   } catch {
     return false;

@@ -11,7 +11,7 @@
 import { esc, icon, header, section, empty, chip, bar, money, plural, relDays, shortDate, dateText, WD, MO, MO_LONG } from "./kit.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
-import { balanceOn, netWorth, netWorthSeries, cashFlow, flowOf, monthStart, monthEnd, prevMonth, budgetFor, budgetView, billsSoon, monthlyCommitments, goalProgress, project, yearsToIndependence, LIABILITY, LIQUID_TYPES, txnHash } from "./wealth.js";
+import { balanceOn, netWorth, netWorthSeries, cashFlow, flowOf, monthStart, monthEnd, prevMonth, budgetFor, budgetView, billsSoon, monthlyCommitments, goalProgress, project, yearsToIndependence, LIABILITY, LIQUID_TYPES, txnHash, STALE_DAYS } from "./wealth.js";
 import { parseCSV, guessMapping, guessDateOrder, toTxns, markDuplicates } from "./csv.js";
 import { addDays, daysBetween, isKey, nextAfter, ruleText } from "./recur.js";
 import { saveHQ } from "./overview.js";
@@ -49,9 +49,10 @@ R.pages.wealth = {
     const accts = list(st, "account");
     const nw = netWorth(accts, k, c, hq.wealth.fx);
     const series = netWorthSeries(accts, k, 12, c, hq.wealth.fx);
-    const flow = cashFlow(list(st, "txn"), monthStart(k), k);
-    const last = cashFlow(list(st, "txn"), prevMonth(k), monthEnd(prevMonth(k)));
-    const bv = budgetView(hq.wealth.budgets, list(st, "txn"), k);
+    const mo = moneyOpts(st);
+    const flow = cashFlow(list(st, "txn"), monthStart(k), k, mo);
+    const last = cashFlow(list(st, "txn"), prevMonth(k), monthEnd(prevMonth(k)), mo);
+    const bv = budgetView(hq.wealth.budgets, list(st, "txn"), k, mo);
     const bills = billsSoon(list(st, "bill"), k, 14);
     const goals = list(st, "fgoal").filter((g) => g.status === "active");
     const stale = accts.filter((a) => !a.exclude && (!balanceOn(a, k) || daysBetween(balanceOn(a, k).date, k) > 45));
@@ -61,7 +62,7 @@ R.pages.wealth = {
       <div class="nw-l">
         <span class="hs-l">Net worth <em class="calc">calculated</em></span>
         <b class="nw-v">${nw.asOf ? M(nw.total, c) : "—"}</b>
-        <span class="hs-s">${nw.asOf ? `from balances recorded up to ${shortDate(nw.asOf)}` : "no balances recorded yet"}${nw.missing.length ? ` · ${plural(nw.missing.length, "account")} left out (no balance${nw.missing.some((a) => (a.currency || c) !== c) ? " or exchange rate" : ""})` : ""}</span>
+        <span class="hs-s">${nw.asOf ? `from balances recorded ${nw.oldest && nw.oldest !== nw.asOf ? `${shortDate(nw.oldest)} to ${shortDate(nw.asOf)}` : `up to ${shortDate(nw.asOf)}`}` : "no balances recorded yet"}${nw.missing.length ? ` · incomplete: ${plural(nw.missing.length, "account")} left out (${[nw.missing.length - nw.noRate.length ? "no balance" : "", nw.noRate.length ? `no ${[...new Set(nw.noRate.map((x) => x.currency))].join("/")} exchange rate` : ""].filter(Boolean).join(", ")})` : ""}${nw.stale.length ? ` · ${plural(nw.stale.length, "balance")} older than ${STALE_DAYS} days` : ""}${nw.converted.length ? ` · ${plural(nw.converted.length, "account")} converted at rates you entered` : ""}</span>
         <div class="nw-split"><div><span>Assets</span><b>${M(nw.assets, c)}</b></div><div><span>Liabilities</span><b>${M(nw.liabilities, c)}</b></div><div><span>Liquid</span><b>${M(nw.liquid, c)}</b></div></div>
       </div>
       <div class="nw-r">${lineChart(series, { fmt: (v) => M(v, c) })}</div>
@@ -74,18 +75,31 @@ R.pages.wealth = {
             <div class="hq-stat"><span class="hs-l">Net</span><b class="hs-v ${flow.net < 0 ? "neg" : ""}">${M(flow.net, c, { sign: true })}</b><span class="hs-s">calculated, to ${shortDate(k)}</span></div>
           </div>
           ${bv.rows.length ? `<ul class="bud mini">${bv.rows.slice(0, 5).map((r) => budRow(r, c)).join("")}</ul>` : ""}
-          <p class="hint small">${plural(flow.transfers, "transfer or card payment", "transfers and card payments")} left out of spending, so nothing counts twice.</p>`
+          <p class="hint small">${plural(flow.transfers, "transfer or card payment", "transfers and card payments")} left out of spending, so nothing counts twice.${fxNote(flow, c)}</p>`
           : empty({ ico: "receipt", title: "No transactions this month", text: "Import a CSV from your bank or card, or add transactions by hand." }), { ico: "receipt", action: `<a class="linkbtn" href="#/transactions">Transactions</a>` })}
         ${section("Bills in the next two weeks", bills.length ? `<ul class="hq-list">${bills.map((x) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="bill" data-id="${esc(x.b.id)}"><span class="rt"><b>${esc(x.b.name)}</b><span>${x.inDays === 0 ? "Today" : relDays(x.due, k)}${x.b.autopay ? " · autopay" : ""}</span></span><span class="rv">${x.b.amount ? M(x.b.amount, c) : "—"}</span></button></li>`).join("")}</ul><p class="hint small">About ${M(monthlyCommitments(list(st, "bill")), c)} a month in recurring bills (calculated).</p>` : `<p class="hint">Nothing due in the next 14 days.</p>`, { ico: "calendar", action: `<a class="linkbtn" href="#/budget">Budget & bills</a>` })}
       </div>
       <div class="col">
-        ${goals.length ? section("Savings goals", `<ul class="gp-list">${goals.map((g) => { const p = goalProgress(g, accts, k); return `<li class="gp"><a href="#/savings"><b>${esc(g.name)}</b><span>${p.current == null ? "no progress recorded" : `${M(p.current, c)} of ${M(g.target, c)}`}</span></a>${bar(p.frac, g.name)}</li>`; }).join("")}</ul>`, { ico: "piggy", action: `<a class="linkbtn" href="#/savings">Savings</a>` }) : ""}
+        ${goals.length ? section("Savings goals", `<ul class="gp-list">${goals.map((g) => { const p = goalProgress(g, accts, k); return `<li class="gp"><a href="#/savings"><b>${esc(g.name)}</b><span>${goalLine(p, g, c)}</span></a>${bar(p.frac, g.name)}</li>`; }).join("")}</ul>`, { ico: "piggy", action: `<a class="linkbtn" href="#/savings">Savings</a>` }) : ""}
         ${stale.length && accts.length ? section("Balances to update", `<ul class="hq-list">${stale.slice(0, 6).map((a) => { const b = balanceOn(a, k); return `<li><a class="hq-row" href="#/accounts"><span class="rt"><b>${esc(a.name)}</b><span>${b ? `last recorded ${relDays(b.date, k)}` : "no balance recorded"}</span></span></a></li>`; }).join("")}</ul><p class="hint small">Net worth only uses the balances you've recorded. Older ones are still used, as of their date.</p>`, { ico: "history" }) : ""}
         ${section("Business (Specular)", biz.length ? `<ul class="hq-list">${biz.slice(0, 5).map((b) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="bizmetric" data-id="${esc(b.id)}"><span class="rt"><b>${esc(b.label || b.metric)}</b><span>${monthLabel(b.period)}${b.source ? ` · ${esc(b.source)}` : ""} · recorded</span></span><span class="rv">${b.metric === "hours" || b.metric === "reclaimed" ? `${b.value}h` : b.value != null ? M(b.value, c) : ""}</span></button></li>`).join("")}</ul>` : `<p class="hint">A few headline numbers from the business, entered by hand. The business platform stays separate.</p>`, { ico: "trend", action: `<button type="button" class="linkbtn" data-act="hq-new" data-kind="bizmetric" data-preset='${esc(JSON.stringify({ period: monthStart(k), metric: "revenue" }))}'>Add</button>` })}
       </div>
     </div>`;
   },
 };
+
+/** Money settings every flow calculation needs: account currencies, your base currency and the rates you entered. */
+const moneyOpts = (st) => ({ accounts: list(st, "account"), base: hqOf(st).wealth.currency, fx: hqOf(st).wealth.fx });
+/** What happened to other currencies in a total: converted (with your rates) or left out (no rate). Never silent. */
+function fxNote(flow, c) {
+  const left = [...new Set(flow.unconverted.map((x) => x.currency))];
+  return `${flow.converted ? ` ${plural(flow.converted, "transaction")} in other currencies converted to ${esc(c)} at rates you entered.` : ""}${left.length ? ` ${plural(flow.unconverted.length, "transaction")} in ${esc(left.join(", "))} left out: add an exchange rate under Accounts to include them.` : ""}`;
+}
+/** A goal's progress in words: debt goals count down (paid of the amount to pay off), savings goals count up. */
+function goalLine(p, g, c) {
+  if (p.debt) return p.owed == null ? "no balance or payments recorded" : `${M(p.paid, c)} paid of ${M(g.target, c)} · ${M(p.owed, c)} left`;
+  return p.current == null ? "no progress recorded" : `${M(p.current, c)} of ${M(g.target, c)}`;
+}
 
 function budRow(r, c) {
   const over = r.spent > r.budget;
@@ -113,16 +127,39 @@ R.pages.accounts = {
       </li>`;
     };
     return `${header(ctx, { title: "Accounts", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="account">${icon("plus")}<span>Add an account</span></button>` })}
-    ${accts.length ? GROUPS.map(([g, types]) => { const as = accts.filter((a) => types.includes(a.type)); return as.length ? `<section class="card acct-g"><div class="cardhead"><h2 data-ico="wallet">${g}</h2><span class="hs-s">${M(as.reduce((n, a) => { const b = balanceOn(a, k); return n + (b && !a.exclude && (a.currency || c) === c ? (LIABILITY.has(a.type) ? -Math.abs(b.amount) : b.amount) : 0); }, 0), c)}</span></div><ul class="accts">${as.map(row).join("")}</ul></section>` : ""; }).join("")
+    ${accts.length ? GROUPS.map(([g, types]) => { const as = accts.filter((a) => types.includes(a.type)); if (!as.length) return ""; const gt = netWorth(as, k, c, hq.wealth.fx); return `<section class="card acct-g"><div class="cardhead"><h2 data-ico="wallet">${g}</h2><span class="hs-s">${gt.counted ? M(gt.total, c) : "—"}${gt.missing.length ? ` <em class="calc" title="${esc(`${plural(gt.missing.length, "account")} without a balance or an exchange rate aren't in this total`)}">incomplete</em>` : ""}</span></div><ul class="accts">${as.map(row).join("")}</ul></section>`; }).join("")
       : `<section class="card">${empty({ ico: "wallet", title: "No accounts yet", text: "Add each account with today's balance. Update balances whenever you check them; Ash HQ keeps the history and uses the latest one on or before any date." })}</section>`}
     <section class="card conn">
       <div class="cardhead"><h2 data-ico="link">Bank connections</h2>${chip("Not connected", "calm")}</div>
       <p>Accounts here are <b>manual</b>: balances you record and CSV files you import. Nothing is connected to a bank, and Ash HQ never asks for your bank login.</p>
       <p class="hint small">A read-only connection would need an aggregation service (most are paid) and your go-ahead. It isn't set up, so nothing on this page pretends to sync.</p>
-      ${nw.converted.length || Object.keys(hq.wealth.fx).length ? `<p class="hint small">Exchange rates you entered: ${Object.entries(hq.wealth.fx).map(([k2, v]) => `${k2} ${v.rate}${v.date ? ` (${v.date})` : ""}`).join(", ")}.</p>` : ""}
+      ${fxPanel(nw, hq, c, k)}
     </section>`;
   },
 };
+/** Exchange rates: each with its source and date, how each foreign account was converted, and a form to add or update one. */
+function fxPanel(nw, hq, c, k) {
+  const foreign = [...new Set(list(H.state(), "account").map((a) => a.currency).filter((x) => x && x !== c))];
+  if (!foreign.length && !Object.keys(hq.wealth.fx).length) return "";
+  const rates = Object.entries(hq.wealth.fx).map(([cc, v]) => `<li><b>1 ${esc(cc)} = ${v.rate} ${esc(c)}</b><span>${esc(v.source || "manual")}${v.date ? `, as of ${shortDate(v.date)}` : ", no date"}${!v.date || daysBetween(v.date, k) > STALE_DAYS ? " · may be out of date" : ""}</span></li>`).join("");
+  const conv = nw.converted.map((x) => `<li><b>${esc(x.a.name)}</b><span>${money(x.original, x.currency)} → ${money(x.value, c)} (calculated)</span></li>`).join("");
+  const left = nw.noRate.map((x) => `<li><b>${esc(x.a.name)}</b><span>${money(x.amount, x.currency)} · left out of net worth: no ${esc(x.currency)} rate</span></li>`).join("");
+  return `<h3 class="sub-h">Exchange rates</h3>
+    <p class="hint small">Other currencies are never added at face value: they're converted with a rate you enter here, or left out and listed.</p>
+    ${rates || conv || left ? `<ul class="fx-list">${rates}${conv}${left}</ul>` : ""}
+    <form class="acct-upd" data-form="fx-set"><span class="inp"><input name="cur" maxlength="3" placeholder="EUR" value="${esc(foreign.find((x) => !hq.wealth.fx[x]) || "")}" aria-label="Currency code"></span><span class="inp"><input type="text" inputmode="decimal" name="rate" placeholder="Rate to ${esc(c)}" aria-label="Exchange rate"></span><span class="inp"><input type="date" name="date" value="${k}" max="${k}" aria-label="Rate date"></span><button type="submit" class="btn sm">Save rate</button></form>`;
+}
+R.forms["fx-set"] = (f) => {
+  const hq = hqOf(H.state());
+  const cc = String(f.elements.cur.value || "").trim().toUpperCase();
+  const rate = Number(String(f.elements.rate.value).replace(/[^\d.]/g, ""));
+  if (!/^[A-Z]{3}$/.test(cc)) { H.toast("Use a three-letter currency code, like EUR"); return; }
+  if (cc === hq.wealth.currency) { H.toast(`${cc} is your main currency already`); return; }
+  if (!(rate > 0)) { H.toast(`How many ${hq.wealth.currency} is 1 ${cc}? Type it as a number`); return; }
+  saveHQ({ ...hq, wealth: { ...hq.wealth, fx: { ...hq.wealth.fx, [cc]: { rate, date: isKey(f.elements.date.value) ? f.elements.date.value : null, source: "entered by you" } } } });
+  H.toast(`Rate saved: 1 ${cc} = ${rate} ${hq.wealth.currency}`);
+};
+
 R.forms["bal-add"] = (f) => {
   const a = byId(H.state(), "account", f.dataset.id);
   const amount = Number(String(f.elements.amount.value).replace(/[^\d.-]/g, ""));
@@ -146,7 +183,7 @@ R.pages.transactions = {
     const acctF = ctx.params?.a || "", catF = ctx.params?.c || "", q = (ctx.params?.q || "").toLowerCase();
     const accts = list(st, "account");
     let tx = list(st, "txn").filter((t) => t.date >= a && t.date <= z);
-    const flow = cashFlow(tx, a, z);
+    const flow = cashFlow(tx, a, z, moneyOpts(st));
     if (acctF) tx = tx.filter((t) => t.accountId === acctF || t.toAccountId === acctF);
     if (catF) tx = tx.filter((t) => (t.category || "Uncategorised") === catF);
     if (q) tx = tx.filter((t) => `${t.merchant || ""} ${t.note || ""} ${t.category || ""}`.toLowerCase().includes(q));
@@ -155,7 +192,7 @@ R.pages.transactions = {
     const cats = Object.entries(flow.byCat).sort((x, y) => y[1] - x[1]);
     const imports = [...new Set(list(st, "txn").filter((t) => t.importId).map((t) => t.importId))].map((id) => { const ts = list(st, "txn").filter((t) => t.importId === id); return { id, n: ts.length, at: ts[0]?.createdAt }; }).sort((x, y) => (y.at || "").localeCompare(x.at || "")).slice(0, 4);
     const prev = prevMonth(a).slice(0, 7), next = addDays(z, 1).slice(0, 7);
-    const KL = { transfer: "transfer", payment: "card payment", refund: "refund" };
+    const KL = { transfer: "transfer", payment: "card payment", refund: "refund", reimbursement: "reimbursement" };
     return `${header(ctx, { title: "Transactions", actions: `<button type="button" class="btn" data-act="csv-open">${icon("upload")}<span>Import CSV</span></button><button type="button" class="btn primary" data-act="hq-new" data-kind="txn" data-preset='${esc(JSON.stringify({ kind: "expense", date: k }))}'>${icon("plus")}<span>Add</span></button>` })}
     <div class="plan-bar"><div class="cal-nav"><button type="button" class="nav" data-act="tx-go" data-m="${prev}" aria-label="Previous month">‹</button><button type="button" class="nav" data-act="tx-go" data-m="${next}" aria-label="Next month"${next > k.slice(0, 7) ? " disabled" : ""}>›</button><h2 class="cal-title">${monthLabel(a)}</h2></div>
       <form class="hq-search" data-form="tx-search">${icon("search")}<input name="q" value="${esc(ctx.params?.q || "")}" placeholder="Search merchants and notes" aria-label="Search transactions"></form></div>
@@ -201,7 +238,7 @@ R.hooks.txn = (rec) => {
   const out = { ...rec };
   const a = Math.abs(Number(out.amount) || 0);
   if (out.kind === "expense") out.amount = -a;
-  else if (out.kind === "income" || out.kind === "refund") out.amount = a;
+  else if (out.kind === "income" || out.kind === "refund" || out.kind === "reimbursement") out.amount = a;
   out.hash = txnHash(out);
   return out;
 };
@@ -295,11 +332,9 @@ R.acts["csv-import"] = () => {
   const { txns } = toTxns(p.rows, p.map, { accountId: p.accountId || undefined, importId });
   const marked = markDuplicates(txns, list(st, "txn"));
   const keep = marked.filter((t) => !t.duplicate || !p.skipDup);
-  const sample = st.demo;
-  if (!sample && keep.length > 0) H.leaveDemo?.();
-  keep.forEach((t, i) => {
+  if (keep.length > 0) H.leaveDemo?.(); // a first real import ends sample mode; while exploring, saveRecord keeps them as samples
+  keep.forEach((t) => {
     const { duplicate, ...rec } = t;
-    if (sample) rec.id = `demo_x${importId}${i}`; // importing while looking at samples stays on this page
     saveRecord("txn", rec, { silent: true, quiet: true });
   });
   Object.assign(p, { step: "done", added: keep.length, skipped: marked.length - keep.length, importId });
@@ -331,7 +366,7 @@ R.pages.budget = {
     const st = ctx.state, hq = hqOf(st), k = ctx.today, c = cur(ctx);
     const m = isMonth(ctx.params?.m) ? ctx.params.m : k.slice(0, 7);
     const ref = m === k.slice(0, 7) ? k : monthEnd(`${m}-01`);
-    const bv = budgetView(hq.wealth.budgets, list(st, "txn"), ref);
+    const bv = budgetView(hq.wealth.budgets, list(st, "txn"), ref, moneyOpts(st));
     const editing = ctx.params?.edit === "1";
     const unbudgeted = Object.entries(bv.flow.byCat).filter(([cat, v]) => v > 0 && !bv.rows.some((r) => r.cat === cat)).sort((x, y) => y[1] - x[1]);
     const bills = list(st, "bill").filter((b) => b.status !== "cancelled").sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999"));
@@ -386,10 +421,11 @@ R.pages.savings = {
       const p = goalProgress(g, accts, k);
       return `<li class="card sg">
         <div class="dc-h"><button type="button" class="linkish" data-act="hq-edit" data-kind="fgoal" data-id="${esc(g.id)}"><b>${esc(g.name)}</b></button>${g.status !== "active" ? chip(g.status, g.status === "done" ? "ok" : "") : g.deadline ? chip(`by ${shortDate(g.deadline)}`, "calm") : ""}</div>
-        <div class="sg-n"><b>${p.current == null ? "—" : M(p.current, c)}</b><span>of ${M(g.target, c)}</span></div>
+        ${p.debt ? `<div class="sg-n"><b>${p.owed == null ? "—" : M(p.owed, c)}</b><span>left to pay${p.paid != null ? ` · ${M(p.paid, c)} of ${M(g.target, c)} paid off` : ` of ${M(g.target, c)}`}</span></div>`
+          : `<div class="sg-n"><b>${p.current == null ? "—" : M(p.current, c)}</b><span>of ${M(g.target, c)}</span></div>`}
         ${bar(p.frac, g.name)}
-        <span class="dc-m">${p.basis ? `From ${esc(p.basis)}` : "Nothing recorded yet"}${p.needMonthly != null ? ` · ${M(p.needMonthly, c)} a month would reach it by ${shortDate(g.deadline)} (calculated)` : ""}${g.monthly ? ` · planned ${M(g.monthly, c)} a month` : ""}</span>
-        ${g.accountId ? "" : `<form class="mt-add" data-form="contrib-add" data-id="${esc(g.id)}"><span class="inp"><input type="date" name="date" value="${k}" max="${k}" aria-label="Date"></span><input name="amount" inputmode="decimal" placeholder="Amount put aside" aria-label="Contribution"><button type="submit" class="btn sm">Record</button></form>`}
+        <span class="dc-m">${p.basis ? `From ${esc(p.basis)}` : "Nothing recorded yet"}${p.needMonthly != null ? ` · ${M(p.needMonthly, c)} a month would ${p.debt ? "clear it" : "reach it"} by ${shortDate(g.deadline)} (calculated)` : ""}${g.monthly ? ` · planned ${M(g.monthly, c)} a month` : ""}</span>
+        ${g.accountId ? "" : `<form class="mt-add" data-form="contrib-add" data-id="${esc(g.id)}"><span class="inp"><input type="date" name="date" value="${k}" max="${k}" aria-label="Date"></span><input name="amount" inputmode="decimal" placeholder="${p.debt ? "Amount paid off" : "Amount put aside"}" aria-label="${p.debt ? "Payment" : "Contribution"}"><button type="submit" class="btn sm">Record</button></form>`}
       </li>`;
     }).join("")}</ul>` : `<section class="card">${empty({ ico: "piggy", title: "No savings goals", text: "An emergency reserve, a trip, a purchase, a debt to clear. Link one to an account and it follows that balance; otherwise record what you put aside." })}</section>`}`;
   },
@@ -432,7 +468,7 @@ R.pages.scenarios = {
     const st = ctx.state, hq = hqOf(st), k = ctx.today, c = cur(ctx);
     const nw = netWorth(list(st, "account"), k, c, hq.wealth.fx);
     const invested = list(st, "account").filter((a) => !a.exclude && ["investment", "retirement", "savings"].includes(a.type)).reduce((s, a) => { const b = balanceOn(a, k); return s + (b ? b.amount : 0); }, 0);
-    const flow3 = cashFlow(list(st, "txn"), monthStart(prevMonth(prevMonth(k))), monthEnd(prevMonth(k)));
+    const flow3 = cashFlow(list(st, "txn"), monthStart(prevMonth(prevMonth(k))), monthEnd(prevMonth(k)), moneyOpts(st));
     const avgNet = flow3.n ? Math.max(0, Math.round(flow3.net / 2 / 50) * 50) : 0;
     const v = { start: Math.round(invested || 0), monthly: avgNet, rate: 5, inflation: 2.5, years: 20, expenses: 0, withdrawal: 4 };
     return `${header(ctx, { title: "Scenarios", sub: "What-if projections from numbers you choose. Hypothetical, not a forecast and not advice; nothing here is saved or acted on." })}

@@ -155,6 +155,7 @@ export const KINDS = {
       goalId: REF, tripId: REF,
       // leverage: how this task could be handled with less of you
       leverage: ch(["", "delegate", "automate", "eliminate", "simplify", "batch"], ""),
+      private: B, // treated like a private decision: kept off-site, out of alerts and search
     },
   },
   event: {
@@ -166,6 +167,7 @@ export const KINDS = {
       remind: { type: "int", min: 0, max: 40320 }, // minutes before; none = no reminder
       status: ch(["confirmed", "tentative", "cancelled"]),
       extId: t(300), feed: t(60), // where an imported event came from
+      private: B,
     },
     required: ["start"],
   },
@@ -227,6 +229,7 @@ export const KINDS = {
       title: t(300, { required: true }), body: ta(40000), kind: ch(["note", "takeaway", "question", "resource"]),
       topicId: REF, bookId: REF, url: { type: "url" }, tags: { type: "tags" },
       review: B, due: D, interval: { type: "int", min: 0, max: 3650 }, ease: { type: "num", min: 1.3, max: 3, dp: 2 }, reps: { type: "int", min: 0, max: 10000 },
+      private: B,
     },
   },
   decision: {
@@ -320,7 +323,7 @@ export const KINDS = {
     label: "Transaction", dept: "wealth", sensitive: "finance",
     fields: {
       date: { ...D, required: true }, amount: money({ required: true }), // positive in, negative out
-      kind: ch(["expense", "income", "transfer", "refund", "payment"]), // transfers and card payments never count as spending
+      kind: ch(["expense", "income", "transfer", "refund", "reimbursement", "payment"]), // transfers and card payments never count as spending; refunds and reimbursements reduce it
       accountId: REF, toAccountId: REF, category: t(60), merchant: t(200), note: t(1000),
       exceptional: B, recurring: B, importId: t(60), hash: t(80),
       splits: { type: "list", maxItems: 20, of: { category: t(60, { required: true }), amount: money({ required: true }) } },
@@ -384,12 +387,35 @@ export const KIND_IDS = Object.keys(KINDS);
 /** Privacy groups: what stays on the server unless you choose otherwise (Settings → Privacy & data). */
 export const SENSITIVE_GROUPS = {
   journal: "Journal entries",
-  private: "Decisions",
+  private: "Decisions & private items",
   finance: "Finances",
   relationships: "People & experiences",
   travel: "Trips",
 };
 export const sensitiveKinds = (group) => KIND_IDS.filter((k) => KINDS[k].sensitive === group);
+/** The privacy group a record belongs to: its kind's, or "private" for a task, event or note marked private. */
+export const groupOf = (kind, rec) => KINDS[kind]?.sensitive || (rec?.private === true ? "private" : null);
+
+/**
+ * A copy of an export (`{ library, hq, … }`) without the privacy groups
+ * `allowed` doesn't name. Used for the off-site link, the Google Sheet and
+ * this browser's recovery copy. `omitted` lists what was left out so a
+ * restore knows not to treat a missing record as deleted.
+ */
+export function stripPrivate(doc, allowed = {}) {
+  if (!doc || typeof doc !== "object") return doc;
+  const out = { ...doc, library: { ...(doc.library || {}) } };
+  const omitted = new Set();
+  for (const k of KIND_IDS) {
+    const list = out.library[`${k}s`];
+    if (!Array.isArray(list)) continue;
+    const kept = list.filter((r) => { const g = groupOf(k, r); if (g && !allowed[g]) { omitted.add(g); return false; } return true; });
+    if (KINDS[k].sensitive && !allowed[KINDS[k].sensitive]) { delete out.library[`${k}s`]; omitted.add(KINDS[k].sensitive); } else out.library[`${k}s`] = kept;
+  }
+  if (!allowed.finance && out.hq && typeof out.hq === "object") { out.hq = { ...out.hq, wealth: undefined }; omitted.add("finance"); }
+  out.omitted = [...omitted].sort();
+  return out;
+}
 
 let seq = 0;
 /** A new id: a prefix, the time and a little randomness ("t_lq3x9k2a7"). */
@@ -420,6 +446,26 @@ export function cleanRecord(kind, raw, now = new Date()) {
 
 /** CLEAN-map entries for the server's items route (one per kind). */
 export const RECORD_CLEAN = Object.fromEntries(KIND_IDS.map((k) => [k, (raw) => cleanRecord(k, raw)]));
+
+/** What a department export can hold. Health's covers its daily log, which also carries grooming and reading. */
+export const EXPORT_DEPTS = ["health", "time", "mind", "wealth", "lifestyle", "goals"];
+const HEALTH_LISTS = ["foods", "meals", "rewards", "recipes", "combos", "products", "books"];
+
+/**
+ * Part of an export (`doc`): only the departments named. Marked `partial`, so
+ * importing it adds and updates without clearing anything it doesn't carry.
+ * Settings aren't included (Export everything has them).
+ */
+export function departmentExport(doc, depts, { leavePrivate = false } = {}) {
+  const want = new Set((depts || []).filter((d) => EXPORT_DEPTS.includes(d)));
+  const out = { partial: true, departments: [...want], days: want.has("health") ? doc?.days || {} : {}, library: {}, exportedAt: doc?.exportedAt, format: doc?.format };
+  if (want.has("health")) {
+    Object.assign(out, { goals: doc?.goals, plan: doc?.plan ?? null, grooming: doc?.grooming ?? null });
+    for (const k of HEALTH_LISTS) if (Array.isArray(doc?.library?.[k])) out.library[k] = doc.library[k];
+  }
+  for (const k of KIND_IDS) if (want.has(KINDS[k].dept) && Array.isArray(doc?.library?.[`${k}s`])) out.library[`${k}s`] = doc.library[`${k}s`];
+  return leavePrivate ? stripPrivate(out, {}) : out;
+}
 
 /* ── HQ settings (meta "hq") ───────────────────────────────────────────── */
 
@@ -455,7 +501,7 @@ export const DEFAULT_HQ = {
   lifestyle: { areas: DEFAULT_AREAS },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {} },
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true } },
-  privacy: { offsite: {}, searchSensitive: true, discreet: true },
+  privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
   briefing: { depts: {} },
 };
 
@@ -474,9 +520,11 @@ export function cleanHQ(raw) {
   const mind = r.mind || {};
   const prompts = mind.prompts && typeof mind.prompts === "object" ? { morning: strList(mind.prompts.morning, 300, 10) ?? d.mind.prompts.morning, evening: strList(mind.prompts.evening, 300, 10) ?? d.mind.prompts.evening } : d.mind.prompts;
   const w = r.wealth || {};
-  const budgets = Array.isArray(w.budgets) ? w.budgets.filter((b) => b && DATE_RE.test(b.from) && b.amounts && typeof b.amounts === "object").slice(-60).map((b) => ({
-    from: b.from, amounts: Object.fromEntries(Object.entries(b.amounts).map(([k, v]) => [str(k, 60), Math.round(Number(v) * 100) / 100]).filter(([k, v]) => k && Number.isFinite(v) && v >= 0)),
-  })).sort((a, b) => a.from.localeCompare(b.from)) : [];
+  // budgets keep their history: one entry per month a change took effect, the newest 120 kept
+  const budgets = Array.isArray(w.budgets) ? w.budgets.filter((b) => b && DATE_RE.test(b.from) && b.amounts && typeof b.amounts === "object")
+    .sort((a, b) => a.from.localeCompare(b.from)).slice(-120).map((b) => ({
+      from: b.from, amounts: Object.fromEntries(Object.entries(b.amounts).map(([k, v]) => [str(k, 60), Math.round(Number(v) * 100) / 100]).filter(([k, v]) => k && Number.isFinite(v) && v >= 0)),
+    })) : [];
   const fx = {};
   if (w.fx && typeof w.fx === "object") for (const [c, v] of Object.entries(w.fx)) if (/^[A-Z]{3}$/.test(c) && v && Number(v.rate) > 0) fx[c] = { rate: Number(v.rate), date: DATE_RE.test(v.date) ? v.date : null, source: str(v.source, 60) || "manual" };
   const ov = r.overview || {};
@@ -484,6 +532,8 @@ export function cleanHQ(raw) {
   const cal = r.calendar?.show || {};
   const offsite = {};
   for (const g of Object.keys(SENSITIVE_GROUPS)) if (r.privacy?.offsite?.[g] === true) offsite[g] = true;
+  const local = {};
+  for (const g of Object.keys(SENSITIVE_GROUPS)) if (r.privacy?.local?.[g] === true) local[g] = true;
   const briefDepts = {};
   for (const id of DEPT_IDS) if (r.briefing?.depts?.[id] === false) briefDepts[id] = false;
   return {
@@ -505,7 +555,7 @@ export function cleanHQ(raw) {
       spend: strList(w.spend, 60, 60) || d.wealth.spend, income: strList(w.income, 60, 30) || d.wealth.income, budgets, fx,
     },
     calendar: { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])) },
-    privacy: { offsite, searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
+    privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
   };
 }

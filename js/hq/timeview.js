@@ -52,8 +52,7 @@ R.acts["timer-start"] = (el) => {
   const run = running(list(st, "timeentry"));
   if (run) saveRecord("timeentry", { ...run, end: now }, { silent: true });
   const focus = !!document.querySelector("[data-timer-focus]")?.checked;
-  const sample = st.demo;
-  saveRecord("timeentry", { ...(sample ? { id: `demo_te${Date.now().toString(36)}` } : {}), start: now, category: el.dataset.cat || undefined, focus }, { silent: true });
+  saveRecord("timeentry", { start: now, category: el.dataset.cat || undefined, focus }, { silent: true });
   H.closePanel?.();
   H.toast(`Recording ${catOf(hqOf(st), el.dataset.cat)?.name || "time"}`);
   return false;

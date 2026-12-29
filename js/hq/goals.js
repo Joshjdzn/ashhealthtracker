@@ -113,13 +113,20 @@ export function goalProgress(g, src) {
       return { frac: done / ms.length, label: `${done} of ${ms.length} milestones`, current: done, next: ms.find((m) => !m.done) || null };
     }
     case "number": case "linked": {
-      const current = g.measure === "linked" ? src.linked?.(g.link, g) ?? null : g.log?.length ? g.log[g.log.length - 1].value : g.startValue ?? null;
-      if (g.targetValue == null && g.measure === "linked" && src.linkedTarget?.(g.link) != null) g = { ...g, targetValue: src.linkedTarget(g.link) };
+      const linked = g.measure === "linked";
+      const current = linked ? src.linked?.(g.link, g) ?? null : g.log?.length ? g.log[g.log.length - 1].value : g.startValue ?? null;
+      if (g.targetValue == null && linked && src.linkedTarget?.(g.link) != null) g = { ...g, targetValue: src.linkedTarget(g.link) };
       if (current == null || g.targetValue == null) return { frac: null, label: current == null ? "No data yet" : `${current}${g.unit ? ` ${g.unit}` : ""}`, current };
-      const start = g.startValue ?? 0;
+      const u = g.unit ? ` ${g.unit}` : "";
+      // Where it started: the value you gave, else the first one recorded (or the linked number on the start date).
+      // A goal that counts up can start from zero; one that counts down (a debt, a weight) needs a real start.
+      const first = linked ? src.linkedStart?.(g.link, g) ?? null : g.log?.length > 1 ? g.log[0].value : null;
+      const start = g.startValue ?? first ?? (g.targetValue >= current ? 0 : null);
+      if (start == null) return { frac: null, label: `${round(current)}${u} now, aiming for ${round(g.targetValue)}${u}`, current, target: g.targetValue, needsStart: true };
       const span = g.targetValue - start;
       const frac = span === 0 ? 1 : Math.max(0, Math.min(1, (current - start) / span));
-      return { frac, label: `${round(current)} of ${round(g.targetValue)}${g.unit ? ` ${g.unit}` : ""}`, current, start, target: g.targetValue };
+      const down = span < 0;
+      return { frac, label: down ? `${round(current)}${u} now · from ${round(start)} to ${round(g.targetValue)}${u}` : `${round(current)} of ${round(g.targetValue)}${u}`, current, start, target: g.targetValue, down };
     }
     case "done": default: return { frac: null, label: g.status === "active" ? "In progress" : cap(g.status), current: null };
   }
