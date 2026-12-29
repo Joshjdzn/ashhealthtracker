@@ -2298,3 +2298,48 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
   .ac-a { grid-column: 1 / -1; justify-content: flex-end; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .r-act { transition: none; } }
+
+/* ── Sprint 03 M6: Rules ─────────────────────────────────────────────────────────────────── */
+.ru-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; margin-bottom: 18px; }
+.ru { display: grid; gap: 8px; padding: 18px 20px; }
+.ru.paused { border-color: color-mix(in oklab, var(--warn) 40%, var(--line)); }
+.ru-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ru-h b { display: block; font-size: 15.5px; }
+.ru-t { font-size: 12px; color: var(--t3); }
+.ru-say { margin: 0; color: var(--t2); font-size: 14px; line-height: 1.5; }
+.ru-warn, .ru-ext { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: color-mix(in oklab, var(--warn) 10%, var(--s1)); color: var(--t2); }
+.ru-ext.ok { background: var(--s2); }
+.ru-warn .icon, .ru-ext .icon { flex: none; width: 15px; height: 15px; margin-top: 2px; }
+.ru-meta { margin: 0; font-size: 12.5px; color: var(--t3); }
+.ru-a { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ru-tpl { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ru-tpl li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.ru-tpl li:first-child { border-top: 0; }
+.ru-tpl b { display: block; }
+.ru-tpl span { display: block; font-size: 13px; color: var(--t3); }
+.ru-tpl em { display: inline-flex; gap: 6px; align-items: center; font-style: normal; font-size: 12px; color: var(--warn); margin-top: 2px; }
+.ru-tpl em .icon { width: 13px; height: 13px; }
+.re { width: min(760px, 100%); }
+.re-sec { display: flex; align-items: center; gap: 10px; margin: 16px 0 8px; }
+.re-sec .inp { min-width: 240px; }
+.re-k { font-family: var(--display, var(--serif)); font-size: 20px; color: var(--t1); min-width: 46px; }
+.re-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.re-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(0, 1.2fr) auto; gap: 6px; align-items: center; }
+.re-row.act { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) auto auto; }
+.re .inp { display: flex; align-items: center; background: var(--s2); border-radius: 10px; padding: 0 10px; border: 1px solid transparent; min-height: 40px; }
+.re .inp:focus-within { border-color: var(--acc); }
+.re .inp select, .re .inp input { flex: 1; min-width: 0; border: 0; background: none; color: var(--t1); font: inherit; font-size: 14px; padding: 9px 0; outline: 0; }
+.re-days input { width: 46px; flex: none !important; text-align: center; }
+.re-days em { font-style: normal; font-size: 12.5px; color: var(--t3); margin: 0 4px; }
+.re-say { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 10px; padding: 12px 14px; border-radius: 12px; background: color-mix(in oklab, var(--acc) 8%, var(--s1)); border: 1px solid color-mix(in oklab, var(--acc) 25%, var(--line)); font-size: 14px; line-height: 1.5; color: var(--t1); }
+.re-say .icon { flex: none; width: 16px; height: 16px; margin-top: 2px; color: var(--acc); }
+.re-test { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.re-res { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.re-res li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--s2); font-size: 13px; }
+.re-res span { color: var(--t3); }
+@media (max-width: 760px) {
+  .re-row, .re-row.act { grid-template-columns: 1fr auto; }
+  .re-row > :nth-child(2), .re-row > :nth-child(3) { grid-column: 1; }
+  .re-row > .nav { grid-column: 2; grid-row: 1; }
+  .re-sec .inp { min-width: 0; flex: 1; }
+}

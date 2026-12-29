@@ -15,8 +15,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M3 | Connected calendar (Google Calendar, invitations, scheduling) | Done |
 | M4 | Connected wealth (provider research, institution imports, investments) | Done (SimpleFIN tested against a stand-in only) |
 | M5 | Universal Action Center | Done |
-| M6 | Automation rule engine | Next |
-| M7 | Documents, purchases, travel intelligence | Pending |
+| M6 | Automation rule engine | Done |
+| M7 | Documents, purchases, travel intelligence | Next |
 | M8 | Universal search and Ash AI | Pending |
 | M9 | Navigation and refinement | Pending |
 | M10 | Verification, archive, OWNER_SETUP.md | Pending |
@@ -128,6 +128,16 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - Grouped Now / This week / When you have a moment, filterable by department. Each item says why it's there and has one next step; snooze (tomorrow, a week) and "let go" are kept in `hq.actions` with keys that include the occurrence, so next month's bill comes back.
 - Overview's "Needs attention" is now the top of this list.
 - Fixes found on the way: Google events with guests were counted as changed on every re-read (fresh list ids); the mail summary could list threads of accounts no longer connected.
+
+### Sprint 03 M6 — what changed
+- **Rules** (`js/hq/rules.js` pure and tested; `server/rules.mjs` runs them; kind `autorule`; page `#/rules`, linked from the Automation Center):
+  - WHEN an email arrives, a transaction, a calendar event or a task is added. IF all/any of up to 8 conditions (contains, doesn't contain, is, starts/ends with, more/less than for amounts, yes/no; "a, b" means either; no patterns, so no slow matching). THEN up to 5 actions: an Ash category, "no reply needed", a transaction's category/kind/one-off, an event's category, create a task (with `{subject}`, `{from}`, `{merchant}`, `{amount}`, `{title}`), notify me; and in Gmail: mark read, star, archive. No action can send, delete or pay.
+  - A rule only sees items that arrive after it's turned on (`since`, set by the server; a transaction must be dated within a week of that, an event on or after it, so a connection's history isn't "new"). Older items only through "Apply to older items": a preview first, then a confirmed backfill.
+  - Each (rule, item) runs once: the run log (`ext` collection `rulelog`) is the record. Writes made by rules bypass the trigger, so rules never set each other off. More than 60 runs in an hour pauses a rule with the reason, and notifies you.
+  - Your own category always wins. Notifications about finance or private items are discreet.
+  - Gmail actions need the rule's own tick ("Allow this rule to change Gmail") AND the account's "Organise your email" permission; otherwise they're skipped and the log says why. The mail is re-synced after a batch.
+  - The editor says the rule back as a sentence, tests it on the last 30 days without changing anything, and saves new rules off unless you choose "Save and turn on". Six templates, always added switched off.
+- Triggers: `store.putItem` is wrapped in `app.mjs` for `txn`, `event` and `task` (any source: the page, CSV, SimpleFIN, Google Calendar); mail rules run after each mail sync.
 
 ## Sprint 02 status
 
@@ -366,7 +376,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M6 (automation rule engine), then M7 documents, purchases and travel, M8 search and Ash AI, M9/M10.
+Sprint 03: continue with M7 (documents, purchases, travel), then M8 search and Ash AI, M9/M10.
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
@@ -376,7 +386,7 @@ Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 437/437 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest` and `hqfinance`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 442/442 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance` and `hqrules`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

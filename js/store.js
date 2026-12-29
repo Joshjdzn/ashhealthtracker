@@ -86,6 +86,10 @@ export const api = {
   connections: () => call("GET", "/api/connections"),
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
+  // automation rules: test (changes nothing), apply to older items (confirmed), history
+  testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),
+  backfillRule: (id, days) => call("POST", `/api/rules/${encodeURIComponent(id)}/backfill`, { days, confirm: true }),
+  ruleLog: (id) => call("GET", `/api/rules/log${id ? `?rule=${encodeURIComponent(id)}` : ""}`),
   putConnection: (id, body) => call("PUT", `/api/connections/${id}`, body),
   syncConnection: (id, service) => call("POST", `/api/connections/${id}/sync`, service ? { service } : {}),
   deleteConnection: (id, removeData = false) => call("DELETE", `/api/connections/${id}${removeData ? "?data=remove" : ""}`),

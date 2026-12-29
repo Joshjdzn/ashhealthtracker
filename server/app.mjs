@@ -103,6 +103,7 @@ import { createGmail } from "./gmail.mjs";
 import { createConnectApi } from "./connectapi.mjs";
 import { createGcal } from "./gcal.mjs";
 import { createFinanceSync } from "./simplefin.mjs";
+import { createRules } from "./rules.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
@@ -223,7 +224,17 @@ export async function createApp({
   const ownerTz = async () => (await store.getMeta("notifySettings"))?.timeZone || null;
   const gcal = createGcal({ store, tz: ownerTz });
   // bank balances and transactions (SimpleFIN): your import rules and history sort them, as with a CSV file
-  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
+  // automation rules: new transactions, events and tasks (from any source) and new mail are offered to them
+  const putRaw = store.putItem.bind(store);
+  const RULE_KINDS = new Set(["txn", "event", "task"]);
+  const rules = createRules({ store, putItem: putRaw, mail, gmail, conns: { get: (id) => conns.get(id), apiFor: (c) => conns.apiFor(c), runService: (...a) => conns.runService(...a) }, notifier, ...(now ? { now } : {}), hq: async () => cleanHQ((await store.getMeta("hq")) || {}) });
+  store.putItem = async (kind, id, rec, ...rest) => {
+    const fresh = RULE_KINDS.has(kind) && !(await store.getItem(kind, id));
+    const r = await putRaw(kind, id, rec, ...rest);
+    if (fresh && rec) rules.onItem(kind, rec).catch((e) => console.error("[rules]", e.message));
+    return r;
+  };
+  conns = createConnections({ onSynced: ({ service }) => { if (service === "mail") rules.onMail().catch((e) => console.error("[rules]", e.message)); }, store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
   if (connSchedule) conns.start();
   const googleInfo = () => ({
     google: {
@@ -541,6 +552,24 @@ export async function createApp({
       const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
       if (r !== false) return r;
     }
+    if (path.startsWith("/api/rules/")) {
+      if (path === "/api/rules/test" && method === "POST") {
+        const b = await readJson(req);
+        return json(res, 200, await rules.dryRun({ ...(b?.rule || {}), id: "test", name: String(b?.rule?.name || "This rule").slice(0, 120), external: b?.rule?.external === true }, { days: Number(b?.days) || 30 }));
+      }
+      if (path === "/api/rules/log" && method === "GET") {
+        const u = new URL(req.url, "http://x");
+        return json(res, 200, await rules.history({ rule: u.searchParams.get("rule") || undefined, cursor: u.searchParams.get("cursor") || undefined }));
+      }
+      const bm = path.match(/^\/api\/rules\/([\w-]{1,60})\/backfill$/);
+      if (bm && method === "POST") {
+        const b = await readJson(req);
+        if (b?.confirm !== true) return json(res, 400, { error: "Applying a rule to older items needs confirming" });
+        const r = await rules.backfill(bm[1], { days: Number(b?.days) || 30 });
+        return json(res, r.error ? 404 : 200, r);
+      }
+      return json(res, 404, { error: "Not found" });
+    }
     const im = path.match(/^\/api\/items\/([a-z]+)\/([\w-]{1,60})$/);
     if (im && ITEM_KINDS.includes(im[1])) {
       const [, kind, id] = im;
@@ -559,6 +588,12 @@ export async function createApp({
         if (!item) return json(res, 400, { error: kind === "food" ? "A food needs a name and calories" : RECORD_KINDS[kind] ? `That ${RECORD_KINDS[kind].label.toLowerCase()} is missing something it needs` : "A name is required" });
         if (prev) item.createdAt = prev.createdAt || item.createdAt;
         if (kind === "food") item.uses = prev?.uses || { count: 0, lastUsedAt: null }; // counted by the server as you log
+        // a rule only sees what arrives after you turn it on; turning it on (again) starts that clock, editing doesn't
+        if (kind === "autorule") {
+          if (item.on && (!prev?.on || prev?.paused)) { item.since = new Date(now ? now() : Date.now()).toISOString(); item.paused = undefined; }
+          else if (!item.on) item.since = undefined;
+          else item.since = prev?.since || item.since;
+        }
         await store.putItem(kind, id, item);
         return json(res, 200, { ok: true, item });
       }

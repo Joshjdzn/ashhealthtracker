@@ -112,6 +112,7 @@ export const GLOBAL_PAGES = [
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
   { id: "automation", label: "Automation", icon: "bolt" },
+  { id: "rules", label: "Rules", icon: "bolt" },
   { id: "connections", label: "Connections", icon: "link" },
   { id: "settings", label: "Settings", icon: "gear" },
 ];

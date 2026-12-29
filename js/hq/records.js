@@ -386,6 +386,18 @@ export const KINDS = {
       status: ch(["active", "paused", "done"]), notes: ta(4000),
     },
   },
+  // an automation rule (js/hq/rules.js explains them; server/rules.mjs runs them)
+  autorule: {
+    label: "Rule", dept: "overview",
+    fields: {
+      name: t(120, { required: true }), on: B, trigger: ch(["mail", "txn", "event", "task"]), match: ch(["all", "any"]),
+      conds: { type: "list", maxItems: 8, of: { field: t(30, { required: true }), op: t(12, { required: true }), value: t(200) } },
+      acts: { type: "list", maxItems: 5, of: { type: t(30, { required: true }), value: t(200), days: { type: "int", min: 0, max: 365 } } },
+      external: B, // you allowed this rule to change things in another service (Gmail), where that service's permission allows
+      since: { type: "instant" }, // it only sees items that arrive after this (set when you turn it on)
+      paused: t(200), template: t(40), notes: t(500),
+    },
+  },
   bizmetric: {
     label: "Business metric", dept: "wealth", sensitive: "finance",
     fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), source: t(120), note: t(500) },

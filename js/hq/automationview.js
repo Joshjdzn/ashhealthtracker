@@ -113,7 +113,8 @@ R.pages.automation = {
     const groups = automationGroups(gather(ctx), Date.now(), Object.fromEntries(Object.entries(SENSITIVE_GROUPS).map(([k, v]) => [k, String(typeof v === "string" ? v : v.label || k).toLowerCase()])));
     const sum = automationSummary(groups);
     const demo = ctx.state.demo;
-    return `${header(ctx, { title: "Automation Center", sub: "Everything that runs on its own or connects Ash HQ to something outside it: whether it's working, what it can touch, and what it would need." })}
+    const nRules = (ctx.state.library?.autorules || []).filter((r) => !r.archived);
+    return `${header(ctx, { title: "Automation Center", sub: "Everything that runs on its own or connects Ash HQ to something outside it: whether it's working, what it can touch, and what it would need.", actions: `<a class="btn" href="#/rules">${icon("bolt")}<span>Your rules${nRules.length ? ` · ${nRules.filter((r) => r.on && !r.paused).length} on` : ""}</span></a><a class="btn" href="#/connections">${icon("link")}<span>Connections</span></a>` })}
       ${demo ? `<div class="banner sample" role="note"><span><b>Sample mode.</b> These are this server's real connections: sample records don't connect to anything.</span></div>` : ""}
       <section class="au-sum" aria-label="Summary">
         <div><b>${sum.running}</b><span>running</span></div>
