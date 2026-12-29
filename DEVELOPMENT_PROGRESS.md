@@ -13,8 +13,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M1 | Data integrity, reliability & privacy | Done (see below) |
 | M2 | Setup Center, optional templates, progressive suggestions | Done (see below) |
 | M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Done (see below) |
-| M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Next |
-| M5 | Mind, Lifestyle, Goals refinement | Pending |
+| M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Done (see below) |
+| M5 | Mind, Lifestyle, Goals refinement | Next |
 | M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Pending |
 | M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Pending |
 | M8 | Automation Center in Settings | Pending |
@@ -109,6 +109,33 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Bottlenecks are opportunities marked as needing you; automation candidates are repeated manual tasks and "automate" opportunities.
 - **Tests:** `test/hqfeeds.test.js` (SSRF guards, the address never reaching the page or a backup, refresh without duplicates, a failed refresh keeping events, read-only enforcement, disconnect, EXDATE/RECURRENCE-ID/COUNT), plus additions to `test/hqtime.test.js` (occurrences, series moves, conflicts, the planner).
 
+### M4 — what changed
+- **Import intelligence** (`js/hq/wealthintel.js`, pure and tested):
+  - Merchant names are normalised ("SQ *BLUE BOTTLE #12 OAKLAND CA" → "Blue Bottle").
+  - Your rules (contains / starts with / is → category, kind, rename, one-off) come first, then how you sorted the same merchant before. Each category records where it came from (`catBy`: you, rule, history, bank); **one you set yourself is never changed**.
+  - Transfers between your accounts and card payments are matched as pairs (`pairId`), so neither side counts.
+  - Money back from a merchant you paid in the last 90 days is suggested as a refund.
+  - Reconciliation per account compares the transactions between two balances with the change.
+- **CSV import:**
+  - The columns are remembered per bank (by header signature), with the account.
+  - The preview shows how many were sorted by rules or history, matched pairs and likely refunds, each with an opt-out.
+  - An import record in `hq.wealth.imports` (file, account, date range, counts) feeds Import history. Undo removes the import and puts back anything it matched.
+- **Transactions:** select rows for bulk changes (category, kind, one-off, delete, make a rule); a "possible duplicates" filter; the reason a category was chosen on each row; a "Your rules" card with "Apply to existing" (never touching yours).
+- **Recurring charges** (Budget & bills):
+  - Detected from transactions: same merchant, a steady rhythm, a similar amount. Each shows frequency, next charge, yearly cost, price rises and unusual charges.
+  - *Confirm* makes a bill with `merchantKey`; *Not a subscription* dismisses it; *I've stopped it* only updates your records. Nothing is ever cancelled or paid.
+- **Dashboard:**
+  - Income and spending over 12 months, where a month with no transactions is shown as unknown (and left out of averages), the current month is marked partial, and clicking a month drills down.
+  - What you hold by type, and how complete it is: stale balances, last import, uncategorised expenses.
+  - Business accounts (new `scope` on accounts) are kept apart from personal totals unless you include them.
+- **Connections:** a list of read-only aggregators Ash HQ could use (SimpleFIN, Plaid, GoCardless), each "Not set up" with what it needs. Nothing connects; the intended design (token on the server, same import pipeline, status, revocable) is documented in `CONNECTORS`.
+- **Scenarios:** baseline, conservative and alternative side by side, covering income, business income, spending, return, inflation, years, a major purchase and debt with interest and payment (`projectPlan`).
+  - Starting numbers come from your records (labelled); conservative starts more cautious.
+  - Results are in today's money, with when you'd be debt-free and the lowest savings point (running out is shown).
+  - Your numbers save quietly to `hq.wealth.scenarios`.
+- **Settings cleaned in `cleanHQ`:** `wealth.rules`, `mappings`, `imports`, `dismissed`, `includeBusiness` and `scenarios` (all part of `hq.wealth`, so kept off-site unless finance is allowed).
+- **Tests:** `test/hqwealthintel.test.js`.
+
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
   - Time: task, event, timeentry, plan, leverage.
@@ -124,10 +151,10 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Live calendar subscriptions** are built (M3) and do nothing until the owner pastes a private ICS address. Google Calendar's OAuth API isn't used: it would need a Google Cloud project, consent screen and verification. The secret iCal address gives the same read-only view without that.
 
 ## Next action
-M4: Wealth. Saved CSV mappings per institution, merchant rules, recurring and subscription detection, a richer dashboard, the connection architecture (disabled), and scenario comparisons.
+M5: Mind, Lifestyle and Goals refinement (journal editor and calendar, learning reviews, decisions, home and travel details, goal reviews), then M6: the intelligence engine.
 
 ## Tests
-`npm test` passes 375/375 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup` and `hqfeeds`).
+`npm test` passes 383/383 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds` and `hqwealthintel`).
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

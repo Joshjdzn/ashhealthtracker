@@ -318,6 +318,7 @@ export const KINDS = {
     fields: {
       name: t(120, { required: true }), type: ch(["checking", "savings", "cash", "investment", "retirement", "credit", "loan", "asset", "liability"]),
       institution: t(120), currency: t(3), liquid: B, exclude: B, // exclude = left out of net worth
+      scope: ch(["personal", "business"]), // business accounts stay apart unless Settings says to include them
       balances: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), source: ch(["manual", "import", "connected", "calculated"]) } },
       notes: ta(4000), last4: t(4),
     },
@@ -329,6 +330,8 @@ export const KINDS = {
       kind: ch(["expense", "income", "transfer", "refund", "reimbursement", "payment"]), // transfers and card payments never count as spending; refunds and reimbursements reduce it
       accountId: REF, toAccountId: REF, category: t(60), merchant: t(200), note: t(1000),
       exceptional: B, recurring: B, importId: t(60), hash: t(80),
+      catBy: ch(["", "you", "rule", "history", "bank"], ""), // where the category came from: yours is never overwritten
+      pairId: t(60), // the other half of a transfer or card payment
       splits: { type: "list", maxItems: 20, of: { category: t(60, { required: true }), amount: money({ required: true }) } },
     },
   },
@@ -338,6 +341,7 @@ export const KINDS = {
       name: t(200, { required: true }), amount: pos(1e9), kind: ch(["bill", "subscription", "debt", "insurance", "other"]),
       recur: { type: "recur" }, due: D, accountId: REF, category: t(60), autopay: B, remindDays: { type: "int", min: 0, max: 60 },
       status: ch(["active", "paused", "cancelled"]), notes: t(1000),
+      merchantKey: t(80), // confirmed from a detected recurring charge: its transactions are matched by merchant
     },
   },
   fgoal: {
@@ -504,7 +508,7 @@ export const DEFAULT_HQ = {
   },
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0 },
   lifestyle: { areas: DEFAULT_AREAS },
-  wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {} },
+  wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
   briefing: { depts: {} },
@@ -522,6 +526,45 @@ function dateMap(v, max = 200) {
 function hintMap(v) {
   if (!v || typeof v !== "object") return {};
   return Object.fromEntries(Object.entries(v).filter(([k, d]) => SETUP_ID.test(k) && (d === "never" || DATE_RE.test(d))).slice(-300));
+}
+
+const TXN_KINDS = ["expense", "income", "transfer", "refund", "reimbursement", "payment"];
+/** Import rules, saved CSV mappings, import history, dismissed recurring charges, scope and scenarios. */
+function cleanWealthExtras(w) {
+  const rules = (Array.isArray(w.rules) ? w.rules : []).filter((r) => r && typeof r.text === "string" && r.text.trim()).slice(0, 200).map((r) => ({
+    id: str(r.id, 40) || newId("ru"), match: ["contains", "starts", "exact"].includes(r.match) ? r.match : "contains", text: str(r.text, 100),
+    category: str(r.category, 60) || undefined, kind: TXN_KINDS.includes(r.kind) ? r.kind : undefined, rename: str(r.rename, 120) || undefined,
+    exceptional: r.exceptional === true || undefined, on: r.on !== false,
+  }));
+  const mappings = {};
+  if (w.mappings && typeof w.mappings === "object") for (const [sig, m] of Object.entries(w.mappings).slice(-40)) {
+    if (!m || typeof m !== "object" || !m.map || typeof sig !== "string" || sig.length > 400) continue;
+    const num = (v) => (Number.isInteger(v) && v >= 0 && v < 100 ? v : null);
+    mappings[sig] = { name: str(m.name, 80), accountId: str(m.accountId, 60) || undefined, at: DATE_RE.test(m.at) ? m.at : undefined,
+      map: { date: num(m.map.date), amount: num(m.map.amount), debit: num(m.map.debit), credit: num(m.map.credit), merchant: num(m.map.merchant), category: num(m.map.category),
+        order: ["ymd", "mdy", "dmy"].includes(m.map.order) ? m.map.order : "ymd", header: m.map.header !== false, outIsPositive: m.map.outIsPositive === true, decimalComma: m.map.decimalComma === true } };
+  }
+  const imports = (Array.isArray(w.imports) ? w.imports : []).filter((x) => x && /^[\w-]{1,60}$/.test(x.id)).slice(-30).map((x) => ({
+    id: x.id, file: str(x.file, 120), at: typeof x.at === "string" ? x.at.slice(0, 30) : undefined, accountId: str(x.accountId, 60) || undefined,
+    n: Math.max(0, Math.round(Number(x.n)) || 0), skipped: Math.max(0, Math.round(Number(x.skipped)) || 0), from: DATE_RE.test(x.from) ? x.from : undefined, to: DATE_RE.test(x.to) ? x.to : undefined,
+    rules: Math.max(0, Math.round(Number(x.rules)) || 0), history: Math.max(0, Math.round(Number(x.history)) || 0), transfers: Math.max(0, Math.round(Number(x.transfers)) || 0), refunds: Math.max(0, Math.round(Number(x.refunds)) || 0),
+  }));
+  const dismissed = {};
+  if (w.dismissed && typeof w.dismissed === "object") for (const [k, v] of Object.entries(w.dismissed).slice(-300)) if (typeof k === "string" && k.length <= 80 && DATE_RE.test(v)) dismissed[k] = v;
+  return { rules, mappings, imports, dismissed, includeBusiness: w.includeBusiness === true, scenarios: cleanScenarios(w.scenarios) };
+}
+const SCEN_KEYS = { start: [-1e10, 1e10], income: [0, 1e8], business: [0, 1e8], spending: [0, 1e8], contribution: [0, 1e8], returnPct: [-20, 30], inflationPct: [-5, 30], years: [1, 60], purchase: [0, 1e10], purchaseYear: [0, 60], debt: [0, 1e10], debtRatePct: [0, 60], debtPayment: [0, 1e8] };
+/** Your what-if numbers: three named scenarios of plain numbers (hypothetical, yours to change). */
+function cleanScenarios(v) {
+  if (!v || typeof v !== "object") return null;
+  const out = {};
+  for (const id of ["baseline", "conservative", "alternative"]) {
+    const s = v[id];
+    if (!s || typeof s !== "object") continue;
+    out[id] = { name: str(s.name, 40) || id };
+    for (const [k, [lo, hi]] of Object.entries(SCEN_KEYS)) { const n = Number(s[k]); if (s[k] !== "" && s[k] != null && Number.isFinite(n)) out[id][k] = Math.max(lo, Math.min(hi, n)); }
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
@@ -574,6 +617,7 @@ export function cleanHQ(raw) {
     wealth: {
       currency: /^[A-Z]{3}$/.test(w.currency) ? w.currency : "USD",
       spend: strList(w.spend, 60, 60) || d.wealth.spend, income: strList(w.income, 60, 30) || d.wealth.income, budgets, fx,
+      ...cleanWealthExtras(w),
     },
     calendar: (() => {
       const from = Math.max(0, Math.min(20, Math.round(Number(r.calendar?.from)) || 0));

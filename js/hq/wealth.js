@@ -252,4 +252,36 @@ export function yearsToIndependence({ start, monthly, rate, inflation = 0, annua
   return hit ? { years: hit.y, need } : { years: null, need };
 }
 
+/**
+ * A what-if plan, month by month (all numbers yours, all hypothetical):
+ * { start, income, business, spending, returnPct, inflationPct, years,
+ *   purchase, purchaseYear, debt, debtRatePct, debtPayment }.
+ * Each month savings earn the return, debt accrues its rate and gets the
+ * payment, and what's left of income after spending and the payment is
+ * saved (or, if negative, drawn from savings). A major purchase comes out at
+ * the start of its year. → { points: [{ y, savings, debt, net, real }], debtFreeYear, lowest }
+ */
+export function projectPlan(p) {
+  const n = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const years = Math.max(1, Math.min(60, Math.round(n(p.years, 20))));
+  const r = n(p.returnPct, 5) / 100 / 12, dr = n(p.debtRatePct) / 100 / 12, inf = n(p.inflationPct, 2.5) / 100;
+  let savings = n(p.start), debt = Math.max(0, n(p.debt));
+  const flowIn = n(p.income) + n(p.business), out = n(p.spending);
+  const points = [{ y: 0, savings, debt, net: savings - debt, real: savings - debt }];
+  let debtFreeYear = debt > 0 ? null : 0, lowest = savings;
+  for (let y = 1; y <= years; y++) {
+    for (let m = 0; m < 12; m++) {
+      if (m === 0 && n(p.purchase) > 0 && n(p.purchaseYear) === y - 1) savings -= n(p.purchase);
+      savings *= 1 + r;
+      let pay = 0;
+      if (debt > 0) { debt *= 1 + dr; pay = Math.min(debt, Math.max(0, n(p.debtPayment))); debt -= pay; if (debt < 0.5) debt = 0; }
+      savings += flowIn - out - pay;
+      lowest = Math.min(lowest, savings);
+    }
+    if (debtFreeYear == null && debt === 0) debtFreeYear = y;
+    points.push({ y, savings, debt, net: savings - debt, real: (savings - debt) / Math.pow(1 + inf, y) });
+  }
+  return { points, debtFreeYear, lowest };
+}
+
 export { daysBetween };

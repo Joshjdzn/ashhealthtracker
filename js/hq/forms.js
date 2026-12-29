@@ -176,6 +176,7 @@ export const LAYOUTS = {
     { f: "type", label: "Type", opts: [["checking", "Checking"], ["savings", "Savings"], ["cash", "Cash"], ["investment", "Investment"], ["retirement", "Retirement"], ["credit", "Credit card"], ["loan", "Loan"], ["asset", "Other asset"], ["liability", "Other liability"]] },
     { f: "institution", label: "Institution" }, { f: "currency", label: "Currency", ph: hqOf(ctx.state).wealth.currency },
     { f: "last4", label: "Last 4 digits (optional)" },
+    { f: "scope", label: "Personal or business", opts: [["personal", "Personal"], ["business", "Business (kept apart from personal totals)"]] },
     { f: "liquid", label: "Available as cash (liquid)" }, { f: "exclude", label: "Leave out of net worth" },
     { f: "notes", label: "Notes", rows: 2 },
   ],
