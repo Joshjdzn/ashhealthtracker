@@ -239,6 +239,7 @@ Secrets are never asked for.
 - **Heading tiles:** they use the main icon set. Many headings (wallet, mail, link, home…) had been falling back to a generic grid.
 - **Overview setup strip:** leads with the next step instead of "0 of 29".
 - **Accounts:** the import tip no longer repeats the "What's missing" card.
+- **Found while reviewing this archive's screenshots:** Get connected now says "Next: Google sign-in for Ash HQ" (the step lost its capitals) and "2 categories allowed" (it said "categorys"). Connections no longer says "first read still going" once a first read has finished; a finished first read now counts as up to date.
 
 ## Not done, or limited
 
