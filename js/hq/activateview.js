@@ -99,7 +99,7 @@ function steps(d) {
     how: "", action: `<a class="btn sm" href="#/connections">${icon("wallet")}<span>${sf.length ? "Connections" : "Set it up"}</span></a>` });
   // 9. Ask Ash
   out.push({ id: "ask", ready: "Ready to turn on", title: "Ask Ash (optional)", state: !d.ai.keySet ? (d.ai.on ? "attention" : "optional") : d.ai.on ? "connected" : "ready",
-    why: d.ai.on ? `${plural(d.ai.allowed, "category")} allowed${d.ai.keySet ? "" : ", but there's no Anthropic key yet"}.` : "Off until you turn it on. It sees only the categories you tick, within your limits, and keeps a record of what was sent.",
+    why: d.ai.on ? `${plural(d.ai.allowed, "category", "categories")} allowed${d.ai.keySet ? "" : ", but there's no Anthropic key yet"}.` : "Off until you turn it on. It sees only the categories you tick, within your limits, and keeps a record of what was sent.",
     how: "", action: `<a class="btn sm" href="#/ask">${icon("spark")}<span>Ask Ash</span></a>` });
   // 10. rules
   out.push({ id: "rules", title: "A few useful automations", state: d.rules.on ? "connected" : "optional",
@@ -146,7 +146,7 @@ R.pages.activate = {
     const open = A.open ?? next?.id;
     return `${head}
       <section class="card act-sum"><div class="act-meter" style="--p:${done / list.length}"><b>${done}</b><span>of ${list.length}</span></div>
-        <div><h3 class="act-next">${next ? `Next: ${esc(next.title.toLowerCase())}` : "Everything you chose is connected"}</h3><p class="hint">${next ? esc(next.why) : "Optional steps can wait. The health check below shows each connection's state."}</p></div></section>
+        <div><h3 class="act-next">${next ? `Next: ${esc(next.title)}` : "Everything you chose is connected"}</h3><p class="hint">${next ? esc(next.why) : "Optional steps can wait. The health check below shows each connection's state."}</p></div></section>
       <ol class="act-steps">${list.map((s, i) => `<li class="act-step st-${s.state}${open === s.id ? " open" : ""}">
         <button type="button" class="act-row" data-act="act-open" data-v="${s.id}" aria-expanded="${open === s.id}"><span class="act-n">${["verified", "connected"].includes(s.state) ? icon("check") : i + 1}</span><span class="act-t"><b>${esc(s.title)}</b><em>${esc(s.why)}</em></span>${chip(s.state, s.ready)}</button>
         ${open === s.id ? `<div class="act-body">${s.how}<div class="act-acts">${s.action}</div></div>` : ""}

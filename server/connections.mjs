@@ -272,7 +272,9 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
       await update((list) => {
         const x = list.find((y) => y.id === id); if (!x) return;
         const s = (x.services[service] ||= {});
-        s.status = "ok"; s.lastOk = new Date(now()).toISOString(); s.lastError = null; s.failures = 0; s.phase = r?.phase || null;
+        s.status = "ok"; s.lastOk = new Date(now()).toISOString(); s.lastError = null; s.failures = 0;
+        // "initial" only while the first read has more to do; once it finished, the service is simply up to date
+        s.phase = r?.more ? (r?.phase || null) : r?.phase === "initial" ? "incremental" : (r?.phase || null);
         s.stats = { fetched: r?.fetched || 0, changed: r?.changed || 0 };
         s.nextAt = new Date(now() + (r?.more ? 15_000 : SERVICE_INFO[service].every)).toISOString();
         if (x.status !== "auth") { x.status = "ok"; x.statusText = ""; }
