@@ -19,7 +19,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M7 | Documents, purchases, travel intelligence | Done |
 | M8 | Universal search and Ash AI | Done (AI tested with a stand-in client only) |
 | M9 | Navigation and refinement | Done |
-| M10 | Verification, archive, OWNER_SETUP.md | Next |
+| M10 | Verification, archive, OWNER_SETUP.md | Done |
 
 ### Sprint 03 M1 — what changed
 - **Connections** (`server/connections.mjs`):
@@ -159,6 +159,11 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Global pages**: Action Center, Search, Ask Ash, Rules, Connections, alongside Notifications, Setup, Automation and Settings.
 - Smoke: `npm run smoke -- --connected` adds invented connected accounts (synthetic mailbox and calendar, an invented bank, one rule) so Inbox, Calendar, Portfolio and the Action Center draw with synced data. Draws stay around 26-32 ms (median).
 - Copy: AI settings references point to the Ask Ash page, where they live.
+
+### Sprint 03 M10 — what changed
+- `OWNER_SETUP.md` (status of every integration, what each needs, costs, sources), `docs/SPRINT_03_REPORT.md`, `docs/PROJECT_OVERVIEW.md` updated.
+- The vault now also opens what was sealed with the session-secret key when `TOKEN_KEY` is added later (new seals use `TOKEN_KEY`), so setting it isn't a lock-out. Tested.
+- Review archive `ASH_HQ_SPRINT_03_REVIEW.zip`: sanitized source, screenshots in both themes from servers running the sanitized copy (sample mode, and invented connected accounts), secret scan.
 
 ## Sprint 02 status
 
@@ -397,17 +402,16 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: M10 (verification, screenshots, OWNER_SETUP.md, sprint report, review archive).
-
-Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
-- Choose and approve a bank data provider (or stay with CSV).
-- Paste a calendar's secret iCal address.
+Sprint 03 is complete; `ASH_HQ_SPRINT_03_REVIEW.zip` is the review archive. Next steps wait on the owner (see `OWNER_SETUP.md`):
+- Set `TOKEN_KEY` on Railway.
+- Create the Google OAuth client and connect Gmail and Calendar, choosing permissions.
+- Decide on SimpleFIN Bridge (paid) or CSV files.
+- Optionally add an Anthropic key and turn on Ask Ash with chosen categories.
 - Decide whether any private group may go off-site.
-- Optionally add an Anthropic key for food estimates.
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 450/450 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules`, `hqdocs` and `hqask`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 451/451 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules`, `hqdocs` and `hqask`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

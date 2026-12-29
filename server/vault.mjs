@@ -16,7 +16,11 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 export function createVault({ tokenKey = "", secret = "" } = {}) {
   const material = tokenKey || secret;
   if (!material) throw new Error("The vault needs TOKEN_KEY or a session secret");
-  const key = Buffer.from(hkdfSync("sha256", Buffer.from(material), Buffer.from("ash-hq"), Buffer.from("vault v1"), 32));
+  const derive = (m) => Buffer.from(hkdfSync("sha256", Buffer.from(m), Buffer.from("ash-hq"), Buffer.from("vault v1"), 32));
+  const key = derive(material);
+  // Adding TOKEN_KEY later must not lock anything out: what was sealed with the session-secret key can
+  // still be opened (and is re-sealed with TOKEN_KEY the next time it's written). New seals use TOKEN_KEY.
+  const older = tokenKey && secret && secret !== tokenKey ? derive(secret) : null;
   const source = tokenKey ? "TOKEN_KEY" : "session secret";
 
   function sealBytes(buf) {
@@ -25,11 +29,14 @@ export function createVault({ tokenKey = "", secret = "" } = {}) {
     const ct = Buffer.concat([c.update(buf), c.final()]);
     return Buffer.concat([iv, c.getAuthTag(), ct]);
   }
-  function openBytes(buf) {
-    const b = Buffer.from(buf);
-    const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
+  function openWith(k, b) {
+    const d = createDecipheriv("aes-256-gcm", k, b.subarray(0, 12));
     d.setAuthTag(b.subarray(12, 28));
     return Buffer.concat([d.update(b.subarray(28)), d.final()]);
+  }
+  function openBytes(buf) {
+    const b = Buffer.from(buf);
+    try { return openWith(key, b); } catch (e) { if (!older) throw e; return openWith(older, b); }
   }
   const seal = (value) => `v1.${sealBytes(Buffer.from(JSON.stringify(value))).toString("base64url")}`;
   function open(text) {

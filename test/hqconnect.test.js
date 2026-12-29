@@ -365,3 +365,14 @@ test("a calendar's secret address is sealed at rest; a private calendar's events
   assert.ok(!JSON.stringify(await s.getMeta("calfeeds")).includes("SECRETTOKEN123"), "…is sealed the next time it's read");
   await s.close();
 });
+
+test("adding TOKEN_KEY later doesn't lock anything out: older seals still open", async () => {
+  const { createVault } = await import("../server/vault.mjs");
+  const before = createVault({ secret: "s".repeat(32) });
+  const sealed = before.seal({ access: "tok" }), bytes = before.sealBytes(Buffer.from("file"));
+  const after = createVault({ tokenKey: "k".repeat(48), secret: "s".repeat(32) });
+  assert.deepEqual(after.open(sealed), { access: "tok" });
+  assert.equal(after.openBytes(bytes).toString(), "file");
+  assert.throws(() => createVault({ secret: "s".repeat(32) }).open(after.seal({ x: 1 })), "new seals need TOKEN_KEY");
+  assert.throws(() => createVault({ tokenKey: "other".repeat(10) }).open(sealed), "without the old secret, an old seal stays closed");
+});
