@@ -9,7 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_GOALS } from "../js/metrics.js";
 import {
-  DEFAULT_HYDRATION, hydrationOf, cleanHydration, cleanWaterDay, cleanLytesDay, dayTypeOf, hydrationDay, hydrationStats, intakeOf, volText, toMl, MAX_ML_PER_HOUR,
+  DEFAULT_HYDRATION, checkpointAmounts, hydrationOf, cleanHydration, cleanWaterDay, cleanLytesDay, dayTypeOf, hydrationDay, hydrationStats, intakeOf, volText, toMl, MAX_ML_PER_HOUR,
 } from "../js/hydration.js";
 import { expectedAt, sortPoints, toMin, nowMinutes, standing } from "../js/checkpoints.js";
 import { resolveDay, cleanManual } from "../js/sources.js";
@@ -25,8 +25,10 @@ const at = (hhmm) => toMin(hhmm);
 test("targets and checkpoints as set out: training 3,500 ml, rest 2,750 ml", () => {
   const h = hydrationOf(DEFAULT_GOALS);
   assert.deepEqual(h.targets, { training: 3500, rest: 2750 });
-  assert.deepEqual(h.checkpoints.training.map((p) => [p.at, p.amount]), [["10:30", 500], ["12:00", 1000], ["14:00", 1500], ["16:35", 2500], ["19:00", 3000], ["22:00", 3500]]);
-  assert.deepEqual(h.checkpoints.rest.map((p) => p.amount), [500, 1000, 1250, 1750, 2250, 2750]);
+  // stored as shares of the target; at the default targets they come to these amounts
+  assert.deepEqual(checkpointAmounts(h.checkpoints.training, 3500).map((p) => [p.at, p.amount]), [["10:30", 500], ["12:00", 1000], ["14:00", 1500], ["16:35", 2500], ["19:00", 3000], ["22:00", 3500]]);
+  assert.deepEqual(checkpointAmounts(h.checkpoints.rest, 2750).map((p) => p.amount), [500, 1000, 1250, 1750, 2250, 2750]);
+  assert.deepEqual(hydrationDay({}, DEFAULT_GOALS, TUE).points.map((p) => p.amount), [500, 1000, 1250, 1750, 2250, 2750]);
 });
 
 test("training or rest: your override, else a workout that day, else the plan, else rest", () => {
@@ -39,7 +41,7 @@ test("training or rest: your override, else a workout that day, else the plan, e
 });
 
 test("the line between checkpoints: from zero at your wake time, flat after the last", () => {
-  const pts = sortPoints(DEFAULT_HYDRATION.checkpoints.training);
+  const pts = sortPoints(checkpointAmounts(DEFAULT_HYDRATION.checkpoints.training, 3500));
   const start = at("07:00");
   assert.equal(expectedAt(pts, at("06:30"), start), 0);
   assert.equal(expectedAt(pts, at("08:45"), start), 250); // halfway from 7:00 to 10:30
@@ -108,7 +110,9 @@ test("cleaning settings and entries; units", () => {
     bottles: [{ id: "b", name: "Flask", ml: 591 }, { id: "bad id", name: "X", ml: 500 }], lytesTarget: 2, reminders: "yes" });
   assert.equal(h.unit, "oz");
   assert.deepEqual(h.targets, { training: 4000, rest: 2750 });
-  assert.deepEqual(h.checkpoints.training, [{ at: "09:00", amount: 300 }, { at: "12:00", amount: 900 }]);
+  // older settings stored ml: read as shares of the target they were saved with, so the amounts stay
+  assert.deepEqual(h.checkpoints.training, [{ at: "09:00", pct: 7.5 }, { at: "12:00", pct: 22.5 }]);
+  assert.deepEqual(checkpointAmounts(h.checkpoints.training, 4000).map((p) => p.amount), [300, 900]);
   assert.deepEqual(h.checkpoints.rest, DEFAULT_HYDRATION.checkpoints.rest);
   assert.deepEqual(h.bottles, [{ id: "b", name: "Flask", ml: 591 }]);
   assert.deepEqual([h.lytesTarget, h.reminders], [2, false]);
@@ -200,4 +204,25 @@ test("a drink can be typed in any unit and is stored in ml", async () => {
   // the old two-unit calls still work
   assert.equal(Math.round(toMl(8, "oz")), 237);
   assert.equal(toMl(250, "ml"), 250);
+});
+
+test("checkpoints follow the target: lower it and every checkpoint comes down with it", () => {
+  const low = { ...g, hydration: { ...DEFAULT_HYDRATION, targets: { training: 2000, rest: 1500 } } };
+  const train = hydrationDay({}, low, MON).points.map((p) => p.amount);
+  assert.deepEqual(train, [275, 575, 850, 1425, 1725, 2000]); // same shape, ends at the new target
+  assert.deepEqual(hydrationDay({}, low, TUE).points.map((p) => p.amount), [275, 550, 675, 950, 1225, 1500]);
+  const high = { ...g, hydration: { ...DEFAULT_HYDRATION, targets: { training: 4200, rest: 2750 } } };
+  assert.equal(hydrationDay({}, high, MON).points.at(-1).amount, 4200);
+  // settings saved before, with the target lowered but the old ml checkpoints left: they now end at the target
+  const legacy = { ...g, hydration: { targets: { training: 2500, rest: 2750 }, checkpoints: {
+    training: [["10:30", 500], ["12:00", 1000], ["14:00", 1500], ["16:35", 2500], ["19:00", 3000], ["22:00", 3500]].map(([at, amount]) => ({ at, amount })),
+    rest: [{ at: "12:00", amount: 1000 }, { at: "20:00", amount: 2500 }] } } };
+  assert.deepEqual(hydrationDay({}, legacy, MON).points.map((p) => p.amount), [350, 725, 1075, 1775, 2150, 2500]);
+  // ones that fit inside their target keep their amounts exactly
+  assert.deepEqual(hydrationDay({}, legacy, TUE).points.map((p) => p.amount), [1000, 2500]);
+  // the settings form shows shares to one decimal; saving them back gives the same amounts
+  const shown = DEFAULT_HYDRATION.checkpoints.training.map((p) => ({ at: p.at, pct: Math.round(p.pct * 10) / 10 }));
+  assert.deepEqual(checkpointAmounts(shown, 3500).map((p) => p.amount), [500, 1000, 1500, 2500, 3000, 3500]);
+  const shownRest = DEFAULT_HYDRATION.checkpoints.rest.map((p) => ({ at: p.at, pct: Math.round(p.pct * 10) / 10 }));
+  assert.deepEqual(checkpointAmounts(shownRest, 2750).map((p) => p.amount), [500, 1000, 1250, 1750, 2250, 2750]);
 });

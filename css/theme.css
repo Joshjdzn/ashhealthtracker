@@ -377,6 +377,10 @@ header.page .logcta { margin-left: auto; }
 .rtimer.running { box-shadow: inset 0 0 0 1px rgba(243, 255, 247, .4), 0 0 30px -14px rgba(210, 255, 228, .8); }
 .rtimer.running .rclock { text-shadow: 0 0 18px rgba(210, 255, 228, .7); }
 
+/* hydration settings: each checkpoint's share, and what it comes to at the target */
+.hsettings .hcp-row:has(.hcp-ml) { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) 74px; align-items: center; }
+.hcp-ml { font-style: normal; font-family: var(--mono); font-size: 11.5px; color: var(--ink3); text-align: right; white-space: nowrap; }
+
 /* a drink in any unit: the box, the unit picker, and the conversion as you type */
 .hamount { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; flex: 1 1 300px; min-width: 0; }
 .hamount .field { flex: 1 1 110px; min-width: 0; }

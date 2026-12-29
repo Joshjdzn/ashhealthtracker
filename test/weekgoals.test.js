@@ -67,6 +67,24 @@ test("saved weekly goals win, and are checked on the way in", () => {
   assert.deepEqual(cleanWeeklyGoals([1, 2]), {});
 });
 
+test("weekly goals keep following your daily targets until you give one a number of your own", async () => {
+  const { weeklyFromForm } = await import("../js/weekgoals.js");
+  const shown = Object.fromEntries(weeklyGoalsOf(g).map((x) => [x.id, { on: x.on, target: x.target, margin: x.margin }]));
+  // saving the goals form without touching weekly steps: it's stored as "on", not as 70,000
+  const saved = cleanWeeklyGoals(weeklyFromForm({ ...shown, steps: { ...shown.steps, on: false }, protein: { on: true, target: 145, margin: 5 } }, g));
+  assert.deepEqual(saved.steps, { on: false });
+  assert.deepEqual(saved.protein, { on: true, target: 145, margin: 5 }); // changed: yours
+  // lower the daily steps target: weekly steps follow, your protein number stays
+  const after = weeklyGoalsOf({ ...g, steps: 8000, protein: 160, weekly: saved });
+  const of = (id) => after.find((x) => x.id === id);
+  assert.deepEqual([of("steps").target, of("steps").margin, of("steps").on, of("steps").custom], [56000, 3000, false, false]);
+  assert.deepEqual([of("protein").target, of("protein").custom], [145, true]);
+  // weekly numbers saved before rows could follow, still equal to what the daily targets give, follow again
+  const old = cleanWeeklyGoals({ steps: { on: true, target: 70000, margin: 3500 } });
+  const resaved = cleanWeeklyGoals(weeklyFromForm({ steps: { on: true, target: 70000, margin: 3500 } }, { ...g, weekly: old }));
+  assert.deepEqual(resaved.steps, { on: true });
+});
+
 test("a finished week's steps: hit, near (inside the margin), miss, or not enough data", () => {
   const steps = goal("steps");
   const judge = (vals) => weekGoal(fill(LAST, vals, (s) => ({ steps: s })), steps, g, LAST, THIS);

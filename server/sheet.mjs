@@ -19,7 +19,7 @@ import { DEFAULT_SUPPLEMENTS, dueOn, taken, suppLabel, periodsOf, isTaking } fro
 import { MUSCLES } from "../js/liftstats.js";
 import { MEASURE_LABEL, BF_LABEL } from "../js/bodycomp.js";
 import { weeklyGoalsOf } from "../js/weekgoals.js";
-import { hydrationOf, intakeOf, lytesOf } from "../js/hydration.js";
+import { hydrationOf, intakeOf, lytesOf, checkpointAmounts } from "../js/hydration.js";
 import { stepPlanOf } from "../js/steps.js";
 import { minutesOf, bookMinutes, FORMATS, STATUSES } from "../js/reading.js";
 
@@ -116,7 +116,7 @@ export function sheetTables(doc) {
     ...Object.keys(DEFAULT_GOALS).filter((k) => !["tracked", "supplements", "exerciseGroups", "weekly", "hydration", "stepPlan", "reading"].includes(k)).map((k) => ["", k, g[k]]),
     ["", "Counted in the daily score", (g.tracked || []).filter((id) => GOAL_IDS.includes(id)).map((id) => METRICS[id].label).join(", ")],
     ["Hydration", "", ""],
-    ...(() => { const h = hydrationOf(g); return [["", "Training-day target", `${h.targets.training} ml`], ["", "Rest-day target", `${h.targets.rest} ml`], ["", "Training checkpoints", h.checkpoints.training.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Rest checkpoints", h.checkpoints.rest.map((p) => `${p.at} ${p.amount} ml`).join(", ")], ["", "Reminders", h.reminders ? "On" : "Off"]]; })(),
+    ...(() => { const h = hydrationOf(g); return [["", "Training-day target", `${h.targets.training} ml`], ["", "Rest-day target", `${h.targets.rest} ml`], ["", "Training checkpoints", checkpointAmounts(h.checkpoints.training, h.targets.training).map((p) => `${p.at} ${p.amount} ml (${p.pct}%)`).join(", ")], ["", "Rest checkpoints", checkpointAmounts(h.checkpoints.rest, h.targets.rest).map((p) => `${p.at} ${p.amount} ml (${p.pct}%)`).join(", ")], ["", "Reminders", h.reminders ? "On" : "Off"]]; })(),
     ["Step targets", "", ""],
     ...stepPlanOf(g).history.map((e) => ["", e.from ? `From ${e.from}` : "From the start", [`${e.base} steps`, e.training ? `training ${e.training}` : "", e.rest ? `rest ${e.rest}` : "", e.recovery ? `recovery ${e.recovery}` : "", ...Object.entries(e.days || {}).map(([d, v]) => `${d} ${v}`)].filter(Boolean).join(" · ")]),
     ["", "Checkpoints", stepPlanOf(g).checkpoints.map((p) => `${p.at} ${p.pct}%`).join(", ")],

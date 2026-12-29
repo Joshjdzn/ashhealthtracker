@@ -1128,6 +1128,7 @@ function goalsSection(ctx) {
       <label class="field"><span>Target bedtime</span><span class="inp"><input type="time" name="bedTarget" value="${esc(g.bedTarget)}" required></span></label>
       <label class="field"><span>Target wake</span><span class="inp"><input type="time" name="wakeTarget" value="${esc(g.wakeTarget)}" required></span></label>
     </div>
+    <p class="hint small">Change the calorie target and the success zone moves with it, keeping its width, unless you change the zone too. Weekly goals you haven't given a number of your own follow these daily targets.</p>
     <h3>Weekly calories</h3>
     <div class="fields">
       ${num("weeklyTarget", "Weekly target (0 = 7 × daily)", g.weeklyTarget || 0, 50, "kcal")}

@@ -98,12 +98,13 @@ export function weeklyGoalsOf(g) {
   return WEEKLY_IDS.map((id) => {
     const def = WEEKLY[id];
     const s = saved[id];
-    const target = s ? s.target : def.target(g);
-    const margin = s ? s.margin : Math.min(target, def.margin(target, g));
+    const own = !!s && s.target != null; // a number you set; otherwise it follows your daily targets
+    const target = own ? s.target : def.target(g);
+    const margin = own ? s.margin : Math.min(target, def.margin(target, g));
     const up = gaining(g);
     const way = id === "weight" ? { toward: up ? "gained" : "lost", away: up ? "lost" : "gained" } : {};
     const per = id === "weight" ? `lb ${way.toward} a week` : def.per;
-    return { id, ...def, ...way, per, on: s ? !!s.on : WEEKLY_ON_BY_DEFAULT.includes(id), target, margin, custom: !!s };
+    return { id, ...def, ...way, per, on: s ? !!s.on : WEEKLY_ON_BY_DEFAULT.includes(id), target, margin, custom: own };
   });
 }
 
@@ -114,6 +115,8 @@ export function cleanWeeklyGoals(raw) {
   for (const id of WEEKLY_IDS) {
     const r = raw[id];
     if (!r || typeof r !== "object") continue;
+    // On or off but no number of its own: it keeps following your daily targets.
+    if (r.target == null) { if (typeof r.on === "boolean") out[id] = { on: r.on }; continue; }
     const def = WEEKLY[id];
     const d = decimals(def.step);
     const t = Number(r.target);
@@ -124,6 +127,31 @@ export function cleanWeeklyGoals(raw) {
     out[id] = { on: r.on === true, target, margin };
   }
   return out;
+}
+
+/**
+ * Weekly goals as typed in the goals form, against what the form showed (`prev`,
+ * your goals before this save): a row left at the number your daily targets gave
+ * keeps following them — change the daily steps target and the weekly one moves
+ * with it. Only a number you actually changed becomes your own.
+ */
+export function weeklyFromForm(rows, prev) {
+  const shown = Object.fromEntries(weeklyGoalsOf(prev).map((x) => [x.id, x]));
+  const out = {};
+  for (const [id, r] of Object.entries(rows || {})) {
+    const was = shown[id];
+    if (!was) continue;
+    const same = Number(r.target) === Number(was.target) && Number(r.margin) === Number(was.margin);
+    const follows = same && (!was.custom || matchesDaily(id, r, prev));
+    out[id] = follows ? { on: !!r.on } : { on: !!r.on, target: Number(r.target), margin: Number(r.margin) };
+  }
+  return out;
+}
+/** A saved number that is exactly what the daily targets give (saved before rows could follow) follows again. */
+function matchesDaily(id, r, g) {
+  const def = WEEKLY[id];
+  const t = def.target(g);
+  return Number(r.target) === t && Number(r.margin) === Math.min(t, def.margin(t, g));
 }
 
 /* ── one goal over one week ────────────────────────────────────────────── */

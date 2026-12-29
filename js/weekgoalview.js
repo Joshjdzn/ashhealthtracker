@@ -178,7 +178,7 @@ export function weeklyGoalsSettings(g) {
   }).join("");
   return `<h3 id="sec-wgoals">Weekly goals <span class="sub">judged on the whole week — the margin is how close still counts</span></h3>
     <div class="wgs">${rows}</div>
-    <p class="hint small">Totals add up the week; calories, protein, fiber and sleep are the average of the days you logged; weight compares this week's average weigh-in with last week's. Until you save these, they follow your daily targets.</p>`;
+    <p class="hint small">Totals add up the week; calories, protein, fiber and sleep are the average of the days you logged; weight compares this week's average weigh-in with last week's. A weekly goal follows your daily targets (change daily steps and weekly steps move with it) until you give it a number of your own.</p>`;
 }
 
 /** Read the weekly goals rows back out of the goals form. */

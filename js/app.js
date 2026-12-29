@@ -29,11 +29,11 @@ import { projectionOut, fcValueText } from "./forecastview.js";
 import { calcState, saveCalc, patchCalc, recipeForm, groceryForm, groceryText, totalsHtml } from "./recipeview.js";
 import { cleanRecipe, cleanCombo, currentVersion, portionEntry, scaleIngredient, versionTotals } from "./recipes.js";
 import { navyBodyFat } from "./profile.js";
-import { cleanWeeklyGoals } from "./weekgoals.js";
+import { cleanWeeklyGoals, weeklyFromForm } from "./weekgoals.js";
 import { withSched, pauseItem, resumeItem, removeItem, moveItem, newItemId, currentSched, cleanProduct, isOffNow, cleanRoutine, addDays as gAdd, LOOK_FIELDS, UNLOCK_WINDOW } from "./grooming.js";
 import { itemForm, productForm, skipForm, groomLeft, routineOf, groomDayOf, GROOM_BACK } from "./groomview.js";
 import { hydrationOf, cleanHydration, toMl, parseVolume, convText, volText, VOL_UNITS } from "./hydration.js";
-import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK } from "./hydrationview.js";
+import { waterForm, lytesForm, readHydrationForm, hydPct, hydDayOf, HYD_BACK, syncCheckpointHints } from "./hydrationview.js";
 import { withTargets, stepPlanOf, entryAt, cleanStepPlan, WEEKDAY_KEYS as STEP_WD } from "./steps.js";
 import { readStepPlanForm, stepsPct, stepsDayOf, STEPS_BACK } from "./stepsview.js";
 import { cleanReading, readingOf, cleanBook, timerMs, timerMinutes, timerText } from "./reading.js";
@@ -194,8 +194,21 @@ function volPreview(wrap, from) {
 document.addEventListener("input", (e) => {
   const wrap = e.target.closest?.("[data-vol]");
   if (wrap) volPreview(wrap, e.target);
+  if (e.target.form?.dataset.form === "hydration") syncCheckpointHints(e.target.form);
 });
 document.addEventListener("reset", (e) => { for (const w of e.target.querySelectorAll?.("[data-vol] .hconv") || []) w.textContent = ""; }, true);
+
+/* Goals form: the calorie success zone moves with the target as you change it (same width), until you set the zone yourself. */
+document.addEventListener("change", (e) => {
+  const f = e.target.form;
+  if (f?.dataset.form !== "goals") return;
+  if (e.target.name === "kcalLow" || e.target.name === "kcalHigh") { f.dataset.zoneOwn = "1"; return; }
+  if (e.target.name !== "kcalTarget" || f.dataset.zoneOwn) return;
+  const t = Number(e.target.value), was = Number(f.dataset.zoneFrom ?? e.target.defaultValue);
+  if (!(t > 0) || !Number.isFinite(was) || t === was) return;
+  for (const n of ["kcalLow", "kcalHigh"]) f.elements[n].value = Number(f.elements[n].value) + (t - was);
+  f.dataset.zoneFrom = String(t);
+});
 
 /* ── phones: a tab bar along the bottom, and the rail as a "More" sheet ── */
 const moreBtn = document.querySelector(".tabbar .tmore");
@@ -2605,13 +2618,19 @@ const FORMS = {
       const v = Number(f.elements[k].value);
       if (Number.isFinite(v)) next[k] = v;
     }
+    // The success zone moves with the calorie target (same width) unless you changed the zone too.
+    const prev = state.goals;
+    if (next.kcalTarget !== prev.kcalTarget && next.kcalLow === prev.kcalLow && next.kcalHigh === prev.kcalHigh) {
+      const d = next.kcalTarget - prev.kcalTarget;
+      next.kcalLow += d; next.kcalHigh += d;
+    }
     if (next.kcalLow > next.kcalHigh) [next.kcalLow, next.kcalHigh] = [next.kcalHigh, next.kcalLow];
     if (f.elements.heightFt) {
       const ft = Number(f.elements.heightFt.value) || 0, inch = Number(f.elements.heightInch.value) || 0;
       next.heightIn = ft || inch ? Math.round((ft * 12 + inch) * 10) / 10 : 0;
     }
     next.tracked = [...f.querySelectorAll("input[name=tracked]:checked")].map((i) => i.value).filter((id) => GOAL_IDS.includes(id));
-    if (f.elements.wk_steps_target) next.weekly = cleanWeeklyGoals(readWeeklyGoals(f));
+    if (f.elements.wk_steps_target) next.weekly = cleanWeeklyGoals(weeklyFromForm(readWeeklyGoals(f), prev));
     state.goals = next;
     const { plan, ...send } = next;
     commit(() => api.putGoals(send)).then(() => flash("#sec-goals", "Saved"));

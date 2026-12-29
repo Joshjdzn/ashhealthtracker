@@ -4,7 +4,7 @@
    delete), electrolytes, training/rest, week and month, and settings.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  hydrationOf, hydrationDay, hydrationStats, volText, QUICK_ML, QUICK_OZ, ML_PER_OZ, MAX_ML_PER_HOUR, VOL_UNITS,
+  hydrationOf, hydrationDay, hydrationStats, volText, QUICK_ML, QUICK_OZ, ML_PER_OZ, MAX_ML_PER_HOUR, VOL_UNITS, checkpointAmounts,
 } from "./hydration.js";
 import { nowMinutes, clock12, toMin } from "./checkpoints.js";
 import { checkpointPanel, vessel } from "./checkpointview.js";
@@ -18,6 +18,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const parse = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d, 12); };
 const short = (k) => { const d = parse(k); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+/** 14.29 → "14.3", 100 → "100" — a checkpoint's share as it's shown and typed. */
+const pctText = (p) => String(Math.round(p * 10) / 10);
 const dayName = (k) => { const d = parse(k); return `${WD[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 const WHY = { override: "set by you", workout: "workout logged", plan: "from your plan", default: "no plan for today" };
 const TYPE = { training: "Training", rest: "Rest", recovery: "Recovery" };
@@ -180,16 +182,18 @@ export function hydrationSettingsCard(ctx) {
   const head = `<div class="cardhead"><h2>Settings <span class="sub">targets, checkpoints, bottles, reminders</span></h2><button type="button" class="btn" data-act="hyd-settings">${open ? "Close" : "Change"}</button></div>`;
   if (!open) {
     return `<section class="card hsettings" id="hyd-settings">${head}
-      <p class="hint small">Training days ${esc(volText(h.targets.training, h.unit))}, rest days ${esc(volText(h.targets.rest, h.unit))}, in ${h.unit === "oz" ? "fluid ounces" : "millilitres"}. Checkpoint reminders are ${h.reminders ? "on" : "off"}. Training or rest comes from your plan (Settings → Training) or a workout you log, unless you set the day yourself.</p></section>`;
+      <p class="hint small">Training days ${esc(volText(h.targets.training, h.unit))}, rest days ${esc(volText(h.targets.rest, h.unit))}, in ${h.unit === "oz" ? "fluid ounces" : "millilitres"}. Checkpoints are shares of the day's target, so they follow it when you change it. Checkpoint reminders are ${h.reminders ? "on" : "off"}. Training or rest comes from your plan (Settings → Training) or a workout you log, unless you set the day yourself.</p></section>`;
   }
   const u = h.unit;
   const show = (ml) => (u === "oz" ? Math.round((ml / ML_PER_OZ) * 10) / 10 : ml);
   const unitLabel = u === "oz" ? "fl oz" : "ml";
   const pts = (type) => {
-    const list = [...h.checkpoints[type], { at: "", amount: "" }, { at: "", amount: "" }];
-    return `<div class="hcp"><b>${type === "training" ? "Training day" : "Rest day"}</b>${list.map((p, i) => `<div class="hcp-row">
+    const list = [...h.checkpoints[type], { at: "", pct: "" }, { at: "", pct: "" }];
+    const amounts = checkpointAmounts(h.checkpoints[type], h.targets[type]);
+    return `<div class="hcp" data-kind="${type}"><b>${type === "training" ? "Training day" : "Rest day"}</b>${list.map((p, i) => `<div class="hcp-row">
         <label class="field"><span class="sr-only">Time</span><span class="inp"><input type="time" name="${type}-at-${i}" value="${esc(p.at)}"></span></label>
-        <label class="field"><span class="sr-only">By then</span><span class="inp"><input type="number" name="${type}-amt-${i}" min="0" step="any" value="${p.amount === "" ? "" : show(p.amount)}" placeholder="${unitLabel}"><em>${unitLabel}</em></span></label>
+        <label class="field"><span class="sr-only">Share of the day's target by then</span><span class="inp"><input type="number" name="${type}-pct-${i}" min="1" max="100" step="any" inputmode="decimal" value="${p.pct === "" ? "" : pctText(p.pct)}" placeholder="—"><em>%</em></span></label>
+        <em class="hcp-ml" data-cp-ml="${type}-${i}">${p.pct === "" ? "" : esc(volText(amounts[i].amount, u))}</em>
       </div>`).join("")}</div>`;
   };
   const bottles = [...h.bottles, { id: "", name: "", ml: "" }];
@@ -204,7 +208,7 @@ export function hydrationSettingsCard(ctx) {
         <label class="field"><span>Rest days</span><span class="inp"><input type="number" name="rest" min="1" step="any" value="${show(h.targets.rest)}" required><em>${unitLabel}</em></span></label>
         <label class="field"><span>Electrolytes a day</span><span class="inp"><input type="number" name="lytesTarget" min="0" max="20" step="1" value="${h.lytesTarget}"><em>servings (0 = just track)</em></span></label>
       </div>
-      <h3>Checkpoints <span class="sub">cumulative — how much by each time. Clear a row to remove it.</span></h3>
+      <h3>Checkpoints <span class="sub">share of the day's target by each time — they scale with the target, so lowering it lowers every checkpoint. Clear a row to remove it.</span></h3>
       <div class="hcps">${pts("training")}${pts("rest")}</div>
       <h3>Bottles <span class="sub">each gets a quick-add button. Clear a name to remove one.</span></h3>
       <div class="hbottles">${bottles.map((b, i) => `<div class="hcp-row">
@@ -228,8 +232,8 @@ export function readHydrationForm(f, prev) {
   const pts = (type) => {
     const out = [];
     for (let i = 0; f.elements[`${type}-at-${i}`]; i++) {
-      const at = f.elements[`${type}-at-${i}`].value, amt = ml(f.elements[`${type}-amt-${i}`].value);
-      if (at && amt) out.push({ at, amount: amt });
+      const at = f.elements[`${type}-at-${i}`].value, pct = Number(f.elements[`${type}-pct-${i}`].value);
+      if (at && pct > 0 && pct <= 100) out.push({ at, pct: Math.round(pct * 100) / 100 });
     }
     return out;
   };
@@ -293,4 +297,19 @@ export function hydrationPage(ctx) {
 export function hydPct(ctx) {
   const d = hydNow(ctx);
   return d.logged ? Math.round(Math.min(1, d.current / d.target) * 100) : null;
+}
+
+/** Keep the ml beside each checkpoint % current while the settings form is being typed in. */
+export function syncCheckpointHints(f) {
+  const u = f.elements.shownUnit?.value === "oz" ? "oz" : "ml";
+  const toMlShown = (v) => (u === "oz" ? Number(v) * ML_PER_OZ : Number(v));
+  for (const type of ["training", "rest"]) {
+    const target = Math.round(toMlShown(f.elements[type]?.value));
+    for (let i = 0; f.elements[`${type}-at-${i}`]; i++) {
+      const out = f.querySelector(`[data-cp-ml="${type}-${i}"]`);
+      const pct = Number(f.elements[`${type}-pct-${i}`].value);
+      if (!out) continue;
+      out.textContent = target > 0 && pct > 0 && pct <= 100 ? volText(checkpointAmounts([{ at: "", pct }], target)[0].amount, u) : "";
+    }
+  }
 }

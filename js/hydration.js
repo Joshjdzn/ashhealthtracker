@@ -27,13 +27,19 @@ export const DAY_TYPES = ["training", "rest", "recovery"]; // recovery: a rest d
 /** The fastest pace any suggestion will ever ask for. Well under what the body handles comfortably. */
 export const MAX_ML_PER_HOUR = 500;
 
-const cp = (pairs) => pairs.map(([at, amount]) => ({ at, amount }));
+/*
+ * Checkpoints are shares of the day's target (like steps), so they always lead to
+ * whatever the target is: lower it and every checkpoint comes down with it. At the
+ * default targets these are 500 / 1,000 / 1,500 / 2,500 / 3,000 / 3,500 ml on a
+ * training day and 500 / 1,000 / 1,250 / 1,750 / 2,250 / 2,750 ml on a rest day.
+ */
+const cp = (pairs) => pairs.map(([at, pct]) => ({ at, pct }));
 export const DEFAULT_HYDRATION = {
   unit: "ml",
   targets: { training: 3500, rest: 2750 },
   checkpoints: {
-    training: cp([["10:30", 500], ["12:00", 1000], ["14:00", 1500], ["16:35", 2500], ["19:00", 3000], ["22:00", 3500]]),
-    rest: cp([["10:30", 500], ["12:00", 1000], ["14:00", 1250], ["16:35", 1750], ["19:00", 2250], ["22:00", 2750]]),
+    training: cp([["10:30", 14.29], ["12:00", 28.57], ["14:00", 42.86], ["16:35", 71.43], ["19:00", 85.71], ["22:00", 100]]),
+    rest: cp([["10:30", 18.18], ["12:00", 36.36], ["14:00", 45.45], ["16:35", 63.64], ["19:00", 81.82], ["22:00", 100]]),
   },
   bottles: [{ id: "bottle", name: "Water bottle", ml: 750 }],
   lytesTarget: 0, // servings a day; 0 = just track them
@@ -46,27 +52,52 @@ const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 const num = (v, lo, hi) => { const n = Number(v); return v !== "" && v != null && Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
-function cleanPoints(list, max) {
+/**
+ * Checkpoints as { at, pct } — the share of the day's target by that time. Older
+ * settings stored ml amounts: those become shares of the target they were saved
+ * with (or of the largest amount, if they ran past it — a target lowered without
+ * touching the checkpoints), so they keep their shape and end at the target.
+ */
+function cleanPoints(list, target) {
   if (!Array.isArray(list)) return null;
+  const amounts = list.map((p) => (p && p.pct == null ? Number(p.amount) : NaN)).filter((n) => Number.isFinite(n) && n > 0);
+  const basis = Math.max(Number(target) || 0, ...amounts, 1);
   const seen = new Set();
-  const out = list.filter((p) => p && TIME_RE.test(p.at) && num(p.amount, 1, max) != null && !seen.has(p.at) && seen.add(p.at))
-    .map((p) => ({ at: p.at, amount: Math.round(Number(p.amount)) })).sort((a, b) => a.at.localeCompare(b.at)).slice(0, 12);
-  return out.length ? out : null;
+  const out = [];
+  for (const p of list) {
+    if (!p || !TIME_RE.test(p.at || "") || seen.has(p.at)) continue;
+    let pct = p.pct != null ? num(p.pct, 0.01, 100) : null;
+    if (p.pct == null) { const a = num(p.amount, 1, 10000); if (a != null) pct = Math.min(100, (a / basis) * 100); }
+    if (pct == null) continue;
+    seen.add(p.at);
+    out.push({ at: p.at, pct: Math.round(pct * 100) / 100 });
+  }
+  out.sort((a, b) => a.at.localeCompare(b.at));
+  return out.length ? out.slice(0, 12) : null;
+}
+
+/** A day's checkpoints in ml: each share of the target, to the nearest 25 ml; 100% is the target exactly. */
+export function checkpointAmounts(points, target) {
+  return (points || []).map((p) => ({
+    at: p.at, pct: p.pct,
+    amount: p.pct >= 100 ? target : Math.min(target, Math.max(25, Math.round(((p.pct / 100) * target) / 25) * 25)),
+  }));
 }
 
 /** Your hydration settings, checked; anything missing or unusable falls back to the default. */
 export function cleanHydration(raw) {
   if (!raw || typeof raw !== "object") return null;
   const d = DEFAULT_HYDRATION;
+  const targets = {
+    training: Math.round(num(raw.targets?.training, 250, 10000) ?? d.targets.training),
+    rest: Math.round(num(raw.targets?.rest, 250, 10000) ?? d.targets.rest),
+  };
   const out = {
     unit: raw.unit === "oz" ? "oz" : "ml",
-    targets: {
-      training: Math.round(num(raw.targets?.training, 250, 10000) ?? d.targets.training),
-      rest: Math.round(num(raw.targets?.rest, 250, 10000) ?? d.targets.rest),
-    },
+    targets,
     checkpoints: {
-      training: cleanPoints(raw.checkpoints?.training, 10000) || d.checkpoints.training,
-      rest: cleanPoints(raw.checkpoints?.rest, 10000) || d.checkpoints.rest,
+      training: cleanPoints(raw.checkpoints?.training, targets.training) || d.checkpoints.training,
+      rest: cleanPoints(raw.checkpoints?.rest, targets.rest) || d.checkpoints.rest,
     },
     bottles: (Array.isArray(raw.bottles) ? raw.bottles : d.bottles)
       .filter((b) => b && ID_RE.test(b.id || "") && str(b.name, 40) && num(b.ml, 30, 5000) != null).slice(0, 8)
@@ -77,8 +108,15 @@ export function cleanHydration(raw) {
   return out;
 }
 
-/** The settings in force: yours, or the defaults. */
-export const hydrationOf = (g) => (g?.hydration ? { ...DEFAULT_HYDRATION, ...g.hydration } : DEFAULT_HYDRATION);
+/** The settings in force: yours (checked, older ml checkpoints read as shares), or the defaults. */
+const checkedOnce = new WeakMap();
+export function hydrationOf(g) {
+  const s = g?.hydration;
+  if (!s || typeof s !== "object") return DEFAULT_HYDRATION;
+  let h = checkedOnce.get(s);
+  if (!h) { h = cleanHydration(s) || DEFAULT_HYDRATION; checkedOnce.set(s, h); }
+  return h;
+}
 
 /* ── a day's entries ───────────────────────────────────────────────────── */
 
@@ -147,7 +185,7 @@ export function hydrationDay(day, g, k, { isToday = false, min = 0 } = {}) {
   const dt = dayTypeOf(day, g, k);
   const kind = dt.type === "training" ? "training" : "rest"; // a recovery day drinks like a rest day
   const target = h.targets[kind];
-  const points = sortPoints(h.checkpoints[kind]);
+  const points = sortPoints(checkpointAmounts(h.checkpoints[kind], target));
   const logged = intakeOf(day);
   const current = logged ?? 0;
   const out = {
