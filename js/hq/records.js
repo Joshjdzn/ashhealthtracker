@@ -593,8 +593,8 @@ export const DEFAULT_HQ = {
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
   actions: { snooze: {}, dismiss: {} },
-  // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs)
-  ai: { on: false, allow: {} },
+  // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
+  ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {} },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
@@ -656,6 +656,14 @@ function cleanScenarios(v) {
 const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
 
 /** The HQ settings, checked; anything missing falls back to the default. */
+/** The models Ask Ash can use (Anthropic's API names). The first is the default. */
+export const ASK_MODELS = [
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5", note: "careful and thorough (default)" },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", note: "the newest Opus" },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", note: "faster, costs less" },
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "fastest, costs least" },
+];
+const intIn = (v, lo, hi, def) => (Number.isFinite(Number(v)) && v !== "" && v != null ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : def);
 export function cleanHQ(raw) {
   const d = DEFAULT_HQ;
   const r = raw && typeof raw === "object" ? raw : {};
@@ -720,7 +728,15 @@ export function cleanHQ(raw) {
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
     mail: cleanMail(r.mail),
-    ai: { on: r.ai?.on === true, allow: Object.fromEntries(["time", "goals", "lifestyle", "travel", "finance", "mail"].filter((k) => r.ai?.allow?.[k] === true).map((k) => [k, true])), ...(["claude-opus-5-5", "claude-sonnet-5-5"].includes(r.ai?.model) ? { model: r.ai.model } : {}) },
+    ai: {
+      on: r.ai?.on === true, allow: Object.fromEntries(["time", "goals", "lifestyle", "travel", "finance", "mail"].filter((k) => r.ai?.allow?.[k] === true).map((k) => [k, true])),
+      ...(ASK_MODELS.some((m) => m.id === r.ai?.model) || r.ai?.model === "claude-sonnet-5-5" ? { model: r.ai.model } : {}),
+      limits: {
+        steps: intIn(r.ai?.limits?.steps, 1, 6, 6), maxTokens: intIn(r.ai?.limits?.maxTokens, 500, 8000, 4000),
+        daily: intIn(r.ai?.limits?.daily, 1, 500, 30), monthlyTokens: intIn(r.ai?.limits?.monthlyTokens, 10000, 50000000, 1000000),
+      },
+      log: r.ai?.log !== false,
+    },
     actions: (() => {
       const pick = (m) => { const out = {}; for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {}).slice(-400)) if (typeof k === "string" && k.length <= 200 && DATE_RE.test(v)) out[k] = v; return out; };
       return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss) };

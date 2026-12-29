@@ -45,6 +45,15 @@ export async function uploadDocFile(file, { identity = false } = {}) {
   return data.file;
 }
 
+/** A documents archive (.zip) back to the server: files are checked, re-encrypted and stored under their ids. */
+export async function restoreDocsArchive(buf) {
+  const res = await fetch("/api/docs/archive", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: buf });
+  if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `Server said ${res.status}`), { status: res.status, data });
+  return data;
+}
+
 /** { days, goals, lastSync, storage, open, library, plan, achievements, lookup } */
 export const fetchState = () => call("GET", "/api/state");
 
@@ -98,6 +107,14 @@ export const api = {
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   // automation rules: test (changes nothing), apply to older items (confirmed), history
   ask: (messages) => call("POST", "/api/ask", { messages }),
+  askUsage: () => call("GET", "/api/ask/usage"),
+  security: () => call("GET", "/api/security"),
+  securityRekey: () => call("POST", "/api/security/rekey", {}),
+  securityReset: () => call("POST", "/api/security/reset-key", { confirm: "start-fresh" }),
+  restoreDocs: (buf) => restoreDocsArchive(buf),
+  activation: () => call("GET", "/api/activate"),
+  askLog: (cursor) => call("GET", `/api/ask/log${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`),
+  askLogClear: () => call("DELETE", "/api/ask/log"),
   search: (q, scope = "all", cursor) => call("GET", `/api/search?${new URLSearchParams({ q, scope, ...(cursor ? { cursor } : {}) })}`),
   deleteDocFile: (id) => call("DELETE", `/api/docs/file/${encodeURIComponent(id)}`),
   testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),

@@ -74,7 +74,10 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   const get = async (id) => (await all()).find((c) => c.id === id) || null;
 
   /* ── tokens ── */
-  const tokensOf = (c) => (c?.tokens ? vault.open(c.tokens) : null);
+  const tokensOf = (c) => {
+    if (!c?.tokens) return null;
+    try { return vault.open(c.tokens); } catch { throw new ApiError("auth", "This connection's saved access can't be opened with the current encryption key (it was changed or lost). Reconnect it."); }
+  };
   /** A refreshed token. Its scope (when Google sends one) is what's granted now: a permission taken away at Google goes here too. */
   const setTokens = (id, t) => update((list) => {
     const c = list.find((x) => x.id === id);
@@ -106,7 +109,7 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   }
 
   /* ── connecting ── */
-  function oauthStart({ perms, connId = null, bindTo = "", loginHint = "" }) {
+  function oauthStart({ perms, connId = null, bindTo = "", loginHint = "", pick = false }) {
     if (!google.configured) throw new ApiError("permanent", "Google isn't set up on this server yet: it needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and a public address (see Owner setup)");
     const want = [...new Set((perms || []).filter((p) => GOOGLE_PERMS[p]))];
     if (!want.length) throw new ApiError("permanent", "Choose at least one permission");
@@ -114,7 +117,7 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
     const state = randomBytes(24).toString("base64url");
     const { verifier, challenge } = pkce();
     pending.set(state, { perms: want, connId, verifier, bind: sha(bindTo), at: now() });
-    return google.authUrl({ perms: want, state, challenge, loginHint });
+    return google.authUrl({ perms: want, state, challenge, loginHint, pick });
   }
   async function oauthFinish({ state, code, error, bindTo = "" }) {
     const p = pending.get(String(state || ""));
@@ -196,6 +199,17 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
       };
       list.push(c);
       return c;
+    });
+  }
+  /** Re-seal every connection's tokens with the key in use (after TOKEN_KEY is added). → how many changed */
+  async function resealTokens() {
+    return update((list) => {
+      let n = 0;
+      for (const c of list) {
+        if (!c.tokens) continue;
+        try { const i = vault.openInfo(c.tokens); if (i.older || !i.sealed) { c.tokens = vault.seal(i.value); n += 1; } } catch { /* sealed with a key that's gone: Reconnect fixes it */ }
+      }
+      return n;
     });
   }
   async function edit(id, patch) {
@@ -297,5 +311,5 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   function stop() { clearInterval(timer); timer = null; }
 
   async function list() { return (await all()).map((c) => publicConnection(c, running)); }
-  return { list, get, apiFor, tokensOf, oauthStart, oauthFinish, createSynthetic, createSimplefinConn, edit, remove, runService, tick, start, stop, google, fakeFor, fakeFinFor };
+  return { list, get, apiFor, tokensOf, resealTokens, oauthStart, oauthFinish, createSynthetic, createSimplefinConn, edit, remove, runService, tick, start, stop, google, fakeFor, fakeFinFor };
 }

@@ -59,12 +59,13 @@ export class ApiError extends Error {
 export function createGoogle({ clientId = "", clientSecret = "", redirectUri = "", endpoints = GOOGLE_ENDPOINTS, fetchImpl = globalThis.fetch } = {}) {
   const configured = !!(clientId && clientSecret && redirectUri);
 
-  function authUrl({ perms, state, challenge, loginHint }) {
+  // pick: always show Google's account chooser (adding another account)
+  function authUrl({ perms, state, challenge, loginHint, pick = false }) {
     const scopes = [...IDENTITY, ...perms.map((p) => GOOGLE_PERMS[p]?.scope).filter(Boolean)];
     const u = new URL(endpoints.auth);
     u.search = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: scopes.join(" "),
-      access_type: "offline", prompt: "consent", include_granted_scopes: "true", state,
+      access_type: "offline", prompt: pick ? "select_account consent" : "consent", include_granted_scopes: "true", state,
       code_challenge: challenge, code_challenge_method: "S256", ...(loginHint ? { login_hint: loginHint } : {}),
     }).toString();
     return u.toString();

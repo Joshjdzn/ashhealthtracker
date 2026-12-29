@@ -130,7 +130,7 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
       if (path === "/api/connect/google/start" && method === "GET") {
         const perms = String(url.searchParams.get("perms") || "").split(",").filter(Boolean);
         try {
-          const to = conns.oauthStart({ perms, connId: url.searchParams.get("conn") || null, bindTo: sessionOf(req), loginHint: url.searchParams.get("hint") || "" });
+          const to = conns.oauthStart({ perms, connId: url.searchParams.get("conn") || null, bindTo: sessionOf(req), loginHint: url.searchParams.get("hint") || "", pick: url.searchParams.get("pick") === "1" });
           return redirect(res, to);
         } catch (e) { return redirect(res, `/#/connections?error=${encodeURIComponent(e.message)}`); }
       }

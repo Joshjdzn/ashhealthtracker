@@ -5,7 +5,7 @@
    in this page only. */
 import { esc, icon, header, empty } from "./kit.js";
 import { R, H, saveHQ } from "./registry.js";
-import { hqOf } from "./records.js";
+import { hqOf, ASK_MODELS } from "./records.js";
 
 // the same list the server uses (server/assistant.mjs AI_CATS), with what each sends
 const CATS = [
@@ -17,6 +17,13 @@ const CATS = [
   ["mail", "Email", "Only the subject, sender, date and short preview of matching email, marked as untrusted."],
 ];
 const chat = { turns: [], busy: false, error: null };
+const meta = { usage: null, at: 0, log: null, logNext: null, logLoading: false };
+function loadUsage(force = false) {
+  if (!force && meta.usage && Date.now() - meta.at < 30_000) return;
+  meta.at = Date.now();
+  H.api.askUsage().then((u) => { meta.usage = u; if (H.ctx().page === "ask") H.render(); }).catch(() => {});
+}
+const num = (n) => Number(n || 0).toLocaleString("en-US");
 
 function settingsCard(hq, open) {
   const ai = hq.ai;
@@ -26,10 +33,46 @@ function settingsCard(hq, open) {
       <p class="hs-l">Ash may see</p>
       <div class="ask-cats">${CATS.map(([k, l, d]) => `<label class="hq-check"><input type="checkbox" name="c_${k}"${ai.allow[k] ? " checked" : ""}> <span><b>${esc(l)}</b><em>${esc(d)}</em></span></label>`).join("")}</div>
       <p class="hint small">${icon("lock")} Never sent: journal entries, health logs, document files, and anything marked private. Ash can read and suggest; it can't change, send, delete or pay for anything.</p>
+      <p class="hs-l">Model and limits</p>
+      <div class="hq-fields ask-lim">
+        <label class="field wide"><span>Model</span><span class="inp"><select name="model">${ASK_MODELS.map((m) => `<option value="${m.id}"${(ai.model || ASK_MODELS[0].id) === m.id ? " selected" : ""}>${esc(m.label)}: ${esc(m.note)}</option>`).join("")}</select></span></label>
+        <label class="field"><span>Questions a day</span><span class="inp"><input name="daily" type="number" min="1" max="500" inputmode="numeric" value="${ai.limits.daily}"></span></label>
+        <label class="field"><span>Tokens a month</span><span class="inp"><input name="monthly" type="number" min="10000" max="50000000" step="10000" inputmode="numeric" value="${ai.limits.monthlyTokens}"></span></label>
+        <label class="field"><span>Look-ups per question</span><span class="inp"><select name="steps">${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}"${ai.limits.steps === n ? " selected" : ""}>${n}</option>`).join("")}</select></span></label>
+        <label class="field"><span>Longest answer</span><span class="inp"><select name="maxTokens">${[[1000, "Short"], [2000, "Medium"], [4000, "Long"], [8000, "Very long"]].map(([v, l]) => `<option value="${v}"${ai.limits.maxTokens === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
+      </div>
+      ${meta.usage ? `<p class="hint small ask-use">Today ${num(meta.usage.today.requests)} of ${num(ai.limits.daily)} questions · this month ${num(meta.usage.month.tokens)} of ${num(ai.limits.monthlyTokens)} tokens. Anthropic bills by tokens; your Anthropic Console shows the cost.${meta.usage.keySet ? "" : " <b>No API key yet</b> (Settings → Food lookup)."}</p>` : ""}
+      <label class="hq-check"><input type="checkbox" name="log"${ai.log !== false ? " checked" : ""}> <span><b>Keep a record of what was sent</b><em>For 30 days, encrypted on the server: each question, exactly what Ash looked up and sent, and the answer. Read it below.</em></span></label>
       <div class="formfoot"><button type="submit" class="btn primary">Save</button></div>
     </form>
   </details>`;
 }
+
+/** Each question's record: the question, every look-up exactly as it was sent, the answer and the tokens. */
+function sentLog() {
+  const head = `<summary><b>What was sent</b><span>${meta.log ? `${meta.log.length}${meta.logNext ? "+" : ""} in the last 30 days` : "Your last 30 days"}</span></summary>`;
+  if (!meta.log) return `<details class="card ask-set ask-sentlog" data-ask-log>${head}<p class="hint small">Opening…</p></details>`;
+  const when = (iso) => new Date(iso).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  return `<details class="card ask-set ask-sentlog" data-ask-log open>${head}
+    ${meta.log.length ? `<ol class="ask-rec">${meta.log.map((e) => `<li><details><summary><span class="ask-rq">${esc(e.question)}</span><em>${esc(when(e.at))} · ${esc(ASK_MODELS.find((m) => m.id === e.model)?.label || e.model)} · ${num((e.tokens?.input || 0) + (e.tokens?.output || 0))} tokens${e.calls?.length ? ` · ${e.calls.length} look-up${e.calls.length === 1 ? "" : "s"}` : " · nothing from your records"}</em></summary>
+      ${(e.calls || []).map((c) => `<div class="ask-call"><b>${esc(c.tool)}</b> <span>${esc(c.sent === "nothing" ? "nothing sent" : c.sent)}</span><pre>${esc(c.result)}</pre></div>`).join("")}
+      <p class="ask-ra"><b>Answer:</b> ${esc(e.answer || "(none)")}</p></details></li>`).join("")}</ol>` : `<p class="hint small">Nothing yet. Each question you ask is recorded here${hqOf(H.state()).ai.log === false ? " once the record is switched on above" : ""}.</p>`}
+    <div class="formfoot">${meta.logNext ? `<button type="button" class="btn ghost" data-act="ask-log-more">Older</button>` : ""}${meta.log.length ? `<button type="button" class="btn ghost danger" data-act="ask-log-clear">Clear the record</button>` : ""}</div>
+  </details>`;
+}
+function loadLog(more = false) {
+  if (meta.logLoading) return;
+  meta.logLoading = true;
+  H.api.askLog(more ? meta.logNext : null).then((r) => { meta.log = more ? [...(meta.log || []), ...r.entries] : r.entries; meta.logNext = r.next; })
+    .catch(() => { meta.log = meta.log || []; }).finally(() => { meta.logLoading = false; if (H.ctx().page === "ask") H.render(); });
+}
+R.acts["ask-log-more"] = () => { loadLog(true); return false; };
+R.acts["ask-log-clear"] = () => {
+  if (!confirm("Clear the record of what Ask Ash sent? This can't be undone.")) return false;
+  H.api.askLogClear().then(() => { meta.log = []; meta.logNext = null; H.render(); H.toast("Cleared"); }).catch((e) => H.toast(e.message));
+  return false;
+};
+document.addEventListener("toggle", (e) => { if (e.target.matches?.("[data-ask-log]") && e.target.open && !meta.log) loadLog(); }, true);
 
 R.pages.ask = {
   title: "Ask Ash",
@@ -49,14 +92,17 @@ R.pages.ask = {
         <form class="ask-in" data-form="ask"><span class="inp"><input name="q" placeholder="Ask about your tasks, calendar, money, trips…" autocomplete="off" maxlength="1000"${chat.busy ? " disabled" : ""}></span><button type="submit" class="btn primary"${chat.busy ? " disabled" : ""}>${icon("send")}<span>Ask</span></button></form>
         ${chat.turns.length ? `<button type="button" class="linkbtn ask-clear" data-act="ask-clear">Start over</button>` : ""}
       </section>
-      ${settingsCard(hq, false)}`;
+      ${settingsCard(hq, false)}
+      ${sentLog()}`;
   },
-  mount: (view) => { if (!chat.busy) view.querySelector('.ask-in input')?.focus({ preventScroll: true }); const log = view.querySelector(".ask-log"); if (log) log.lastElementChild?.scrollIntoView({ block: "nearest" }); },
+  mount: (view) => { loadUsage(); if (!chat.busy) view.querySelector('.ask-in input')?.focus({ preventScroll: true }); const log = view.querySelector(".ask-log"); if (log) log.lastElementChild?.scrollIntoView({ block: "nearest" }); },
 };
 R.forms["ask-set"] = (f) => {
   const hq = hqOf(H.state());
   const allow = Object.fromEntries(CATS.filter(([k]) => f.elements[`c_${k}`]?.checked).map(([k]) => [k, true]));
-  saveHQ({ ...hq, ai: { ...hq.ai, on: f.elements.on.checked, allow } });
+  const n = (k, d) => (f.elements[k] ? Number(f.elements[k].value) || d : d);
+  saveHQ({ ...hq, ai: { ...hq.ai, on: f.elements.on.checked, allow, ...(f.elements.model ? { model: f.elements.model.value } : {}), log: f.elements.log ? f.elements.log.checked : hq.ai.log,
+    limits: { daily: n("daily", hq.ai.limits.daily), monthlyTokens: n("monthly", hq.ai.limits.monthlyTokens), steps: n("steps", hq.ai.limits.steps), maxTokens: n("maxTokens", hq.ai.limits.maxTokens) } } });
   H.toast(f.elements.on.checked ? "Saved. Ash only sees what's ticked." : "Ash is off: nothing is sent.");
 };
 function send(q) {
@@ -65,6 +111,7 @@ function send(q) {
   chat.busy = true; chat.error = null; H.render();
   H.api.ask(chat.turns.map((t) => ({ role: t.role, text: t.text }))).then((r) => {
     chat.turns.push({ role: "assistant", text: r.answer || "I couldn't find an answer.", proposals: r.proposals || [], sent: r.sent || [] });
+    meta.log = null; loadUsage(true);
   }).catch((e) => { chat.error = e.message; chat.turns.pop(); }).finally(() => { chat.busy = false; if (H.ctx().page === "ask") H.render(); });
 }
 R.forms.ask = (f) => { const q = f.elements.q.value.trim(); f.elements.q.value = ""; send(q); };

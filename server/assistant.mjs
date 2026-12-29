@@ -11,11 +11,21 @@
    summaries rather than whole records, and marks text that came from
    outside (email) as untrusted. Claude has no tool that changes, sends,
    deletes or pays; it can only *propose* a task or an event, which appears
-   as a button you may press. Conversations aren't stored on the server.
-   The API key is the one in Settings → Food lookup (or ANTHROPIC_API_KEY). */
+   as a button you may press. The API key is the one in Settings → Food
+   lookup (or ANTHROPIC_API_KEY).
+
+   Limits, on the server: tool steps and answer length per question,
+   questions per day and tokens per month (Ask Ash → Limits). Usage is
+   counted from what Anthropic reports for each call.
+
+   What was sent: each question's record (the question, every tool's
+   result exactly as sent, the answer and the tokens) is kept for 30 days in
+   the sealed "ailog" collection, so you can read what left the server. You
+   can switch the record off or clear it. */
 
 import { cleanHQ, hqOf } from "../js/hq/records.js";
-import { DEFAULT_MODEL } from "./ai.mjs";
+import { ASK_MODELS } from "../js/hq/records.js";
+import { randomBytes } from "node:crypto";
 import { taskBuckets, eventsBetween } from "../js/hq/time.js";
 import { cashFlow, monthStart, monthEnd } from "../js/hq/wealth.js";
 import { addDays, fromMin } from "../js/hq/recur.js";
@@ -30,7 +40,7 @@ export const AI_CATS = {
 };
 export const NEVER = "Journal entries, health logs, document files and anything marked private are never sent.";
 
-const MAX_STEPS = 6;
+const LOG_DAYS = 30;
 const KNOWN = new Set(["find_records", "tasks", "calendar", "goals", "spending", "trips", "search_email", "propose_task", "propose_event"]);
 const clip = (s, n = 160) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const okRec = (r) => r && !r.archived && !r.private;
@@ -62,7 +72,36 @@ function toolsFor(allow) {
   return t;
 }
 
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 export function createAssistant({ store, keyFor, clientFactory = null, now = () => Date.now() }) {
+  /** Questions and tokens per day and month (meta "aiusage": counts only, no content). */
+  async function usage() {
+    const u = (await store.getMeta("aiusage")) || { days: {}, months: {} };
+    const k = dayKey(now());
+    return { raw: u, today: u.days?.[k] || { requests: 0, tokens: 0 }, month: u.months?.[k.slice(0, 7)] || { requests: 0, tokens: 0 } };
+  }
+  async function count(tokens) {
+    const u = (await store.getMeta("aiusage")) || { days: {}, months: {} };
+    const k = dayKey(now()), m = k.slice(0, 7);
+    u.days ||= {}; u.months ||= {};
+    u.days[k] = { requests: (u.days[k]?.requests || 0) + 1, tokens: (u.days[k]?.tokens || 0) + tokens };
+    u.months[m] = { requests: (u.months[m]?.requests || 0) + 1, tokens: (u.months[m]?.tokens || 0) + tokens };
+    for (const d of Object.keys(u.days).sort().slice(0, -62)) delete u.days[d];
+    for (const x of Object.keys(u.months).sort().slice(0, -13)) delete u.months[x];
+    await store.setMeta("aiusage", u);
+  }
+  async function writeLog(entry) {
+    const at = new Date(now()).toISOString();
+    await store.extPut("ailog", [{ id: `a${Date.parse(at)}${randomBytes(3).toString("hex")}`, sort: at, tags: [entry.refused ? "refused" : "answered"], search: entry.question, data: { at, ...entry } }]);
+    const old = await store.extIds("ailog", { until: new Date(now() - LOG_DAYS * 86400000).toISOString() });
+    if (old.length) await store.extDelete("ailog", old.map((x) => x.id));
+  }
+  async function log({ cursor, limit = 20 } = {}) {
+    const r = await store.extList("ailog", { cursor, limit: Math.min(50, limit) });
+    return { entries: r.rows.map((x) => x.data), next: r.next };
+  }
+  async function clearLog() { const ids = await store.extIds("ailog"); if (ids.length) await store.extDelete("ailog", ids.map((x) => x.id)); return ids.length; }
   async function settings() {
     const hq = cleanHQ((await store.getMeta("hq")) || {});
     return { hq, ai: hq.ai, cur: hq.wealth.currency };
@@ -139,6 +178,11 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     const key = await keyFor();
     if (!key && !clientFactory) throw Object.assign(new Error("Ash AI needs an Anthropic API key: add one in Settings → Food lookup."), { status: 400 });
     const allow = Object.fromEntries(Object.keys(AI_CATS).map((k) => [k, ai.allow?.[k] === true]));
+    const lim = ai.limits || { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 };
+    const u = await usage();
+    if (u.today.requests >= lim.daily) throw Object.assign(new Error(`Today's limit of ${lim.daily} questions is reached. It resets at midnight, or raise it in Ask Ash → Limits.`), { status: 429 });
+    if (u.month.tokens >= lim.monthlyTokens) throw Object.assign(new Error(`This month's limit of ${lim.monthlyTokens.toLocaleString("en-US")} tokens is reached. Raise it in Ask Ash → Limits.`), { status: 429 });
+    const model = ASK_MODELS.some((m) => m.id === ai.model) || ai.model === "claude-sonnet-5-5" ? ai.model : ASK_MODELS[0].id;
     const d = new Date(now());
     const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const history = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: clip(m.text, 4000) })).filter((m) => m.content);
@@ -149,11 +193,19 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     const tools = toolsFor(allow);
     const system = SYSTEM.replace("{TODAY}", today).replace("{CUR}", cur);
     const msgs = history.map((m) => ({ ...m }));
-    const sent = [], proposals = [];
-    for (let step = 0; step < MAX_STEPS; step++) {
+    const sent = [], proposals = [], calls = [];
+    let tokens = 0, input = 0, output = 0;
+    const question = history.at(-1).content;
+    // every way out of the loop counts the question and (unless switched off) records what was sent
+    const finish = async (out) => {
+      await count(tokens);
+      if (ai.log !== false) await writeLog({ question, model, answer: clip(out.answer, 4000), calls, sent: out.sent, tokens: { input, output }, refused: !!out.refused, proposals: out.proposals.length });
+      return { ...out, model, tokens: { input, output } };
+    };
+    for (let step = 0; step < lim.steps; step++) {
       let res;
       try {
-        res = await client.messages.create({ model: ai.model || DEFAULT_MODEL, max_tokens: 4000, system, tools, messages: msgs });
+        res = await client.messages.create({ model, max_tokens: lim.maxTokens, system, tools, messages: msgs });
       } catch (e) {
         if (sdk && e instanceof sdk.AuthenticationError) throw Object.assign(new Error("Anthropic refused the API key (Settings → Food lookup)"), { status: 400 });
         if (sdk && e instanceof sdk.RateLimitError) throw Object.assign(new Error("Anthropic's rate limit was reached; try again in a minute"), { status: 429 });
@@ -161,10 +213,11 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
         if (sdk && e instanceof sdk.APIError) throw Object.assign(new Error(`Anthropic returned an error (${e.status ?? "unknown"})`), { status: 502 });
         throw e;
       }
+      input += res.usage?.input_tokens || 0; output += res.usage?.output_tokens || 0; tokens = input + output;
       const text = (res.content || []).filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-      if (res.stop_reason === "refusal") return { answer: text || "I can't help with that one.", proposals, sent, refused: true };
+      if (res.stop_reason === "refusal") return finish({ answer: text || "I can't help with that one.", proposals, sent, refused: true });
       const uses = (res.content || []).filter((b) => b.type === "tool_use");
-      if (res.stop_reason !== "tool_use" || !uses.length) return { answer: text || (res.stop_reason === "max_tokens" ? "That answer ran too long; try a narrower question." : ""), proposals, sent };
+      if (res.stop_reason !== "tool_use" || !uses.length) return finish({ answer: text || (res.stop_reason === "max_tokens" ? "That answer ran too long; try a narrower question." : ""), proposals, sent });
       msgs.push({ role: "assistant", content: res.content });
       const results = [];
       for (const u of uses) {
@@ -172,12 +225,13 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
         const valid = (tools.some((t) => t.name === u.name) || KNOWN.has(u.name)) && u.input && typeof u.input === "object";
         const r = valid ? await run(u.name, u.input, { allow, today, cur, proposals }) : { content: JSON.stringify({ error: "Unknown or malformed tool call" }), sent: "nothing" };
         if (r.sent !== "nothing") sent.push(r.sent);
+        calls.push({ tool: String(u.name).slice(0, 40), input: clip(JSON.stringify(u.input || {}), 300), sent: r.sent, result: String(r.content).slice(0, 6000) }); // exactly what was returned to Claude
         results.push({ type: "tool_result", tool_use_id: u.id, content: r.content });
       }
       msgs.push({ role: "user", content: results });
     }
-    return { answer: "That needed more steps than I allow myself. Try asking something narrower.", proposals, sent };
+    return finish({ answer: "That needed more steps than the limit allows (Ask Ash → Limits). Try asking something narrower.", proposals, sent });
   }
-  return { ask, settings };
+  return { ask, settings, usage, log, clearLog };
 }
 export { hqOf };

@@ -69,6 +69,7 @@ const app = await createApp({
   },
   // Seals provider tokens, calendar addresses and documents. Set it on Railway (any long random text).
   tokenKey: env.TOKEN_KEY || "",
+  secretSource: env.SESSION_SECRET ? "env" : "database", // where the fallback encryption key comes from (Settings → Security)
   foodEnv: {
     usdaKey: env.USDA_API_KEY,
     anthropicKey: env.ANTHROPIC_API_KEY,

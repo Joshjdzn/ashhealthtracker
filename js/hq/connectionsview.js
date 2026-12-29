@@ -25,7 +25,7 @@ async function load(force = false) {
 export const connectionsCache = c;
 export const loadConnections = load;
 
-const STATUS = { ok: ["Working", "ok"], waiting: ["Waiting for first sync", "calm"], rate: ["Paused: Google asked to slow down", "warn"], error: ["Failing", "bad"], auth: ["Reconnect needed", "bad"], permission: ["Needs a permission", "warn"], off: ["Not allowed", "calm"] };
+const STATUS = { ok: ["Working", "ok"], setup: ["Needs a setup step", "warn"], waiting: ["Waiting for first sync", "calm"], rate: ["Paused: Google asked to slow down", "warn"], error: ["Failing", "bad"], auth: ["Reconnect needed", "bad"], permission: ["Needs a permission", "warn"], off: ["Not allowed", "calm"] };
 const PERM_ORDER = ["mail.read", "mail.modify", "mail.send", "cal.read", "cal.write"];
 
 function serviceRow(conn, s, name) {

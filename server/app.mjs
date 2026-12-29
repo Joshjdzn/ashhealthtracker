@@ -97,6 +97,9 @@ import { runRules, RULES } from "./notify-rules.mjs";
 import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
 import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
+import { ASK_MODELS } from "../js/hq/records.js";
+import { sealExt, SEALED_COLLS } from "./sealext.mjs";
+import { createRekey } from "./rekey.mjs";
 import { createConnections } from "./connections.mjs";
 import { createMailStore } from "./mailstore.mjs";
 import { createGmail } from "./gmail.mjs";
@@ -166,7 +169,7 @@ const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
-  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", connSchedule = true, connAdapters = {}, assistantClient = null,
+  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -216,7 +219,11 @@ export async function createApp({
   if (backupSchedule) backups.start();
 
   // Calendar subscriptions (read-only ICS addresses, kept on the server): refreshed every few hours.
-  const vault = createVault({ tokenKey, secret: secret || randomBytes(32).toString("hex") }); // no secret only in tests: a key for this process
+  const vault = createVault({ tokenKey, secret: secret || randomBytes(32).toString("hex"), secretSource }); // no secret only in tests: a key for this process
+  // synced email, drafts and logs are sealed in the storage layer from here on (sealext.mjs)
+  if (!store.extRaw) sealExt(store, vault);
+  const canary = await vault.checkCanary(store);
+  if (canary.state === "changed") console.error("[vault] The encryption key changed: data sealed with the previous key can't be opened. See Settings → Security.");
   const feeds = createFeeds({ store, vault, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
   if (feedSchedule) feeds.start();
 
@@ -242,6 +249,20 @@ export async function createApp({
   };
   conns = createConnections({ onSynced: ({ service }) => { if (service === "mail") rules.onMail().catch((e) => console.error("[rules]", e.message)); }, store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
   if (connSchedule) conns.start();
+  // whatever is still sealed with the older key (or not sealed yet) moves to the key in use, in the background
+  const rekey = createRekey({ store, vault, mail, conns, feeds });
+  /** What's protected how, and the key's state: never a key, a token or a secret address. */
+  async function securityStatus() {
+    const st = await rekey.status();
+    const c = await vault.checkCanary(store);
+    return {
+      key: { source: vault.source === "TOKEN_KEY" ? "TOKEN_KEY" : secretSource === "env" ? "SESSION_SECRET" : "database", dedicated: vault.source === "TOKEN_KEY", outsideDb: vault.keyOutsideDb, id: vault.keyId, state: c.state, since: c.since || null, older: vault.hasOlder },
+      migration: { pending: st.pending, detail: { connections: st.connections, feeds: st.feeds, documents: st.documents, rows: st.rows }, unreadable: st.unreadable + (store.sealHealth?.unreadable || 0), checkedAt: st.at, running: rekey.running() },
+      sealed: SEALED_COLLS,
+      documents: { count: (await store.listBlobs()).length, missing: (await docs.missing()).length },
+    };
+  }
+  if (connSchedule) setTimeout(() => rekey.run().catch((e) => console.error("[vault] re-sealing failed:", e.message)), 8_000).unref?.();
   const googleInfo = () => ({
     google: {
       configured: conns.google.configured, redirectUri: googleCfg.redirectUri || null,
@@ -465,7 +486,7 @@ export async function createApp({
       // Cross-site pages can't send a JSON body without a preflight this
       // server never approves, so requiring JSON on writes stops CSRF.
       // A document upload is raw bytes instead, so it carries a custom header: that also needs a preflight.
-      const upload = path === "/api/docs/file" && method === "POST" && req.headers["x-ash-upload"] === "1" && /^application\/octet-stream\b/.test(req.headers["content-type"] || "");
+      const upload = (path === "/api/docs/file" || path === "/api/docs/archive") && method === "POST" && req.headers["x-ash-upload"] === "1" && /^application\/octet-stream\b/.test(req.headers["content-type"] || "");
       if ((method === "POST" || method === "PUT" || method === "PATCH") && !upload && !/^application\/json\b/.test(req.headers["content-type"] || "")) {
         return json(res, 415, { error: "Send application/json" });
       }
@@ -565,6 +586,15 @@ export async function createApp({
         return json(res, 200, await assistant.ask((await readJson(req))?.messages));
       } catch (e) { return json(res, e.status || 500, { error: e.message || "Ash AI couldn't answer" }); }
     }
+    if (path === "/api/ask/usage" && method === "GET") {
+      const u = await assistant.usage();
+      return json(res, 200, { today: u.today, month: u.month, models: ASK_MODELS, keySet: !!foodKeys().anthropicKey });
+    }
+    if (path === "/api/ask/log" && method === "GET") {
+      const u = new URL(req.url, "http://x");
+      return json(res, 200, await assistant.log({ cursor: u.searchParams.get("cursor") || undefined }));
+    }
+    if (path === "/api/ask/log" && method === "DELETE") return json(res, 200, { ok: true, removed: await assistant.clearLog() });
     if (path === "/api/search" && method === "GET") {
       const u = new URL(req.url, "http://x");
       const q = (u.searchParams.get("q") || "").slice(0, 200), scope = u.searchParams.get("scope") || "all", cursor = u.searchParams.get("cursor") || undefined;
@@ -577,6 +607,57 @@ export async function createApp({
       const u = new URL(req.url, "http://x");
       const r = await docs.put(await readBytes(req), { name: u.searchParams.get("name") || "", identity: u.searchParams.get("identity") === "1" });
       return r.error ? json(res, r.status, { error: r.error }) : json(res, 200, { ok: true, file: r.info });
+    }
+    if (path === "/api/docs/archive" && method === "GET") {
+      // every document file, decrypted, in one .zip you keep somewhere private (identity documents only if asked)
+      const u = new URL(req.url, "http://x");
+      const a = await docs.archive({ identity: u.searchParams.get("identity") === "1" });
+      res.writeHead(200, { ...HEADERS, "content-type": "application/zip", "content-disposition": `attachment; filename="ash-hq-documents-${new Date().toISOString().slice(0, 10)}.zip"`, "content-length": String(a.zip.length), "cache-control": "no-store", "x-ash-files": String(a.count), "x-ash-skipped": String(a.skipped) });
+      return res.end(a.zip);
+    }
+    if (path === "/api/docs/archive" && method === "POST") {
+      try { return json(res, 200, { ok: true, ...(await docs.restore(await readBytes(req, 400 * 1024 * 1024))) }); }
+      catch (e) { return json(res, e.status || 400, { error: e.message || "That archive couldn't be restored" }); }
+    }
+    if (path === "/api/docs/missing" && method === "GET") return json(res, 200, { missing: await docs.missing() });
+    if (path === "/api/activate" && method === "GET") {
+      // the real state of every setup step, and each connection's health: values to copy, never secrets
+      const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0] || (req.socket.encrypted ? "https" : "http");
+      const here = `${proto}://${req.headers["x-forwarded-host"] || req.headers.host}`;
+      const origin = googleCfg.redirectUri ? new URL(googleCfg.redirectUri).origin : here;
+      const hq = cleanHQ((await store.getMeta("hq")) || {});
+      const list = await conns.list();
+      const events = await store.listItems("event");
+      const txns = await store.listItems("txn"), accts = await store.listItems("account");
+      const health = [];
+      for (const c of list) {
+        const counts = {};
+        if (c.services.mail) { counts.threads = await store.extCount("mthr", { tags: [`acct:${c.id}`] }); counts.messages = await store.extCount("mmsg", { tags: [`acct:${c.id}`] }); }
+        if (c.services.calendar) counts.events = events.filter((e) => String(e.gcal || "").startsWith(`${c.id}|`)).length;
+        if (c.services.finance) { counts.accounts = accts.filter((a) => String(a.extId || "").startsWith(`sf:${c.id}|`)).length; counts.txns = txns.filter((t) => t.importId === `sf:${c.id}`).length; }
+        const raw = await conns.get(c.id);
+        health.push({ id: c.id, counts, calendars: (raw?.services?.calendar?.cp?.cals || []).length, recovered: raw?.services?.mail?.cp?.recovered || null });
+      }
+      const rulesList = await store.listItems("autorule");
+      const sec = await securityStatus();
+      return json(res, 200, {
+        key: sec.key, migration: { pending: sec.migration.pending },
+        google: { ...googleInfo().google, callback: `${origin}/api/connect/google/callback`, origin, here },
+        connections: list, health,
+        finance: { imports: hq.wealth.imports.length, txns: txns.length, accounts: accts.length, holdings: (await store.listItems("holding")).length, business: accts.filter((a) => a.scope === "business").length },
+        ai: { on: hq.ai.on, keySet: !!foodKeys().anthropicKey, allowed: Object.keys(hq.ai.allow || {}).length },
+        rules: { total: rulesList.length, on: rulesList.filter((x) => x.on).length },
+        feeds: (await feeds.list()).length,
+      });
+    }
+    if (path === "/api/security" && method === "GET") return json(res, 200, await securityStatus());
+    if (path === "/api/security/rekey" && method === "POST") return json(res, 200, { ok: true, ...(await rekey.run()) });
+    if (path === "/api/security/reset-key" && method === "POST") {
+      // after a lost key, start again with the one in use: nothing is deleted; what the old key sealed stays unreadable
+      const b = await readJson(req);
+      if (b?.confirm !== "start-fresh") return json(res, 400, { error: "This needs confirming" });
+      await vault.resetCanary(store);
+      return json(res, 200, { ok: true });
     }
     const dfm = path.match(/^\/api\/docs\/file\/(f[0-9a-f]{16})$/);
     if (dfm) {
@@ -1045,6 +1126,8 @@ export async function createApp({
   server.backups = backups;
   server.notifier = notifier;
   server.conns = conns; // tests reach the stand-in accounts through this
+  server.rekey = rekey;
+  server.vault = vault;
   server.checkNotifications = checkNotifications;
   return server;
 }

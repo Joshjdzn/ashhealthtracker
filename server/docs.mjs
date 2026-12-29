@@ -13,7 +13,8 @@
      the server has its own TOKEN_KEY (not the session-secret fallback), and
      are never part of the off-site copy or any export.
    - The files are not in the JSON backups or exports (the list of documents
-     is): Railway's database backups hold them. Keep the originals.
+     is). The documents archive (archive() and restore() below) is how the
+     files themselves are backed up and brought back.
    - Document contents are never read, indexed or sent anywhere. */
 
 import { createHash, randomBytes } from "node:crypto";
@@ -67,7 +68,7 @@ export function createDocs({ store, vault }) {
     const clean = kind.mime === "image/jpeg" ? stripJpegMeta(bytes) : bytes;
     if (!clean) return { error: "That JPEG couldn't be read. Try saving it again, or as a PDF", status: 400 };
     const sha = createHash("sha256").update(clean).digest("hex");
-    const info = { id: `f${randomBytes(8).toString("hex")}`, name: safeName(name, kind.ext), mime: kind.mime, size: clean.length, sha, identity: !!identity, createdAt: new Date().toISOString() };
+    const info = { id: `f${randomBytes(8).toString("hex")}`, name: safeName(name, kind.ext), mime: kind.mime, size: clean.length, sha, identity: !!identity, createdAt: new Date().toISOString(), k: vault.keyId }; // k: which key sealed it (not the key)
     await store.putBlob(info, vault.sealBytes(clean));
     return { info };
   }
@@ -80,7 +81,69 @@ export function createDocs({ store, vault }) {
     return { info: row.info, data };
   }
   const remove = (id) => (/^f[0-9a-f]{16}$/.test(String(id)) ? store.deleteBlob(id) : null);
-  return { put, get, remove };
+
+  /**
+   * Every document file in one .zip, decrypted, with a manifest that links each file to its record
+   * (ash-documents.json). Identity documents only when asked. → { zip, count, skipped, unreadable }
+   */
+  async function archive({ identity = false } = {}) {
+    const recs = new Map((await store.listItems("doc")).filter((d) => d.file).map((d) => [d.file, d]));
+    const files = [], manifest = [];
+    let skipped = 0, unreadable = 0;
+    const used = new Set();
+    for (const info of await store.listBlobs()) {
+      if (info.identity && !identity) { skipped += 1; continue; }
+      let f;
+      try { f = await get(info.id); } catch { unreadable += 1; continue; }
+      if (!f) continue;
+      let name = `files/${info.name}`;
+      if (used.has(name)) name = `files/${info.id}-${info.name}`;
+      used.add(name);
+      files.push({ name, data: f.data, date: info.createdAt });
+      const rec = recs.get(info.id);
+      manifest.push({ file: info.id, path: name, name: info.name, mime: info.mime, size: info.size, sha: info.sha, identity: !!info.identity, createdAt: info.createdAt, doc: rec ? { id: rec.id, title: rec.title } : null });
+    }
+    files.unshift({ name: "ash-documents.json", data: Buffer.from(JSON.stringify({ kind: "ash-hq-documents", version: 1, made: new Date().toISOString(), files: manifest }, null, 2)) });
+    files.splice(1, 0, { name: "README.txt", data: Buffer.from("Your Ash HQ document files, as you uploaded them (JPEG location data was removed).\nTo put them back after a restore: Ash HQ → Documents → Restore files, and choose this .zip.\nThese files aren't encrypted: keep this archive somewhere private.\n") });
+    const { writeZip } = await import("./ziparchive.mjs");
+    return { zip: writeZip(files), count: manifest.length, skipped, unreadable };
+  }
+  /**
+   * Bring files back from a documents archive: each is checked against its recorded SHA-256, encrypted with
+   * the key in use and stored under its original id, so restored records find it. Files already here are kept.
+   */
+  async function restore(zipBytes) {
+    const { readZip } = await import("./ziparchive.mjs");
+    const entries = readZip(zipBytes, { maxEntry: MAX_DOC_BYTES });
+    const man = entries.find((e) => e.name === "ash-documents.json");
+    if (!man) throw Object.assign(new Error("That isn't an Ash HQ documents archive (it has no ash-documents.json)"), { status: 400 });
+    let m;
+    try { m = JSON.parse(man.data.toString("utf8")); } catch { throw Object.assign(new Error("The archive's list of files can't be read"), { status: 400 }); }
+    if (m?.kind !== "ash-hq-documents" || !Array.isArray(m.files)) throw Object.assign(new Error("That isn't an Ash HQ documents archive"), { status: 400 });
+    const byPath = new Map(entries.map((e) => [e.name, e.data]));
+    const have = new Set((await store.listBlobs()).map((b) => b.id));
+    const out = { restored: 0, present: 0, failed: [], identityRefused: 0 };
+    for (const f of m.files.slice(0, MAX_DOCS)) {
+      if (!/^f[0-9a-f]{16}$/.test(f.file || "")) { out.failed.push({ name: String(f.name || "?").slice(0, 80), why: "not a document id" }); continue; }
+      if (have.has(f.file)) { out.present += 1; continue; }
+      const data = byPath.get(f.path);
+      if (!data) { out.failed.push({ name: f.name, why: "missing from the archive" }); continue; }
+      const kind = sniff(data);
+      if (!kind) { out.failed.push({ name: f.name, why: "not a PDF or image" }); continue; }
+      const sha = createHash("sha256").update(data).digest("hex");
+      if (sha !== f.sha) { out.failed.push({ name: f.name, why: "changed since it was archived" }); continue; }
+      if (f.identity && vault.source !== "TOKEN_KEY") { out.identityRefused += 1; continue; }
+      await store.putBlob({ id: f.file, name: safeName(f.name, kind.ext), mime: kind.mime, size: data.length, sha, identity: !!f.identity, createdAt: f.createdAt || new Date().toISOString(), restoredAt: new Date().toISOString(), k: vault.keyId }, vault.sealBytes(data));
+      out.restored += 1;
+    }
+    return out;
+  }
+  /** Which records point at a file that isn't here (after restoring a backup without its files). */
+  async function missing() {
+    const have = new Set((await store.listBlobs()).map((b) => b.id));
+    return (await store.listItems("doc")).filter((d) => d.file && !have.has(d.file)).map((d) => ({ id: d.id, title: d.title, fileName: d.fileName || null }));
+  }
+  return { put, get, remove, archive, restore, missing };
 }
 
 /** Headers for sending a stored file: a download, or (images only) shown in a sandbox. */
