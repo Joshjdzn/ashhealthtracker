@@ -234,7 +234,7 @@ export const LAYOUTS = {
     { f: "target", label: "Target (amounts and minutes)" }, { f: "unit", label: "Unit" },
     { f: "freq", label: "How often", opts: [["daily", "Every day"], ["weekdays", "On chosen days"], ["perWeek", "Times a week"], ["perMonth", "Times a month"]] },
     { f: "times", label: "Times (a week or month)" },
-    { f: "days", label: "Days (0 = Sun … 6 = Sat), one per line", type: "strings", rows: 2 },
+    { f: "days", label: "Which days (for “on chosen days”)", type: "weekdays" },
     { f: "optional", label: "Optional — never counts against you" }, { f: "paused", label: "Paused" },
     { f: "notes", label: "Notes", rows: 2 },
   ],

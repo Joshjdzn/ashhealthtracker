@@ -188,6 +188,10 @@ function fieldHtml(f, L, value, kind) {
       return wrap(`<span class="inp ta"><textarea name="${fname(L)}" rows="${L.rows || 4}" data-lines="${key}"${ph || ' placeholder="One per line — start a line with x to mark it done"'}>${esc(text)}</textarea></span>`);
     }
     case "recur": return recurField(L, value);
+    case "weekdays": { // chosen days of the week, stored as strings "0"–"6"
+      const on = new Set((Array.isArray(value) ? value : []).map(String));
+      return `<div class="field wide"><span>${esc(label)}</span><div class="r-days" style="display:flex">${WD.map((d, i) => `<label class="dchip"><input type="checkbox" name="${fname(L)}" value="${i}" data-multi${on.has(String(i)) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div>${hint}</div>`;
+    }
     default: return wrap(`<span class="inp"><input name="${fname(L)}" value="${esc(val)}"${L.max ? ` maxlength="${L.max}"` : ""}${ph}${req}${L.focus ? " data-focus" : ""}></span>`);
   }
 }
@@ -225,6 +229,7 @@ export function readRecordForm(form, prev = {}) {
     if (seen.has(key)) continue;
     seen.add(key);
     const f = def.fields[key] || {};
+    if (el.dataset.multi != null) { out[key] = [...form.querySelectorAll(`input[name="${el.name}"]:checked`)].map((x) => x.value); continue; }
     if (el.type === "checkbox") { out[key] = el.checked; continue; }
     const raw = el.value;
     if (el.dataset.lines) {

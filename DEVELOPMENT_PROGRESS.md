@@ -17,7 +17,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Done. Dashboard (reading, mindfulness, journal days as a count, review queue, time-of-day reflection prompts), meditation timer with optional end tone that logs sessions, private journal (free/morning/evening, autosave without redraws, search, Markdown export, per-entry delete, editable questions), learning (topics, notes, spaced review session), decisions (open/review due/reviewed). |
 | 6 | Lifestyle: home care, maintenance, supplies, admin and renewals, travel, people and experiences | Done. Dashboard; home care by when or by area with done/skip (skips and optional/paused never count as missed) and a 30-day count; appliances with maintenance intervals, warranties and service history; supplies with a shopping list, stock levels and checklists (templates); admin renewals that roll forward when renewed (reminders only, no documents); travel with itinerary, reservations, packing from templates (travel days set the time-block template aside); people and experiences, never scored. |
 | 7 | Wealth: accounts, transactions with CSV import, budgets and bills, net worth, savings goals, scenarios | Done. Dashboard (calculated net worth with assets/liabilities/liquid and a month-end trend, this month's cash flow, bills, savings goals, stale balances, business metrics entered by hand); accounts with dated balance history and an honest "Not connected" bank status; transactions by month with filters, search and category totals; CSV import with column mapping, date-order and sign handling, preview, duplicate detection and whole-import undo; budgets that keep their history; bills with monthly commitments; savings goals from an account or contributions; scenarios that are plain arithmetic on your assumptions. |
-| 8 | Goals: goals, habits linked to existing data, milestones, achievements | Not started |
+| 8 | Goals: goals, habits linked to existing data, milestones, achievements | Done. Goals by status with progress from milestones, logged numbers or linked numbers (weight, reading, books, savings, net worth, focus), a time-elapsed mark shown as context, inline milestones and logging, completion with a reflection, and automatic revisions when a target changes. Habits counted from existing data or ticked/entered by hand, a 7-day strip that distinguishes done, not yet recorded and not asked for, weekly targets judged per week. Weekly review page (`#/review`) with the week's facts, your review, habits, milestones and next week. |
 | 9 | Intelligence: global calendar sources, search, notifications, daily briefing, weekly review, insights, business metrics | Not started |
 | 10 | Refinement passes, verification, `SPRINT_REPORT.md`, `ASH_HQ_SPRINT_01_REVIEW.zip` | Not started |
 
@@ -34,14 +34,14 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Dark theme only this sprint.** A light theme is deferred.
 
 ## Next action
-Goals department: goals with statuses, history (revisions) and milestones; habits that read existing data where linked (reading, workouts, meditation, journal) and are ticked by hand otherwise; achievements page stays. Then the weekly review page (`#/review`). Logic in `js/hq/goals.js` and `js/hq/bridge.js`.
+Intelligence: notifications for HQ kinds (discreet for private groups, snooze), settings sections for Ash HQ (profile name, departments on/off, calendar sources, privacy & off-site toggles, discreet notifications), daily briefing refinement, palette coverage check. Then refinement passes, docs (`SPRINT_REPORT.md`, `PROJECT_OVERVIEW.md`), screenshots and `ASH_HQ_SPRINT_01_REVIEW.zip`.
 
 Bank connections need the owner's decision (a paid aggregator and their consent), so none is set up.
 
 Live calendar subscriptions (an ICS URL fetched by the server) need the owner's go-ahead, since such URLs usually carry a private token. `.ics` file import works now.
 
 ## Tests
-`npm test` passes 326/326 (`test/hqwealth.test.js` covers Wealth and CSV import; `test/hqlifestyle.test.js` covers Lifestyle; `test/hqmind.test.js` Mind; `test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
+`npm test` passes 334/334 (`test/hqgoals.test.js` covers goals, habits and revisions; `test/hqwealth.test.js` covers Wealth and CSV import; `test/hqlifestyle.test.js` covers Lifestyle; `test/hqmind.test.js` Mind; `test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
 
 ## Known issues
 - Fixed in passing: the forecast "what if" and grocery forms used inline `onsubmit` handlers the CSP blocks, so Enter could reload the page. They now have no-op form handlers.

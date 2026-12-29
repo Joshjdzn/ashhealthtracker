@@ -41,8 +41,9 @@ export function saveRecord(kind, raw, { silent = false, quiet = false } = {}) {
   let rec = cleanRecord(kind, { ...raw, createdAt: prev?.createdAt || raw.createdAt });
   if (!rec) { H.toast(`That ${KINDS[kind].label.toLowerCase()} is missing something it needs.`); return null; }
   const s = H.state();
-  const others = (s.library?.[`${kind}s`] || []).filter((r) => r.id !== rec.id);
-  s.library = { ...s.library, [`${kind}s`]: [...others, rec] };
+  // an edited record keeps its place in its list; a new one goes on the end
+  const cur = s.library?.[`${kind}s`] || [];
+  s.library = { ...s.library, [`${kind}s`]: cur.some((r) => r.id === rec.id) ? cur.map((r) => (r.id === rec.id ? rec : r)) : [...cur, rec] };
   if (isDemo(rec)) { if (!quiet) H.render(); return rec; } // sample records are never sent
   // quiet: saved without redrawing the page (autosave while you type)
   if (quiet) H.api.putItem(kind, rec).catch((err) => H.toast(`Couldn't save: ${err.message}`));
