@@ -23,7 +23,11 @@ server/app.mjs             routes, auth, static files, items API (with version c
 server/backup.mjs          snapshots, export format, DATA_META / DATA_ITEMS lists
 server/notify*.mjs         notifier, Health rules, Ash HQ rules (notify-hq.mjs)
 server/calfeeds.mjs        read-only calendar subscriptions (sealed secret iCal addresses, SSRF-guarded)
-server/vault.mjs           AES-256-GCM sealing for tokens, access addresses and document files
+server/netguard.mjs        the guard for every request to a supplied address (public https only, no redirects)
+server/vault.mjs           AES-256-GCM sealing, key fingerprint, canary, keyed search tokens
+server/sealext.mjs         encryption at rest for email, drafts, receipts and logs, with token search
+server/rekey.mjs           moves sealed data to the key in use (after TOKEN_KEY is added)
+server/ziparchive.mjs      the .zip writer and reader behind the documents archive
 server/connections.mjs     outside accounts: OAuth, sealed tokens, per-service sync runner with backoff
 server/google.mjs          Google OAuth (PKCE, single-use state) and the API client
 server/gmail.mjs, mailstore.mjs   Gmail sync (windowed, then incremental), classification, actions
@@ -47,13 +51,15 @@ js/hq/gcalmap.js, schedule.js   Google ⇄ Ash HQ event mapping; availability, F
 js/hq/institutions.js, invest.js   bank and broker files; holdings, allocation, gains
 js/hq/rules.js, extract.js automation rules; orders and reservations read from email
 js/hq/actioncenter.js      everything waiting on you, from every department
+js/hq/activateview.js      Get connected: the ten setup steps with real states, and connection health
+js/hq/securityview.js      Privacy & security: the key, what protects what, document backup and restore
 js/hq/chart.js             the shared chart (gaps for missing data, scrub, compare, drill-down)
 js/hq/automation*.js       the Automation Center: statuses from real facts, and its page
 js/theme.js, theme-boot.js System / Dark / Light, applied before first paint
 css/theme.css              tokens (dark and light), components, departments, motion, phone layout
 scripts/light-theme.mjs    regenerates css/light-app.css (npm run light-theme)
 scripts/smoke.mjs          browser smoke test of every page (npm run smoke [-- --large | --connected])
-test/*.test.js             node:test suites (450 tests)
+test/*.test.js             node:test suites (473 tests)
 ```
 
 ## Data model
@@ -87,7 +93,25 @@ npm run smoke  # every page in a real browser; needs Playwright (npm i -D playwr
 On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly recommended) `TOKEN_KEY`; Google and other connections are in `OWNER_SETUP.md`. The branch `claude/trusting-bardeen-kysq1o` deploys on push.
 
 ## Status
-- Sprint 01 built every department. Sprint 02 added integrity, the Setup Center, calendar subscriptions, wealth intelligence, insights, the light theme and the Automation Center.
-- Sprint 03 (this archive) connects it to the outside, safely: Connections and the sync engine; Ash Inbox (Gmail); Google Calendar with invitations and Find a time; broker and bank files, a Portfolio and a SimpleFIN connector; the Action Center; automation rules; documents, purchases and travel from email; server-side search and Ask Ash. All outside services are tested against stand-ins; none has been connected to a real account in development.
 
-See `SPRINT_REPORT.md` for what shipped, `OWNER_SETUP.md` for what each integration needs, and `DEVELOPMENT_PROGRESS.md` for the running status.
+- **Sprint 01** built every department.
+- **Sprint 02** added integrity, the Setup Center, calendar subscriptions, wealth intelligence, insights, the light theme and the Automation Center.
+- **Sprint 03** connected it to the outside, safely:
+  - Connections and the sync engine;
+  - Ash Inbox (Gmail);
+  - Google Calendar with invitations and Find a time;
+  - broker and bank files, a Portfolio and a SimpleFIN connector;
+  - the Action Center and automation rules;
+  - documents, purchases and travel from email;
+  - server-side search and Ask Ash.
+- **Sprint 04** (production readiness, this archive) is done:
+  - integration correctness: Google identity, Gmail recovery, sending once, one date of a calendar series;
+  - a network guard for supplied addresses and a hardened SimpleFIN client;
+  - encryption at rest for email, drafts and logs, with keyed search;
+  - encryption key management and migration;
+  - a documents archive;
+  - Ask Ash limits and a record of what was sent;
+  - the guided **Get connected** page with connection health;
+  - first-use and phone refinements.
+- **Verification:** 473 tests pass. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
+- **More detail:** `docs/SPRINT_04_REPORT.md` (the sprint), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).

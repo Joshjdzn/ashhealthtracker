@@ -2,9 +2,58 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 03, "Connected personal operating system" (milestones M1–M10 below). Sprint 02 is done (its notes follow).
+- **Sprint:** 04, "Production readiness and real-world activation" (M1–M7 below). Sprint 03 is done; its notes follow.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 04 status
+
+| # | Milestone | Status |
+|---|---|---|
+| M1 | Integration correctness: Google identity, Gmail recovery, sending once, calendar | Done |
+| M2 | Financial connector readiness: network guard, SimpleFIN, provider research, imports | Done |
+| M3 | Privacy and recovery: encryption at rest, key management, documents archive, Ask Ash limits | Done |
+| M4 | Guided connection setup and health check (`#/activate`) | Done |
+| M5 | First-use experience | Done |
+| M6 | Visual and usability refinement | Done |
+| M7 | Verification, docs, review archive | Done |
+
+**Next action waits on the owner:** set `TOKEN_KEY`, create the Google OAuth client, and connect real accounts (`OWNER_SETUP.md`). Nothing has been verified against a real Google, SimpleFIN or Anthropic account.
+
+### Sprint 04: where things are
+- `server/connections.mjs`
+  - Google connections are bound to `subject` (Google's `sub`). A wrong-account reconnection is refused.
+  - `perms` follows the granted scope, at sign-in and at refresh.
+  - `resealTokens()` re-seals tokens with the key in use.
+  - Service status `setup` means a Google API needs switching on.
+- `server/gmail.mjs`: `recover()` runs when the history checkpoint expires. It is read-only until its listings finish, confirms each deletion, and reconciles labels from label listings.
+- `server/mailstore.mjs`: message rows carry `lv` and `l:<label>` tags. `index(acct)` reads ids and tags only. `db.mjs` adds `extIds` (no data).
+- `server/connectapi.mjs`
+  - `/api/mail/send`: one send per draft, with `send.state` set to `sending`, `failed` or `uncertain`, and an `msent` receipt.
+  - `/api/mail/send/check` and `/api/mail/send/resolve`.
+  - `/api/calendar/occurrence` for one date of a series.
+  - Calendar create takes a request `key`.
+- `server/gcal.mjs`: `updateOccurrence`/`skipOccurrence` through Google instances; the primary calendar's zone as fallback; `cp.zone` change → full re-read; ICS copies of connected events are deleted. `js/hq/gcalmap.js`: `ical`, `googleUids`, `icsUid`, and a weekday shift for repeats in another zone.
+- `server/netguard.mjs`: `isPrivateIp` (full IPv6), `checkPublicUrl`, `makeGuardedLookup`, `safeRequest`, `guardedFetch`. Both `calfeeds.mjs` and `simplefin.mjs` use it.
+- `server/simplefin.mjs`: `simplefinHosts()` (`*.simplefin.org` plus `SIMPLEFIN_HOSTS`); `checkSfUrl` for tokens and access addresses; custom currencies are never imported.
+- `server/vault.mjs`: `keyId`, `openInfo`/`openBytesInfo` (`older`), `indexToken`, `checkCanary`/`resetCanary`, `keyOutsideDb`. `server/sealext.mjs` seals the ext collections `mmsg mthr mdraft msent rulelog ailog`, with token search. `server/rekey.mjs` scans and moves sealed data to the key in use, running about 8 s after start.
+- `server/docs.mjs`
+  - `archive()` and `restore()` handle the documents archive, through `server/ziparchive.mjs`.
+  - `missing()`.
+  - Blob info `k` records which key sealed the file.
+- `server/assistant.mjs`: `ai.limits` and `ai.log`; usage is counted in meta `aiusage`; the sealed `ailog` record keeps 30 days. `ASK_MODELS` lives in `js/hq/records.js`.
+- Routes:
+  - `/api/security`, `/api/security/rekey`, `/api/security/reset-key`
+  - `/api/activate`
+  - `/api/docs/archive` (GET and POST), `/api/docs/missing`
+  - `/api/ask/usage`, `/api/ask/log`
+- Pages:
+  - `js/hq/activateview.js` (`#/activate`), `js/hq/securityview.js` (`#/security`).
+  - Inbox: drafts list, unconfirmed-send recovery, sorting preview, the "always for this sender" prompt.
+  - Action Center: `hq.actions.mute` (`MUTABLE` kinds) and the 14-day mail window.
+  - Accounts: `coverage()` in `wealthintel.js`.
+- Tests: `test/hqready.test.js` (integration, guard, first use) and `test/hqprivacy.test.js` (encryption, key, archive, Ask Ash).
+- Docs: `docs/SPRINT_04_REPORT.md`, `docs/PRIVACY_AND_RECOVERY.md`, `docs/FINANCIAL_PROVIDERS.md`, `OWNER_SETUP.md` (the activation guide).
 
 ## Sprint 03 status
 

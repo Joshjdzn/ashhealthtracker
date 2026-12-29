@@ -1,103 +1,201 @@
-# Ash HQ: owner setup
+# Ash HQ: activation guide
 
-What each connection needs from you, what it costs, and how far it has really been tested. Nothing below has been connected to a real account during development: every outside service was exercised against a labelled stand-in (a "synthetic" account with invented data). The first real connection will be yours.
+What to do, in order, to move from invented test data to your real accounts. Ash HQ's **Get connected** page (More → Get connected, or `#/activate`) walks through the same steps and shows each one's actual state as you go.
 
-## Status of every integration
+**Nothing has been verified against a real account yet.** Every connector was built and tested against labelled stand-ins: a synthetic Google mailbox and calendar, an invented SimpleFIN Bridge, and a stand-in Claude client. Your first real connection is the first live test. Each step says what success looks like, so you can tell whether it worked.
 
-| Integration | Status | What it needs from you | Cost |
-|---|---|---|---|
-| Gmail (Ash Inbox): read, sort, search | Implemented but awaiting authorization | A Google Cloud OAuth client, three Railway variables, then "Connect Google" | No charge found for the Gmail API within Google's usage limits; not verified this sprint |
-| Gmail: organise (archive, read, star, labels) | Implemented but awaiting authorization | Tick "Organise your email" when connecting | as above |
-| Gmail: send what you write here | Implemented but awaiting authorization | Tick "Send email you write here"; every send is a button you press after a review | as above |
-| Google Calendar: read, sync | Implemented but awaiting authorization | Tick "See your calendars" | No charge found for the Calendar API within its limits; not verified this sprint |
-| Google Calendar: create, edit, invitations, RSVP | Implemented but awaiting authorization | Tick "Change your calendar events"; anything that emails guests is previewed first | as above |
-| Synthetic test accounts (mailbox, calendar, bank) | Fully implemented (test data only, labelled everywhere) | Nothing: Connections → "Try it with invented data" | Free |
-| SimpleFIN Bridge (bank and broker balances, transactions) | Implemented but awaiting authorization (tested against an invented Bridge only) | A SimpleFIN Bridge account of your own and a setup token | About $1.50 a month or $15 a year according to third-party pages; check bridge.simplefin.org |
-| Chase, Fidelity, Vanguard, Robinhood, Coinbase export files | Implemented against test data only | Download each institution's CSV and import it (Wealth → Transactions or Portfolio) | Free |
-| Calendar subscriptions (secret iCal addresses) | Fully implemented (Sprint 02); not connected | Paste a calendar's secret address (Time → Calendar → Calendars) | Free |
-| Ask Ash (Claude) | Implemented but awaiting authorization (tested with a stand-in client) | An Anthropic API key (Settings → Food lookup or `ANTHROPIC_API_KEY`), then turn it on and tick categories on the Ask Ash page | Pay per use at Anthropic's API prices |
-| AI food estimates (Sprint 01) | Implemented but awaiting authorization | The same Anthropic key | Pay per use |
-| Document storage | Fully implemented (on your server) | Nothing for ordinary documents; `TOKEN_KEY` before identity documents | Free (your database's storage) |
-| Plaid | Not implemented | — | Needs a company application for production access and a compliance review; Investments pricing isn't published |
-| Teller | Not implemented | — | Free developer tier (100 live connections) per its site, but needs app registration and client certificates |
-| SnapTrade Personal | Not implemented (a candidate for later) | — | Free for personal use, up to 20 brokerage connections, per its site; which of your brokers it supports wasn't verified |
-| Coinbase API (read-only key) | Not implemented | — | Free; a "view" key covers accounts and portfolios per Coinbase's docs. The CSV and SimpleFIN cover Coinbase for now |
+**Never paste a secret into a chat**, including this one. That means a password, client secret, token, API key or SimpleFIN setup token. Secrets go only into Railway → Variables, into Google's own pages, or into Ash HQ's own form for that purpose.
 
-## Before anything else: TOKEN_KEY
+## At a glance
 
-Ash HQ seals every token, access address, secret calendar address and document file with a key. Without `TOKEN_KEY` it derives that key from the session secret, which may itself be stored in the database: a copy of the database would then hold both the lock and the key.
+| # | What | Where | Time | Payment | Verified with a real account? |
+|---|---|---|---|---|---|
+| 1 | Set a dedicated encryption key | Railway → Variables | 2 min | No | Partly: the code paths are tested, not a live Railway deploy with the variable |
+| 2 | Create your Google sign-in (OAuth client) | Google Cloud console, then Railway | 15–20 min | No | No |
+| 3 | Connect your first Gmail account | Ash HQ → Get connected | 2 min | No | No |
+| 4 | Connect more Gmail accounts | Ash HQ → Get connected | 1 min each | No | No |
+| 5 | Connect Google Calendar | Ash HQ → Get connected | 2 min | No | No |
+| 6 | Allow organising, sending or changing events (optional) | Ash HQ → Connections | 1 min each | No | No |
+| 7 | Import your financial history | Your bank's and broker's websites, then Ash HQ → Wealth | 10–30 min | No | Against invented files of each institution's published layout only |
+| 8 | Connect SimpleFIN Bridge (optional) | bridge.simplefin.org, then Ash HQ → Connections | 15 min | Yes: $15 a year (Bridge's own page; check at sign-up) | No |
+| 9 | Turn on Ask Ash (optional) | console.anthropic.com, then Ash HQ → Ask Ash | 5 min | Yes: per use, at Anthropic's API prices | No |
+| 10 | Choose a few automations (optional) | Ash HQ → Rules | 5 min | No | Against synthetic data only |
+| — | Back up your document files (after adding papers) | Ash HQ → Privacy & security | 1 min | No | Yes, end to end in tests (download, wipe, restore) |
 
-1. On Railway, open the service → Variables → New variable.
-2. Name it `TOKEN_KEY`. For the value, use a long random string (for example the output of `openssl rand -base64 48` on a Mac or Linux terminal). Keep a copy in your password manager.
-3. Redeploy.
+## 1. A dedicated encryption key (do this first)
 
-Adding it later is safe: anything sealed before is still read with the old key and re-sealed with `TOKEN_KEY` the next time it's written. Changing or deleting `TOKEN_KEY` once set is not safe: connections would need reconnecting, and stored document files could no longer be opened. Identity documents (passport, licence, ID card) are refused until `TOKEN_KEY` is set.
+**Why.** Ash HQ encrypts these with a key:
 
-## Google: Gmail and Calendar
+- connection tokens and secret calendar addresses;
+- synced email, drafts, the automation history and the Ask Ash record;
+- document files.
 
-Ash HQ uses your own Google Cloud OAuth client, so no one else's app ever holds access to your mail.
+Without `TOKEN_KEY`, that key comes from a secret kept in the same database. A copy of the database would then hold both the lock and the key.
 
-1. Go to console.cloud.google.com and create a project (any name, e.g. "Ash HQ").
-2. APIs & Services → Library: enable **Gmail API** and **Google Calendar API**.
-3. APIs & Services → OAuth consent screen: choose **External**, fill in the app name and your email, and add yourself as a test user.
-4. APIs & Services → Credentials → Create credentials → OAuth client ID → **Web application**. Under "Authorised redirect URIs" add `https://<your Railway domain>/api/connect/google/callback`. Copy the client ID and client secret.
-5. On Railway set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `PUBLIC_URL` if your domain isn't Railway's own; Ash HQ otherwise uses `RAILWAY_PUBLIC_DOMAIN`). Redeploy.
-6. In Ash HQ: Connections → Connect Google, tick only what you want (start with reading), and continue to Google. Connect each Gmail account the same way; each is listed separately and can be named personal or business.
+**Do this**
+1. Make a long random value. On a Mac or Linux terminal, `openssl rand -base64 48` does it.
+2. Save it in your password manager **first**.
+3. Railway → your Ash HQ service → **Variables** → **New variable**. Name `TOKEN_KEY`, value the random text. Save; Railway redeploys.
 
-Things to know (from Google's own help pages, read during this sprint):
-- While the consent screen's publishing status is **Testing**, Google expires refresh tokens after 7 days, so you'd reconnect weekly.
-- Publishing the app (without Google's verification) avoids that weekly expiry; Google then shows an "unverified app" warning on the consent screen, which you can pass for your own app, and limits unverified apps to 100 users. Gmail's reading and organising scopes are "restricted": formal verification for them involves a security assessment and is meant for apps used by the public, which Ash HQ isn't.
-- Disconnecting in Ash HQ revokes the access at Google and deletes the synced copies here. Nothing in your Google account is deleted. You can also remove access at myaccount.google.com → Security → Third-party access.
+**Success looks like**
+- **Privacy & security** shows "Dedicated key in use" and a key fingerprint.
+- Step 1 on **Get connected** turns green ("Fully verified") once the move to the new key finishes, a few seconds after the restart.
 
-What Ash HQ does with it: mail syncs every few minutes (the last 90 days first, then only changes), sorted into categories with the reasons shown; it never deletes mail, never sends anything you didn't press Send on, and renders messages in a sandbox without outside images. Calendar events sync both ways: a change you make here goes to Google first and shows only once Google accepted it.
+**Know this**
+- Adding the key now is safe. Whatever was sealed before moves to it automatically.
+- **Never change or delete it afterwards.**
+- If it's lost, Google and bank connections must be reconnected, and document files must be restored from an archive.
+- Your records (money, calendar, journal, health) don't depend on it.
 
-## SimpleFIN Bridge: bank and broker data
+## 2. Your Google sign-in (OAuth client)
 
-SimpleFIN is a read-only protocol: it can't move money. Ash HQ never sees a bank password.
+Ash HQ uses **your own** Google Cloud client, so no one else's app holds access to your mail. Get connected shows the exact addresses below with Copy buttons.
 
-1. Sign up at bridge.simplefin.org and connect your banks there. Check its institution list for Chase, Fidelity, Vanguard, Robinhood and Coinbase before paying: one third-party page lists all five as supported, but this wasn't verified.
-2. In the Bridge, create a new app connection and copy its **setup token**.
-3. In Ash HQ: Connections → "Connect banks and brokers", paste the token, Connect. The token works once; if Ash HQ says it was already claimed and you didn't use it, disable it at the Bridge (someone else may have it).
-4. Ash HQ lists the accounts it can see and imports nothing until you choose, for each, "Add as a new account", one of your existing accounts, or "Don't import", and how far back (today, 30, 60 or 90 days).
+**Do this**
+1. Open [Google Cloud console](https://console.cloud.google.com/projectcreate) and create a project (any name, like "Ash HQ").
+2. **APIs & Services → Library**: enable **Gmail API** and **Google Calendar API**.
+3. **Google Auth Platform / OAuth consent screen**:
+   - app name and your email;
+   - audience **External**;
+   - add your Gmail address(es) as **test users**.
+4. **Clients → Create client → Web application**:
+   - **Authorised JavaScript origin:** `https://<your Railway domain>`
+   - **Authorised redirect URI:** `https://<your Railway domain>/api/connect/google/callback`
+5. Railway → Variables: add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from that client. Add `PUBLIC_URL` only if you use a custom domain. Railway redeploys.
+6. **Avoid weekly reconnecting.** While the app's publishing status is **Testing**, Google ends access after 7 days. Switch it to **In production**: no review is needed for your own use. Google then shows an "unverified app" notice that you can pass for your own app.
 
-Balances are recorded as of the date the bank gives; transactions go through your import rules; ones you edit are never changed by a later sync. Investment accounts come through as balances only (the protocol has no holdings). To remove access, delete the app in your Bridge account; disconnecting in Ash HQ forgets the access and, if you choose, removes what it imported.
+**Success looks like:** Get connected step 2 says "Ready to authorize" (and turns "Fully verified" after your first sync).
 
-## Your institutions' own files
+**If something's wrong**
+- "Needs a setup step: the Gmail API isn't turned on": go back to step 2 and enable that API, then press **Sync now**.
+- A `redirect_uri_mismatch` error from Google: the redirect URI must match exactly, including `https://` and no trailing slash.
 
-Ash HQ recognises these by their column names and shows a preview before importing. The column layouts come from each institution's documentation or widely published examples, not from your files: if one isn't recognised, the general column picker still imports it, and I'd like to adjust the profile.
+## 3. Your first Gmail account
 
-| Institution | File | Where (menus move; look for Download or Export) |
-|---|---|---|
-| Chase | Checking/savings or card activity | chase.com → the account → download icon above the activity → Spreadsheet (CSV). About 1,000 transactions per file |
-| Fidelity | Positions; Account history | fidelity.com → Positions → Download (CSV); Activity & Orders → History → Download |
-| Vanguard | Holdings and transactions (one file) | vanguard.com → Activity / Transaction history → Download → CSV |
-| Robinhood | Account activity report | Account → Reports and statements → Reports → generate (CSV); it can take a while |
-| Coinbase | Transaction history | coinbase.com → Profile → Statements/Reports → Transaction history → Generate report → CSV |
+**Do this:** Get connected → **Connect Gmail**. On Google's screen, choose the account and keep only **Read your email** ticked to start.
 
-Only the last four digits of account numbers are kept. A positions file replaces that account's holdings as of its date; activity lines are imported once. Realized gains are estimated with average cost from the activity you import: your broker's tax documents are the authority.
+**Success looks like**
+- **Connection health** shows the account with "account id confirmed", "Email just now" and a count of conversations.
+- The Inbox shows a one-time summary of how mail was sorted.
+- The first read covers the last 90 days, in batches. Expect a few minutes for a large mailbox.
 
-## Ask Ash
+**Know this**
+- A reconnection that signs in as a different Google account is refused, and nothing changes.
+- If you untick a permission on Google's screen, it's removed here too.
 
-1. Add an Anthropic API key in Settings → Food lookup (or set `ANTHROPIC_API_KEY` on Railway).
-2. Open Ask Ash, tick "Let Ash answer questions with Claude", and tick only the categories you want it to see.
+## 4. More Gmail accounts
 
-It uses Claude Opus 5.5 by default. It never receives journal entries, health logs, document files or anything marked private, and it can only read: anything it suggests is a button you may press. Each answer lists what was sent. Usage is billed by Anthropic per token; see Anthropic's pricing page.
+**Do this:** Get connected → **Add another account**. Google shows its account chooser; pick the other account. Name each connection and mark it personal or business in Connections.
 
-## Documents
+**Success looks like:** each account appears separately in Connection health and in the Inbox's account list. Their mail never mixes.
 
-Lifestyle → Documents keeps the details of papers you need and, optionally, the file. Files are checked by their contents (PDF, PNG, JPEG, WebP, HEIC only, 15 MB), stripped of photo location data, encrypted, and always downloaded rather than opened in the page. The list of documents is in your backups; the files are in the database's own backups only, so keep the originals. Don't put full ID or account numbers in notes.
+## 5. Google Calendar
 
-## Decisions waiting on you
+**Do this**
+1. Get connected → **Connect Calendar** (read-only first).
+2. In Connections, switch off calendars you don't want, and mark private ones (kept off-site and out of search and notifications).
+3. Set your working hours in the Setup Center.
+
+**Success looks like:** events appear in Time → Calendar with their Google calendar's name, and Connection health counts them.
+
+**Know this:** a calendar you already subscribe to by its secret iCal address isn't shown twice. Its copies give way to the connected calendar's events.
+
+## 6. Organising, sending and changing events (optional)
+
+**Do this:** Connections → **Allow more**: *Organise your email*, *Send email you write here*, *Change your calendar events*. Each is a separate Google permission.
+
+**Success looks like:** Archive, star and Send become available in the Inbox; Edit, Change one date only and Skip appear on Google events.
+
+**Know this**
+- Sending always goes through a review step and your press.
+- If Gmail doesn't confirm a send, the draft is kept and marked "Not confirmed". Ash HQ never sends it again on its own: check Sent first.
+- Anything that would email guests is previewed.
+
+## 7. Your financial history
+
+**Do this**
+1. Download CSV files:
+   - **Chase:** account → download icon → CSV.
+   - **Fidelity:** Positions and History → Download.
+   - **Vanguard:** Transaction history → Download CSV.
+   - **Robinhood:** Reports and statements → account activity.
+   - **Coinbase:** Statements → Transaction history → CSV.
+2. Import them: Wealth → Transactions → **Import CSV** for banks, Portfolio → **Import a file** for brokers.
+
+**Success looks like**
+- A preview with the columns already set ("Recognised: Chase…"), then the transactions in Wealth.
+- Accounts shows **What's missing** for any gaps: no balance, months without transactions, no holdings.
+
+**If a file isn't recognised:** pick the columns once and they're remembered for that bank. To get the format supported automatically, use **Not recognised? Get this format supported without sharing the file**. It gives a *shape*: column names and masked values, with no amounts, names or account numbers.
+
+## 8. SimpleFIN Bridge (optional, paid)
+
+**What it gives:** read-only balances and transactions, synced every few hours. It can't move money, and Ash HQ never sees your bank password. The protocol has no holdings, so use broker files for those.
+
+**Do this**
+1. Sign up at bridge.simplefin.org.
+2. **Before paying**, search its institution list for your banks. Third-party sources:
+   - report that Chase and Fidelity work;
+   - list Vanguard and Coinbase;
+   - conflict on Robinhood.
+
+   None of this is verified (details in `docs/FINANCIAL_PROVIDERS.md`).
+3. Connect your institutions there, then create a **setup token**.
+4. Ash HQ → Connections → **Connect banks and brokers**. Paste the token there (only there). For each account Ash HQ lists, choose **Add as new**, one of your existing accounts, or **Don't import**, and how far back.
+
+**Success looks like:** Connection health shows "Bank just now" and counts of accounts and transactions; Accounts marks synced accounts.
+
+**Know this**
+- A token works once. If Ash HQ says it was already claimed and you didn't use it, disable it at the Bridge.
+- Only SimpleFIN hosts (`*.simplefin.org`) are contacted, never a redirect or an internal address.
+
+## 9. Ask Ash (optional, paid per use)
+
+**Do this**
+1. Create an API key at console.anthropic.com.
+2. Paste it in Ash HQ → Settings → Food lookup, or set `ANTHROPIC_API_KEY` on Railway.
+3. Ask Ash → tick **Let Ash answer questions with Claude**.
+4. Tick only the categories you want it to see, and check the limits (questions a day, tokens a month).
+
+**Success looks like:** an answer that lists what was sent, and an entry under **What was sent** with each look-up exactly as it went to Anthropic.
+
+**Know this:** it never receives journal entries, health logs, document files or anything marked private, and it can't change anything.
+
+## 10. A few automations (optional)
+
+**Do this:** Rules → **Start from a template**. Each is added switched off. Press **Test on the last 30 days**, then turn it on. Templates that only sort and remind inside Ash HQ come first. The one that archives in Gmail also needs the *Organise* permission and a tick on the rule.
+
+**Success looks like:** the rule's history shows what it did. A rule that fires more than 60 times in an hour pauses itself.
+
+## Back up document files
+
+**Do this:** after adding important papers (and about monthly), go to Privacy & security → **Download all files (.zip)**. Keep the archive somewhere private; it isn't encrypted. Tick *Include identity documents* only if you want those in it.
+
+**Success looks like:** a .zip with your files and `ash-documents.json`. **Restore files from an archive** brings them back with their original ids, after checking each file's fingerprint.
+
+## Your decisions
 
 - Set `TOKEN_KEY` (recommended now).
-- Whether to create the Google OAuth client and connect your Gmail accounts and calendar, and with which permissions.
-- Whether to pay for SimpleFIN Bridge, or stay with CSV files.
-- Whether to add an Anthropic key and turn on Ask Ash, and which categories it may see.
+- Create the Google client, then which Gmail accounts and calendars to connect, with which permissions.
+- Whether to pay for SimpleFIN Bridge or stay with CSV files.
+- Whether to add an Anthropic key for Ask Ash, which categories it may see, and its limits.
 - Whether any private group may go to the off-site link or Google Sheet (Settings → Ash HQ → Off-site copies).
 
-## Sources read during Sprint 03
+## Integration status
 
-- Google: support.google.com/cloud/answer/10311615 (Testing status and 7-day refresh tokens); support.google.com/cloud/answer/7454865 and /13463817 (unverified apps, user cap); developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification.
-- SimpleFIN protocol: simplefin.org/protocol.html (read from its source, github.com/simplefin/simplefin.github.com, protocol.md). Pricing and institutions: bankbridge.money/guides/simplefin-pricing and opennetworth.ai/blog/simplefin-personal-finance (third-party).
-- Plaid: stockmarketstack.com/tools/plaid-investments (third-party review). Teller: teller.io and docs.rutter.com/platforms/banking/teller. SnapTrade: snaptrade.com/personal and docs.snaptrade.com/docs/personal-vs-commercial. Coinbase: docs.cdp.coinbase.com (Advanced Trade API permissions).
-- Exports: fidelity.com/customer-service/faqs-exporting-account-information; robinhood.com/us/en/support/articles/finding-your-reports-and-statements; help.coinbase.com (balances and transactions FAQ); Chase and Vanguard steps from third-party guides (tiller.com, allinvestview.com).
+- **Implemented, awaiting your authorization:**
+  - Gmail: read, organise, send.
+  - Google Calendar: read, write, invitations, change one date of a series.
+  - SimpleFIN Bridge.
+  - Ask Ash.
+- **Implemented, tested against invented files only:** imports from Chase, Fidelity, Vanguard, Robinhood and Coinbase.
+- **Fully implemented, no outside service involved:** synthetic test accounts, calendar subscriptions (ICS), document storage and the documents archive, the encryption key migration.
+- **Not implemented:** Plaid, Teller, SnapTrade, Coinbase's own API (Sprint 03's research is in `docs/SPRINT_03_REPORT.md`).
+
+## Sources
+
+- **Google:**
+  - Testing status and 7-day refresh tokens: support.google.com/cloud/answer/10311615
+  - Unverified apps: support.google.com/cloud/answer/7454865
+- **SimpleFIN:** the official protocol document (read this sprint), and [bridge.simplefin.org](https://bridge.simplefin.org) for pricing.
+- **Institution coverage (third-party):** listed in `docs/FINANCIAL_PROVIDERS.md`.
