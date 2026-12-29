@@ -12,7 +12,7 @@
    Every record carries:
      id, createdAt, updatedAt     persistent identity and timestamps
      archived                     kept, but out of the way
-     source                       manual · import · external · template
+     source                       manual · import · external · template · connected (a bank connection)
    and whatever its kind adds. Facts are stored (a completion, a time entry,
    a balance on a date); anything worked out from them (due, overdue,
    totals, net worth) is calculated, never stored, so changing a goal or a
@@ -330,6 +330,29 @@ export const KINDS = {
       scope: ch(["personal", "business"]), // business accounts stay apart unless Settings says to include them
       balances: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), source: ch(["manual", "import", "connected", "calculated"]) } },
       notes: ta(4000), last4: t(4),
+      extId: t(160), // a connected account (SimpleFIN): "sf:<connection>|<account>"; its balances arrive on their own
+    },
+  },
+  // what you hold in an investment account, as of the date of the file (or connection) it came from
+  holding: {
+    label: "Holding", dept: "wealth", sensitive: "finance",
+    fields: {
+      accountId: { ...REF, required: true }, symbol: t(24, { required: true }), name: t(200),
+      qty: { type: "num", min: -1e12, max: 1e12, dp: 8 }, price: { type: "num", min: 0, max: 1e12, dp: 8 }, value: money({ required: true }), // units of crypto need the decimals
+      cost: { type: "num", min: -1e12, max: 1e12 }, // total cost basis, when the file gives it (unknown otherwise, never zero)
+      assetClass: ch(["stock", "fund", "bond", "cash", "crypto", "other"]),
+      asOf: { ...D, required: true }, source: ch(["import", "connected", "manual"]), importId: t(60),
+    },
+  },
+  // one line of investment activity: a buy, sale, dividend, interest, fee or transfer (a fact; gains are calculated)
+  trade: {
+    label: "Investment activity", dept: "wealth", sensitive: "finance",
+    fields: {
+      date: { ...D, required: true }, accountId: REF,
+      action: ch(["buy", "sell", "dividend", "interest", "reinvest", "fee", "deposit", "withdrawal", "transfer_in", "transfer_out", "split", "convert", "sweep", "other"]),
+      symbol: t(24), name: t(200), qty: { type: "num", min: -1e12, max: 1e12, dp: 8 }, price: { type: "num", min: 0, max: 1e12, dp: 8 },
+      amount: money(), fees: { type: "num", min: 0, max: 1e12 }, text: t(300), note: t(300),
+      importId: t(60), hash: t(160),
     },
   },
   txn: {
@@ -464,7 +487,7 @@ export function cleanRecord(kind, raw, now = new Date()) {
   out.createdAt = iso(raw.createdAt) || now.toISOString();
   out.updatedAt = now.toISOString();
   if (raw.archived === true) out.archived = true;
-  out.source = ["manual", "import", "external", "template"].includes(raw.source) ? raw.source : "manual";
+  out.source = ["manual", "import", "external", "template", "connected"].includes(raw.source) ? raw.source : "manual";
   return out;
 }
 
@@ -531,6 +554,8 @@ export const DEFAULT_HQ = {
   briefing: { depts: {} },
   // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
+  // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
+  actions: { snooze: {}, dismiss: {} },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {} },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
@@ -656,6 +681,10 @@ export function cleanHQ(raw) {
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
     mail: cleanMail(r.mail),
+    actions: (() => {
+      const pick = (m) => { const out = {}; for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {}).slice(-400)) if (typeof k === "string" && k.length <= 200 && DATE_RE.test(v)) out[k] = v; return out; };
+      return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss) };
+    })(),
     recs: (() => {
       const items = {};
       for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };

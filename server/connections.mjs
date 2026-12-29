@@ -24,14 +24,19 @@
 import { randomBytes, createHash } from "node:crypto";
 import { createGoogle, pkce, permsFromScope, GOOGLE_PERMS, ApiError } from "./google.mjs";
 import { createFakeGoogle, FAKE_ENDPOINTS } from "./fakegoogle.mjs";
+import { createSimplefin, createFakeSimplefin, FAKE_SIMPLEFIN_HOST, fakeSimplefinToken } from "./simplefin.mjs";
 
 export const PROVIDERS = {
   google: { name: "Google", services: ["mail", "calendar"], how: "oauth" },
   synthetic: { name: "Synthetic test account", services: ["mail", "calendar"], how: "synthetic" },
+  simplefin: { name: "SimpleFIN Bridge", services: ["finance"], how: "token" },
+  synthfin: { name: "Synthetic bank connection", services: ["finance"], how: "synthetic" },
 };
+export const SYNTHETIC = new Set(["synthetic", "synthfin"]);
 export const SERVICE_INFO = {
   mail: { name: "Email", every: 5 * 60_000, perm: "mail.read" },
   calendar: { name: "Calendar", every: 10 * 60_000, perm: "cal.read" },
+  finance: { name: "Balances & transactions", every: 4 * 3600_000, perm: "fin.read" }, // banks update about daily
 };
 const BACKOFF = [2, 5, 15, 30, 60].map((m) => m * 60_000);
 const newId = () => `c${randomBytes(4).toString("hex")}`;
@@ -40,13 +45,14 @@ const sha = (s) => createHash("sha256").update(String(s)).digest("hex");
 export function publicConnection(c, running = new Set()) {
   const prov = PROVIDERS[c.provider] || { name: c.provider, services: [] };
   return {
-    id: c.id, provider: c.provider, providerName: prov.name, synthetic: c.provider === "synthetic",
+    id: c.id, provider: c.provider, providerName: prov.name, synthetic: SYNTHETIC.has(c.provider),
     name: c.name, account: c.account, kind: c.kind || "personal", createdAt: c.createdAt,
     perms: c.perms || [], status: c.status || "ok", statusText: c.statusText || "",
     services: Object.fromEntries(prov.services.map((s) => {
       const v = c.services?.[s] || {};
       const allowed = (c.perms || []).includes(SERVICE_INFO[s].perm) || (s === "mail" && (c.perms || []).includes("mail.modify")) || (s === "calendar" && (c.perms || []).includes("cal.write"));
-      return [s, { on: allowed && v.on !== false, allowed, status: v.status || (allowed ? "waiting" : "off"), lastOk: v.lastOk || null, lastTry: v.lastTry || null, lastError: v.lastError || null, nextAt: v.nextAt || null, phase: v.phase || null, running: running.has(`${c.id}:${s}`), stats: v.stats || null, options: v.options || {} }];
+      return [s, { on: allowed && v.on !== false, allowed, status: v.status || (allowed ? "waiting" : "off"), lastOk: v.lastOk || null, lastTry: v.lastTry || null, lastError: v.lastError || null, nextAt: v.nextAt || null, phase: v.phase || null, running: running.has(`${c.id}:${s}`), stats: v.stats || null, options: v.options || {},
+        ...(s === "finance" ? { found: v.cp?.found || [], notices: v.cp?.errors || [] } : {}) }];
     })),
   };
 }
@@ -69,12 +75,22 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   const tokensOf = (c) => (c?.tokens ? vault.open(c.tokens) : null);
   const setTokens = (id, t) => update((list) => { const c = list.find((x) => x.id === id); if (c) c.tokens = vault.seal(t); });
 
+  const fakeFins = new Map();
+  function fakeFinFor(c) {
+    if (!fakeFins.has(c.id)) fakeFins.set(c.id, createFakeSimplefin({ now: Date.parse(c.createdAt) || now() }));
+    return fakeFins.get(c.id);
+  }
   function fakeFor(c) {
     if (!fakes.has(c.id)) fakes.set(c.id, createFakeGoogle({ preset: c.preset || "personal", email: c.account, now: Date.parse(c.createdAt) || now() }));
     return fakes.get(c.id);
   }
   /** An API caller for a connection: the real Google client, or the stand-in for a synthetic one. */
   function apiFor(c) {
+    if (c.provider === "simplefin" || c.provider === "synthfin") {
+      const synth = c.provider === "synthfin";
+      const client = createSimplefin({ fetchImpl: synth ? fakeFinFor(c).fetch : fetch, allowHosts: synth ? [FAKE_SIMPLEFIN_HOST] : null });
+      return { call: async (q) => client.accounts(tokensOf(await get(c.id))?.access, q), endpoints: {} };
+    }
     const g = c.provider === "synthetic" ? createGoogle({ clientId: "synthetic", clientSecret: "synthetic", redirectUri: "synthetic", endpoints: FAKE_ENDPOINTS, fetchImpl: fakeFor(c).fetch }) : google;
     const client = g.client({ getTokens: async () => tokensOf(await get(c.id)), saveTokens: (t) => setTokens(c.id, t) });
     return { call: client.call, endpoints: g.endpoints, google: g };
@@ -131,6 +147,22 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
       return c;
     });
   }
+  /** SimpleFIN: claim the setup token once, keep only the sealed access address. synthetic: the invented Bridge. */
+  async function createSimplefinConn({ token, name, kind = "personal", synthetic = false }) {
+    const id = newId();
+    const c0 = { id, createdAt: new Date(now()).toISOString() };
+    const client = synthetic ? createSimplefin({ fetchImpl: fakeFinFor(c0).fetch, allowHosts: [FAKE_SIMPLEFIN_HOST] }) : createSimplefin();
+    const { access, host } = await client.claim(synthetic ? fakeSimplefinToken(id) : token);
+    return update((list) => {
+      const c = {
+        id, provider: synthetic ? "synthfin" : "simplefin", account: synthetic ? "invented bank data" : host, name: name || (synthetic ? "Synthetic bank connection" : "SimpleFIN Bridge"),
+        kind: kind === "business" ? "business" : "personal", createdAt: c0.createdAt, perms: ["fin.read"], tokens: vault.seal({ access }),
+        services: { finance: { nextAt: new Date(now()).toISOString() } }, status: "ok",
+      };
+      list.push(c);
+      return c;
+    });
+  }
   async function edit(id, patch) {
     return update((list) => {
       const c = list.find((x) => x.id === id);
@@ -152,12 +184,13 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
     const c = await get(id);
     if (!c) return false;
     let revoked = null;
+    if (c.provider === "simplefin") revoked = false; // SimpleFIN has no revoke call: access is removed at the Bridge
     if (c.provider === "google") {
       const t = tokensOf(c);
       revoked = t?.refresh ? await google.revoke(t.refresh) : t?.access ? await google.revoke(t.access) : null;
     }
     await update((list) => { const i = list.findIndex((x) => x.id === id); if (i >= 0) list.splice(i, 1); });
-    fakes.delete(id);
+    fakes.delete(id); fakeFins.delete(id);
     await purge(c);
     return { revoked };
   }
@@ -229,5 +262,5 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   function stop() { clearInterval(timer); timer = null; }
 
   async function list() { return (await all()).map((c) => publicConnection(c, running)); }
-  return { list, get, apiFor, tokensOf, oauthStart, oauthFinish, createSynthetic, edit, remove, runService, tick, start, stop, google, fakeFor };
+  return { list, get, apiFor, tokensOf, oauthStart, oauthFinish, createSynthetic, createSimplefinConn, edit, remove, runService, tick, start, stop, google, fakeFor, fakeFinFor };
 }

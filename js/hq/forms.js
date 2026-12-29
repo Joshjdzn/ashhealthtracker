@@ -256,4 +256,20 @@ export const LAYOUTS = {
   ],
 };
 
+LAYOUTS.holding = (ctx) => [
+  { f: "symbol", label: "Symbol" }, { f: "name", label: "Name" },
+  { f: "accountId", label: "Account", type: "choice", opts: lib(ctx, "account").map((a) => [a.id, a.name]) },
+  { f: "assetClass", label: "Asset class", opts: [["stock", "Stocks"], ["fund", "Funds"], ["bond", "Bonds"], ["cash", "Cash"], ["crypto", "Crypto"], ["other", "Other"]] },
+  { f: "qty", label: "Units" }, { f: "price", label: "Price" }, { f: "value", label: "Value" },
+  { f: "cost", label: "Total cost basis (leave empty if unknown)" }, { f: "asOf", label: "As of" },
+];
+LAYOUTS.trade = (ctx) => [
+  { f: "date", label: "Date" },
+  { f: "accountId", label: "Account", type: "choice", opts: lib(ctx, "account").map((a) => [a.id, a.name]) },
+  { f: "action", label: "What happened", opts: [["buy", "Bought"], ["sell", "Sold"], ["dividend", "Dividend"], ["interest", "Interest"], ["reinvest", "Reinvested"], ["fee", "Fee"], ["deposit", "Deposit"], ["withdrawal", "Withdrawal"], ["transfer_in", "Transferred in"], ["transfer_out", "Transferred out"], ["split", "Split"], ["convert", "Converted"], ["other", "Other"]] },
+  { f: "symbol", label: "Symbol" }, { f: "name", label: "Name" },
+  { f: "qty", label: "Units (bought +, sold −)" }, { f: "price", label: "Price" }, { f: "amount", label: "Cash in (+) or out (−)" }, { f: "fees", label: "Fees" },
+  { f: "note", label: "Note", wide: true },
+];
+
 export const layoutFor = (kind, ctx) => (LAYOUTS[kind] ? LAYOUTS[kind](ctx) : [{ f: "title", label: "Title" }]);

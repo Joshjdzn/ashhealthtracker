@@ -219,6 +219,7 @@ function agendaWidget(ctx) {
 }
 
 function attentionWidget(ctx) {
+  if (R.overviewAttention) return R.overviewAttention(ctx); // the Action Center's list (actioncenter.js)
   const items = attentionItems(ctx);
   const body = items.length ? `<ul class="att-list">${items.slice(0, 6).map((x) => `<li class="att" style="--acc:var(--a-${deptAccent(x.dept)})">
       ${icon(x.ico)}

@@ -13,6 +13,8 @@ import { R, H, list, byId, saveRecord, patchRecord, deleteRecord, isDemo } from 
 import { hqOf, newId } from "./records.js";
 import { balanceOn, netWorth, netWorthSeries, cashFlow, flowOf, monthStart, monthEnd, prevMonth, budgetFor, budgetView, billsSoon, monthlyCommitments, goalProgress, projectPlan, LIABILITY, LIQUID_TYPES, txnHash, STALE_DAYS } from "./wealth.js";
 import { parseCSV, guessMapping, guessDateOrder, toTxns, markDuplicates } from "./csv.js";
+import { recognise, readInvestmentFile, cashMapping } from "./institutions.js";
+import { openInvestmentImport } from "./portfolioview.js";
 import { categorize, matchTransfers, likelyRefund, merchantKey, merchantName, reconcile, detectRecurring, monthlyFlow, freshness } from "./wealthintel.js";
 import { addDays, daysBetween, isKey, nextAfter, ruleText } from "./recur.js";
 import { saveHQ } from "./overview.js";
@@ -496,7 +498,7 @@ R.panels.csv = (ctx, p) => {
   if (p.step === "done") return `<div class="qk csv">${head}<p>${plural(p.added, "transaction")} imported${p.skipped ? `, ${plural(p.skipped, "duplicate")} skipped` : ""}${p.matched ? `, ${plural(p.matched, "transfer pair")} matched` : ""}. The columns are remembered for this bank's next file.</p><div class="med-acts"><button type="button" class="btn ghost" data-act="csv-undo" data-id="${esc(p.importId)}">Undo this import</button><button type="button" class="btn primary" data-close>Done</button></div></div>`;
   if (p.step === "file" || !p.rows) {
     return `<div class="qk csv">${head}
-      <p class="hint">Export transactions from your bank or card's website as CSV, then choose the file. Nothing is uploaded anywhere except your own Ash HQ, and only after you confirm.</p>
+      <p class="hint">Export transactions from your bank or card's website as CSV, then choose the file. Files from Chase, Fidelity, Vanguard, Robinhood and Coinbase are recognised (brokers' files go to Portfolio). Nothing is uploaded anywhere except your own Ash HQ, and only after you confirm.</p>
       <label class="field wide"><span>Account they belong to</span><span class="inp"><select data-csv-acct><option value="">—</option>${accts.map((a) => `<option value="${esc(a.id)}"${a.id === p.accountId ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></span></label>
       <label class="btn primary csv-pick">${icon("upload")}<span>Choose a CSV file</span><input type="file" accept=".csv,text/csv" data-csv-file hidden></label>
       ${accts.length ? "" : `<p class="hint small">Tip: add the account first so duplicates can be spotted per account.</p>`}
@@ -509,7 +511,7 @@ R.panels.csv = (ctx, p) => {
   const sel = (key, label, optional) => `<label class="field"><span>${label}</span><span class="inp"><select data-csv-map="${key}">${optional ? `<option value="">—</option>` : ""}${header.map((h, i) => `<option value="${i}"${map[key] === i ? " selected" : ""}>${esc(h || `Column ${i + 1}`)}</option>`).join("")}</select></span></label>`;
   const out = marked.filter((t) => !t.duplicate || !p.skipDup);
   return `<div class="qk csv">${head}
-    <p class="hint small">${esc(p.fileName)} · ${plural(p.rows.length - (map.header ? 1 : 0), "row")}. ${p.saved ? `Using the columns you saved for <b>${esc(p.saved)}</b>.` : "Check the columns, then the preview. They're remembered for next time."}</p>
+    <p class="hint small">${esc(p.fileName)} · ${plural(p.rows.length - (map.header ? 1 : 0), "row")}. ${p.recognised ? `Recognised: <b>${esc(p.recognised)}</b>, so the columns are set. Check the preview.` : p.saved ? `Using the columns you saved for <b>${esc(p.saved)}</b>.` : "Check the columns, then the preview. They're remembered for next time."}</p>
     <div class="hq-fields csv-map">
       ${sel("date", "Date")}
       <label class="field"><span>Date order</span><span class="inp"><select data-csv-map="order">${[["ymd", "Year-month-day"], ["mdy", "Month/day/year"], ["dmy", "Day/month/year"]].map(([v, l]) => `<option value="${v}"${map.order === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
@@ -541,6 +543,17 @@ document.addEventListener("change", async (e) => {
     if (file.size > 10e6) { H.toast("That file is over 10 MB: export a shorter date range."); return; }
     const rows = parseCSV(await file.text());
     if (rows.length < 2) { H.toast("That file doesn't look like a CSV with transactions."); return; }
+    // a file from an institution Ash HQ knows: a broker's goes to the investment import; a bank's gets its columns set
+    const known = recognise(rows);
+    if (known && !known.kinds.includes("cash")) { openInvestmentImport(readInvestmentFile(rows), file.name); return; }
+    if (known) {
+      const { rows: body, map } = cashMapping(rows, known.sections[0]);
+      const saved = hqOf(H.state()).wealth.mappings[csvSignature(body[0])];
+      Object.assign(p, { step: "map", rows: body.slice(0, 5001), map, fileName: file.name, skipDup: true, sig: csvSignature(body[0]), saved: null, recognised: known.label, accountId: p.accountId || saved?.accountId || "" });
+      H.refreshPanel();
+      return;
+    }
+    p.recognised = null;
     // the same bank exports the same columns: a mapping you used before is used again (and its account)
     const sig = csvSignature(rows[0]);
     const saved = hqOf(H.state()).wealth.mappings[sig];

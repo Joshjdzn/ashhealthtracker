@@ -2,6 +2,8 @@
 
      GET  /api/connections                    your connections (public view), what each provider needs
      POST /api/connections/synthetic          { preset: personal|business, name } a labelled made-up account
+     POST /api/connections/simplefin          { token, name, kind } or { synthetic: true }: claim a SimpleFIN setup token
+     DELETE /api/connections/:id?data=remove  also remove bank data a SimpleFIN connection imported (kept by default)
      GET  /api/connect/google/start?perms=…   → Google's consent page (state tied to this session)
      GET  /api/connect/google/callback        ← Google; checks the state, keeps sealed tokens, → Connections
      PUT  /api/connections/:id                { name, kind, services: { mail: { on, options }, … } }
@@ -31,6 +33,7 @@
 
 import { randomBytes } from "node:crypto";
 import { ApiError, GOOGLE_PERMS } from "./google.mjs";
+import { PROVIDERS } from "./connections.mjs";
 import { buildRaw, validEmail } from "./gmail.mjs";
 import { ruleMatches, parseAddressList } from "../js/hq/mail.js";
 import { cleanMail, cleanRecord } from "../js/hq/records.js";
@@ -51,6 +54,13 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
   const accountOfThread = async (tid) => conns.get(String(tid).split(":")[0]);
   const msgsOf = async (tid) => (await store.extList("mmsg", { tags: [`thr:${tid}`], limit: 500, order: "asc" })).rows.map((r) => r.data);
   const purge = async (c) => { await mail.purgeAccount(c.id); await onCalendarPurge(c); };
+  const purgeFinance = async (c) => {
+    for (const t of await store.listItems("txn")) if (t.importId === `sf:${c.id}`) await store.deleteItem("txn", t.id);
+    for (const a of await store.listItems("account")) if (String(a.extId || "").startsWith(`sf:${c.id}|`)) {
+      if (a.id.startsWith("ac_sf")) await store.deleteItem("account", a.id); // made by the connection
+      else await store.putItem("account", a.id, { ...a, extId: undefined, balances: (a.balances || []).filter((x) => x.source !== "connected") }); // yours: only its connected balances go
+    }
+  };
 
   async function handle(req, res, method, rawPath, url) {
     let path;
@@ -58,13 +68,23 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
     try {
       /* ── connections ── */
       if (path === "/api/connections" && method === "GET") {
-        return json(res, 200, { connections: await conns.list(), providers: googleInfo(), perms: Object.fromEntries(Object.entries(GOOGLE_PERMS).map(([k, v]) => [k, { label: v.label, detail: v.detail, service: v.service }])) });
+        const perms = { ...Object.fromEntries(Object.entries(GOOGLE_PERMS).map(([k, v]) => [k, { label: v.label, detail: v.detail, service: v.service }])), "fin.read": { label: "Read balances and transactions", detail: "Read-only: SimpleFIN can't move money or change anything at your bank.", service: "finance" } };
+        return json(res, 200, { connections: await conns.list(), providers: googleInfo(), perms });
       }
       if (path === "/api/connections/synthetic" && method === "POST") {
         const b = await readJson(req);
         const c = await conns.createSynthetic({ preset: b?.preset === "business" ? "business" : "personal", name: typeof b?.name === "string" ? b.name.slice(0, 60) : "" });
         conns.runService(c.id, "mail", { manual: true }).catch(() => {});
         conns.runService(c.id, "calendar", { manual: true }).catch(() => {});
+        return json(res, 200, { ok: true, id: c.id });
+      }
+      if (path === "/api/connections/simplefin" && method === "POST") {
+        // a SimpleFIN setup token, claimed once here; or (synthetic) the invented Bridge
+        const b = await readJson(req);
+        const synthetic = b?.synthetic === true;
+        if (!synthetic && !String(b?.token || "").trim()) return json(res, 400, { error: "Paste the setup token from your SimpleFIN Bridge account" });
+        const c = await conns.createSimplefinConn({ token: String(b?.token || "").slice(0, 2000), name: typeof b?.name === "string" ? b.name.slice(0, 60) : "", kind: b?.kind, synthetic });
+        await conns.runService(c.id, "finance", { manual: true }); // a first look: which accounts are there (balances only)
         return json(res, 200, { ok: true, id: c.id });
       }
       if (path === "/api/connect/google/start" && method === "GET") {
@@ -88,12 +108,16 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
         if (method === "PUT" && !cm[2]) { await conns.edit(c.id, await readJson(req)); mail.invalidate(); return json(res, 200, { ok: true }); }
         if (method === "POST" && cm[2]) {
           const b = await readJson(req);
-          const services = b?.service ? [b.service] : ["mail", "calendar"];
+          const services = b?.service ? [b.service] : PROVIDERS[c.provider]?.services || [];
           const results = {};
           for (const s of services) results[s] = await conns.runService(c.id, s, { manual: true });
           return json(res, 200, { ok: Object.values(results).every((r) => r.ok || r.skipped), results });
         }
-        if (method === "DELETE" && !cm[2]) return json(res, 200, { ok: true, ...(await conns.remove(c.id, { purge })) });
+        if (method === "DELETE" && !cm[2]) {
+          // bank data you imported is yours, like a CSV import: kept unless you ask for it to go
+          const dropFinance = url.searchParams.get("data") === "remove";
+          return json(res, 200, { ok: true, ...(await conns.remove(c.id, { purge: async (x) => { await purge(x); if (dropFinance || x.provider === "synthfin") await purgeFinance(x); } })) });
+        }
       }
 
       /* ── calendar ── */
@@ -156,7 +180,8 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
           mail.list({ box: "all", cat: "action", limit: 8 }),
           mail.list({ box: "all", cat: "awaiting", limit: 8 }),
         ]);
-        return json(res, 200, { counts, accounts: list.map((c) => ({ id: c.id, name: c.name, account: c.account, kind: c.kind, synthetic: c.synthetic, perms: c.perms, status: c.services.mail })), needsReply: needs.threads, awaiting: waiting.threads });
+        const live = new Set(list.map((c) => c.id)); // only accounts still connected
+        return json(res, 200, { counts, accounts: list.map((c) => ({ id: c.id, name: c.name, account: c.account, kind: c.kind, synthetic: c.synthetic, perms: c.perms, status: c.services.mail })), needsReply: needs.threads.filter((t) => live.has(t.acct)), awaiting: waiting.threads.filter((t) => live.has(t.acct)) });
       }
       const tm = path.match(/^\/api\/mail\/thread\/(c[0-9a-f]{8}:[\w-]{1,80})(\/(cats|handled|do))?$/);
       if (tm) {

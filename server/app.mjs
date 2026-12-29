@@ -102,6 +102,8 @@ import { createMailStore } from "./mailstore.mjs";
 import { createGmail } from "./gmail.mjs";
 import { createConnectApi } from "./connectapi.mjs";
 import { createGcal } from "./gcal.mjs";
+import { createFinanceSync } from "./simplefin.mjs";
+import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -220,7 +222,8 @@ export async function createApp({
   const gmail = createGmail({ mail });
   const ownerTz = async () => (await store.getMeta("notifySettings"))?.timeZone || null;
   const gcal = createGcal({ store, tz: ownerTz });
-  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, ...connAdapters }, ...(now ? { now } : {}) });
+  // bank balances and transactions (SimpleFIN): your import rules and history sort them, as with a CSV file
+  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
   if (connSchedule) conns.start();
   const googleInfo = () => ({
     google: {
@@ -228,6 +231,7 @@ export async function createApp({
       needs: [!googleCfg.clientId && "GOOGLE_CLIENT_ID", !googleCfg.clientSecret && "GOOGLE_CLIENT_SECRET", !googleCfg.redirectUri && "PUBLIC_URL"].filter(Boolean),
     },
     synthetic: { configured: true },
+    simplefin: { configured: true }, // nothing to set up on the server: you paste a token from your own Bridge account
     vault: vault.source,
   });
   const connectApi = createConnectApi({

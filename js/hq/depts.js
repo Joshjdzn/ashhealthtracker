@@ -77,6 +77,7 @@ export const DEPARTMENTS = [
       { id: "wealth", label: "Dashboard", icon: "wealth" },
       { id: "accounts", label: "Accounts", icon: "wallet" },
       { id: "transactions", label: "Transactions", icon: "receipt" },
+      { id: "portfolio", label: "Portfolio", icon: "trend" },
       { id: "budget", label: "Budget & bills", icon: "pie" },
       { id: "savings", label: "Savings goals", icon: "piggy" },
       { id: "scenarios", label: "Scenarios", icon: "trend" },
@@ -107,6 +108,7 @@ export const DEPARTMENTS = [
 
 /** Pages outside the departments: reached from the rail's foot, the bell and the palette. */
 export const GLOBAL_PAGES = [
+  { id: "actions", label: "Action Center", icon: "check" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
   { id: "automation", label: "Automation", icon: "bolt" },
@@ -127,4 +129,4 @@ export const deptById = (id) => DEPARTMENTS.find((d) => d.id === id) || null;
 export const visibleDepts = (hq) => DEPARTMENTS.filter((d) => hq?.departments?.[d.id] !== false);
 
 /** Routes that moved: old links keep working. */
-export const ALIASES = { "": "overview", hq: "overview", "health-calendar": "history", mail: "inbox", email: "inbox" };
+export const ALIASES = { "": "overview", hq: "overview", "health-calendar": "history", mail: "inbox", email: "inbox", investments: "portfolio", holdings: "portfolio" };

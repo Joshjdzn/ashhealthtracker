@@ -34,7 +34,7 @@ test("a calendar sync brings Google events in as ordinary events, with repeats, 
   const r = await call("POST", `/api/connections/${conn}/sync`, { service: "calendar" });
   assert.equal(r.body.results.calendar.ok, true, r.text);
   const evs = await events();
-  assert.equal(evs.length, 6, "five personal events and the family dinner");
+  assert.equal(evs.length, 7, "six personal events (one an invitation) and the family dinner");
   const yoga = evs.find((e) => e.title === "Yoga");
   assert.deepEqual(yoga.recur, { freq: "weekly", interval: 1, days: [2, 4] });
   assert.equal(evs.find((e) => e.title === "Therapy").private, true, "private at Google, private here");
@@ -43,6 +43,12 @@ test("a calendar sync brings Google events in as ordinary events, with repeats, 
   assert.ok(coffee.attendees.some((a) => a.self && a.status === "accepted"));
   assert.equal(evs.find((e) => e.title === "Mom's birthday").allDay, true);
   assert.equal(evs.find((e) => e.title === "Family dinner").feed, "Family");
+  const inv = evs.find((e) => e.title === "Book club at Priya's");
+  assert.equal(inv.organizer, "priya@mail.example");
+  assert.equal(inv.attendees.find((a) => a.self).status, "needsAction", "an invitation waiting for your answer");
+  const rsvp = await call("POST", "/api/calendar/rsvp", { id: inv.id, response: "tentative" });
+  assert.equal(rsvp.status, 200, rsvp.text);
+  assert.equal(rsvp.body.item.attendees.find((a) => a.self).status, "tentative");
   assert.equal(groupOf("event", coffee), "calendars", "outside-calendar privacy group");
   const cals = await call("GET", "/api/calendar/calendars");
   assert.deepEqual(cals.body.accounts[0].calendars.map((c) => c.name), ["Personal", "Family"]);

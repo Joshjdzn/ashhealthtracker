@@ -85,9 +85,10 @@ export const api = {
   // connections and Ash Inbox (synced mail is fetched a page at a time, never kept in /api/state)
   connections: () => call("GET", "/api/connections"),
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
+  addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   putConnection: (id, body) => call("PUT", `/api/connections/${id}`, body),
   syncConnection: (id, service) => call("POST", `/api/connections/${id}/sync`, service ? { service } : {}),
-  deleteConnection: (id) => call("DELETE", `/api/connections/${id}`),
+  deleteConnection: (id, removeData = false) => call("DELETE", `/api/connections/${id}${removeData ? "?data=remove" : ""}`),
   mailThreads: (params) => call("GET", `/api/mail/threads?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== "" && v !== false))}`),
   mailSummary: () => call("GET", "/api/mail/summary"),
   mailThread: (id) => call("GET", `/api/mail/thread/${encodeURIComponent(id)}`),

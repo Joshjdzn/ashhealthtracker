@@ -31,10 +31,14 @@ export function createGcal({ store, tz = async () => null }) {
     // what only Ash HQ knows about the event (your category) survives Google's changes
     const rec = cleanRecord("event", { category: prev?.category, ...fields, id, createdAt: prev?.createdAt });
     if (!rec) return null;
-    if (prev && JSON.stringify({ ...prev, updatedAt: 0 }) === JSON.stringify({ ...rec, updatedAt: 0 })) return prev; // unchanged
+    // unchanged? (guests get fresh list ids each time they're cleaned, so those don't count)
+    const same = (r) => JSON.stringify({ ...r, updatedAt: 0, attendees: (r.attendees || []).map(({ id: _, ...a }) => a) });
+    if (prev && same(prev) === same(rec)) { unchanged.add(prev); return prev; }
     await store.putItem("event", id, rec);
     return rec;
   }
+  const unchanged = new WeakSet(); // what putEvent returned without writing: a sync doesn't count it as a change
+  const wrote = (r) => !!r && !unchanged.has(r);
   const origDate = (ev, zone) => (ev.originalStartTime?.dateTime ? zoneParts(ev.originalStartTime.dateTime, zone).date : ev.originalStartTime?.date);
 
   async function sync({ conn, call, cp, save, endpoints, options = {}, now = () => Date.now() }) {
@@ -81,7 +85,7 @@ export function createGcal({ store, tz = async () => null }) {
             const d = origDate(ev, zone);
             if (d) skips.set(series, [...(skips.get(series) || []), d]);
             if (ev.status === "cancelled") { if (await store.getItem("event", id)) { await store.deleteItem("event", id); changed += 1; } continue; }
-            if (await putEvent(id, { ...map(ev), of: series, ofDate: d })) changed += 1;
+            if (wrote(await putEvent(id, { ...map(ev), of: series, ofDate: d }))) changed += 1;
             continue;
           }
           if (ev.status === "cancelled") {
@@ -91,7 +95,7 @@ export function createGcal({ store, tz = async () => null }) {
           const fields = map(ev);
           const prev = await store.getItem("event", id);
           if (fields.recur && prev?.recur?.skip) fields.recur.skip = [...new Set([...(fields.recur.skip || []), ...prev.recur.skip])].sort();
-          if (await putEvent(id, fields)) changed += 1;
+          if (wrote(await putEvent(id, fields))) changed += 1;
         }
         pageToken = r.nextPageToken;
         if (r.nextSyncToken) cp.tokens[cal.id] = r.nextSyncToken;

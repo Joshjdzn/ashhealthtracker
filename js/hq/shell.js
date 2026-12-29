@@ -37,6 +37,7 @@ export function rail(ctx) {
       <a class="bell${page === "notifications" ? " on" : ""}" href="#/notifications" data-page="notifications" aria-label="Notifications" title="Notifications">${icon("bell")}<span class="bellcount" id="bellcount" hidden></span></a>
     </div>
     <button type="button" class="r-search" data-act="palette">${icon("search")}<span>Search or jump to…</span><kbd>${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform || "") ? "⌘K" : "Ctrl K"}</kbd></button>
+    <a class="r-act${page === "actions" ? " on" : ""}" href="#/actions" data-page="actions"${page === "actions" ? ' aria-current="page"' : ""}>${icon("check")}<span>Action Center</span><span class="navcount" id="actnav"></span></a>
     <nav class="r-depts" aria-label="Departments">${depts}</nav>
     <div class="r-foot">
       <button type="button" class="logbtn r-quick" data-act="quick"><span class="plus" aria-hidden="true">${icon("plus")}</span><span class="lb-t"><b>Quick add</b><em>log, capture, start</em></span></button>

@@ -13,9 +13,9 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M1 | Shared integration architecture, credential protection, sync engine, privacy and offline fixes | Done |
 | M2 | Ash Inbox | Done (AI assistance prepared, off) |
 | M3 | Connected calendar (Google Calendar, invitations, scheduling) | Done |
-| M4 | Connected wealth (provider research, institution imports, investments) | Next |
-| M5 | Universal Action Center | Pending |
-| M6 | Automation rule engine | Pending |
+| M4 | Connected wealth (provider research, institution imports, investments) | Done (SimpleFIN tested against a stand-in only) |
+| M5 | Universal Action Center | Done |
+| M6 | Automation rule engine | Next |
 | M7 | Documents, purchases, travel intelligence | Pending |
 | M8 | Universal search and Ash AI | Pending |
 | M9 | Navigation and refinement | Pending |
@@ -109,6 +109,25 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Completed event → recorded time: the existing time-log suggestions already include Google events.
   - Reservation → itinerary is part of M7 (travel).
 - Fixed in passing: a Health dialog rule capped every wide field in Ash HQ forms at 240px.
+
+### Sprint 03 M4 — what changed
+- **Provider research** (sources and what is verified vs unknown go into OWNER_SETUP.md):
+  - SimpleFIN Bridge: protocol read from its published spec (v2: claim a base64 setup token once, then `GET /accounts` with HTTP Basic; `balances-only`, `start-date`, `pending`; errors in `errlist`; no holdings in the protocol). Price (~$15/year) and coverage of the five institutions come from third-party pages: unverified.
+  - Plaid: needs production approval and a compliance review; Investments pricing isn't published. Not suitable for a personal app without a company. Not implemented.
+  - Teller: lists Chase; free developer tier (100 live connections) but needs app registration and client certificates. Not implemented.
+  - SnapTrade Personal: free for personal use, up to 20 brokerage connections, read access; which brokers it supports wasn't verified. Not implemented (a candidate for later).
+  - Coinbase: a CDP API key with the read-only "view" permission covers accounts and portfolios (official docs). Not implemented (CSV and SimpleFIN cover it).
+- **Institution files** (`js/hq/institutions.js`, tested with invented files): recognised by column names: Chase checking/savings and card activity (straight into the transaction importer with the columns set), Fidelity positions and account history, Vanguard's two-part download, Robinhood's account activity report, Coinbase's transaction history. Account numbers are cut to the last four digits. Unknown files still use the column picker.
+- **Investments** (`js/hq/invest.js`, tested): new kinds `holding` (a snapshot per account and symbol, as of a date, cost basis when the file has it) and `trade` (one line of activity). Allocation by class and account, unrealized gain only where cost is known (with coverage), realized gains estimated with average cost (a sale without its buys is "unknown", never zero), dividends, interest, fees, contributions, freshness (over 7 days is flagged). Observations only; nothing suggests buying or selling. Units keep 8 decimals.
+- **Portfolio page** (`#/portfolio`): value, unrealized, realized and income, each labelled recorded / calculated / estimated; split by class; accounts with freshness; biggest positions; recent activity; holdings table; where to get each institution's file.
+- **Broker import** (panel `invimport`): preview, which account each file account goes to (matched by last four digits, or your only account at that institution), the positions date (Fidelity's "Date downloaded" line when present). A positions file replaces that account's holdings and records its balance on that date; activity lines are imported once (hash).
+- **SimpleFIN connector** (`server/simplefin.mjs`): provider `simplefin` (and `synthfin`, an invented Bridge for trying it). The setup token is claimed once; only https public hosts; a 403 on claiming tells you the token may be compromised. The access address is sealed. The first look lists accounts (balances only); nothing imports until you choose, per account, "new", one of yours, or "don't import", and how far back (today, 30, 60 or 90 days). Balances are recorded as of the bank's date (`source: "connected"`); transactions go through your import rules; ones you edit are never changed; CSV duplicates are skipped; pending ones are left out. Errors: 403 → reconnect, 402 → subscription, 429 → wait, 5xx → back off. Messages from the server are cleaned before display. Disconnecting keeps imported data unless you ask for it to go.
+
+### Sprint 03 M5 — what changed
+- **Action Center** (`js/hq/actioncenter.js`, `#/actions`, in the rail with a count of "now" items): refused edits (review yours against what's saved, then apply or let go), connections needing a reconnect or failing, bank accounts waiting for a choice, everything Overview already watched (overdue and today's tasks, home tasks, renewals, bills, reviews), invitations waiting for an answer, overlaps in the next week, replies people are waiting for (with their deadlines), stale balances, uncategorised spending, budgets over, stale holdings.
+- Grouped Now / This week / When you have a moment, filterable by department. Each item says why it's there and has one next step; snooze (tomorrow, a week) and "let go" are kept in `hq.actions` with keys that include the occurrence, so next month's bill comes back.
+- Overview's "Needs attention" is now the top of this list.
+- Fixes found on the way: Google events with guests were counted as changed on every re-read (fresh list ids); the mail summary could list threads of accounts no longer connected.
 
 ## Sprint 02 status
 
@@ -347,7 +366,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M4 (provider research for the five institutions, CSV parsers, investments) and M5 Action Center, then M6 automations, M7 documents, purchases and travel, M8 search and Ash AI, M9/M10.
+Sprint 03: continue with M6 (automation rule engine), then M7 documents, purchases and travel, M8 search and Ash AI, M9/M10.
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
@@ -357,7 +376,7 @@ Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 427/427 (Sprint 03 adds `hqconnect` and `hqcalendar`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 437/437 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest` and `hqfinance`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

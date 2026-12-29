@@ -105,6 +105,7 @@ function presetCalendars(preset, now, me) {
       ev("gp2", { summary: "Yoga", start: { dateTime: day(1, 7) }, end: { dateTime: day(1, 8) }, recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=TU,TH"] }),
       ev("gp3", { summary: "Therapy", start: { dateTime: day(3, 17) }, end: { dateTime: day(3, 18) }, visibility: "private" }),
       ev("gp4", { summary: "Mom's birthday", start: { date: date(9) }, end: { date: date(10) } }),
+      ev("gp6", { summary: "Book club at Priya's", location: "Priya's place", start: { dateTime: day(6, 19) }, end: { dateTime: day(6, 21) }, organizer: { email: "priya@mail.example", displayName: "Priya Shah" }, attendees: [{ email: "priya@mail.example", displayName: "Priya Shah", organizer: true, responseStatus: "accepted" }, { email: me, self: true, responseStatus: "needsAction" }, { email: "sam@mail.example", displayName: "Sam Rivera", responseStatus: "tentative" }] }),
       ev("gp5", { summary: "Coffee with Priya", start: { dateTime: day(4, 10) }, end: { dateTime: day(4, 11) }, attendees: [{ email: me, self: true, responseStatus: "accepted" }, { email: "priya@mail.example", displayName: "Priya Shah", responseStatus: "accepted" }] }),
     ],
   };

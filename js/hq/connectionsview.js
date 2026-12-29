@@ -10,7 +10,7 @@
    presented as a real account. Tokens never reach this page. */
 
 import { esc, icon, header, plural, empty } from "./kit.js";
-import { R, H } from "./registry.js";
+import { R, H, list } from "./registry.js";
 import { ago } from "../metrics.js";
 import { gcalAccounts, loadGcals } from "./gcalview.js";
 
@@ -23,6 +23,7 @@ async function load(force = false) {
   H.render();
 }
 export const connectionsCache = c;
+export const loadConnections = load;
 
 const STATUS = { ok: ["Working", "ok"], waiting: ["Waiting for first sync", "calm"], rate: ["Paused: Google asked to slow down", "warn"], error: ["Failing", "bad"], auth: ["Reconnect needed", "bad"], permission: ["Needs a permission", "warn"], off: ["Not allowed", "calm"] };
 const PERM_ORDER = ["mail.read", "mail.modify", "mail.send", "cal.read", "cal.write"];
@@ -32,7 +33,7 @@ function serviceRow(conn, s, name) {
   if (!v) return "";
   const [label, cls] = v.running ? ["Syncing now…", "calm"] : STATUS[v.allowed ? v.status : "off"] || [v.status, "calm"];
   return `<li class="cn-svc">
-    <span class="cn-sname">${icon(s === "mail" ? "mail" : "calendar")}${esc(name)}</span>
+    <span class="cn-sname">${icon(s === "mail" ? "mail" : s === "finance" ? "wallet" : "calendar")}${esc(name)}</span>
     <span class="hq-chip ${cls}">${esc(label)}</span>
     <span class="cn-when">${v.lastOk ? `Last synced ${esc(ago(new Date(v.lastOk)))}` : v.allowed ? "Not synced yet" : "Not allowed for this account"}${v.stats?.fetched ? ` · ${plural(v.stats.fetched, "item")} last time` : ""}${v.phase === "initial" && v.lastOk ? " · first read still going" : ""}</span>
     ${v.lastError && v.status !== "ok" ? `<span class="cn-err">${esc(v.lastError.message)}</span>` : ""}
@@ -70,16 +71,75 @@ R.acts["cn-cal"] = async (el) => {
   return false;
 };
 
+/** A bank connection: which accounts it can see, and where each goes. Nothing imports until you choose. */
+function finRows(conn) {
+  const f = conn.services.finance;
+  if (!f) return "";
+  const opts = f.options || {}, map = opts.map || {};
+  const mine = list(H.state(), "account").filter((a) => !String(a.extId || "").startsWith(`sf:${conn.id}|`) || map[String(a.extId).split("|")[1]] === a.id);
+  const cur = (n) => (Number.isFinite(n) ? n.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—");
+  const waiting = f.found.filter((a) => !map[a.id]).length;
+  const day = (k) => (k ? new Date(`${k}T12:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "");
+  return `<form class="cn-fin" data-form="cn-fin" data-id="${conn.id}">
+    ${f.found.length ? `<p class="hint small">${waiting ? `<b>${plural(waiting, "account")} waiting for your choice.</b> ` : ""}Nothing is imported from an account until you say where it goes. Balances are recorded as of the date the bank gives.</p>` : `<p class="hint small">No accounts yet: the first look runs when you connect, or press Sync now.</p>`}
+    <ul class="cn-facc">${f.found.map((a) => `<li>
+      <span class="cn-cname"><b>${esc(a.name)}</b><em>${esc(a.org || "")}${a.date ? ` · ${esc(cur(a.balance))} on ${esc(day(a.date))}` : ""}</em></span>
+      <label class="field cn-fsel"><span class="sr-only">Where ${esc(a.name)} goes</span><span class="inp"><select name="m:${esc(a.id)}">
+        <option value=""${!map[a.id] ? " selected" : ""}>Choose…</option>
+        <option value="new"${map[a.id] === "new" ? " selected" : ""}>Add as a new account</option>
+        ${mine.length ? `<optgroup label="Your accounts">${mine.map((m) => `<option value="${esc(m.id)}"${map[a.id] === m.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>` : ""}
+        <option value="skip"${map[a.id] === "skip" ? " selected" : ""}>Don't import</option>
+      </select></span></label>
+    </li>`).join("")}</ul>
+    ${f.found.length ? `<div class="cn-fin-foot">
+      <label class="field"><span>Transactions from</span><span class="inp"><select name="since">${[[0, "Today on (no history)"], [30, "The last 30 days"], [60, "The last 60 days"], [90, "The last 90 days"]].map(([d, l]) => { const k = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10); return `<option value="${d}"${opts.since ? (Math.abs((Date.now() - Date.parse(opts.since)) / 86400000 - d) < 1 ? " selected" : "") : d === 0 ? " selected" : ""}>${l}</option>`; }).join("")}</select></span></label>
+      <button type="submit" class="btn primary">Save and import</button>
+    </div>` : ""}
+    ${f.notices?.length ? `<ul class="cn-notes">${f.notices.map((n) => `<li>${icon("bell")}<span>${esc(n.msg)}</span></li>`).join("")}</ul>` : ""}
+    ${opts.since ? `<p class="hint small">Importing transactions from ${esc(day(opts.since))}. Ones you edit are never changed by a later sync. Investment accounts give balances only; holdings come from your broker's files (Wealth → Portfolio).</p>` : ""}
+  </form>`;
+}
+R.forms["cn-fin"] = async (f) => {
+  const id = f.dataset.id;
+  const conn = c.data?.connections.find((x) => x.id === id);
+  if (!conn) return;
+  const map = {};
+  for (const el of f.querySelectorAll('select[name^="m:"]')) if (el.value) map[el.name.slice(2)] = el.value;
+  const days = Number(f.elements.since?.value) || 0;
+  const prev = conn.services.finance.options?.since;
+  const since = prev || new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+  const btn = f.querySelector('button[type="submit"]'); if (btn) { btn.disabled = true; btn.textContent = "Importing…"; }
+  try {
+    await H.api.putConnection(id, { services: { finance: { options: { map, since } } } });
+    const r = await H.api.syncConnection(id, "finance");
+    const res = r.results?.finance;
+    await H.refresh();
+    H.toast(res?.ok ? `Saved. ${res.changed ? `${plural(res.changed, "change")} imported` : "Nothing new to import"}.` : `Saved, but the import didn't run: ${res?.error || "try Sync now"}`);
+  } catch (e) { H.toast(e.message); }
+  load(true);
+};
+R.forms["cn-sfin"] = async (f) => {
+  const token = f.elements.token?.value.trim();
+  const synthetic = f.dataset.synth === "1";
+  if (!synthetic && !token) { H.toast("Paste the setup token first"); return; }
+  const btn = f.querySelector('button[type="submit"]'); if (btn) { btn.disabled = true; btn.textContent = "Connecting…"; }
+  try {
+    await H.api.addSimplefin(synthetic ? { synthetic: true } : { token, name: f.elements.name?.value || "" });
+    H.toast(synthetic ? "Invented bank connected: choose where its accounts go" : "Connected. Choose where each account goes; nothing is imported until you do.");
+  } catch (e) { H.toast(e.message); if (btn) { btn.disabled = false; btn.textContent = synthetic ? "Add an invented bank" : "Connect"; } }
+  load(true);
+};
+
 function card(conn, perms) {
   const missing = PERM_ORDER.filter((p) => !conn.perms.includes(p) && !(p === "mail.read" && conn.perms.includes("mail.modify")));
   return `<article class="card cn" id="cn-${conn.id}">
     <header class="cn-h">
-      <span class="cn-logo ${conn.synthetic ? "synth" : "google"}" aria-hidden="true">${conn.synthetic ? "S" : "G"}</span>
+      <span class="cn-logo ${conn.synthetic ? "synth" : conn.provider === "simplefin" ? "sfin" : "google"}" aria-hidden="true">${conn.synthetic ? "S" : conn.provider === "simplefin" ? "$" : "G"}</span>
       <div class="cn-who"><b>${esc(conn.name)}</b><span>${esc(conn.providerName)} · ${esc(conn.account)}${conn.synthetic ? ` · <em class="ix-synth">invented data, not a real account</em>` : ""}</span></div>
       ${conn.status === "auth" ? `<span class="hq-chip bad">Reconnect needed</span>` : ""}
     </header>
-    <ul class="cn-svcs">${serviceRow(conn, "mail", "Email")}${serviceRow(conn, "calendar", "Calendar")}</ul>
-    ${calRows(conn)}
+    <ul class="cn-svcs">${serviceRow(conn, "mail", "Email")}${serviceRow(conn, "calendar", "Calendar")}${serviceRow(conn, "finance", "Balances & transactions")}</ul>
+    ${calRows(conn)}${finRows(conn)}
     <div class="cn-perms"><span class="hs-l">Allowed</span>${conn.perms.length ? conn.perms.filter((p) => perms[p]).map((p) => `<span class="cn-perm" title="${esc(perms[p].detail)}">${esc(perms[p].label)}</span>`).join("") : "<em>nothing</em>"}</div>
     <form class="cn-edit" data-form="cn-edit" data-id="${conn.id}">
       <label class="field"><span>Name</span><span class="inp"><input name="name" value="${esc(conn.name)}" maxlength="60"></span></label>
@@ -87,12 +147,12 @@ function card(conn, perms) {
       <button type="submit" class="btn sm">Save</button>
     </form>
     <div class="cn-foot">
-      ${!conn.synthetic && (missing.length || conn.status === "auth") ? `<details class="cn-more"><summary class="btn sm">${conn.status === "auth" ? "Reconnect" : "Allow more"}</summary>
+      ${conn.provider === "google" && (missing.length || conn.status === "auth") ? `<details class="cn-more"><summary class="btn sm">${conn.status === "auth" ? "Reconnect" : "Allow more"}</summary>
         <form class="cn-grant" data-form="cn-grant" data-id="${conn.id}" data-hint="${esc(conn.account)}">
           ${(conn.status === "auth" ? PERM_ORDER : missing).map((p) => `<label class="hq-check"><input type="checkbox" name="perm" value="${p}"${conn.perms.includes(p) ? " checked" : ""}> <span><b>${esc(perms[p].label)}</b><em>${esc(perms[p].detail)}</em></span></label>`).join("")}
           <button type="submit" class="btn sm primary">Continue to Google</button>
         </form></details>` : ""}
-      <button type="button" class="btn sm ghost" data-act="cn-del" data-id="${conn.id}" data-name="${esc(conn.name)}" data-synth="${conn.synthetic ? 1 : 0}">Disconnect</button>
+      <button type="button" class="btn sm ghost" data-act="cn-del" data-id="${conn.id}" data-name="${esc(conn.name)}" data-synth="${conn.synthetic ? 1 : 0}" data-prov="${esc(conn.provider)}">Disconnect</button>
     </div>
   </article>`;
 }
@@ -122,10 +182,21 @@ R.pages.connections = {
             <li>On Railway, set ${g.needs.map((n) => `<code>${esc(n)}</code>`).join(", ") || "the variables"}${d.providers.vault !== "TOKEN_KEY" ? " and <code>TOKEN_KEY</code> (any long random text; it seals the tokens)" : ""}, then redeploy.</li></ol>
             <p class="hint small">The full steps, and what Google's “Testing” mode means (access lapses after 7 days), are in OWNER_SETUP.md.</p></div>`}
         </section>
+        <section class="card hq-sec"><div class="cardhead"><h2 data-ico="wallet">Connect banks and brokers (SimpleFIN Bridge)</h2></div>
+          <p class="hint">Read-only balances and transactions through SimpleFIN Bridge, a paid service you sign up for yourself (about $15 a year at the time of writing; check their site). Ash HQ never sees a bank password, and SimpleFIN can't move money.</p>
+          <ol class="cn-steps"><li>Sign up at <b>bridge.simplefin.org</b> and connect your banks there.</li><li>Create a <b>setup token</b> for a new app and paste it here. It works once.</li><li>Choose where each account goes and how far back to import. Nothing is imported before that.</li></ol>
+          <form data-form="cn-sfin" class="cn-sfin">
+            <label class="field wide"><span>Setup token</span><span class="inp"><input name="token" autocomplete="off" spellcheck="false" placeholder="aHR0cHM6Ly9…"></span></label>
+            <label class="field"><span>Name (optional)</span><span class="inp"><input name="name" maxlength="60" placeholder="SimpleFIN Bridge"></span></label>
+            <button type="submit" class="btn primary">${icon("link")}<span>Connect</span></button>
+          </form>
+          <p class="hint small">Which of your institutions SimpleFIN supports is listed on its site, and changes. Investment accounts come through as balances only: holdings come from each broker's own export (Wealth → Portfolio).</p>
+        </section>
       </div><div class="col">
         <section class="card hq-sec"><div class="cardhead"><h2 data-ico="grid">Try it with invented data</h2></div>
           <p class="hint">A synthetic test account runs the real Gmail and Calendar connectors against a stand-in for Google, filled with made-up messages and events (bank notices, orders, a flight, friends asking things). It's labelled “synthetic” everywhere and can be removed at any time.</p>
           <form data-form="cn-synth" class="cn-synth"><label class="field"><span>Kind</span><span class="inp"><select name="preset"><option value="personal">Personal mailbox</option><option value="business">Business mailbox</option></select></span></label><button type="submit" class="btn">Add a synthetic account</button></form>
+        <form data-form="cn-sfin" data-synth="1" class="cn-synth"><p class="hint small">Or an invented bank (made-up checking, card and brokerage accounts) through the same SimpleFIN connector.</p><button type="submit" class="btn">Add an invented bank</button></form>
         </section>
         <section class="card hq-sec"><div class="cardhead"><h2 data-ico="shield">How access is kept</h2></div>
           <ul class="fresh"><li>Tokens are sealed with ${d.providers.vault === "TOKEN_KEY" ? "your TOKEN_KEY" : "the session secret (setting TOKEN_KEY on Railway is stronger)"} and never sent to the browser, logs or backups.</li>
@@ -176,10 +247,14 @@ R.acts["cn-svc"] = async (el) => {
 };
 R.acts["cn-del"] = async (el) => {
   const synth = el.dataset.synth === "1";
-  if (!confirm(synth ? `Remove “${el.dataset.name}”? Its invented mail and events go with it.` : `Disconnect “${el.dataset.name}”? Ash HQ's access is revoked at Google and the synced mail and events are deleted here. Nothing in your Google account is deleted.`)) return false;
+  const bank = el.dataset.prov === "simplefin";
+  if (!confirm(synth ? `Remove “${el.dataset.name}”? Its invented data goes with it.` : bank ? `Disconnect “${el.dataset.name}”? Ash HQ forgets its access here. SimpleFIN has no way to revoke from outside, so also remove Ash HQ in your SimpleFIN Bridge account.` : `Disconnect “${el.dataset.name}”? Ash HQ's access is revoked at Google and the synced mail and events are deleted here. Nothing in your Google account is deleted.`)) return false;
+  // bank data it imported is yours, like a CSV import: kept unless you say otherwise
+  const removeData = bank && confirm("Also delete the transactions and accounts it imported? Cancel keeps them as your records.");
   try {
-    const r = await H.api.deleteConnection(el.dataset.id);
-    H.toast(synth ? "Removed" : r.revoked === false ? "Disconnected here; Google didn't confirm the revoke, so remove Ash HQ under your Google Account → Security → Third-party access too" : "Disconnected and revoked at Google");
+    const r = await H.api.deleteConnection(el.dataset.id, removeData);
+    H.toast(synth ? "Removed" : bank ? `Disconnected here${removeData ? " and its data removed" : "; what it imported stays"}. Remove Ash HQ in your SimpleFIN Bridge account too.` : r.revoked === false ? "Disconnected here; Google didn't confirm the revoke, so remove Ash HQ under your Google Account → Security → Third-party access too" : "Disconnected and revoked at Google");
+    if (removeData || synth) await H.refresh();
   } catch (e) { H.toast(e.message); }
   load(true);
   return false;
