@@ -34,7 +34,7 @@ export const byId = (state, kind, id) => (state?.library?.[`${kind}s`] || []).fi
 export const isDemo = (rec) => String(rec?.id || "").startsWith("demo_");
 
 /** Save a record: checked here, kept in state at once, then sent. Leaves sample mode first. */
-export function saveRecord(kind, raw, { silent = false } = {}) {
+export function saveRecord(kind, raw, { silent = false, quiet = false } = {}) {
   const st = H.state();
   if (st.demo && !isDemo(raw)) H.leaveDemo();
   const prev = byId(H.state(), kind, raw.id);
@@ -43,8 +43,10 @@ export function saveRecord(kind, raw, { silent = false } = {}) {
   const s = H.state();
   const others = (s.library?.[`${kind}s`] || []).filter((r) => r.id !== rec.id);
   s.library = { ...s.library, [`${kind}s`]: [...others, rec] };
-  if (isDemo(rec)) { H.render(); return rec; } // sample records are never sent
-  H.commit(() => H.api.putItem(kind, rec));
+  if (isDemo(rec)) { if (!quiet) H.render(); return rec; } // sample records are never sent
+  // quiet: saved without redrawing the page (autosave while you type)
+  if (quiet) H.api.putItem(kind, rec).catch((err) => H.toast(`Couldn't save: ${err.message}`));
+  else H.commit(() => H.api.putItem(kind, rec));
   R.after[kind]?.(rec, prev);
   if (!silent && !prev) H.flashSaved?.();
   return rec;

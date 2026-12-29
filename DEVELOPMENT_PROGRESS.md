@@ -14,7 +14,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | 2 | Design system, shell (rail, phone tab bar, quick add, ⌘K palette) and the ASH/HQ rebrand (manifest, icons, sign-in page) | Done. Verified at 1440 and 390. |
 | 3 | Overview page, and existing pages redesigned to the new system | Done. Overview built; every Health page, Grooming, Reading, Achievements, Notifications and Settings checked in the new theme. Unbuilt department pages show an honest "Not built yet" page. |
 | 4 | Time: dashboard, calendar, tasks, time log, planning, leverage, insights | Done. Calendar (day/week/month/agenda, drag and resize for one-off events, click-to-add, source filters, `.ics` import as read-only copies), tasks (inbox/today/upcoming/ideas/done/archived, quick capture, repeats, subtasks, estimates), time log (live timer, manual entries, categories editor, planned vs recorded), plan & review (day priorities and exceptions, week priorities and review, time-block template with starters, work week), leverage (estimates labelled), dashboard with transparent insights. |
-| 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Not started |
+| 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Done. Dashboard (reading, mindfulness, journal days as a count, review queue, time-of-day reflection prompts), meditation timer with optional end tone that logs sessions, private journal (free/morning/evening, autosave without redraws, search, Markdown export, per-entry delete, editable questions), learning (topics, notes, spaced review session), decisions (open/review due/reviewed). |
 | 6 | Lifestyle: home care, maintenance, supplies, admin and renewals, travel, people and experiences | Not started |
 | 7 | Wealth: accounts, transactions with CSV import, budgets and bills, net worth, savings goals, scenarios | Not started |
 | 8 | Goals: goals, habits linked to existing data, milestones, achievements | Not started |
@@ -34,12 +34,12 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Dark theme only this sprint.** A light theme is deferred.
 
 ## Next action
-Mind department: dashboard, journal (autosave, prompts, search, export/delete, never scored), meditation timer, learning with spaced review, decisions; reading stays as it is with a link in. Logic is in `js/hq/mind.js`; sample records in `js/hq/demo.js`.
+Lifestyle department: home care (reuse `routineState` like grooming), maintenance/appliances/warranties, supplies and shopping list, admin and renewals, travel (trips, itinerary, packing, templates), people and experiences (no scoring). Logic in `js/hq/lifestyle.js`.
 
 Live calendar subscriptions (an ICS URL fetched by the server) need the owner's go-ahead, since such URLs usually carry a private token. `.ics` file import works now.
 
 ## Tests
-`npm test` passes 301/301 (`test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
+`npm test` passes 307/307 (`test/hqmind.test.js` covers Mind; `test/hqtime.test.js` covers records, recurrence, events, tasks, the time log, leverage, the calendar and `.ics` import).
 
 ## Known issues
 - Fixed in passing: the forecast "what if" and grocery forms used inline `onsubmit` handlers the CSP blocks, so Enter could reload the page. They now have no-op form handlers.

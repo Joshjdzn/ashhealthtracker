@@ -7,6 +7,7 @@ import "./overview.js";
 import "./calendar.js";
 import "./tasksview.js";
 import "./timeview.js";
+import "./mindview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(
@@ -16,6 +17,8 @@ R.quick.push(
   { id: "log-workout", label: "Log a workout", icon: "dumbbell", dept: "health", act: "workout-open", words: "exercise training gym" },
   { id: "groom", label: "Grooming routine", icon: "appearance", dept: "appearance", href: "#/grooming", words: "skincare routine" },
   { id: "read", label: "Start reading", icon: "book", dept: "mind", act: "read-start", href: "#/reading", words: "reading timer book" },
+  { id: "journal", label: "Write in journal", icon: "journal", dept: "mind", href: "#/journal?new=free", words: "diary reflect write private" },
+  { id: "meditate", label: "Meditate", icon: "lotus", dept: "mind", act: "med-open", words: "mindfulness breathe calm timer" },
   { id: "task", label: "Add a task", icon: "tasks", dept: "time", act: "hq-new", data: { kind: "task" }, words: "todo capture" },
   { id: "timer", label: "Start a timer", icon: "timer", dept: "time", act: "timer-open", words: "time log track stopwatch focus" },
   { id: "event", label: "Add an event", icon: "calendar", dept: "time", act: "hq-new", data: { kind: "event" }, words: "calendar meeting appointment" },
