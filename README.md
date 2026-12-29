@@ -1,16 +1,39 @@
-# Ash Health
+# Ash HQ
 
-A personal health dashboard in the same dark style as the Specular dashboard. It shows weight, nutrition, activity and sleep with health-specific charts instead of a generic calorie log.
+A single-person operating system for one owner: Health, Appearance, Time, Mind, Wealth, Lifestyle and Goals in one private, installable web app. It tracks, explains and suggests; it never makes decisions for you. Formerly Ash Health Tracker: every Health page, route and data format carries on unchanged.
 
-A small Node server serves the page behind a password, stores the log in Postgres, and takes Apple Health data from your iPhone at `/api/ingest`. Two dependencies: `pg`, and `@anthropic-ai/sdk` for the optional AI food estimates.
+A small Node server (no framework, no build step) serves the app behind a password, stores everything in Postgres (or one JSON file locally), and takes Apple Health data from your iPhone at `/api/ingest`. Two dependencies: `pg`, and `@anthropic-ai/sdk` for the optional AI food estimates.
 
 ```sh
 npm install
 npm start        # http://localhost:5173: no password, log kept in data/local.json
-npm test         # calculations, Apple Health parsing, and the server's auth and API
+npm test         # node:test: calculations, parsing, the server's auth, API, backups and privacy rules
 ```
 
-## What's on it
+## Departments
+
+| Department | Pages |
+|---|---|
+| **Overview** | Greeting and briefing, quick actions, a map of every department, today's agenda, needs attention, priorities, goal and habit progress, done so far (reorder or hide sections) · **Weekly review** |
+| **Health** | Today, Weight, On track?, Nutrition, Fitness, Sleep, Steps, Hydration, History (details below) |
+| **Appearance** | Grooming routine |
+| **Time** | Dashboard with insights · Calendar (day/week/month/agenda, drag and resize, .ics import) · Tasks · Time log with a live timer · Plan & review · Leverage |
+| **Mind** | Dashboard with a meditation timer · Reading · private Journal · Learning with spaced review · Decisions |
+| **Wealth** | Dashboard (net worth, cash flow) · Accounts · Transactions with CSV import · Budget & bills · Savings goals · Scenarios |
+| **Lifestyle** | Dashboard · Home care and maintenance · Supplies and checklists · Admin and renewals · Travel · People and experiences |
+| **Goals** | Goals with milestones and revisions · Habits linked to existing data · Achievements |
+
+Across the app: a ⌘K / Ctrl+K command palette, quick add (Q), department jumps (G then a letter), notifications for every department (private ones discreet), and Settings → Ash HQ for your name, departments, privacy and what may leave the server.
+
+Working notes for contributors are in `CLAUDE.md`; sprint status is in `DEVELOPMENT_PROGRESS.md`.
+
+## Privacy
+
+Journal entries, decisions, money, people and trips are left out of the read-only backup link and the Google Sheet unless you allow each group in Settings → Ash HQ. Server backups and your own exports keep everything. No bank logins are asked for and no connection is faked; no Ash HQ record is sent to an AI service.
+
+## Health department
+
+### What's on it
 
 | Page | What it shows |
 |---|---|
@@ -20,7 +43,7 @@ npm test         # calculations, Apple Health parsing, and the server's auth and
 | **Nutrition** | The **food diary** (breakfast / lunch / dinner / snacks, fast search-or-describe entry, every entry editable, and **placeholders** — just the macros, for eating out) · daily summary as *current / target — remaining* · **weekly calories** (weekly target, logged, target remaining, average available per remaining day, pacing chart) · trends from **complete** food days · food history meal by meal · **My foods** (recent, favorites, frequent, custom, meals) · **Portion calculator**: a 0–1,000 g slider (25 g steps) and a gram box per recipe, every number updating as you slide, combined totals, calories and protein left today against your targets, protein efficiency (kcal per gram of protein), reset to default portions, saved combinations, and one tap to log it all · **Recipes**: ingredients (raw / cooked / dry, typed in or looked up so they rescale), the cooked weight of the whole pot → per 100 g, estimates marked, batches that keep their own numbers (12 oz of pasta one week, 14 oz the next), duplicate, favorite, archive, and a grocery list that combines ingredients across recipes and takes off what you have |
 | **Fitness** | Active calories / exercise / steps rings · this week's workouts, minutes and calories · **Muscle recovery**: a front and back body map of 23 muscles (abs: lower, obliques, upper · arms: biceps, forearms, triceps · back: lats, lower, mid, traps · chest: lower, mid, upper · legs: abductors, adductors, calves, glutes, hamstrings, quads · neck · shoulders: front, rear, side delts), each Fresh, Recovering or Sore in deepening reds, from the last week's lifts and cardio — 3–4 hard sets leaves a muscle mostly spent for the first day; big muscles are back in about 3 days, small ones in about 2, and sessions close together stack · **Strength**: the week against your training plan, sets you log (or **repeat a past session** and adjust it, or **read a photo of your log** from another app — Claude reads each exercise and set into the form for you to check, using the Anthropic key in Settings → Food lookup), volume and new bests · a week view of workouts as blocks by time of day · exercise per week · workout mix · six months of activity · recent workouts · **Strength & muscle preservation** (status, strength index vs body weight, protein, what to watch) · **Progressive overload** (per lift: est. 1-rep max, six-week trend, ready to add weight / build reps / stalled) · **Training volume & recovery** (sets a week per muscle group, the past seven days as Push / Pull / Legs, rest days, sleep) · **Recovery & readiness**: sleep, resting HR and HRV against your own baseline, training-load spikes, days without rest, lifting performance, deficit and protein, check-ins — with what to do today, the last four weeks, and trend charts |
 | **Sleep** | Bedtime → wake bars from your own logs, with your target window behind them, and average bedtime, wake, spread and nights on schedule |
-| **Calendar** | Each day shaded by goals hit; days with no data look empty rather than failed. Click a day for everything logged that day and where each number came from. |
+| **History** (was Calendar; `#/calendar` is now the Ash HQ calendar) | Each day shaded by goals hit; days with no data look empty rather than failed. Click a day for everything logged that day and where each number came from. |
 | **Achievements** | The trophy room: 5 badge families × 5 tiers (Weight Loss, Iron, Training Consistency, Nutrition Consistency, Complete Days), progress toward each, unlock dates (or "earned historically" when the date can't be known), what's up next and why, and **rewards you choose** — upcoming, ready to claim, claimed |
 | **Settings** | Goals (incl. weekly calories and estimated maintenance), Apple Health (sync status, upload tokens), data sources, **food lookup** keys, **training plan**, **supplements**, **achievement tiers**, dashboard defaults, password, backup, and the review of older entries |
 

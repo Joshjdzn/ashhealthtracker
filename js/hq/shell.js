@@ -84,32 +84,34 @@ function index(ctx) {
   for (const p of GLOBAL_PAGES) out.push({ type: "page", dept: null, label: p.label, sub: "Ash HQ", icon: p.icon, href: `#/${p.id}`, words: p.label });
   for (const q of R.quick) if (!q.dept || hq.departments[q.dept] !== false) out.push({ type: "action", dept: DEPARTMENTS.find((d) => d.id === q.dept), label: q.label, sub: "Action", icon: q.icon, quick: q.id, words: `${q.label} ${q.words || ""}` });
   const sensitiveOk = hq.privacy.searchSensitive;
-  const add = (kind, title, sub, href, words, ico) => {
+  // a record goes to its page and opens there (id), unless its page shows it already (open: false)
+  const add = (kind, title, sub, href, words, ico, id = null, open = true) => {
     const def = KINDS[kind];
     if (def?.sensitive && !sensitiveOk) return;
-    out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === def?.dept), label: title, sub, icon: ico, href, words, rk: kind });
+    if (def?.dept && hq.departments[def.dept] === false) return;
+    out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === def?.dept), label: title, sub, icon: ico, href, words, rk: kind, id: open ? id : null });
   };
   const st = ctx.state;
-  for (const t of list(st, "task")) add("task", t.title, `Task${t.due ? ` · due ${t.due}` : ""}${t.status === "done" ? " · done" : ""}`, `#/tasks?open=${t.id}`, `${t.title} ${t.notes || ""} ${t.category || ""} ${(t.tags || []).join(" ")}`, "tasks");
-  for (const e of list(st, "event")) add("event", e.title, `Event · ${e.start}${e.startTime ? ` ${e.startTime}` : ""}`, `#/calendar?date=${e.start}`, `${e.title} ${e.location || ""} ${e.notes || ""} ${e.category || ""}`, "calendar");
-  for (const n of list(st, "note")) add("note", n.title, `Note${n.kind !== "note" ? ` · ${n.kind}` : ""}`, `#/learning?note=${n.id}`, `${n.title} ${n.body || ""} ${(n.tags || []).join(" ")}`, "bulb");
-  for (const t of list(st, "topic")) add("topic", t.name, `Learning · ${t.kind}`, `#/learning?topic=${t.id}`, `${t.name} ${t.description || ""}`, "bulb");
+  for (const t of list(st, "task")) add("task", t.title, `Task${t.due ? ` · due ${t.due}` : ""}${t.status === "done" ? " · done" : ""}`, "#/tasks", `${t.title} ${t.notes || ""} ${t.category || ""} ${(t.tags || []).join(" ")}`, "tasks", t.id);
+  for (const e of list(st, "event")) add("event", e.title, `Event · ${e.start}${e.startTime ? ` ${e.startTime}` : ""}`, `#/calendar?v=day&d=${e.start}`, `${e.title} ${e.location || ""} ${e.notes || ""} ${e.category || ""}`, "calendar", e.id);
+  for (const n of list(st, "note")) add("note", n.title, `Note${n.kind !== "note" ? ` · ${n.kind}` : ""}`, `#/learning${n.topicId ? `?t=${n.topicId}` : ""}`, `${n.title} ${n.body || ""} ${(n.tags || []).join(" ")}`, "bulb", n.id);
+  for (const t of list(st, "topic")) add("topic", t.name, `Learning · ${t.kind}`, `#/learning?t=${t.id}`, `${t.name} ${t.description || ""}`, "bulb", t.id, false);
   for (const b of list(st, "book")) out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === "mind"), label: b.title, sub: `Book${b.author ? ` · ${b.author}` : ""}`, icon: "book", href: "#/reading", words: `${b.title} ${b.author || ""}` });
-  for (const g of list(st, "goal")) add("goal", g.title, `Goal · ${g.status}`, `#/goals?open=${g.id}`, `${g.title} ${g.description || ""} ${g.motivation || ""}`, "goals");
-  for (const h of list(st, "habit")) add("habit", h.title, "Habit", "#/habits", h.title, "repeat");
-  for (const c of list(st, "chore")) add("chore", c.title, `Home care${c.area ? ` · ${c.area}` : ""}`, "#/home", `${c.title} ${c.area || ""}`, "home");
-  for (const a of list(st, "asset")) add("asset", a.name, `Home · ${a.category}`, "#/home", `${a.name} ${a.brand || ""} ${a.model || ""}`, "home");
-  for (const s of list(st, "supply")) add("supply", s.name, "Supply", "#/supplies", `${s.name} ${s.category || ""}`, "box");
-  for (const r of list(st, "renewal")) add("renewal", r.title, `Admin${r.due ? ` · ${r.due}` : ""}`, "#/admin", `${r.title} ${r.provider || ""} ${r.type}`, "file");
-  for (const t of list(st, "trip")) add("trip", t.name, `Trip${t.start ? ` · ${t.start}` : ""}`, `#/travel?open=${t.id}`, `${t.name} ${t.destination || ""} ${t.notes || ""}`, "plane");
-  for (const p of list(st, "person")) add("person", p.name, `Person${p.relation ? ` · ${p.relation}` : ""}`, "#/people", `${p.name} ${p.relation || ""} ${p.notes || ""}`, "people");
-  for (const x of list(st, "experience")) add("experience", x.title, `Experience · ${x.status}`, "#/people", `${x.title} ${x.place || ""}`, "people");
-  for (const dc of list(st, "decision")) add("decision", dc.title, `Decision${dc.date ? ` · ${dc.date}` : ""}`, `#/decisions?open=${dc.id}`, `${dc.title} ${dc.context || ""} ${dc.chosen || ""}`, "decision");
-  for (const j of list(st, "journal")) add("journal", j.title || `Journal · ${j.date}`, `Journal · ${j.date}`, `#/journal?open=${j.id}`, `${j.title || ""} ${j.body || ""} ${(j.answers || []).map((a) => a.answer).join(" ")} ${(j.tags || []).join(" ")}`, "journal");
-  for (const a of list(st, "account")) add("account", a.name, `Account · ${a.type}`, "#/accounts", `${a.name} ${a.institution || ""}`, "wallet");
-  for (const t of list(st, "txn").slice(-3000)) add("txn", t.merchant || t.category || "Transaction", `${t.date} · ${t.amount}`, `#/transactions?q=${encodeURIComponent(t.merchant || "")}`, `${t.merchant || ""} ${t.category || ""} ${t.note || ""}`, "receipt");
-  for (const b of list(st, "bill")) add("bill", b.name, `Bill${b.due ? ` · ${b.due}` : ""}`, "#/budget", b.name, "receipt");
-  for (const l of list(st, "leverage")) add("leverage", l.name, `Leverage · ${l.type}`, "#/leverage", `${l.name} ${l.notes || ""}`, "leverage");
+  for (const g of list(st, "goal")) add("goal", g.title, `Goal · ${g.status}`, `#/goals?s=${g.status}`, `${g.title} ${g.description || ""} ${g.motivation || ""}`, "goals", g.id);
+  for (const h of list(st, "habit")) add("habit", h.title, "Habit", "#/habits", h.title, "repeat", h.id);
+  for (const c of list(st, "chore")) add("chore", c.title, `Home care${c.area ? ` · ${c.area}` : ""}`, "#/home", `${c.title} ${c.area || ""}`, "home", c.id);
+  for (const a of list(st, "asset")) add("asset", a.name, `Home · ${a.category}`, "#/home", `${a.name} ${a.brand || ""} ${a.model || ""}`, "home", a.id);
+  for (const s of list(st, "supply")) add("supply", s.name, "Supply", "#/supplies", `${s.name} ${s.category || ""}`, "box", s.id);
+  for (const r of list(st, "renewal")) add("renewal", r.title, `Admin${r.due ? ` · ${r.due}` : ""}`, "#/admin", `${r.title} ${r.provider || ""} ${r.type}`, "file", r.id);
+  for (const t of list(st, "trip")) add("trip", t.name, `Trip${t.start ? ` · ${t.start}` : ""}`, `#/travel?id=${t.id}`, `${t.name} ${t.destination || ""} ${t.notes || ""}`, "plane", t.id, false);
+  for (const p of list(st, "person")) add("person", p.name, `Person${p.relation ? ` · ${p.relation}` : ""}`, "#/people", `${p.name} ${p.relation || ""} ${p.notes || ""}`, "people", p.id);
+  for (const x of list(st, "experience")) add("experience", x.title, `Experience · ${x.status}`, "#/people", `${x.title} ${x.place || ""}`, "people", x.id);
+  for (const dc of list(st, "decision")) add("decision", dc.title, `Decision${dc.date ? ` · ${dc.date}` : ""}`, "#/decisions", `${dc.title} ${dc.context || ""} ${dc.chosen || ""}`, "decision", dc.id);
+  for (const j of list(st, "journal")) add("journal", j.title || `Journal · ${j.date}`, `Journal · ${j.date}`, `#/journal?id=${j.id}`, `${j.title || ""} ${j.body || ""} ${(j.answers || []).map((a) => a.answer).join(" ")} ${(j.tags || []).join(" ")}`, "journal");
+  for (const a of list(st, "account")) add("account", a.name, `Account · ${a.type}`, "#/accounts", `${a.name} ${a.institution || ""}`, "wallet", a.id);
+  for (const t of list(st, "txn").slice(-3000)) add("txn", t.merchant || t.category || "Transaction", `${t.date} · ${t.amount}`, `#/transactions?m=${t.date.slice(0, 7)}`, `${t.merchant || ""} ${t.category || ""} ${t.note || ""}`, "receipt", t.id);
+  for (const b of list(st, "bill")) add("bill", b.name, `Bill${b.due ? ` · ${b.due}` : ""}`, "#/budget", b.name, "receipt", b.id);
+  for (const l of list(st, "leverage")) add("leverage", l.name, `Leverage · ${l.type}`, "#/leverage", `${l.name} ${l.notes || ""}`, "leverage", l.id);
   return out;
 }
 
@@ -162,7 +164,9 @@ function choose(i) {
   palDlg().close();
   if (it.quick) runQuick(it.quick);
   else if (it.href) {
-    if (location.hash === it.href) H.render(); else location.hash = it.href;
+    const open = () => { if (it.id && it.rk) H.runAct("hq-edit", { kind: it.rk, id: it.id }); };
+    if (location.hash === it.href) { H.render(); open(); }
+    else { addEventListener("hashchange", () => setTimeout(open, 0), { once: true }); location.hash = it.href; }
   }
 }
 

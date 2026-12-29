@@ -20,10 +20,13 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
 - **Ash HQ code lives in `js/hq/`:**
   - `records.js`: the schema for every new record kind, `cleanRecord`, HQ settings (`cleanHQ`) and privacy groups.
   - `recur.js`: dates, recurrence rules, routine due-state.
-  - `registry.js`: where departments register pages, acts, forms, panels, hooks and quick actions; also the save, delete and patch helpers.
-  - `depts.js`: departments and their pages. `icons.js`, `kit.js` (UI pieces and the form builder) and `forms.js` (form layouts per kind).
-  - `shell.js`: rail, quick actions, palette, keyboard shortcuts.
-  - One module per department, plus `intel.js`.
+  - `registry.js`: where departments register pages, acts, forms, panels, save hooks, form drafts, nav counts and quick actions; also `saveRecord` (with `quiet` for autosave), `deleteRecord`, `patchRecord` and `saveHQ`. Generic record acts are `hq-new`, `hq-edit`, `hq-del`, `hq-set`, `hq-archive` (not `rec-*`: those belong to recipes).
+  - `depts.js`: departments and their pages. `icons.js`, `kit.js` (UI pieces, the form builder, `soonPage`) and `forms.js` (form layouts per kind).
+  - `shell.js`: rail, quick add, the ⌘K palette, keyboard shortcuts. `settings.js`: Settings → Ash HQ.
+  - Logic (pure, tested, Node-importable): `time.js`, `calitems.js` (everything the calendar shows), `ics.js`, `mind.js`, `lifestyle.js`, `wealth.js`, `csv.js`, `goals.js`, `bridge.js` (reads Health data for habits and goals), `demo.js` (sample records).
+  - Pages: `overview.js`, `calendar.js`, `tasksview.js`, `timeview.js`, `mindview.js`, `lifestyleview.js`, `wealthview.js`, `goalsview.js` (goals, habits, weekly review).
+  - A page can export `mount(view, ctx)`, called after each draw (live clocks, drag, autosave). In-page state such as a calendar view or a task list lives in the address (`H.setRouteParams`), which redraws without a scroll jump.
+- **Server-side HQ:** `server/notify-hq.mjs` holds the HQ notification rules (discreet for private groups); `server/app.mjs` filters the off-site backup link with `offsiteHidden`.
 - **New record kinds** are stored as items (`PUT /api/items/:kind/:id`). Kind names must be lowercase letters only. Adding one means a schema in `records.js` only; the server, backups, export and import pick it up from `KIND_IDS`.
 - **HQ settings** are meta key `hq`, written with `PUT /api/hq` and cleaned by `cleanHQ`.
 - **Health code is stable.** Don't rewrite it for tidiness. Keep its routes (`#/today`, `#/weight`, `#/grooming`, `#/reading`, …), the auth cookie, `/api/ingest` and the backup formats unchanged.
@@ -37,7 +40,7 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
 
 ## Privacy and backups
 - Backups use explicit lists: `DATA_META` and `DATA_ITEMS` in `server/backup.mjs` (`DATA_ITEMS` includes every HQ kind). When adding persistent data, confirm it's in backups, export, import and restore.
-- Sensitive groups (journal, private decisions, finance, relationships, travel) are **left out of the off-site backup link and the Google Sheet** unless the owner allows them under Settings → Privacy & data (`hq.privacy.offsite`).
+- Sensitive groups (journal, private decisions, finance, relationships, travel) are **left out of the off-site backup link and the Google Sheet** unless the owner allows them under Settings → Ash HQ → Off-site copies (`hq.privacy.offsite`). A restore from that copy only adds or updates records and keeps money settings it lacks, so nothing private is removed.
 - Never expose credentials in responses, client code, logs or archives. External integrations must be read-only, show their connection status and be revocable. Never fake a connection.
 
 ## Workflow
