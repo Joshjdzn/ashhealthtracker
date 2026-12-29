@@ -15,7 +15,8 @@ import { balanceOn, netWorth, netWorthSeries, cashFlow, flowOf, monthStart, mont
 import { parseCSV, guessMapping, guessDateOrder, toTxns, markDuplicates } from "./csv.js";
 import { recognise, readInvestmentFile, cashMapping, fileShape } from "./institutions.js";
 import { openInvestmentImport } from "./portfolioview.js";
-import { categorize, matchTransfers, likelyRefund, merchantKey, merchantName, reconcile, detectRecurring, monthlyFlow, freshness } from "./wealthintel.js";
+import { categorize, matchTransfers, likelyRefund, merchantKey, merchantName, reconcile, detectRecurring, monthlyFlow, freshness, coverage } from "./wealthintel.js";
+import { connectionsCache, loadConnections } from "./connectionsview.js";
 import { addDays, daysBetween, isKey, nextAfter, ruleText } from "./recur.js";
 import { saveHQ } from "./overview.js";
 import { seriesChart, rangeTabs } from "./chart.js";
@@ -132,21 +133,27 @@ R.pages.accounts = {
       const age = b ? daysBetween(b.date, k) : null;
       const hist = [...(a.balances || [])].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4);
       return `<li class="acct">
-        <button type="button" class="acct-h linkish" data-act="hq-edit" data-kind="account" data-id="${esc(a.id)}"><b>${esc(a.name)}</b><span>${[a.institution, a.last4 ? `…${a.last4}` : "", a.currency && a.currency !== c ? a.currency : "", a.exclude ? "left out of net worth" : ""].filter(Boolean).map(esc).join(" · ")}</span></button>
+        <button type="button" class="acct-h linkish" data-act="hq-edit" data-kind="account" data-id="${esc(a.id)}"><b>${esc(a.name)}</b><span>${[a.scope === "business" ? "Business" : "", a.institution, a.last4 ? `…${a.last4}` : "", a.currency && a.currency !== c ? a.currency : "", String(a.extId || "").startsWith("sf:") ? "synced" : "", a.exclude ? "left out of net worth" : ""].filter(Boolean).map(esc).join(" · ")}</span></button>
         <span class="acct-v"><b class="${v != null && v < 0 ? "neg" : ""}">${v == null ? "—" : money(v, a.currency || c)}</b><em class="${age > 45 ? "late" : ""}">${b ? `recorded ${age === 0 ? "today" : relDays(b.date, k)}` : "no balance yet"}</em></span>
         <form class="acct-upd" data-form="bal-add" data-id="${esc(a.id)}"><span class="inp"><input type="date" name="date" value="${k}" max="${k}" aria-label="Balance date"></span><span class="inp"><input type="text" inputmode="decimal" name="amount" placeholder="Balance" aria-label="Balance on that date"></span><button type="submit" class="btn sm">Record</button></form>
         ${hist.length > 1 ? `<span class="acct-hist">${hist.map((h) => `${shortDate(h.date)} ${money(h.amount, a.currency || c, { cents: false })}`).join(" · ")}</span>` : ""}
         ${recLine(a, rec(a), a.currency || c)}
       </li>`;
     };
+    const gaps = coverage(accts, txAll, list(st, "holding"), k);
+    const sf = (connectionsCache.data?.connections || []).filter((x) => x.provider === "simplefin" || x.provider === "synthfin");
+    if (!connectionsCache.data) loadConnections();
     return `${header(ctx, { title: "Accounts", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="account">${icon("plus")}<span>Add an account</span></button>` })}
+    ${gaps.length ? `<section class="card acct-gaps"><div class="cardhead"><h2 data-ico="list">What's missing</h2><span class="hs-s">${plural(gaps.length, "account")}</span></div>
+      <p class="hint small">Gaps to fill, not amounts: totals and trends leave out what isn't recorded rather than counting it as zero.</p>
+      <ul class="gap-list">${gaps.slice(0, 8).map((g) => `<li><button type="button" class="linkish" data-act="hq-edit" data-kind="account" data-id="${esc(g.a.id)}"><b>${esc(g.a.name)}</b></button><span>${g.issues.map((i) => esc(i.text)).join(" · ")}</span></li>`).join("")}</ul>
+      <div class="acct-gap-acts"><button type="button" class="btn sm" data-act="csv-open">${icon("upload")}<span>Import a file</span></button><a class="btn sm ghost" href="#/portfolio">Holdings</a></div></section>` : ""}
     ${accts.length ? GROUPS.map(([g, types]) => { const as = accts.filter((a) => types.includes(a.type)); if (!as.length) return ""; const gt = netWorth(as, k, c, hq.wealth.fx); return `<section class="card acct-g"><div class="cardhead"><h2 data-ico="wallet">${g}</h2><span class="hs-s">${gt.counted ? M(gt.total, c) : "—"}${gt.missing.length ? ` <em class="calc" title="${esc(`${plural(gt.missing.length, "account")} without a balance or an exchange rate aren't in this total`)}">incomplete</em>` : ""}</span></div><ul class="accts">${as.map(row).join("")}</ul></section>`; }).join("")
       : `<section class="card">${empty({ ico: "wallet", title: "No accounts yet", text: "Add each account with today's balance. Update balances whenever you check them; Ash HQ keeps the history and uses the latest one on or before any date." })}</section>`}
     <section class="card conn">
-      <div class="cardhead"><h2 data-ico="link">Bank connections</h2>${chip("Not connected", "calm")}</div>
-      <p>Accounts here are <b>manual</b>: balances you record and CSV files you import. Nothing is connected to a bank, and Ash HQ never asks for your bank login.</p>
-      <ul class="conn-list">${CONNECTORS.map((x) => `<li><div><b>${esc(x.name)}</b><span>${esc(x.what)}</span></div><span class="hq-chip calm">${esc(x.status)}</span><p class="hint small">Needs: ${esc(x.needs)}</p></li>`).join("")}</ul>
-      <p class="hint small">Ash HQ is ready for a <b>read-only</b> connection (balances and transactions in, nothing out), but none is switched on: each needs an account with the service (usually paid) and your go-ahead. Until then nothing on this page pretends to sync.</p>
+      <div class="cardhead"><h2 data-ico="link">Bank connections</h2>${sf.length ? chip(sf.some((x) => !x.synthetic) ? "Connected" : "Invented test data only", sf.some((x) => !x.synthetic) ? "ok" : "calm") : chip("Not connected", "calm")}</div>
+      ${sf.length ? `<ul class="conn-list">${sf.map((x) => `<li><div><b>${esc(x.name)}</b><span>${x.synthetic ? "Invented accounts, for trying it out" : "SimpleFIN Bridge: read-only balances and transactions"}${x.services.finance?.lastOk ? ` · last synced ${esc(relDays(x.services.finance.lastOk.slice(0, 10), k))}` : ""}</span></div><a class="btn sm ghost" href="#/connections">Manage</a></li>`).join("")}</ul>`
+        : `<p>Balances you record and files you import work without any connection. For automatic balances and transactions, SimpleFIN Bridge (read-only, paid by you) can be connected: see <a href="#/activate">Get connected</a>. Ash HQ never asks for your bank login.</p>`}
       ${fxPanel(nw, hq, c, k)}
     </section>`;
   },
@@ -230,11 +237,6 @@ function recLine(a, r, cc) {
  * as CSV (rules, history, transfer matching, duplicates), show its status and
  * last sync, and be revocable from here.
  */
-export const CONNECTORS = [
-  { id: "simplefin", name: "SimpleFIN Bridge", what: "Read-only balances and transactions from many US banks.", status: "Not set up", needs: "a SimpleFIN account (paid) and a setup token you create there" },
-  { id: "plaid", name: "Plaid", what: "Read-only access to most US and Canadian institutions.", status: "Not set up", needs: "a Plaid developer account approved for production use (paid), and your go-ahead" },
-  { id: "gocardless", name: "GoCardless Bank Account Data", what: "Open-banking access for UK and EU banks.", status: "Not set up", needs: "a GoCardless account and your consent with each bank, which has to be renewed periodically" },
-];
 
 /* ── recurring charges: detected from transactions, confirmed by you ──── */
 

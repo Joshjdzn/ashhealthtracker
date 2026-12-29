@@ -33,7 +33,9 @@ test("calendar subscriptions: loading, none, paused, failing, stale, fine", () =
 });
 
 test("things that were never set up say so, and never claim a connection", () => {
-  assert.equal(bankRow({ connectors: [{ name: "SimpleFIN" }] }).status, "unset");
+  assert.equal(bankRow({ bankConns: [{ name: "Synthetic bank connection", synthetic: true }] }).status, "unset", "the invented bank never counts as connected");
+  assert.equal(bankRow({ bankConns: [{ name: "SimpleFIN Bridge", synthetic: false, services: { finance: { status: "ok", lastOk: "2026-12-01T00:00:00Z" } } }] }).status, "ok");
+  assert.equal(bankRow({ bankConns: [{ name: "SimpleFIN Bridge", synthetic: false, status: "auth", services: { finance: { status: "auth" } } }] }).status, "attention");
   assert.equal(bankRow({}).actions.length, 0, "no fake connect button");
   assert.equal(aiRow({ ai: { set: false } }).status, "off");
   assert.match(aiRow({ ai: { set: true, source: "settings" } }).permissions, /Journals.*never sent/);

@@ -224,7 +224,7 @@ export function setupStrip(ctx) {
   const p = setupProgress(setupCtx(ctx, hq));
   if (!p.next || p.done / Math.max(1, p.total) >= 0.6) return "";
   return `<div class="su-strip"><span class="su-mini" style="--p:${Math.round((p.done / Math.max(1, p.total)) * 100)}" aria-hidden="true"></span>
-    <span><b>Setup: ${p.done} of ${p.total}</b> · Next: ${esc(p.next.title)}</span>
+    <span><b>Next to set up: ${esc(p.next.title)}</b>${p.done ? ` <em>${p.done} done</em>` : ""}</span>
     <a class="btn sm" href="#/setup?g=${p.next.group}">Continue</a><button type="button" class="btn sm ghost" data-act="setup-hide">Hide</button></div>`;
 }
 

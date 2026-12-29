@@ -13,7 +13,7 @@ import { esc, icon, header, plural } from "./kit.js";
 import { R, H, list } from "./registry.js";
 import { hqOf, SENSITIVE_GROUPS } from "./records.js";
 import { automationGroups, automationSummary, STATUS_TEXT } from "./automation.js";
-import { CONNECTORS } from "./wealthview.js";
+import { connectionsCache, loadConnections } from "./connectionsview.js";
 import { api } from "../store.js";
 import { ago } from "../metrics.js";
 
@@ -54,7 +54,7 @@ function gather(ctx) {
     imports: hq.wealth.imports || [],
     mappings: Object.keys(hq.wealth.mappings || {}).length,
     rules: (hq.wealth.rules || []).length,
-    connectors: CONNECTORS,
+    bankConns: (connectionsCache.data?.connections || []).filter((c) => c.provider === "simplefin" || c.provider === "synthfin"),
     bizCount: list(st, "bizmetric").length,
     bizLast: list(st, "bizmetric").map((b) => b.period).sort().at(-1) || null,
     food: { usda: { set: st.lookup?.usda === "key" }, fatsecret: !!st.lookup?.fatsecret, off: !!st.lookup?.off },
@@ -128,7 +128,7 @@ R.pages.automation = {
         <ul class="au-list">${g.rows.map(row).join("")}</ul>
       </section>`).join("")}`;
   },
-  mount: () => { if (!facts && !loading) load(); },
+  mount: () => { if (!facts && !loading) load(); if (!connectionsCache.data) loadConnections(); },
 };
 
 R.acts["auto-reload"] = () => { facts = null; load(); return false; };

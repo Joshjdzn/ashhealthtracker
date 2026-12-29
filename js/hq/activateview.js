@@ -82,7 +82,7 @@ function steps(d) {
   // 5. calendar
   out.push({ id: "calendar", title: "Google Calendar", state: !g.configured ? "unavailable" : !cal.length ? "ready" : best(cal.map((c) => svcState(c, "calendar"))),
     why: cal.length ? `${d.health.filter((h) => cal.some((c) => c.id === h.id)).reduce((n, h) => n + (h.counts.events || 0), 0)} events from ${plural(cal.length, "account")}. Choose calendars and mark private ones in Connections.` : "Read-only to start. A calendar you already subscribe to by its iCal address shows once, not twice.",
-    how: "", action: g.configured ? `<a class="btn sm" href="/api/connect/google/start?perms=cal.read${mail[0] ? `&amp;conn=${encodeURIComponent(mail[0].id)}` : ""}">${icon("calendar")}<span>${cal.length ? "Connect another" : "Connect Calendar"}</span></a>` : "" });
+    how: "", action: `${g.configured ? `<a class="btn sm" href="/api/connect/google/start?perms=cal.read${mail[0] ? `&amp;conn=${encodeURIComponent(mail[0].id)}` : ""}">${icon("calendar")}<span>${cal.length ? "Connect another" : "Connect Calendar"}</span></a>` : ""}<a class="btn sm ghost" href="#/setup">${icon("clock")}<span>Working hours and focus time</span></a>` });
   // 6. more permissions
   const extra = google.filter((c) => c.perms.some((p) => ["mail.modify", "mail.send", "cal.write"].includes(p)));
   out.push({ id: "perms", title: "Organise, send and change events", state: !google.length ? "unavailable" : extra.length ? "connected" : "optional",

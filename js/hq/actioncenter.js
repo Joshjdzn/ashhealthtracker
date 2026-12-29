@@ -10,7 +10,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, empty, plural, relDays, shortDate, money, timeText } from "./kit.js";
 import { R, H, list, byId } from "./registry.js";
-import { hqOf, KINDS } from "./records.js";
+import { hqOf, KINDS, MUTABLE } from "./records.js";
 import { attentionItems, saveHQ } from "./overview.js";
 import { DEPARTMENTS } from "./depts.js";
 import { conflictsOn, eventsBetween } from "./time.js";
@@ -23,6 +23,10 @@ import { connectionsCache, loadConnections } from "./connectionsview.js";
 
 const accent = (id) => DEPARTMENTS.find((d) => d.id === id)?.accent || (id === "system" ? "overview" : "overview");
 const WHEN = { now: "Now", soon: "This week", later: "When you have a moment" };
+/** What each kind is called when you switch it off. The kind is the start of an item's key. */
+const KIND_NAME = { mail: "Replies people are waiting for", invite: "Invitations to answer", overlap: "Calendar overlaps", stale: "Old balances", uncat: "Expenses without a category", budget: "Over-budget alerts", holdings: "Old holdings", map: "Bank accounts to place", att: "Tasks, home, renewals and bills", doc: "Expiring documents", return: "Return windows" };
+export const kindOf = (key) => { const k = String(key).split(":")[0]; return k === "conn" && String(key).includes(":map:") ? "map" : k; };
+const MAIL_DAYS = 14; // older mail stays in the Inbox's lists: a first sync of 90 days doesn't flood this page
 const DEPT_NAME = { time: "Time", inbox: "Inbox", wealth: "Wealth", lifestyle: "Lifestyle", mind: "Mind", goals: "Goals", system: "Ash HQ" };
 
 /**
@@ -80,6 +84,7 @@ export function actionItems(ctx, { all = false } = {}) {
     }
     for (const t of sum?.needsReply || []) {
       const dl = t.deadlines?.find((x) => x.date);
+      if (t.date && t.date.slice(0, 10) < addDays(k, -MAIL_DAYS) && !(dl && dl.date >= k)) continue;
       add({ key: `mail:${t.id}:${t.date || ""}`, dept: "inbox", ico: "reply", when: dl && dl.date <= addDays(k, 2) ? "now" : "soon", weight: dl ? 5 : 3, title: `Reply to ${t.from?.name || t.from?.email || "someone"}: ${t.subject}`, sub: dl ? `They mention ${dl.phrase} (${shortDate(dl.date)})` : "Asked you something; no answer from you since", primary: { label: "Open", href: `#/inbox?t=${encodeURIComponent(t.id)}` } });
     }
   }
@@ -98,7 +103,7 @@ export function actionItems(ctx, { all = false } = {}) {
   }
   for (const x of R.extraActions?.(ctx) || []) add(x); // documents expiring, return windows closing (docsview.js)
   const s = hq.actions;
-  const visible = out.filter((x) => all || (!s.dismiss[x.key] && !(s.snooze[x.key] && s.snooze[x.key] > k)));
+  const visible = out.filter((x) => all || (!s.dismiss[x.key] && !(s.snooze[x.key] && s.snooze[x.key] > k) && !s.mute?.[kindOf(x.key)]));
   return visible.sort((a, b) => b.weight - a.weight);
 }
 
@@ -117,6 +122,7 @@ function row(x, k) {
         <button type="button" data-act="ac-snooze" data-key="${esc(x.key)}" data-days="1">Snooze until tomorrow</button>
         <button type="button" data-act="ac-snooze" data-key="${esc(x.key)}" data-days="7">Snooze for a week</button>
         <button type="button" data-act="ac-dismiss" data-key="${esc(x.key)}">Let go of this one</button>
+        ${MUTABLE.includes(kindOf(x.key)) ? `<button type="button" data-act="ac-mute" data-kind="${esc(kindOf(x.key))}">Stop showing ${esc((KIND_NAME[kindOf(x.key)] || "these").toLowerCase())}</button>` : ""}
       </div></details>
     </div>
   </li>`;
@@ -137,7 +143,9 @@ R.pages.actions = {
       ${depts.length > 1 ? `<div class="cal-src ac-f" role="group" aria-label="Show">${[["", `All · ${items.length}`], ...depts.map((d) => [d, `${DEPT_NAME[d] || d} · ${items.filter((x) => x.dept === d).length}`])].map(([d, l]) => `<button type="button" class="srcchip${dept === d ? " on" : ""}" data-act="ac-filter" data-dept="${d}" aria-pressed="${dept === d}">${esc(l)}</button>`).join("")}</div>` : ""}
       ${groups.length ? groups.map(([w, l]) => `<section class="ac-g"><h2 class="ac-h">${WHEN[w]} <span>${l.length}</span></h2><ul class="ac-list">${l.map((x) => row(x, k)).join("")}</ul></section>`).join("")
         : `<section class="card">${empty({ ico: "check", title: "Nothing is waiting on you", text: "Overdue tasks, invitations, replies people are waiting for, bills, refused edits and connections that need you all land here." })}</section>`}
-      ${snoozedN ? `<p class="hint small ac-foot">${plural(snoozedN, "item")} snoozed. <button type="button" class="linkbtn" data-act="ac-unsnooze">Bring them back now</button></p>` : ""}`;
+      ${snoozedN ? `<p class="hint small ac-foot">${plural(snoozedN, "item")} snoozed. <button type="button" class="linkbtn" data-act="ac-unsnooze">Bring them back now</button></p>` : ""}
+      ${Object.keys(hq.actions.mute || {}).length ? `<p class="hint small ac-foot">Not shown here: ${Object.keys(hq.actions.mute).map((m) => `${esc(KIND_NAME[m] || m)} <button type="button" class="linkbtn" data-act="ac-unmute" data-kind="${esc(m)}">show again</button>`).join(" · ")}</p>` : ""}
+      <p class="hint small ac-foot">Replies older than ${MAIL_DAYS} days stay in the Inbox's “Needs a reply” list instead of here.</p>`;
   },
   mount: () => { inboxSummary(); loadConnections(); },
 };
@@ -157,6 +165,13 @@ R.acts["ac-dismiss"] = (el) => {
   H.toast("Let go. A new one comes back if it happens again.");
   return false;
 };
+R.acts["ac-mute"] = (el) => {
+  const kind = el.dataset.kind;
+  setActions((a) => { a.mute = { ...(a.mute || {}), [kind]: H.ctx().today }; return a; });
+  H.toast(`${KIND_NAME[kind] || "These"} won't show here. Bring them back at the bottom of this page.`);
+  return false;
+};
+R.acts["ac-unmute"] = (el) => { setActions((a) => { const m = { ...(a.mute || {}) }; delete m[el.dataset.kind]; a.mute = m; return a; }); return false; };
 R.acts["ac-unsnooze"] = () => { setActions((a) => { a.snooze = {}; return a; }); return false; };
 
 /* a refused edit: yours next to theirs, then keep one */

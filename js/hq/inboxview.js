@@ -147,6 +147,7 @@ function listHtml(p) {
       <button type="button" class="btn sm" data-act="mail-bulk" data-v="archive">Archive</button>
       <button type="button" class="linkbtn" data-act="mail-sel-none">Clear</button></div>` : ""}
     ${unconfirmedHtml()}
+    ${p.box === "inbox" && !p.cat && !p.q ? sortPreview() : ""}
     ${p.box === "drafts" ? draftsHtml() : ""}
     ${c.error && !loading ? `<p class="ix-err">${esc(c.error)}</p>` : ""}
     ${loading && !c.threads.length ? `<div class="ix-skel" aria-busy="true">${"<i></i>".repeat(6)}</div>` : !c.threads.length ? `<div class="ix-none">${p.q ? `Nothing matches “${esc(p.q)}”.` : p.cat === "action" ? "Nothing needs a reply. Mail that asks you something, from a person, shows up here." : "Nothing here."}</div>` : `<ul class="ix-rows${loading ? " stale" : ""}">${c.threads.map((t, i) => rowHtml(t, i, p)).join("")}</ul>`}
@@ -164,6 +165,19 @@ function draftsHtml() {
     return `<li><button type="button" class="ix-draft" data-act="mail-draft-open" data-id="${esc(d.id)}">${acctDot(d.acct)}<span class="ix-dt"><b>${esc(d.to || "No recipient yet")}</b><em>${esc(d.subject || "(no subject)")}</em></span>${b ? `<i class="ix-badge ${b[1]}">${b[0]}</i>` : `<time>${esc(when(d.updatedAt))}</time>`}</button></li>`;
   }).join("")}</ul>`;
 }
+const PREVIEW_KEY = "ash-mail-sorted-seen";
+const seenPreview = () => { try { return localStorage.getItem(PREVIEW_KEY) === "1"; } catch { return true; } };
+/** The first time: how the mail was sorted, and that a wrong one is easy to fix (and can teach a rule). */
+function sortPreview() {
+  const cats = c.summary?.counts?.cats || {};
+  const total = c.summary?.counts?.total || 0;
+  if (seenPreview() || !total) return "";
+  const top = MAIL_CATS.filter((x) => x.id !== "spam" && cats[x.id]).sort((a, b) => (cats[b.id] || 0) - (cats[a.id] || 0)).slice(0, 6);
+  return `<div class="ix-preview"><div><b>How your mail was sorted</b><span>${top.map((x) => `<a class="ix-pc" href="#/inbox?cat=${x.id}">${esc(x.name)} <i>${cats[x.id]}</i></a>`).join("")}</span>
+    <em>Each conversation's <b>Why?</b> shows the reasons. If one is wrong, change its categories: Ash HQ offers to do the same for that sender, as a rule you can see.</em></div>
+    <button type="button" class="btn sm ghost" data-act="ix-preview-ok">Got it</button></div>`;
+}
+R.acts["ix-preview-ok"] = () => { try { localStorage.setItem(PREVIEW_KEY, "1"); } catch { /* fine */ } H.render(); return false; };
 /** A send Gmail never confirmed: shown on every list until you decide. */
 function unconfirmedHtml() {
   const u = (c.summary?.drafts || []).filter((d) => d.sendState === "uncertain");
@@ -331,15 +345,42 @@ R.forms["mail-cats"] = async (f) => {
   const p = H.panel(); if (!p) return;
   const want = new Set([...f.querySelectorAll("input[name=c]:checked")].map((x) => x.value));
   const all = [...MAIL_CATS.map((x) => x.id), ...customCats().map((x) => x.id)].filter((x) => x !== "spam");
+  let change = null;
   for (const id of p.ids) {
     const cur = new Set(p.ids.length === 1 ? p.cur : []);
     const add = [...want].filter((x) => !cur.has(x));
     const rm = p.ids.length === 1 ? all.filter((x) => cur.has(x) && !want.has(x)) : [];
-    try { const r = await H.api.mailCats(id, add, rm); if (r.thread) patchThread(r.thread); } catch (e) { H.toast(e.message); }
+    try { const r = await H.api.mailCats(id, add, rm); if (r.thread) patchThread(r.thread); change = { add, rm }; } catch (e) { H.toast(e.message); }
   }
-  H.closePanel(); c.sel.clear(); c.sumAt = 0; loadSummary(true);
-  H.toast("Sorted");
+  c.sel.clear(); c.sumAt = 0; loadSummary(true);
+  // one conversation from one sender: offer to do the same next time (a rule you can see, edit or switch off)
+  const t = p.ids.length === 1 && c.threads.find((x) => x.id === p.ids[0]) || (c.open?.thread?.id === p.ids[0] ? c.open.thread : null);
+  const sender = t?.from?.email && !t.from.email.includes(" ") ? t.from.email.toLowerCase() : null;
+  const exists = sender && (hqOf(H.state()).mail.rules || []).some((x) => x.when.from === sender && !Object.keys(x.when).some((k) => k !== "from"));
+  if (change && (change.add.length || change.rm.length) && sender && !exists) { H.openPanel({ kind: "mailteach", sender, add: change.add, rm: change.rm, name: t.from.name || sender }); }
+  else { H.closePanel(); H.toast("Sorted"); }
   H.render();
+};
+R.panels.mailteach = (ctx, p) => {
+  const names = (ids) => ids.map((x) => catName(x, customCats())).join(", ");
+  return `<header class="ph"><div><div class="eyebrow">Sorted</div><h2>Do the same for future mail from ${esc(p.name)}?</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <div class="mt-body">
+      <p>New mail from <b>${esc(p.sender)}</b> would ${[p.add.length ? `go in <b>${esc(names(p.add))}</b>` : "", p.rm.length ? `leave <b>${esc(names(p.rm))}</b>` : ""].filter(Boolean).join(" and ")}.</p>
+      <p class="hint small">This becomes a rule you can see, edit or switch off in Inbox → Rules. It only changes Ash HQ's categories, never Gmail.</p>
+      <div class="formfoot"><button type="button" class="btn ghost" data-close>Just this one</button><button type="button" class="btn primary" data-act="mail-teach">Always for this sender</button></div>
+    </div>`;
+};
+R.acts["mail-teach"] = async () => {
+  const p = H.panel(); if (!p) return false;
+  const hq = hqOf(H.state());
+  const rule = { id: `r${Math.random().toString(36).slice(2, 9)}`, name: `Mail from ${p.name}`.slice(0, 80), on: true, when: { from: p.sender }, then: { add: p.add, remove: p.rm }, learned: true };
+  saveHQ({ ...hq, mail: { ...hq.mail, rules: [...(hq.mail.rules || []), rule] } });
+  H.closePanel();
+  // the rule is stored first, then everything already here is sorted by it
+  try { await H.api.putHQ(hqOf(H.state())); await H.api.reclassifyMail(); } catch { /* applied on the next sync anyway */ }
+  c.key = null; c.sumAt = 0; loadSummary(true); loadList(params(H.ctx()));
+  H.toast(`Done. Mail from ${p.sender} is sorted this way from now on (Inbox → Rules).`);
+  return false;
 };
 R.acts["mail-to-task"] = () => {
   const t = c.open?.thread; if (!t) return false;
@@ -406,6 +447,14 @@ R.acts["mail-reply"] = (el) => {
   return false;
 };
 const draftState = { timer: null, status: "", sending: false };
+R.acts["mail-cc"] = () => {
+  const p = H.panel(); if (!p) return false;
+  const f = document.querySelector("form[data-form=mail-send]");
+  if (f) p.draft = readDraft(f); // keep what's typed
+  p.cc = true; H.refreshPanel();
+  document.querySelector('form[data-form=mail-send] input[name="cc"]')?.focus();
+  return false;
+};
 R.acts["mail-draft-open"] = async (el) => {
   try {
     const all = (await H.api.mailDrafts()).drafts || [];
@@ -447,12 +496,13 @@ R.panels.compose = (ctx, p) => {
         <div class="formfoot"><button type="button" class="btn ghost" data-act="mail-send-back">Back to editing</button><button type="button" class="btn primary" data-act="mail-send-now"${draftState.sending ? " disabled" : ""}>${icon("send")}<span>${draftState.sending ? "Sending…" : "Send now"}</span></button></div>
       </div>`;
   }
-  return `<header class="ph"><div><div class="eyebrow">${esc(title)}</div><h2>${esc(d.subject || "New message")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+  const showCc = p.cc || d.cc || d.bcc;
+  return `<header class="ph"><div><div class="eyebrow">${esc(title)}${a ? ` · ${esc(a.name)}` : ""}</div><h2>${esc(d.subject || (d.mode === "new" ? "Write a message" : title))}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <form class="cp" data-form="mail-send" data-draft="${esc(d.id)}" autocomplete="off">
       <label class="cp-row"><span>From</span><select name="acct"${d.thread ? " disabled" : ""}>${accts.map((x) => `<option value="${esc(x.id)}"${x.id === d.acct ? " selected" : ""}>${esc(x.name)}${x.synthetic ? " (synthetic)" : ""}</option>`).join("")}</select></label>
-      <label class="cp-row"><span>To</span><input name="to" value="${esc(d.to)}" placeholder="name@example.com, …" inputmode="email"></label>
-      <label class="cp-row"><span>Cc</span><input name="cc" value="${esc(d.cc)}" inputmode="email"></label>
-      <label class="cp-row"><span>Bcc</span><input name="bcc" value="${esc(d.bcc)}" inputmode="email"></label>
+      <div class="cp-row cp-to"><label for="cp-to">To</label><input id="cp-to" name="to" value="${esc(d.to)}" placeholder="name@example.com, …" inputmode="email" autocomplete="email">${showCc ? "" : `<button type="button" class="linkbtn cp-ccb" data-act="mail-cc">Cc Bcc</button>`}</div>
+      ${showCc ? `<label class="cp-row"><span>Cc</span><input name="cc" value="${esc(d.cc)}" inputmode="email"></label>
+      <label class="cp-row"><span>Bcc</span><input name="bcc" value="${esc(d.bcc)}" inputmode="email"></label>` : `<input type="hidden" name="cc" value=""><input type="hidden" name="bcc" value="">`}
       <label class="cp-row"><span>Subject</span><input name="subject" value="${esc(d.subject)}"></label>
       <textarea name="text" rows="14" aria-label="Message">${esc(d.text)}</textarea>
       <div class="cp-foot">

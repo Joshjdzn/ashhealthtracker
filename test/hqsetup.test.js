@@ -97,14 +97,15 @@ test("goals are matched to the number they could measure themselves by", () => {
 
 test("suggestions show on their page only while true, and stay away once dismissed or snoozed", () => {
   const lib = { accounts: [{ id: "a1", name: "Checking", createdAt: `${T}T08:00:00Z` }], txns: [] };
-  assert.match(suggestionFor("accounts", c(lib), T).text, /Checking has no transactions/);
+  assert.match(suggestionFor("transactions", c(lib), T).text, /Checking has no transactions/);
   assert.equal(suggestionFor("tasks", c(lib), T), null, "other pages don't show it");
-  assert.equal(suggestionFor("accounts", c({ ...lib, txns: [{ id: "x", accountId: "a1" }] }), T), null, "gone once it's no longer true");
-  assert.equal(suggestionFor("accounts", c(lib, { setup: { hints: { "import:a1": "never" } } }), T), null);
-  assert.equal(suggestionFor("accounts", c(lib, { setup: { hints: { "import:a1": "2027-01-19" } } }), T), null, "snoozed");
-  assert.ok(suggestionFor("accounts", c(lib, { setup: { hints: { "import:a1": "2026-12-01" } } }), T), "a snooze that has passed lets it back");
+  assert.equal(suggestionFor("accounts", c(lib), T), null, "Accounts lists it under What's missing instead");
+  assert.equal(suggestionFor("transactions", c({ ...lib, txns: [{ id: "x", accountId: "a1" }] }), T), null, "gone once it's no longer true");
+  assert.equal(suggestionFor("transactions", c(lib, { setup: { hints: { "import:a1": "never" } } }), T), null);
+  assert.equal(suggestionFor("transactions", c(lib, { setup: { hints: { "import:a1": "2027-01-19" } } }), T), null, "snoozed");
+  assert.ok(suggestionFor("transactions", c(lib, { setup: { hints: { "import:a1": "2026-12-01" } } }), T), "a snooze that has passed lets it back");
   assert.match(suggestionFor("planning", c(), T).text, /default/);
   assert.equal(suggestionFor("planning", c({}, { time: { workStart: "08:00" } }), T), null, "your own hours: nothing to suggest");
   assert.equal(suggestionFor("planning", c({}, { setup: { done: { "time-hours": T } } }), T), null);
-  assert.equal(suggestionFor("accounts", { ...c(lib), st: { library: lib, demo: true } }, T), null, "no suggestions about sample data");
+  assert.equal(suggestionFor("transactions", { ...c(lib), st: { library: lib, demo: true } }, T), null, "no suggestions about sample data");
 });

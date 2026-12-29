@@ -140,7 +140,8 @@ export function goalLinkFor(goal) {
   return hit ? { link: hit[1], from: hit[2] } : null;
 }
 
-const PAGE_HINTS = { planning: ["hours"], time: ["hours"], calendar: ["hours"], accounts: ["import"], transactions: ["import"], wealth: ["import"], tasks: ["repeat"], goals: ["link"] };
+// (Accounts has its own "What's missing" card, so the import tip isn't repeated there)
+const PAGE_HINTS = { planning: ["hours"], time: ["hours"], calendar: ["hours"], transactions: ["import"], wealth: ["import"], tasks: ["repeat"], goals: ["link"] };
 
 /**
  * The one suggestion worth showing on `page` right now, or null.

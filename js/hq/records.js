@@ -592,7 +592,7 @@ export const DEFAULT_HQ = {
   // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
-  actions: { snooze: {}, dismiss: {} },
+  actions: { snooze: {}, dismiss: {}, mute: {} },
   // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
   ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
@@ -656,6 +656,8 @@ function cleanScenarios(v) {
 const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
 
 /** The HQ settings, checked; anything missing falls back to the default. */
+/** Kinds of Action Center item that can be switched off as a whole. Safety items (refused edits, unconfirmed sends, broken connections) can't. */
+export const MUTABLE = ["mail", "invite", "overlap", "stale", "uncat", "budget", "holdings", "map", "att", "doc", "return"];
 /** The models Ask Ash can use (Anthropic's API names). The first is the default. */
 export const ASK_MODELS = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", note: "careful and thorough (default)" },
@@ -739,7 +741,9 @@ export function cleanHQ(raw) {
     },
     actions: (() => {
       const pick = (m) => { const out = {}; for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {}).slice(-400)) if (typeof k === "string" && k.length <= 200 && DATE_RE.test(v)) out[k] = v; return out; };
-      return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss) };
+      // mute: kinds of item you don't want here at all (calendar overlaps, budget alerts…), with the date you chose
+      const mute = Object.fromEntries(Object.entries(r.actions?.mute && typeof r.actions.mute === "object" ? r.actions.mute : {}).filter(([k, v]) => MUTABLE.includes(k) && DATE_RE.test(v)));
+      return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss), mute };
     })(),
     recs: (() => {
       const items = {};

@@ -118,11 +118,15 @@ export function describe(rule) {
 }
 
 /** Ready-made rules. Added switched off; nothing runs until you turn one on. */
+/** Starting points, all added switched off. Ones that stay inside Ash HQ come first. */
 export const TEMPLATES = [
   { id: "receipts", name: "File order emails as Receipts", trigger: "mail", conds: [{ field: "subject", op: "contains", value: "order, receipt, your purchase" }], acts: [{ type: "mail.cat", value: "receipts" }] },
   { id: "bills-task", name: "Bill emails become a task", trigger: "mail", conds: [{ field: "subject", op: "contains", value: "bill is ready, statement is ready, payment due" }], acts: [{ type: "task.create", value: "Pay: {subject}", days: 3 }] },
   { id: "big-spend", name: "Tell me about large purchases", trigger: "txn", conds: [{ field: "amount", op: "over", value: "500" }, { field: "kind", op: "is", value: "expense" }], acts: [{ type: "notify", value: "Large purchase: {merchant}" }] },
   { id: "coffee", name: "Coffee shops are Dining out", trigger: "txn", conds: [{ field: "merchant", op: "contains", value: "coffee, cafe, starbucks" }], acts: [{ type: "txn.category", value: "Dining out" }] },
-  { id: "newsletters", name: "Newsletters: mark read and archive in Gmail", trigger: "mail", conds: [{ field: "category", op: "contains", value: "newsletters" }], acts: [{ type: "mail.read" }, { type: "mail.archive" }] },
   { id: "meeting-prep", name: "Meetings with guests get a prep task", trigger: "event", conds: [{ field: "guests", op: "contains", value: "@" }], acts: [{ type: "task.create", value: "Prepare for {title}", days: 0 }] },
+  { id: "price-change", name: "Price changes become a task to review", trigger: "mail", conds: [{ field: "subject", op: "contains", value: "price is changing, price increase, new price" }], acts: [{ type: "task.create", value: "Review: {subject}", days: 7 }] },
+  { id: "renewals", name: "Renewal notices become a task", trigger: "mail", conds: [{ field: "subject", op: "contains", value: "renewal, renews on, expiring soon, expires soon" }], acts: [{ type: "task.create", value: "Check renewal: {subject}", days: 7 }] },
+  // the one template that changes Gmail: last, and it needs both the account's permission and a tick on the rule
+  { id: "newsletters", name: "Newsletters: mark read and archive in Gmail", trigger: "mail", conds: [{ field: "category", op: "contains", value: "newsletters" }], acts: [{ type: "mail.read" }, { type: "mail.archive" }] },
 ];

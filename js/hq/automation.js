@@ -94,14 +94,20 @@ export function csvRow(x, now) {
 }
 
 export function bankRow(x) {
+  // bankConns: the SimpleFIN connections there really are (Connections). The invented test bank never counts as connected.
+  const live = (x.bankConns || []).filter((c) => !c.synthetic);
+  const synth = (x.bankConns || []).length - live.length;
+  const broken = live.filter((c) => c.status === "auth" || ["error", "auth", "permission"].includes(c.services?.finance?.status));
+  const last = live.map((c) => c.services?.finance?.lastOk).filter(Boolean).sort().at(-1) || null;
   return {
     id: "banks", name: "Bank connections", ico: "wealth", dept: "wealth",
-    source: (x.connectors || []).map((c) => c.name).join(", ") || "Read-only bank data providers",
-    status: "unset",
-    note: "Nothing is connected to a bank. Balances and transactions are what you record or import.",
-    permissions: "When set up: read-only balances and transactions in, nothing out. Ash HQ never asks for your bank password.",
-    needs: "An account with one provider (usually paid) and your consent at the bank.",
-    actions: [],
+    source: live.length ? live.map((c) => c.name).join(", ") : "SimpleFIN Bridge (read-only)",
+    status: !live.length ? "unset" : broken.length ? "attention" : "ok",
+    note: live.length ? `${live.length === 1 ? "One connection" : `${live.length} connections`}${last ? `, last synced ${last.slice(0, 10)}` : ", not synced yet"}${broken.length ? ": one needs attention in Connections" : ""}.`
+      : `Not connected${synth ? " (only the invented test bank is)" : ""}. Balances and transactions are what you record or import.`,
+    permissions: "Read-only balances and transactions in, nothing out. Ash HQ never asks for your bank password.",
+    needs: live.length ? "Nothing more. Choose where each new account goes in Connections." : "A SimpleFIN Bridge account (paid by you) and a setup token from it: see Get connected.",
+    actions: live.length || synth ? [{ label: "Connections", href: "#/connections" }] : [],
   };
 }
 

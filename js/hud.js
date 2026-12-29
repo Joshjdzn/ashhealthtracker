@@ -11,6 +11,7 @@
    Pure markup: no state, no data writes.
    ────────────────────────────────────────────────────────────────────────── */
 import { esc } from "./charts.js";
+import { icon as hqIcon, hasIcon } from "./hq/icons.js";
 
 /** 20×20 line icons, drawn with currentColor (stroke styles come from CSS). */
 const ICONS = {
@@ -70,7 +71,8 @@ const PICK = [
   [/setting|display|source|apple|edit/, "gear"],
 ];
 
-const svg = (name) => `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[name] || ICONS.grid}</svg>`;
+// a name the HUD set doesn't have comes from the main icon set (wallet, mail, link, home…), not a generic grid
+const svg = (name) => (ICONS[name] || !hasIcon(name) ? `<svg viewBox="0 0 20 20" aria-hidden="true">${ICONS[name] || ICONS.grid}</svg>` : hqIcon(name));
 
 /** The lit tile before a label. */
 export const headIcon = (name) => `<span class="hico" aria-hidden="true">${svg(name)}</span>`;

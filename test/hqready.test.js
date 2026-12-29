@@ -438,3 +438,37 @@ test("an unrecognised statement's shape keeps its layout and masks every value",
   for (const secret of ["Jordan", "Avery", "4417", "NORTHWIND", "Greenleaf", "2450", "10,234.55", "Smith", "Coffee", "-4.50"]) assert.ok(!s.text.includes(secret), secret);
   assert.equal(s.text.split("\n").length, 1 + 3 + 3, "a note, the heading lines, the column names and three masked rows");
 });
+
+/* ── first use ── */
+test("what's missing in your finances is listed as gaps, never as zero", async () => {
+  const { coverage } = await import("../js/hq/wealthintel.js");
+  const accts = [
+    { id: "a1", name: "Checking", type: "checking", balances: [{ date: "2026-12-20", amount: 100 }] },
+    { id: "a2", name: "Card", type: "credit", balances: [] },
+    { id: "a3", name: "Brokerage", type: "investment", balances: [{ date: "2026-09-01", amount: 5000 }] },
+    { id: "a4", name: "Old account", type: "checking", archived: true, balances: [] },
+  ];
+  const tx = [["a1", "2026-06-03"], ["a1", "2026-07-10"], ["a1", "2026-09-02"], ["a1", "2026-12-20"]].map(([accountId, date], i) => ({ id: `t${i}`, accountId, date }));
+  const out = coverage(accts, tx, [], "2026-12-29");
+  const by = Object.fromEntries(out.map((x) => [x.a.id, x.issues.map((i) => i.kind)]));
+  assert.deepEqual(by.a1, ["gap"], "months with no transactions inside a run");
+  assert.match(out.find((x) => x.a.id === "a1").issues[0].text, /2026-08, 2026-10, 2026-11/);
+  assert.deepEqual(by.a2, ["balance", "txns"]);
+  assert.deepEqual(by.a3, ["balance", "holdings"]);
+  assert.ok(!by.a4, "archived accounts aren't nagged about");
+  assert.deepEqual(coverage(accts.slice(2, 3), [], [{ accountId: "a3" }], "2026-09-10"), [], "a fresh balance and holdings: nothing missing");
+});
+
+test("starting points: templates are added switched off, internal ones first; a learned sender rule is a plain rule", async () => {
+  const { TEMPLATES, cleanRule, externalActs } = await import("../js/hq/rules.js");
+  const ext = TEMPLATES.map((t) => externalActs(cleanRule(t)).length > 0);
+  assert.equal(ext.indexOf(true), ext.length - 1, "the one that changes Gmail is last");
+  assert.ok(TEMPLATES.length >= 8);
+  const { cleanMail, MUTABLE } = await import("../js/hq/records.js");
+  const learned = cleanMail({ rules: [{ name: "Mail from Dana", when: { from: "dana@clientco.example" }, then: { add: ["important"], remove: ["newsletters"] } }] }).rules[0];
+  assert.deepEqual(learned.when, { from: "dana@clientco.example" });
+  assert.equal(learned.on, true);
+  assert.ok(!MUTABLE.includes("conflict") && !MUTABLE.includes("unsent") && !MUTABLE.includes("conn"), "safety items can't be switched off");
+  const { cleanHQ } = await import("../js/hq/records.js");
+  assert.deepEqual(cleanHQ({ actions: { mute: { overlap: "2026-12-01", conflict: "2026-12-01", nonsense: "x" } } }).actions.mute, { overlap: "2026-12-01" });
+});

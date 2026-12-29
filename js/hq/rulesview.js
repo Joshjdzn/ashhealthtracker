@@ -86,7 +86,10 @@ R.panels.ruleedit = (ctx, p) => {
     <button type="button" class="nav" data-act="re-del" data-what="conds" data-i="${i}" aria-label="Remove this condition">×</button></li>`;
   const actRow = (a, i) => {
     const d = ACTIONS[a.type] || {};
-    const val = d.param === "category" ? `<span class="inp"><input data-ra="${i}" data-k="value" value="${esc(a.value)}" list="re-cats" aria-label="Category"></span>`
+    // an Ash HQ mail category is picked by name (its id is what's stored); a money category can be typed or picked
+    const mailCats = [...MAIL_CATS.filter((x) => x.id !== "spam"), ...(hqOf(H.state()).mail.categories || [])];
+    const val = a.type === "mail.cat" ? `<span class="inp"><select data-ra="${i}" data-k="value" aria-label="Category">${mailCats.map((x) => `<option value="${esc(x.id)}"${a.value === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span>`
+      : d.param === "category" ? `<span class="inp"><input data-ra="${i}" data-k="value" value="${esc(a.value)}" list="re-cats" aria-label="Category"></span>`
       : d.options ? `<span class="inp"><select data-ra="${i}" data-k="value">${d.options.map((o) => `<option value="${o}"${a.value === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></span>`
       : d.param ? `<span class="inp"><input data-ra="${i}" data-k="value" value="${esc(a.value)}" placeholder="${a.type === "notify" ? "e.g. New order from {from}" : "e.g. Pay: {subject}"}" aria-label="Text"></span>` : "<span></span>";
     return `<li class="re-row act">

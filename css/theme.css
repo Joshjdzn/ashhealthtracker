@@ -1524,6 +1524,7 @@ dialog[open]::backdrop { animation: fade-in 240ms var(--ease-out); }
 .su-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 14px; padding: 10px 14px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); font-size: 13.5px; color: var(--t2); }
 .su-strip > span:nth-child(2) { flex: 1; min-width: 180px; }
 .su-strip b { color: var(--t1); font-weight: 600; }
+.su-strip em { font-style: normal; color: var(--t4); margin-left: 4px; }
 .su-mini { --p: 0; width: 22px; height: 22px; border-radius: 50%; flex: none; background: radial-gradient(closest-side, var(--s1) 62%, transparent 64%), conic-gradient(var(--a-overview) calc(var(--p) * 1%), var(--s3) 0); }
 
 /* a contextual suggestion under a page's header */
@@ -1970,7 +1971,8 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
 .ix-mb { padding: 0 16px 14px 56px; }
 .ix-addr { margin: 0 0 8px; font-size: 12px; color: var(--t4); }
 .ix-addr b { font-weight: 500; color: var(--t3); }
-.ix-body { display: block; width: 100%; min-height: 40px; border: 0; background: transparent; color-scheme: normal; }
+.ix-body { display: block; width: 100%; min-height: 40px; border: 0; background: transparent; color-scheme: dark; } /* matches the message frame's own scheme, so Chrome paints no opaque backdrop behind it */
+:root[data-theme="light"] .ix-body { color-scheme: light; }
 .ix-note { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; color: var(--t4); }
 .ix-note .i { width: 14px; height: 14px; }
 .ix-atts { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -1983,7 +1985,9 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
 /* compose */
 .cp { display: grid; gap: 0; }
 .cp-row { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
-.cp-row span { font-size: 12.5px; color: var(--t3); }
+.cp-row span, .cp-row > label { font-size: 12.5px; color: var(--t3); }
+.cp-to { grid-template-columns: 70px minmax(0, 1fr) auto; }
+.cp-ccb { font-size: 12.5px; color: var(--t3); }
 .cp-row input, .cp-row select { width: 100%; padding: 10px 0; border: 0; background: none; color: var(--t1); font: inherit; font-size: 15px; outline: 0; }
 .cp textarea { margin-top: 10px; width: 100%; min-height: 240px; padding: 12px; border: 0; border-radius: 12px; background: var(--s2); color: var(--t1); font: inherit; font-size: 15px; line-height: 1.55; resize: vertical; outline: 0; box-shadow: inset 0 0 0 1px var(--line); }
 .cp-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
@@ -2125,6 +2129,11 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
   .mr-cats li span { grid-column: 1 / -1; grid-row: 2; }
   .mr-row { flex-wrap: wrap; }
   .cp-row input, .cp-row select, .cp textarea { font-size: 16px; }
+  .cp-row { grid-template-columns: 56px minmax(0, 1fr); }
+  .cp-to { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  .cp textarea { min-height: 38vh; }
+  /* the send button stays on screen above the keyboard and the sheet's edge */
+  .cp-foot { position: sticky; bottom: 0; z-index: 1; margin: 10px -2px 0; padding: 10px 2px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--s1) 14px); }
 }
 .ix-rh { flex-wrap: wrap; }
 .ix-rt { flex: 1 1 300px; }
@@ -2547,3 +2556,20 @@ aside .r-act, aside .r-links { grid-column: 1 / -1; width: 100%; box-sizing: bor
   .sec-row [data-l]::before { content: attr(data-l) ": "; color: var(--t3); }
   .sec-steps { margin-left: 0; }
 }
+.mt-body p { margin: 0 0 10px; line-height: 1.55; }
+
+/* Accounts: what's missing */
+.gap-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 6px; }
+.gap-list li { display: grid; gap: 2px; padding: 9px 12px; border-radius: 10px; background: var(--s2); font-size: 13.5px; }
+.gap-list li span { color: var(--t3); font-size: 12.5px; }
+.acct-gap-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Inbox: how the mail was sorted (first use) */
+.ix-preview { display: flex; gap: 12px; align-items: flex-start; margin: 6px 10px 8px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--a-inbox, var(--acc)) 7%, var(--s1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a-inbox, var(--acc)) 20%, transparent); }
+.ix-preview > div { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.ix-preview b { font-size: 13.5px; }
+.ix-preview span { display: flex; flex-wrap: wrap; gap: 6px; }
+.ix-pc { display: inline-flex; gap: 6px; align-items: center; padding: 3px 9px; border-radius: 999px; background: var(--s2); color: var(--t2); font-size: 12.5px; text-decoration: none; }
+.ix-pc i { font-style: normal; font-weight: 650; color: var(--t1); }
+.ix-preview em { font-style: normal; font-size: 12.5px; color: var(--t3); line-height: 1.5; }
+@media (max-width: 640px) { .ix-preview { flex-direction: column; } }
