@@ -2401,3 +2401,20 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
 .ask-cats .hq-check { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--s2); }
 .ask-cats .hq-check span { display: grid; gap: 2px; }
 .ask-cats .hq-check em { font-style: normal; font-size: 12px; color: var(--t3); }
+
+/* ── Sprint 03 M9: navigation ────────────────────────────────────────────────────────────── */
+.r-links { display: flex; gap: 4px; margin: -4px 0 12px; }
+.r-links a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 6px; border-radius: 10px; color: var(--t3); text-decoration: none; font-size: 12.5px; transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out); }
+.r-links a .icon { width: 15px; height: 15px; }
+.r-links a.on { background: var(--s2); color: var(--t1); }
+@media (hover: hover) and (pointer: fine) { .r-links a:hover { background: var(--s2); color: var(--t1); } }
+@media (prefers-reduced-motion: reduce) { .r-links a { transition: none; } }
+.tabbar a { position: relative; }
+.tcount { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--bad); color: #fff; font: 600 10px/16px var(--font); font-style: normal; text-align: center; }
+.tcount:empty { display: none; }
+#tabinbox.tcount { min-width: 8px; width: 8px; height: 8px; padding: 0; top: 9px; font-size: 0; background: var(--a-inbox); }
+aside .r-act { width: 100%; box-sizing: border-box; justify-content: flex-start; }
+aside .r-links a { white-space: nowrap; min-width: 0; }
+aside .r-links a span { overflow: hidden; text-overflow: ellipsis; }
+aside .r-links a { flex: 1 1 0; padding: 8px 4px; gap: 5px; }
+aside .r-act, aside .r-links { grid-column: 1 / -1; width: 100%; box-sizing: border-box; }

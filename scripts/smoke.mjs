@@ -4,6 +4,7 @@
 
      node scripts/smoke.mjs                 sample mode, every page
      node scripts/smoke.mjs --large         also a large real-looking dataset
+     node scripts/smoke.mjs --connected     with invented connected accounts (mail, calendar, bank)
      node scripts/smoke.mjs --base URL      against a server already running
      node scripts/smoke.mjs --shots DIR     save a screenshot of every page
 
@@ -32,6 +33,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };
 const LARGE = args.includes("--large");
+const CONNECTED = args.includes("--connected");
 const SHOTS = opt("--shots");
 let base = opt("--base");
 
@@ -98,6 +100,19 @@ function stopServer() {
 // also when interrupted (Ctrl+C, a closed pipe): never leave a server or temp files behind
 process.on("exit", stopServer);
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(130));
+
+/* ── --connected: invented accounts through the real connectors, so Inbox, Calendar, Portfolio and the
+   Action Center draw with synced data. Never a real account. */
+async function connect(url) {
+  const post = async (path, body) => (await fetch(`${url}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
+  const g = await post("/api/connections/synthetic", { preset: "personal" });
+  await post(`/api/connections/${g.id}/sync`, {});
+  const f = await post("/api/connections/simplefin", { synthetic: true });
+  await fetch(`${url}/api/connections/${f.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ services: { finance: { options: { map: { "ACT-chk": "new", "ACT-card": "new", "ACT-brk": "skip", "ACT-pending": "skip" }, since: new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10) } } } }) });
+  await post(`/api/connections/${f.id}/sync`, {});
+  await fetch(`${url}/api/items/autorule/ru_smoke`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: "ru_smoke", name: "Receipts", on: true, trigger: "mail", conds: [{ field: "subject", op: "contains", value: "order" }], acts: [{ type: "mail.cat", value: "receipts" }] }) });
+  console.log("  connected: a synthetic mailbox and calendar, an invented bank, one rule");
+}
 
 /* ── the checks ── */
 const failures = [];
@@ -181,6 +196,7 @@ async function interactions(browser) {
 let code = 0;
 try {
   if (!base) base = await startServer();
+  if (CONNECTED) await connect(base);
   console.log(`Smoke test against ${base}${LARGE ? " with the large dataset" : ""}: ${ROUTES.length} pages`);
   if (LARGE) {
     const lib = (await (await fetch(`${base}/api/state`)).json()).library || {};

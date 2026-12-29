@@ -544,7 +544,7 @@ R.pages.mailrules = {
           ${accts.length ? `<form data-form="mr-sigs">${accts.map((a) => `<label class="field"><span>${esc(a.name)}</span><textarea name="sig:${a.id}" rows="3">${esc(m.signatures?.[a.id] || "")}</textarea></label>`).join("")}<div class="formfoot"><button type="submit" class="btn primary">Save</button></div></form>` : `<p class="hint">Connect an account to add a signature.</p>`}
         </section>
         <section class="card hq-sec"><div class="cardhead"><h2 data-ico="spark">AI help with email</h2></div>
-          <p class="hint">Off. When switched on (in Settings → Ash AI, once an Anthropic key is added), it could summarise long threads, find deadlines and suggest replies. Only the categories you tick would ever be sent, one conversation at a time when you ask; finance, health and anything marked private never are. The rule-based sorting above works without it.</p>
+          <p class="hint">Ash AI can answer questions about your email when you allow “Email” on the <a href="#/ask">Ask Ash</a> page (it then sees only the subject, sender, date and preview of matching mail, marked as untrusted). It doesn't sort, summarise or write mail on its own; the rule-based sorting here works without it.</p>
         </section>
       </div></div>`;
   },
@@ -631,4 +631,5 @@ R.forms["mr-sigs"] = (f) => {
 /* nav counts: unread in the inbox, shown beside Inbox in the rail */
 R.counts = R.counts || {};
 R.counts.inboxnav = () => (c.summary?.counts?.unread ? String(c.summary.counts.unread) : "");
+R.counts.tabinbox = () => (c.summary?.counts?.unread ? "•" : ""); // the phone tab bar: a dot, not a number
 export function inboxSummary() { loadSummary(); return c.summary; }

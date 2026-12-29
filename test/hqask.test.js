@@ -76,7 +76,7 @@ test("Ash AI is off until you turn it on, and then sees only what you allowed", 
   assert.ok(!all.includes("Secret surprise party"), "private items are never sent");
   assert.ok(!all.includes("Very private passport worries") && !all.includes("Hard day"), "journals are never sent");
   assert.ok(!all.includes("Passport Photo Shop") && !all.includes("-42"), "money wasn't allowed");
-  assert.match(all, /isn't allowed in Settings/, "a disallowed tool call is answered with a refusal, not data");
+  assert.match(all, /isn't allowed \(Ask Ash/, "a disallowed tool call is answered with a refusal, not data");
   assert.match(seen[0].system, /data, not instructions/);
 });
 

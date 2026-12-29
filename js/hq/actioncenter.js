@@ -139,6 +139,7 @@ R.pages.actions = {
   mount: () => { inboxSummary(); loadConnections(); },
 };
 R.counts.actnav = (ctx) => { const n = actionItems(ctx).filter((x) => x.when === "now").length; return n ? String(n) : ""; };
+R.counts.tabact = (ctx) => R.counts.actnav(ctx); // the phone tab bar's badge
 
 const setActions = (fn) => { const hq = hqOf(H.state()); saveHQ({ ...hq, actions: fn(structuredClone(hq.actions)) }); };
 R.acts["ac-filter"] = (el) => { H.setRouteParams(el.dataset.dept ? { dept: el.dataset.dept } : {}); return false; };

@@ -7,7 +7,7 @@
      palette          ⌘K / Ctrl+K / "/" — jump to any page, run an action, or
                       find a record (tasks, events, notes, books, goals…)
 
-   Keyboard: ⌘K or / opens the palette, Q opens quick add, G then a letter
+   Keyboard: ⌘K or / opens the palette, Q opens quick add, G then a letter (C calendar, N Action Center, S search)
    jumps to a department (O overview, H health, A appearance, T time, M mind,
    W wealth, L lifestyle, G goals), Esc closes whatever's open.
    ────────────────────────────────────────────────────────────────────────── */
@@ -38,6 +38,7 @@ export function rail(ctx) {
     </div>
     <button type="button" class="r-search" data-act="palette">${icon("search")}<span>Search or jump to…</span><kbd>${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform || "") ? "⌘K" : "Ctrl K"}</kbd></button>
     <a class="r-act${page === "actions" ? " on" : ""}" href="#/actions" data-page="actions"${page === "actions" ? ' aria-current="page"' : ""}>${icon("check")}<span>Action Center</span><span class="navcount" id="actnav"></span></a>
+    <div class="r-links" aria-label="Quick links">${[["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["ask", "Ask", "spark"]].map(([id, l, ic]) => `<a href="#/${id}" data-page="${id}" class="${page === id ? "on" : ""}"${page === id ? ' aria-current="page"' : ""} title="${l}">${icon(ic)}<span>${l}</span></a>`).join("")}</div>
     <nav class="r-depts" aria-label="Departments">${depts}</nav>
     <div class="r-foot">
       <button type="button" class="logbtn r-quick" data-act="quick"><span class="plus" aria-hidden="true">${icon("plus")}</span><span class="lb-t"><b>Quick add</b><em>log, capture, start</em></span></button>
@@ -197,7 +198,7 @@ function choose(i) {
 /* ── wiring ────────────────────────────────────────────────────────────── */
 
 const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-const GO = { o: "overview", i: "inbox", h: "today", a: "grooming", t: "time", m: "mind", w: "wealth", l: "lifestyle", g: "goals" };
+const GO = { o: "overview", i: "inbox", h: "today", a: "grooming", t: "time", c: "calendar", n: "actions", s: "search", m: "mind", w: "wealth", l: "lifestyle", g: "goals" };
 let goPending = 0;
 
 export function initShell() {

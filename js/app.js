@@ -257,8 +257,9 @@ const moreBtn = document.querySelector(".tabbar .tmore");
 function syncTabbar(p) {
   const d = deptOf(p)?.id || "";
   const tabs = [...document.querySelectorAll(".tabbar [data-tab]")];
-  tabs.forEach((a) => a.classList.toggle("on", a.dataset.tab === d));
-  moreBtn?.classList.toggle("on", !tabs.some((a) => a.dataset.tab === d));
+  const on = (a) => a.dataset.tab === d || a.dataset.tab === p; // a department, or a page of its own (Action Center)
+  tabs.forEach((a) => a.classList.toggle("on", on(a)));
+  moreBtn?.classList.toggle("on", !tabs.some(on));
 }
 function setMore(open) {
   if (document.body.classList.contains("sheet-open") === open) return;

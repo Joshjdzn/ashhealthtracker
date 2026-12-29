@@ -18,8 +18,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M6 | Automation rule engine | Done |
 | M7 | Documents, purchases, travel intelligence | Done |
 | M8 | Universal search and Ash AI | Done (AI tested with a stand-in client only) |
-| M9 | Navigation and refinement | Next |
-| M10 | Verification, archive, OWNER_SETUP.md | Pending |
+| M9 | Navigation and refinement | Done |
+| M10 | Verification, archive, OWNER_SETUP.md | Next |
 
 ### Sprint 03 M1 — what changed
 - **Connections** (`server/connections.mjs`):
@@ -151,6 +151,14 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Claude (`claude-opus-5-5`, the key from Settings → Food lookup) gets read-only tools that check the allow-list before reading and return small summaries. A disallowed or unknown call gets an error, not data. There's no tool that writes, sends, deletes or pays; `propose_task` / `propose_event` only add a button that opens the ordinary form.
   - The system prompt says tool output is data, not instructions. At most 6 steps. Each answer lists what was sent. Conversations live in the page only.
   - Tested with a stand-in client (`assistantClient` in `createApp`): what's offered, what reaches it, prompt-injection text in mail, malformed calls. Not tested against the real API here (no key in this environment).
+
+### Sprint 03 M9 — what changed
+- **Phone tab bar**: HQ · Inbox (a dot for unread) · Quick add · Actions (a count of "now" items) · More. Health and Time moved into More and Quick add (Log today, Log food, Water, Start a timer are one tap from +).
+- **Rail**: Action Center (with its count) above the departments, and quick links to Calendar, Search and Ask. In the phone sheet they span its width.
+- **Keyboard**: G then C (calendar), N (Action Center) or S (search), besides the department letters.
+- **Global pages**: Action Center, Search, Ask Ash, Rules, Connections, alongside Notifications, Setup, Automation and Settings.
+- Smoke: `npm run smoke -- --connected` adds invented connected accounts (synthetic mailbox and calendar, an invented bank, one rule) so Inbox, Calendar, Portfolio and the Action Center draw with synced data. Draws stay around 26-32 ms (median).
+- Copy: AI settings references point to the Ask Ash page, where they live.
 
 ## Sprint 02 status
 
@@ -389,7 +397,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M9 (navigation and refinement), then M10 (verification, archive, OWNER_SETUP.md).
+Sprint 03: M10 (verification, screenshots, OWNER_SETUP.md, sprint report, review archive).
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
