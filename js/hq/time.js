@@ -52,6 +52,46 @@ export function eventsBetween(events, a, b) {
 /** Occurrences that touch day k (multi-day events included). */
 export const eventsOn = (events, k) => eventsBetween(events, k, k).filter((o) => o.date <= k && o.end >= k);
 
+/* ── one occurrence of a repeating event ───────────────────────────────── */
+
+const SERIES_ONLY = ["id", "recur", "createdAt", "updatedAt", "extId", "of", "ofDate"];
+/**
+ * Change one occurrence on its own: the series leaves `date` out, and a
+ * one-off event takes its place (with `patch` applied: a new time, a new
+ * title…). Returns { series, single } — neither is saved here.
+ */
+export function detachOccurrence(series, date, patch = {}) {
+  const span = series.end && series.end > series.start ? daysBetween(series.start, series.end) : 0;
+  const single = Object.fromEntries(Object.entries(series).filter(([k]) => !SERIES_ONLY.includes(k)));
+  Object.assign(single, { start: date, end: span ? addDays(date, span) : undefined, of: series.id, ofDate: date }, patch);
+  const skip = [...new Set([...(series.recur?.skip || []), date])].sort();
+  return { series: { ...series, recur: { ...series.recur, skip } }, single };
+}
+/** Leave one occurrence out of a series (it never happened, or it's cancelled this once). */
+export function skipOccurrence(series, date) {
+  return { ...series, recur: { ...series.recur, skip: [...new Set([...(series.recur?.skip || []), date])].sort() } };
+}
+/** Move a whole series by `days` and/or to new times (the rule moves with its first date). */
+export function shiftSeries(series, days = 0, startTime, endTime) {
+  const span = series.end && series.end > series.start ? daysBetween(series.start, series.end) : 0;
+  const start = addDays(series.start, days);
+  const recur = series.recur?.freq === "weekly" && series.recur.days?.length && days
+    ? { ...series.recur, days: [...new Set(series.recur.days.map((d) => (((d + days) % 7) + 7) % 7))].sort() } : series.recur;
+  return { ...series, start, end: span ? addDays(start, span) : series.end, recur, ...(startTime ? { startTime } : {}), ...(endTime ? { endTime } : {}) };
+}
+
+/** Timed events that overlap another on day k: [{ a, b, minutes }] (all-day and cancelled ones aside). */
+export function conflictsOn(events, k) {
+  const timed = eventsOn(events, k).filter((o) => !o.allDay && o.date === k && o.ev.status !== "tentative");
+  const out = [];
+  for (let i = 0; i < timed.length; i++) for (let j = i + 1; j < timed.length; j++) {
+    const a = timed[i], b = timed[j];
+    const m = Math.min(a.finish, b.finish) - Math.max(a.start, b.start);
+    if (m > 0) out.push({ a, b, minutes: m });
+  }
+  return out;
+}
+
 /* ── tasks ─────────────────────────────────────────────────────────────── */
 
 export const isOpen = (t) => t && !t.archived && t.status === "open";
@@ -130,6 +170,34 @@ export function timeTotals(entries, cats, a, b, now = Date.now()) {
   return out;
 }
 
+/** Ids of entries that overlap another entry (a double-counted stretch of time). */
+export function entryOverlaps(entries, now = Date.now()) {
+  const list = (entries || []).filter((e) => !e.archived && !e.isBreak).map((e) => ({ id: e.id, s: Date.parse(e.start), f: e.end ? Date.parse(e.end) : now })).filter((x) => x.f > x.s).sort((a, b) => a.s - b.s);
+  const out = new Set();
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length && list[j].s < list[i].f; j++) { out.add(list[i].id); out.add(list[j].id); }
+  return out;
+}
+
+/**
+ * Calendar events on day k that have ended (by nowMin, if k is today) and that
+ * no time entry covers: offered to be recorded, never recorded by themselves.
+ * Scheduled isn't spent: you confirm each one.
+ */
+export function unrecordedEvents(events, entries, k, nowMin = null, today = k) {
+  const dayEntries = (entries || []).filter((e) => !e.archived && localKey(e.start) === k);
+  const toMinutes = (iso) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+  return eventsOn(events, k).filter((o) => !o.allDay && o.date === k && o.ev.status !== "tentative" && (k < today || (nowMin != null && o.finish <= nowMin)))
+    .filter((o) => !dayEntries.some((e) => e.eventId === o.ev.id || (toMinutes(e.start) < o.finish && (e.end ? toMinutes(e.end) : 1440) > o.start)));
+}
+
+/** Tasks finished between a and b with an estimate and time recorded against them: { task, estimate, recorded }. */
+export function estimateVsRecorded(tasks, entries, a, b) {
+  const byTask = {};
+  for (const e of entries || []) if (!e.archived && e.taskId) byTask[e.taskId] = (byTask[e.taskId] || 0) + entryMinutes(e);
+  return (tasks || []).filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= b && t.estimateMin && byTask[t.id])
+    .map((t) => ({ task: t, estimate: t.estimateMin, recorded: Math.round(byTask[t.id]) }));
+}
+
 /* ── planned time ──────────────────────────────────────────────────────── */
 
 /** Your time-block template for a day, unless the day is marked off (travel, holiday, rest…). */
@@ -192,6 +260,32 @@ export function leverageTotals(list) {
     if (l.status === "done") out.reclaimed += w;
     else if (l.status === "in-progress") out.inProgress += w;
     else if (l.status !== "kept") out.potential += w;
+  }
+  return out;
+}
+
+/**
+ * Recorded hours by leverage class (each category's `cls`), week by week for
+ * `weeks` weeks ending with the week of `today` (weeks start Monday):
+ * [{ a, byClass: {cls: min}, total, unclassed }]. Recorded time only.
+ */
+export function hoursByClass(entries, cats, today, weeks = 8) {
+  const cls = Object.fromEntries((cats || []).map((c) => [c.id, c.cls || null]));
+  const ws = addDays(today, -((weekdayOf(today) + 6) % 7));
+  const out = [];
+  for (let i = weeks - 1; i >= 0; i--) {
+    const a = addDays(ws, -7 * i), b = addDays(a, 6);
+    const w = { a, byClass: {}, total: 0, unclassed: 0 };
+    for (const e of entries || []) {
+      if (e.archived || e.isBreak) continue;
+      const k = localKey(e.start);
+      if (k < a || k > b) continue;
+      const m = entryMinutes(e);
+      w.total += m;
+      const c = cls[e.category];
+      if (c) w.byClass[c] = (w.byClass[c] || 0) + m; else w.unclassed += m;
+    }
+    out.push(w);
   }
   return out;
 }

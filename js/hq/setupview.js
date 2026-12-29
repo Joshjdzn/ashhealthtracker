@@ -187,9 +187,9 @@ export function pageHint(ctx) {
   if (!s) return "";
   const act = (a) => (a.href ? `<a class="btn sm" href="${esc(a.href)}">${esc(a.label)}</a>`
     : `<button type="button" class="btn sm" data-act="${esc(a.act)}"${Object.entries(a.data || {}).map(([k, v]) => ` data-${k}='${esc(String(v))}'`).join("")}>${esc(a.label)}</button>`);
-  return `<aside class="sugg" aria-label="Suggestion">${icon("bulb")}<p>${esc(s.text)}</p>
+  return `<div class="sugg" role="note" aria-label="Suggestion">${icon("bulb")}<p>${esc(s.text)}</p>
     <div class="sugg-a">${s.actions.map(act).join("")}<button type="button" class="btn sm ghost" data-act="hint-later" data-id="${esc(s.id)}">Not now</button><button type="button" class="btn sm ghost" data-act="hint-never" data-id="${esc(s.id)}">Don't suggest this</button></div>
-  </aside>`;
+  </div>`;
 }
 function setHint(id, v) {
   const hq = hqOf(H.state());

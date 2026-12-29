@@ -5,8 +5,14 @@
    Covers what calendar apps export: VEVENT with SUMMARY, DTSTART/DTEND
    (dates, UTC times, floating times and TZID times), LOCATION, DESCRIPTION,
    UID, STATUS and simple RRULEs (DAILY, WEEKLY with BYDAY, MONTHLY, YEARLY,
-   INTERVAL, UNTIL). Rules beyond that import as a single event, said so in
-   its notes, rather than guessed at.
+   INTERVAL, UNTIL, COUNT), EXDATE (dates left out of a series) and
+   RECURRENCE-ID (one occurrence changed: it becomes its own event and the
+   series skips that date). Rules beyond that import as a single event, said
+   so in its notes, rather than guessed at.
+
+   UTC times: in the browser they're shown at this device's time; on the
+   server (calendar subscriptions) they're converted to the owner's time
+   zone and tagged with it, so any device shows them right.
    ────────────────────────────────────────────────────────────────────────── */
 
 const DAYS = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
@@ -28,15 +34,25 @@ function parseLine(line) {
   return { name: name.toUpperCase(), params, value: line.slice(i + 1) };
 }
 
-/** A DTSTART/DTEND value → { date, time|null, tz|null } in local terms. */
-export function icsTime(value, params = {}) {
+/** A UTC instant as date and time in time zone `tz` (null if the zone isn't known). */
+function inZone(t, tz) {
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(t).map((x) => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  } catch { return null; }
+}
+
+/** A DTSTART/DTEND value → { date, time|null, tz|null } in local terms (opts.tz: the zone UTC times are shown in). */
+export function icsTime(value, params = {}, opts = {}) {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(String(value).trim());
   if (!m) return null;
   const [, y, mo, d, h, mi, , z] = m;
   if (params.VALUE === "DATE" || h == null) return { date: `${y}-${mo}-${d}`, time: null, tz: null };
-  if (z) { // UTC: shown at this device's local time
+  if (z) {
     const t = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi));
-    return { date: keyOfDate(t), time: `${pad(t.getHours())}:${pad(t.getMinutes())}`, tz: null };
+    const zoned = opts.tz ? inZone(t, opts.tz) : null;
+    if (zoned) return { ...zoned, tz: opts.tz }; // server: in the owner's zone, tagged so other zones shift it
+    return { date: keyOfDate(t), time: `${pad(t.getHours())}:${pad(t.getMinutes())}`, tz: null }; // browser: this device's time
   }
   return { date: `${y}-${mo}-${d}`, time: `${h}:${mi}`, tz: params.TZID || null };
 }
@@ -46,9 +62,11 @@ export function icsRule(rrule, startKey) {
   const p = Object.fromEntries(String(rrule).split(";").map((x) => x.split("=")).filter((x) => x.length === 2).map(([k, v]) => [k.toUpperCase(), v]));
   const interval = Math.max(1, Math.min(366, Number(p.INTERVAL) || 1));
   const until = p.UNTIL ? icsTime(p.UNTIL.replace(/Z$/, ""), { VALUE: p.UNTIL.length === 8 ? "DATE" : undefined })?.date : undefined;
-  if (p.COUNT || p.BYSETPOS || p.BYMONTHDAY?.includes(",") || p.BYHOUR) return null;
+  if (p.BYSETPOS || p.BYMONTHDAY?.includes(",") || p.BYHOUR) return null;
   const rule = { interval };
   if (until) rule.until = until;
+  const count = Number(p.COUNT);
+  if (Number.isInteger(count) && count >= 1) rule.count = Math.min(1000, count);
   if (p.FREQ === "DAILY") return { ...rule, freq: "daily" };
   if (p.FREQ === "WEEKLY") {
     const days = p.BYDAY ? p.BYDAY.split(",").map((d) => DAYS[d.slice(-2)]).filter((d) => d != null) : [new Date(`${startKey}T12:00:00`).getDay()];
@@ -64,7 +82,7 @@ export function icsRule(rrule, startKey) {
  * matches them to earlier imports by extId + feed).
  * → { events: [...], skipped: n }
  */
-export function parseICS(text, feed = "Imported") {
+export function parseICS(text, feed = "Imported", opts = {}) {
   const events = [];
   let skipped = 0, cur = null, depth = 0;
   for (const raw of unfold(text)) {
@@ -74,23 +92,31 @@ export function parseICS(text, feed = "Imported") {
     if (line.name === "BEGIN") { if (line.value === "VEVENT") { cur = {}; depth = 0; } else if (cur) depth += 1; continue; }
     if (line.name === "END") {
       if (line.value === "VEVENT" && cur) {
-        const ev = toEvent(cur, feed);
+        const ev = toEvent(cur, feed, opts);
         if (ev) events.push(ev); else skipped += 1;
         cur = null;
       } else if (cur) depth -= 1;
       continue;
     }
     if (!cur || depth > 0) continue; // ignore VALARM and other nested blocks
+    if (line.name === "EXDATE") { (cur.EXDATES ||= []).push(line); continue; }
     cur[line.name] = cur[line.name] || line;
   }
-  return { events: events.slice(0, 5000), skipped: skipped + Math.max(0, events.length - 5000) };
+  // A changed occurrence (RECURRENCE-ID) is its own event; its series leaves that date out.
+  for (const ev of events) {
+    if (!ev._of) continue;
+    const series = events.find((s) => !s._of && s.extId === ev._of && s.recur);
+    if (series) series.recur.skip = [...new Set([...(series.recur.skip || []), ev._on])].sort();
+  }
+  const out = events.map(({ _of, _on, ...ev }) => ev);
+  return { events: out.slice(0, 5000), skipped: skipped + Math.max(0, out.length - 5000) };
 }
 
-function toEvent(c, feed) {
+function toEvent(c, feed, opts = {}) {
   if (!c.DTSTART) return null;
-  const s = icsTime(c.DTSTART.value, c.DTSTART.params);
+  const s = icsTime(c.DTSTART.value, c.DTSTART.params, opts);
   if (!s) return null;
-  const e = c.DTEND ? icsTime(c.DTEND.value, c.DTEND.params) : null;
+  const e = c.DTEND ? icsTime(c.DTEND.value, c.DTEND.params, opts) : null;
   const allDay = !s.time;
   let end;
   if (e) {
@@ -104,14 +130,19 @@ function toEvent(c, feed) {
   if (c.RRULE) {
     recur = icsRule(c.RRULE.value, s.date) || undefined;
     if (!recur) notes.push("(Repeats in the original calendar on a pattern Ash HQ doesn't copy; only the first date was imported.)");
+    const ex = (c.EXDATES || []).flatMap((l) => l.value.split(",").map((v) => icsTime(v, l.params, opts)?.date)).filter(Boolean);
+    if (recur && ex.length) recur.skip = [...new Set(ex)].sort().slice(-200);
   }
+  const uid = (c.UID?.value || `${s.date}-${c.SUMMARY?.value || ""}`).slice(0, 280);
+  const rid = c["RECURRENCE-ID"] ? icsTime(c["RECURRENCE-ID"].value, c["RECURRENCE-ID"].params, opts)?.date : null;
   return {
+    ...(rid ? { _of: uid, _on: rid } : {}),
     title: unescape(c.SUMMARY?.value || "Untitled event").slice(0, 300),
     start: s.date, startTime: s.time || undefined, end, endTime: e?.time || undefined,
     allDay, tz: s.tz || undefined,
     location: c.LOCATION ? unescape(c.LOCATION.value).slice(0, 300) : undefined,
     notes: notes.filter(Boolean).join("\n\n").slice(0, 8000) || undefined,
     status: status === "CANCELLED" ? "cancelled" : status === "TENTATIVE" ? "tentative" : "confirmed",
-    recur, extId: (c.UID?.value || `${s.date}-${c.SUMMARY?.value || ""}`).slice(0, 300), feed: feed.slice(0, 60),
+    recur: rid ? undefined : recur, extId: rid ? `${uid}#${rid}`.slice(0, 300) : uid, feed: feed.slice(0, 60),
   };
 }

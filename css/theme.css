@@ -706,7 +706,7 @@ button.ag-b { cursor: pointer; }
 .cw-adl { align-self: center; padding: 0 6px; font-size: 10.5px; color: var(--t4); text-align: right; }
 .cw-ad { display: flex; flex-direction: column; gap: 3px; padding: 4px 3px; border-left: 1px solid var(--line); min-width: 0; }
 .cw-scroll { max-height: min(68vh, 720px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
-.cw-grid { position: relative; height: calc(var(--hour) * 24); }
+.cw-grid { position: relative; height: calc(var(--hour) * var(--hours, 24)); }
 .cw-hours { position: relative; }
 .cw-hours span { position: absolute; right: 8px; transform: translateY(-50%); font-size: 10.5px; color: var(--t4); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cw-col { position: relative; border-left: 1px solid var(--line); background-image: repeating-linear-gradient(to bottom, var(--line) 0 1px, transparent 1px var(--hour)); cursor: copy; }
@@ -1512,4 +1512,85 @@ dialog[open]::backdrop { animation: fade-in 240ms var(--ease-out); }
   .su-body { padding-left: 0; }
   .su-two { grid-template-columns: minmax(0, 1fr); }
   .su-form input, .su-form textarea { font-size: 16px; }
+}
+
+/* ── calendar additions (Sprint 02: occurrences, clashes, views, subscriptions) ── */
+.cw-ev.clash { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--warn) 70%, transparent); }
+.cw-dh { position: relative; }
+.cw-hclash { position: absolute; top: 6px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--warn); color: var(--bg); font: 700 10.5px/16px inherit; font-style: normal; }
+.cw-ev.ro { cursor: default; background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--ec) 10%, transparent) 6px 7px); }
+.cal-q { flex: 1 1 200px; max-width: 280px; }
+.cal-opts { position: relative; }
+.cal-opts > summary { list-style: none; }
+.cal-opts > summary::-webkit-details-marker { display: none; }
+.cal-optp { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; width: 270px; padding: 14px; border-radius: 14px; background: var(--s2); box-shadow: 0 0 0 1px var(--line2), 0 18px 40px -12px rgba(0,0,0,.6); display: grid; gap: 8px; }
+.cal-optp .hq-seg { width: 100%; }
+.cal-res { margin-top: 4px; }
+.cal-hits { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.cal-hits .ca-it { width: 100%; }
+.evinfo .ev-dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px 12px; margin: 6px 0 14px; }
+.evinfo dt { color: var(--t3); font-size: 13px; }
+.evinfo dd { margin: 0; }
+.evinfo dd.warn { color: var(--warn); }
+.ev-notes { white-space: pre-wrap; color: var(--t2); font-size: 13.5px; max-height: 220px; overflow: auto; }
+.ev-choice { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cfp .cf-list { list-style: none; margin: 10px 0 4px; padding: 0; display: grid; gap: 8px; }
+.cf { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-radius: 12px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.cf-h { display: flex; flex-direction: column; min-width: 0; }
+.cf-h span { color: var(--t3); font-size: 12.5px; }
+.cf-s { font-size: 12.5px; align-self: center; text-align: right; }
+.cf-s.ok { color: var(--ok); } .cf-s.bad { color: var(--warn); } .cf-s.off { color: var(--t4); }
+.cf-a { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.cf-add { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 14px; }
+.cf-add .field .inp { display: flex; width: 100%; }
+.cf-add .field input { width: 100%; }
+.cf-how summary { cursor: pointer; color: var(--t2); font-size: 13px; }
+.cf-how ul { margin: 8px 0 0; padding-left: 18px; color: var(--t3); font-size: 13px; display: grid; gap: 4px; }
+@media (max-width: 860px) {
+  .cal-q { max-width: none; order: 3; flex-basis: 100%; }
+  .cal-optp { right: auto; left: 0; }
+  .cf-add input { font-size: 16px; }
+  .cf-s { text-align: left; grid-column: 1 / -1; }
+}
+
+/* ── planning assistant, time log and leverage additions (Sprint 02 M3) ── */
+.pa-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pa-s { padding: 10px 12px; border-radius: 12px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 2px; }
+.pa-s b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pa-s em { font-style: normal; font-size: 11px; text-transform: none; color: var(--t4); }
+.pa-s em.planned { color: var(--a-time); } .pa-s em.recorded { color: var(--ok); } .pa-s em.estimated { color: var(--warn); } .pa-s em.available { color: var(--t2); } .pa-s em.unknown { color: var(--t4); }
+.pa-fits { list-style: none; margin: 4px 0 6px; padding: 0; display: grid; gap: 6px; }
+.pa-fits li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.pa-fits .pa-t { color: var(--t3); font-variant-numeric: tabular-nums; }
+.pa-fits em { font-style: normal; color: var(--warn); font-size: 12px; }
+.pa-notes { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.pa-notes li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; }
+.pa-notes li > svg { width: 16px; height: 16px; margin-top: 2px; color: var(--t3); }
+.pa-notes p { margin: 0; font-size: 13.5px; color: var(--t1); line-height: 1.45; }
+.pa-notes span { font-size: 12px; color: var(--t4); }
+.pa-notes .pa-conflict > svg, .pa-notes .pa-over > svg, .pa-notes .pa-risk > svg { color: var(--warn); }
+.pa-notes .pa-focus > svg { color: var(--a-time); }
+.tmr-ctx { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.tmr-ctx .hs-l { width: 100%; }
+.tmr-ctx .catchip svg { width: 13px; height: 13px; }
+.tmr-ctx .catchip.now { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ec) 60%, transparent); }
+.tmr-ctx .catchip::before { display: none; }
+.te-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; font-size: 13px; color: var(--t2); }
+.te-confirm, .evr { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
+.te-confirm li { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13.5px; }
+.te-confirm .te-t em { display: block; font-style: normal; color: var(--t4); font-size: 11.5px; }
+.evr li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13.5px; }
+.evr em { grid-column: 1 / -1; font-style: normal; color: var(--t3); font-size: 12px; }
+.lv-hours { margin-bottom: 14px; }
+.lv-trend { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; height: 120px; margin: 6px 0 4px; }
+.lvt { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; }
+.lvt-bar { flex: 1; width: 100%; max-width: 30px; display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 6px; overflow: hidden; }
+.lvt-bar i { display: block; width: 100%; border-radius: 4px; }
+.lvt-bar i.sg { background: #72BBFF; } .lvt-bar i.op { background: #E7C56A; }
+.lvt-bar i.none { height: 100%; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
+.lvt em { font-style: normal; font-size: 10.5px; color: var(--t4); white-space: nowrap; }
+@media (max-width: 860px) {
+  .pa-fits li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pa-fits .pa-t, .pa-fits em { grid-column: 1; }
+  .pa-fits .btn { grid-row: 1 / span 3; grid-column: 2; }
 }

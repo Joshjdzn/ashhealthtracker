@@ -82,6 +82,11 @@ export const api = {
   putPlan: (plan) => call("PUT", "/api/plan", plan),
   putGrooming: (routine) => call("PUT", "/api/grooming", routine),
   putHQ: (hq) => call("PUT", "/api/hq", hq),
+  calFeeds: () => call("GET", "/api/calfeeds"),
+  addCalFeed: (body) => call("POST", "/api/calfeeds", body),
+  refreshCalFeed: (id) => call("POST", id ? `/api/calfeeds/${encodeURIComponent(id)}/refresh` : "/api/calfeeds/refresh", {}),
+  putCalFeed: (id, body) => call("PUT", `/api/calfeeds/${encodeURIComponent(id)}`, body),
+  deleteCalFeed: (id) => call("DELETE", `/api/calfeeds/${encodeURIComponent(id)}`),
   putTiers: (tiers) => call("PUT", "/api/achievement-tiers", tiers),
   ledger: (body) => call("POST", "/api/achievements/ledger", body),
 

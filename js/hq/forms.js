@@ -10,6 +10,9 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const opts = (list) => list.map((x) => [x, cap(x)]);
 const lib = (ctx, kind) => (ctx.state.library?.[`${kind}s`] || []).filter((x) => !x.archived);
 
+/** Zones offered for an event set somewhere else (any IANA name can be typed). */
+const TIME_ZONES = ["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "America/Toronto", "America/Mexico_City", "America/Sao_Paulo", "Europe/London", "Europe/Dublin", "Europe/Lisbon", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome", "Europe/Athens", "Africa/Johannesburg", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Asia/Hong_Kong", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland", "UTC"];
+
 export const LAYOUTS = {
   task: (ctx) => [
     { f: "title", label: "Task", ph: "What needs doing?", focus: true, wide: true },
@@ -33,6 +36,7 @@ export const LAYOUTS = {
     { f: "end", label: "Ends on (multi-day)" },
     { f: "category", label: "Category", type: "suggest", opts: [...new Set([...hqOf(ctx.state).time.categories.map((c) => c.name), ...lib(ctx, "event").map((e) => e.category).filter(Boolean)])] },
     { f: "location", label: "Location", wide: true },
+    { f: "tz", label: "Time zone (only if it isn't yours)", type: "suggest", opts: TIME_ZONES, ph: "e.g. Europe/London" },
     { f: "recur", label: "Repeats" },
     { f: "remind", label: "Remind me", opts: [["", "No reminder"], ["0", "At the start"], ["10", "10 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["1440", "1 day before"]], type: "choice" },
     { f: "status", label: "Status", opts: [["confirmed", "Confirmed"], ["tentative", "Tentative"], ["cancelled", "Cancelled"]] },

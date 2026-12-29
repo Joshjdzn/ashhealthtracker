@@ -174,14 +174,16 @@ test("the calendar gathers events, tasks, trips and template blocks, and each so
   assert.equal(eventColor(st.hq, { category: "Meetings" }), "#72BBFF", "a work category's colour");
 });
 
-test("only one-off timed events can be dragged; repeating and imported ones open their form", () => {
+test("your own timed events can be dragged (a repeating one asks: this one or the series); imported and subscribed ones can't", () => {
   const st = state({ events: [
     ev({ id: "one", start: "2026-12-29", startTime: "10:00", endTime: "11:00" }),
     ev({ id: "rep", start: "2026-12-29", startTime: "12:00", endTime: "13:00", recur: { freq: "daily", interval: 1 } }),
     ev({ id: "imp", start: "2026-12-29", startTime: "14:00", endTime: "15:00", extId: "abc@x", feed: "Work" }),
+    ev({ id: "ev_sabc123_x", start: "2026-12-29", startTime: "16:00", endTime: "17:00", extId: "z@x", feed: "Work", sub: "abc123" }),
   ] });
   const items = calendarItems(st, "2026-12-29", "2026-12-29");
-  assert.deepEqual(items.filter((i) => i.drag).map((i) => i.id), ["one"]);
+  assert.deepEqual(items.filter((i) => i.drag).map((i) => i.id), ["one", "rep"]);
+  assert.deepEqual(items.filter((i) => i.readOnly).map((i) => i.id), ["ev_sabc123_x"]);
 });
 
 test("overlapping events share the width; separate ones get it all", () => {
@@ -232,5 +234,68 @@ test(".ics times: UTC shows at local time, floating stays as written, dates are 
   const utc = icsTime("20261230T120000Z", {});
   const local = new Date(Date.UTC(2026, 11, 30, 12, 0));
   assert.equal(utc.time, `${String(local.getHours()).padStart(2, "0")}:${String(local.getMinutes()).padStart(2, "0")}`);
-  assert.equal(icsRule("FREQ=DAILY;COUNT=5", "2026-12-30"), null, "a count isn't guessed at");
+  assert.deepEqual(icsRule("FREQ=DAILY;COUNT=5", "2026-12-30"), { interval: 1, count: 5, freq: "daily" }, "a count is kept (recur.js counts from the first date)");
+  assert.equal(icsRule("FREQ=MONTHLY;BYSETPOS=-1;BYDAY=FR", "2026-12-30"), null, "rules beyond what's supported aren't guessed at");
+});
+
+test("one occurrence of a repeating event can change on its own; the series skips that date and nothing else", async () => {
+  const { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetween } = await import("../js/hq/time.js");
+  const series = { id: "ser", title: "Standup", start: "2026-12-28", startTime: "09:00", endTime: "09:15", recur: { freq: "weekdays", days: [1, 2, 3, 4, 5] }, createdAt: "2026-12-01T00:00:00Z" };
+  const { series: s2, single } = detachOccurrence(series, "2026-12-30", { startTime: "10:00", endTime: "10:15" });
+  assert.deepEqual(s2.recur.skip, ["2026-12-30"]);
+  assert.equal(single.id, undefined, "a new record");
+  assert.equal(single.recur, undefined);
+  assert.equal(single.of, "ser");
+  assert.equal(single.startTime, "10:00");
+  const days = eventsBetween([s2, { ...single, id: "one" }], "2026-12-28", "2027-01-01");
+  assert.deepEqual(days.map((o) => `${o.date} ${o.ev.id}`), ["2026-12-28 ser", "2026-12-29 ser", "2026-12-30 one", "2026-12-31 ser", "2027-01-01 ser"]);
+  assert.deepEqual(skipOccurrence(series, "2026-12-29").recur.skip, ["2026-12-29"]);
+  const moved = shiftSeries({ ...series, recur: { freq: "weekly", days: [1, 3] } }, 1, "09:30", "09:45");
+  assert.deepEqual(moved.recur.days, [2, 4], "weekly days move with the series");
+  assert.equal(moved.start, "2026-12-29");
+  // overlaps are found among timed events only
+  const clash = conflictsOn([series, { id: "b", title: "Call", start: "2026-12-29", startTime: "09:10", endTime: "09:40" }, { id: "c", title: "Trip", start: "2026-12-29", allDay: true }], "2026-12-29");
+  assert.equal(clash.length, 1);
+  assert.equal(clash[0].minutes, 5);
+});
+
+test("the planning assistant keeps scheduled, available, estimated and recorded apart, and only suggests", async () => {
+  const { planDay, deadlineRisk, workLifeBalance } = await import("../js/hq/planner.js");
+  const hqTime = { workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:00", blocks: [{ days: [2], start: "09:00", end: "11:00", label: "Deep work", kind: "focus" }] };
+  const day = "2026-12-29"; // a Tuesday
+  const events = [
+    { id: "a", title: "Standup", start: day, startTime: "09:30", endTime: "10:00" },
+    { id: "b", title: "Client", start: day, startTime: "10:00", endTime: "11:00" },
+    { id: "c", title: "Review", start: day, startTime: "10:30", endTime: "11:30" },
+  ];
+  const tasks = [
+    { id: "t1", title: "Write brief", status: "open", due: day, estimateMin: 90, priority: "high" },
+    { id: "t2", title: "Email A", status: "open", due: day, estimateMin: 10 },
+    { id: "t3", title: "Email B", status: "open", due: day, estimateMin: 10 },
+    { id: "t4", title: "Email C", status: "open", due: day, estimateMin: 15 },
+    { id: "t5", title: "Call bank", status: "open", due: day },
+    { id: "t6", title: "Idea", status: "open", due: day, type: "idea", estimateMin: 500 },
+  ];
+  const p = planDay({ events, tasks, hqTime, day, today: day, nowMin: null });
+  assert.equal(p.scheduled, 150, "scheduled sums event time in work hours (30 + 60 + 60: overlap counted per event)");
+  assert.equal(p.available, 30 + 330, "9:00–9:30 and 11:30–17:00 are open");
+  assert.equal(p.estimated, 125, "ideas never count");
+  assert.equal(p.unestimated, 1);
+  assert.equal(p.recorded, 0);
+  assert.ok(p.notes.some((n) => n.kind === "conflict" && /Client.*Review/.test(n.text)));
+  assert.ok(p.notes.some((n) => n.kind === "buffer"), "back-to-back with no break");
+  assert.ok(p.notes.some((n) => n.kind === "block" && /Deep work/.test(n.text)), "a focus block with a meeting in it");
+  assert.ok(p.notes.some((n) => n.kind === "batch"));
+  assert.ok(p.notes.every((n) => n.basis), "every observation says what it's based on");
+  assert.equal(p.fits[0].task.id, "t1", "highest priority first");
+  assert.equal(p.fits[0].s, 690, "placed in the first window long enough (11:30)");
+  // a day off: nothing planned against it
+  const off = planDay({ events, tasks, hqTime, day, today: day, plans: { [day]: { off: "holiday" } } });
+  assert.equal(off.workday, false);
+  assert.equal(off.available, 0);
+  // risk: 9 hours of estimates due tomorrow with a full day of meetings
+  const risk = deadlineRisk({ events: [{ id: "m", title: "Offsite", start: "2026-12-30", startTime: "09:00", endTime: "17:00" }], tasks: [{ id: "x", title: "Big report", status: "open", due: "2026-12-30", estimateMin: 600 }], hqTime, today: day, nowMin: 16 * 60 });
+  assert.equal(risk.length, 1);
+  assert.equal(risk[0].free, 60, "only the hour left today is open");
+  assert.equal(workLifeBalance({ entries: [], categories: [], today: day }), null, "not enough recorded: nothing said");
 });

@@ -7,10 +7,12 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, dur, hours, money, timeText, shortDate, relDays, plural, WD, WD_LONG, MO, MO_LONG } from "./kit.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
-import { hqOf } from "./records.js";
-import { taskBuckets, timeTotals, entryMinutes, localKey, running, blocksOn, plannedMinutes, freeWindows, leverageMath, leverageTotals, eventsBetween } from "./time.js";
+import { hqOf, TIME_CLASSES } from "./records.js";
+import { repeatedTasks } from "./setup.js";
+import { taskBuckets, timeTotals, entryMinutes, localKey, running, blocksOn, plannedMinutes, freeWindows, leverageMath, leverageTotals, eventsBetween, eventsOn, entryOverlaps, unrecordedEvents, estimateVsRecorded, hoursByClass } from "./time.js";
 import { addDays, parseKey, weekdayOf, toMin, fromMin, isKey, daysBetween } from "./recur.js";
 import { agendaFor, saveHQ } from "./overview.js";
+import { planDay, deadlineRisk, workLifeBalance } from "./planner.js";
 import { eventColor } from "./calitems.js";
 
 const GROUPS = [["work", "Work", "#72BBFF"], ["growth", "Growth", "#B09EFF"], ["health", "Health", "#FF8A7A"], ["personal", "Personal", "#62D4AE"]];
@@ -37,10 +39,24 @@ function timerCard(ctx, { compact = false } = {}) {
       ${compact ? "" : `<div class="tmr-switch"><span>Switch to</span>${cats.filter((x) => x.id !== run.category).slice(0, 8).map((x) => `<button type="button" class="catchip" style="--ec:${esc(catColor(hq, x.id))}" data-act="timer-start" data-cat="${esc(x.id)}">${esc(x.name)}</button>`).join("")}</div>`}
     </section>`;
   }
-  const recent = [...new Set(list(ctx.state, "timeentry").sort((a, b) => b.start.localeCompare(a.start)).map((e) => e.category).filter(Boolean))];
+  const entries = list(ctx.state, "timeentry").sort((a, b) => b.start.localeCompare(a.start));
+  const recent = [...new Set(entries.map((e) => e.category).filter(Boolean))];
   const order = [...recent, ...cats.map((c) => c.id)].filter((id, i, a) => a.indexOf(id) === i && catOf(hq, id)).slice(0, compact ? 6 : 12);
+  // context: an event happening now, today's tasks, and what you were doing lately (category + project)
+  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  const live = eventsOn(list(ctx.state, "event"), ctx.today).filter((o) => !o.allDay && o.date === ctx.today && o.start <= nowMin + 5 && o.finish > nowMin)[0];
+  const todays = taskBuckets(list(ctx.state, "task"), ctx.today);
+  const doing = [...todays.overdue, ...todays.today.filter((t) => !todays.overdue.includes(t))].slice(0, 4);
+  const resume = [];
+  for (const e of entries) { const k = `${e.category}|${e.project || ""}`; if (e.project && !resume.some((r) => r.k === k)) resume.push({ k, e }); if (resume.length >= 3) break; }
+  const ctxRow = compact ? "" : [
+    live ? `<button type="button" class="catchip now" style="--ec:${esc(eventColor(hq, live.ev))}" data-act="timer-start" data-cat="${esc(catIdByName(hq, live.ev.category) || "")}" data-event="${esc(live.ev.id)}" data-note="${esc(live.ev.title)}">${icon("play")}Now: ${esc(live.ev.title)}</button>` : "",
+    ...doing.map((t) => `<button type="button" class="catchip" style="--ec:#FFA466" data-act="timer-start" data-cat="${esc(catIdByName(hq, t.category) || "")}" data-task="${esc(t.id)}" data-note="${esc(t.title)}">${icon("tasks")}${esc(t.title)}</button>`),
+    ...resume.map(({ e }) => `<button type="button" class="catchip" style="--ec:${esc(catColor(hq, e.category))}" data-act="timer-start" data-cat="${esc(e.category || "")}" data-project="${esc(e.project)}">${icon("repeat")}${esc(catOf(hq, e.category)?.name || "Time")} · ${esc(e.project)}</button>`),
+  ].filter(Boolean).join("");
   return `<section class="card tmr">
     <div class="tmr-h"><span>Not recording</span>${compact ? "" : `<button type="button" class="linkbtn" data-act="hq-new" data-kind="timeentry">Add time by hand</button>`}</div>
+    ${ctxRow ? `<div class="tmr-ctx"><span class="hs-l">Start on</span>${ctxRow}</div>` : ""}
     <div class="tmr-start">${order.map((id) => `<button type="button" class="catchip" style="--ec:${esc(catColor(hq, id))}" data-act="timer-start" data-cat="${esc(id)}">${icon("play")}${esc(catOf(hq, id).name)}</button>`).join("")}</div>
     ${compact ? "" : `<label class="chk tmr-focus"><input type="checkbox" data-timer-focus><i></i>Start as a focus session</label>`}
   </section>`;
@@ -52,9 +68,10 @@ R.acts["timer-start"] = (el) => {
   const run = running(list(st, "timeentry"));
   if (run) saveRecord("timeentry", { ...run, end: now }, { silent: true });
   const focus = !!document.querySelector("[data-timer-focus]")?.checked;
-  saveRecord("timeentry", { start: now, category: el.dataset.cat || undefined, focus }, { silent: true });
+  const d = el.dataset;
+  saveRecord("timeentry", { start: now, category: d.cat || undefined, focus, from: "timer", taskId: d.task || undefined, eventId: d.event || undefined, note: d.note || undefined, project: d.project || undefined }, { silent: true });
   H.closePanel?.();
-  H.toast(`Recording ${catOf(hqOf(st), el.dataset.cat)?.name || "time"}`);
+  H.toast(`Recording ${d.note ? `“${d.note}”` : catOf(hqOf(st), d.cat)?.name || "time"}`);
   return false;
 };
 R.acts["timer-stop"] = () => {
@@ -77,6 +94,9 @@ R.acts["timer-open"] = () => {
   H.openPanel({ kind: "timer" });
   return false;
 };
+
+/** A time category whose name matches (an event's or task's category), so a timer started from it is filed the same way. */
+const catIdByName = (hq, name) => (name ? hq.time.categories.find((c) => c.name.toLowerCase() === String(name).toLowerCase() || c.id === String(name).toLowerCase())?.id : null) || null;
 
 /* time entries are edited as a date and two times */
 R.drafts.timeentry = (r) => {
@@ -211,6 +231,11 @@ R.pages.tracking = {
     const entries = list(ctx.state, "timeentry");
     const dayEntries = entries.filter((e) => localKey(e.start) === d).sort((a, b) => a.start.localeCompare(b.start));
     const day = timeTotals(entries, hq.time.categories, d, d);
+    const overlaps = entryOverlaps(dayEntries);
+    const nowD = new Date();
+    const toConfirm = unrecordedEvents(list(ctx.state, "event"), entries, d, d === ctx.today ? nowD.getHours() * 60 + nowD.getMinutes() : null, ctx.today).slice(0, 5);
+    const unclassified = dayEntries.filter((e) => !e.isBreak && (!e.category || !catOf(hq, e.category)));
+    const evr = estimateVsRecorded(list(ctx.state, "task"), entries, weekStart(d), addDays(weekStart(d), 6));
     const a = weekStart(d), z = addDays(a, 6);
     const wk = timeTotals(entries, hq.time.categories, a, z > ctx.today ? ctx.today : z);
     const maxDay = Math.max(60, ...Object.values(wk.byDay));
@@ -236,11 +261,15 @@ R.pages.tracking = {
             return `<li><button type="button" class="te" data-act="hq-edit" data-kind="timeentry" data-id="${esc(e.id)}" style="--ec:${esc(catColor(hq, e.category))}">
               <span class="te-t">${timeText(hhmm(e.start))}<em>${e.end ? timeText(hhmm(e.end)) : "now"}</em></span>
               <span class="te-b"><b>${esc(c?.name || "Unclassified")}${e.project ? ` · ${esc(e.project)}` : ""}</b>${e.note ? `<span>${esc(e.note)}</span>` : ""}</span>
-              ${e.focus ? chip("Focus", "acc") : ""}${e.isBreak ? chip("Break", "calm") : ""}
+              ${e.focus ? chip("Focus", "acc") : ""}${e.isBreak ? chip("Break", "calm") : ""}${overlaps.has(e.id) ? chip("Overlaps", "warn") : ""}${e.from === "event" ? chip("From calendar", "est") : ""}
               <span class="te-d">${e.end ? dur(entryMinutes(e)) : `<span data-clock="${esc(e.start)}">${clock(entryMinutes(e))}</span>`}</span>
             </button></li>`;
           }).join("")}</ul>` : empty({ ico: "timer", title: "Nothing recorded", text: d === ctx.today ? "Start a timer above when you begin something, or add time by hand." : "No entries on this day." })}
+          ${overlaps.size ? `<p class="hint small warnline">${plural(overlaps.size, "entry", "entries")} overlap, so some time is counted twice. Edit one to fix it.</p>` : ""}
+          ${unclassified.length > 1 ? `<form class="te-bulk" data-form="te-bulk" data-ids="${esc(unclassified.map((e) => e.id).join(","))}"><span>${plural(unclassified.length, "entry", "entries")} without a category:</span><span class="inp"><select name="cat" aria-label="Category">${hq.time.categories.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select></span><button type="submit" class="btn sm">File them all</button></form>` : ""}
         </section>
+        ${toConfirm.length ? section("From your calendar", `<ul class="te-confirm">${toConfirm.map((o) => `<li><span class="te-t">${timeText(fromMin(o.start))}<em>${dur(o.finish - o.start)}</em></span><b>${esc(o.ev.title)}</b><button type="button" class="btn sm" data-act="te-from-event" data-id="${esc(o.ev.id)}" data-d="${d}" data-s="${o.start}" data-f="${Math.min(1439, o.finish)}">Record it</button></li>`).join("")}</ul>
+          <p class="hint small">These events have ended and nothing in your log covers them. Scheduled isn't the same as spent, so nothing is recorded until you confirm it.</p>`, { ico: "calendar" }) : ""}
         ${section("Planned vs recorded", pvr.length ? `<ul class="pvr">${pvr.map((x) => `<li><span class="pvr-n">${esc(x.c.name)}</span>
             <span class="pvr-bars"><i class="pl" style="width:${(x.planned / maxPvr) * 100}%"></i><i class="rc" style="width:${(x.rec / maxPvr) * 100}%;--ec:${esc(catColor(hq, x.c.id))}"></i></span>
             <span class="pvr-v">${x.planned ? hours(x.planned) : "—"}<em>${x.rec ? hours(x.rec) : "—"}</em></span></li>`).join("")}</ul>
@@ -256,19 +285,34 @@ R.pages.tracking = {
           <div class="hq-stats"><div class="hq-stat"><span class="hs-l">Recorded</span><b class="hs-v">${hours(wk.total)}</b></div><div class="hq-stat"><span class="hs-l">Focus</span><b class="hs-v">${hours(wk.focus)}</b></div></div>
           <ul class="catlist">${Object.entries(wk.byCat).sort((x, y) => y[1] - x[1]).map(([id, m]) => `<li style="--ec:${esc(catColor(hq, id))}"><span>${esc(catOf(hq, id)?.name || id)}</span>${bar(m / wk.total, "")}<b>${hours(m)}</b></li>`).join("")}${wk.unclassified ? `<li style="--ec:#4A505C"><span>Unclassified</span>${bar(wk.unclassified / wk.total, "")}<b>${hours(wk.unclassified)}</b></li>` : ""}</ul>`
           : empty({ ico: "timer", title: "Nothing recorded this week" }), { ico: "pie" })}
+        ${evr.length ? section("Estimated vs recorded", `<ul class="evr">${evr.map((x) => `<li><span>${esc(x.task.title)}</span><b>${dur(x.recorded)}</b><em>estimated ${dur(x.estimate)}${x.recorded > x.estimate * 1.25 ? " · took longer" : x.recorded < x.estimate * 0.75 ? " · quicker" : ""}</em></li>`).join("")}</ul><p class="hint small">Tasks finished this week that had an estimate and time recorded against them (start a timer from a task to link it).</p>`, { ico: "target" }) : ""}
         ${categoriesCard(hq)}
       </div>
     </div>`;
   },
   mount: (view) => mountClock(view),
 };
+R.forms["te-bulk"] = (f) => {
+  const ids = f.dataset.ids.split(",").filter(Boolean);
+  const cat = f.elements.cat.value;
+  for (const id of ids) { const e = byId(H.state(), "timeentry", id); if (e) saveRecord("timeentry", { ...e, category: cat }, { silent: true }); }
+  H.toast(`${plural(ids.length, "entry", "entries")} filed under ${catOf(hqOf(H.state()), cat)?.name || cat}`);
+};
+R.acts["te-from-event"] = (el) => {
+  const ev = byId(H.state(), "event", el.dataset.id);
+  if (!ev) return false;
+  const d = el.dataset.d, s = fromMin(Number(el.dataset.s)), f = fromMin(Number(el.dataset.f));
+  saveRecord("timeentry", { start: new Date(`${d}T${s}:00`).toISOString(), end: new Date(`${d}T${f}:00`).toISOString(), category: catIdByName(hqOf(H.state()), ev.category) || undefined, note: ev.title, eventId: ev.id, from: "event" }, { silent: true });
+  H.toast(`“${ev.title}” recorded, ${timeText(s)}–${timeText(f)}`);
+  return false;
+};
 R.acts["tl-day"] = (el) => { H.setRouteParams({ d: el.dataset.d }); return false; };
 
 function categoriesCard(hq) {
   return section("Categories", `<form data-form="tcats" class="tcats">
-      <ul>${hq.time.categories.map((c, i) => `<li><span class="sw" style="--ec:${esc(c.color || groupColor(c.group))}"></span><input name="n${i}" value="${esc(c.name)}" maxlength="40" aria-label="Category name"><input type="hidden" name="id${i}" value="${esc(c.id)}"><span class="inp"><select name="g${i}" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}"${g === c.group ? " selected" : ""}>${l}</option>`).join("")}</select></span></li>`).join("")}
+      <ul>${hq.time.categories.map((c, i) => `<li><span class="sw" style="--ec:${esc(c.color || groupColor(c.group))}"></span><input name="n${i}" value="${esc(c.name)}" maxlength="40" aria-label="Category name"><input type="hidden" name="id${i}" value="${esc(c.id)}"><span class="inp"><select name="g${i}" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}"${g === c.group ? " selected" : ""}>${l}</option>`).join("")}</select></span><span class="inp"><select name="c${i}" aria-label="Leverage class"><option value="none">No class</option>${Object.entries(TIME_CLASSES).map(([k, l]) => `<option value="${k}"${k === c.cls ? " selected" : ""}>${l}</option>`).join("")}</select></span></li>`).join("")}
         <li class="new"><span class="sw"></span><input name="nnew" placeholder="Add a category" maxlength="40" aria-label="New category"><span class="inp"><select name="gnew" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join("")}</select></span></li></ul>
-      <div class="formfoot"><span class="hint small">Clear a name to remove it. Entries keep their history; a removed category shows as unclassified.</span><button type="submit" class="btn">Save categories</button></div>
+      <div class="formfoot"><span class="hint small">Clear a name to remove it. Entries keep their history; a removed category shows as unclassified. The class (strategic, routine operations, could be delegated…) is used on the Leverage page.</span><button type="submit" class="btn">Save categories</button></div>
     </form>`, { ico: "sliders" });
 }
 R.forms.tcats = (f) => {
@@ -278,7 +322,7 @@ R.forms.tcats = (f) => {
     const name = f.elements[`n${i}`].value.trim();
     if (!name) continue;
     const old = hq.time.categories.find((c) => c.id === f.elements[`id${i}`].value);
-    cats.push({ ...old, id: f.elements[`id${i}`].value, name, group: f.elements[`g${i}`].value });
+    cats.push({ ...old, id: f.elements[`id${i}`].value, name, group: f.elements[`g${i}`].value, cls: f.elements[`c${i}`]?.value || old?.cls });
   }
   const nn = f.elements.nnew.value.trim();
   if (nn) {
@@ -312,11 +356,6 @@ R.pages.planning = {
     const ag = agendaFor(ctx, d);
     const wd = weekdayOf(d);
     const workday = hq.time.workDays.includes(wd) && !dp.off;
-    const free = workday ? freeWindows(list(st, "event"), d, hq.time.workStart, hq.time.workEnd, 15) : [];
-    const freeMin = free.reduce((n, w) => n + (w.f - w.s), 0);
-    const b = taskBuckets(list(st, "task"), d);
-    const dueThatDay = list(st, "task").filter((t) => t.status === "open" && t.type !== "idea" && (t.due === d || (d === ctx.today && t.due && t.due < d)));
-    const est = dueThatDay.reduce((n, t) => n + (t.estimateMin || 0), 0);
     // the week, as it happened
     const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= z).length;
     const wk = timeTotals(list(st, "timeentry"), hq.time.categories, a, z);
@@ -341,8 +380,8 @@ R.pages.planning = {
           <div class="offseg tabs" role="group" aria-label="What kind of day">${OFF.map(([v, l]) => `<button type="button" class="tab${(dp.off || "") === v ? " on" : ""}" data-act="pl-off" data-d="${d}" data-v="${v}" aria-pressed="${(dp.off || "") === v}">${l}</button>`).join("")}</div>
           <p class="hint small">${dp.off ? "An exception: your time-block template is set aside for this day, and nothing counts as missed." : workday ? `Work hours ${timeText(hq.time.workStart)}–${timeText(hq.time.workEnd)}.` : "Not one of your work days."}</p>
           ${ag.timed.length ? `<ol class="ag-list">${ag.timed.map((x) => `<li class="ag-row ag-${x.kind}" style="--ec:${esc(x.kind === "event" ? eventColor(hq, x.rec) : x.kind === "block" ? "#8A91A1" : "#FFA466")}"><span class="ag-t">${timeText(fromMin(x.s))}<em>${dur(x.f - x.s)}</em></span><div class="ag-b"><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ""}</div></li>`).join("")}</ol>` : `<p class="hint">Nothing timed on the calendar.</p>`}
-          ${workday ? `<div class="plan-fit"><div><span class="hs-l">Open in work hours</span><b>${dur(freeMin)}</b><em>planned: calendar events</em></div><div><span class="hs-l">Tasks due</span><b>${dueThatDay.length}</b><em class="est">${est ? `~${dur(est)} estimated` : "no estimates"}</em></div></div>${est > freeMin && freeMin ? `<p class="hint small warnline">Your estimates add up to more than the open time. Something may need to move.</p>` : ""}` : ""}
         </section>
+        ${assistantCard(ctx, d)}
         ${blocksCard(hq)}
       </div>
       <div class="col">
@@ -370,6 +409,46 @@ R.pages.planning = {
       </div>
     </div>`;
   },
+};
+
+/* ── the planning assistant (js/hq/planner.js): observations with their basis, suggestions you act on ── */
+
+const NOTE_ICO = { conflict: "x", buffer: "pause", over: "flame", estimate: "timer", focus: "target", block: "grid", batch: "repeat", risk: "flame", balance: "sliders" };
+function assistantCard(ctx, d) {
+  const st = ctx.state, hq = hqOf(st);
+  const plans = Object.fromEntries(list(st, "plan").filter((p) => p.scope === "day").map((p) => [p.date.slice(0, 10), p]));
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const base = { events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hq.time, categories: hq.time.categories, plans, today: ctx.today, nowMin };
+  const p = planDay({ ...base, day: d });
+  const past = d < ctx.today;
+  const risk = d === ctx.today ? deadlineRisk(base) : [];
+  const bal = d === ctx.today ? workLifeBalance({ entries: base.entries, categories: base.categories, today: ctx.today }) : null;
+  const stat = (label, v, tag, title) => `<div class="pa-s" title="${esc(title)}"><span class="hs-l">${label}</span><b>${v}</b><em class="${tag}">${tag}</em></div>`;
+  const notes = [...p.notes];
+  for (const r of risk.filter((x) => !(x.day === d && p.notes.some((n) => n.kind === "over")))) notes.push({ kind: "risk", text: `By ${shortDate(r.day)}: ${r.tasks.map((t) => `“${t.title}”`).join(", ")} need about ${dur(r.need)} with ${dur(r.free)} open until then (${dur(r.short)} short).`, basis: "estimates and open work hours over the coming days" });
+  if (bal) notes.push({ kind: "balance", text: `Last ${bal.days} days: ${hours(bal.work)} of work recorded and ${hours(bal.personal)} of personal, health and learning time${bal.unclassified ? ` (${hours(bal.unclassified)} without a category)` : ""}.`, basis: `your time log, ${plural(bal.daysRecorded, "day")} with entries` });
+  if (past) return section("How the day went", `<div class="pa-stats">${stat("Scheduled", dur(p.scheduled), "planned", "Calendar events in work hours")}${stat("Recorded", dur(p.recorded), "recorded", "Time entries in your time log")}</div>
+    <p class="hint small">Scheduled time is what the calendar planned; only recorded time says what happened. ${p.recorded ? "" : "Nothing was recorded that day, so it's unknown, not zero."}</p>`, { ico: "history" });
+  if (!p.workday) return section("Planning", `<p class="hint">${p.off ? "Marked as a day off, so nothing is planned against it and nothing counts as missed." : "Not one of your work days."}${p.due.length ? ` ${plural(p.due.length, "task")} due all the same.` : ""}</p>`, { ico: "plan" });
+  return section("Planning assistant", `
+    <div class="pa-stats">
+      ${stat("Scheduled", dur(p.scheduled), "planned", "Calendar events in your work hours")}
+      ${stat(d === ctx.today ? "Available" : "Open", dur(p.available), "available", d === ctx.today ? "Work hours still ahead with nothing scheduled" : "Work hours with nothing scheduled")}
+      ${stat("Tasks due", `${p.due.length}${p.estimated ? ` · ${dur(p.estimated)}` : ""}`, "estimated", "Your own estimates for the tasks due")}
+      ${d === ctx.today ? stat("Recorded", dur(p.recorded), "recorded", "Time entries so far today") : ""}
+      ${p.unrecorded ? stat("Unrecorded", dur(p.unrecorded), "unknown", "Work hours already past today with nothing in the time log") : ""}
+    </div>
+    ${p.fits.length ? `<h3 class="sub-h">Could fit today</h3><ul class="pa-fits">${p.fits.map((x) => `<li><span class="pa-t">${timeText(fromMin(x.s))}–${timeText(fromMin(x.f))}</span><b>${esc(x.task.title)}</b><em>${dur(x.task.estimateMin)} estimated</em><button type="button" class="btn sm" data-act="pa-block" data-id="${esc(x.task.id)}" data-d="${d}" data-s="${x.s}" data-m="${x.task.estimateMin}">Block it</button></li>`).join("")}</ul>
+      <p class="hint small">A suggestion from your estimates and the open windows. “Block it” adds a task block in Ash HQ only; no other calendar is changed.</p>` : ""}
+    ${notes.length ? `<ul class="pa-notes">${notes.map((n) => `<li class="pa-${n.kind}">${icon(NOTE_ICO[n.kind] || "spark")}<div><p>${esc(n.text)}</p><span>Based on ${esc(n.basis)}</span></div></li>`).join("")}</ul>` : `<p class="hint">Nothing to flag: no overlaps, and the estimates fit the open time.</p>`}`, { ico: "spark" });
+}
+R.acts["pa-block"] = (el) => {
+  const t = byId(H.state(), "task", el.dataset.id);
+  if (!t) return false;
+  patchRecord("task", t.id, { scheduledFor: `${el.dataset.d}T${fromMin(Number(el.dataset.s))}`, scheduledMin: Number(el.dataset.m) });
+  H.toast(`“${t.title}” blocked at ${timeText(fromMin(Number(el.dataset.s)))}`);
+  return false;
 };
 
 function blocksCard(hq) {
@@ -497,9 +576,51 @@ R.pages.leverage = {
         <span class="lv-m">${[l.owner ? `Now: ${esc(l.owner)}` : "", l.delegate ? `Could be: ${esc(l.delegate)}` : "", m.cost.monthly ? `${money(m.cost.monthly, cur, { cents: false })}/mo` : "", m.cost.once ? `${money(m.cost.once, cur, { cents: false })} once` : "", m.perHour ? `≈ ${money(m.perHour, cur, { cents: false })}/hour saved` : ""].filter(Boolean).join(" · ")}</span>
       </button></li>`;
     }).join("")}</ul>` : `<section class="card">${empty({ ico: "leverage", title: "No opportunities yet", text: "List recurring work that might not need you: how often it happens and how long it takes. Ash HQ works out the time involved; you decide what to do with it.", action: `<button type="button" class="btn primary" data-act="hq-new" data-kind="leverage">${icon("plus")}<span>Add the first one</span></button>` })}</section>`}
+    ${leverageHours(ctx)}
     ${flagged.length ? section("Tasks you flagged", `<ul class="tlist">${flagged.map((x) => `<li class="trow"><button type="button" class="tbody" data-act="hq-edit" data-kind="task" data-id="${esc(x.id)}"><b>${esc(x.title)}</b><span class="tmeta">${esc(LTYPE[x.leverage])}${x.estimateMin ? `<i>·</i><span class="est">~${dur(x.estimateMin)} each time</span>` : ""}${x.recur ? `<i>·</i>repeats` : ""}</span></button><button type="button" class="btn sm" data-act="lv-from-task" data-id="${esc(x.id)}">Track as opportunity</button></li>`).join("")}</ul>`, { ico: "tasks", sub: "marked “could be handled with less of you”" }) : ""}`;
   },
 };
+/* where the recorded hours go, by class; repetitive work; what's only yours; and what reclaiming it is worth to you */
+const CLASS_COLOR = { strategic: "#72BBFF", creative: "#B09EFF", operations: "#E7C56A", admin: "#9FB5CB", meetings: "#FFA466", delegatable: "#62D4AE", automatable: "#F0A9CF", personal: "#8A91A1" };
+function leverageHours(ctx) {
+  const st = ctx.state, hq = hqOf(st), cur = hq.wealth.currency;
+  const weeks = hoursByClass(list(st, "timeentry"), hq.time.categories, ctx.today, 8);
+  const last4 = weeks.slice(-4);
+  const tot = {};
+  for (const w of last4) for (const [c, m] of Object.entries(w.byClass)) tot[c] = (tot[c] || 0) + m;
+  const all = last4.reduce((n, w) => n + w.total, 0), unclassed = last4.reduce((n, w) => n + w.unclassed, 0);
+  const items = list(st, "leverage");
+  const t = leverageTotals(items);
+  const reclaimable = t.potential + t.inProgress; // minutes a week, by your estimates
+  const handOff = (tot.delegatable || 0) + (tot.automatable || 0);
+  const value = hq.time.hourValue;
+  const bottlenecks = items.filter((l) => !l.archived && l.involvement === "required" && l.status !== "done" && leverageMath(l).weekly >= 60).sort((a, b) => leverageMath(b).weekly - leverageMath(a).weekly).slice(0, 4);
+  const auto = [...repeatedTasks(list(st, "task"), ctx.today).slice(0, 3).map((r) => ({ t: r.title, s: `added by hand ${r.n} times in 90 days` })), ...items.filter((l) => l.type === "automate" && l.status !== "done" && !l.archived).slice(0, 3).map((l) => ({ t: l.name, s: `${dur(leverageMath(l).weekly)} a week, by your estimate` }))];
+  const maxW = Math.max(60, ...weeks.map((w) => (w.byClass.strategic || 0) + (w.byClass.creative || 0) + (w.byClass.operations || 0) + (w.byClass.admin || 0) + (w.byClass.meetings || 0)));
+  const body = all ? `
+    <div class="gbars">${Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([c, m]) => `<span style="flex:${m};--ec:${CLASS_COLOR[c] || "#8A91A1"}" title="${esc(TIME_CLASSES[c] || c)}: ${hours(m)}"></span>`).join("")}${unclassed ? `<span style="flex:${unclassed};--ec:#4A505C" title="No class: ${hours(unclassed)}"></span>` : ""}</div>
+    <ul class="glegend">${Object.entries(tot).sort((a, b) => b[1] - a[1]).map(([c, m]) => `<li style="--ec:${CLASS_COLOR[c] || "#8A91A1"}">${esc(TIME_CLASSES[c] || c)}<b>${hours(m / 4)}<small>/wk</small></b></li>`).join("")}${unclassed ? `<li style="--ec:#4A505C">No class<b>${hours(unclassed / 4)}<small>/wk</small></b></li>` : ""}</ul>
+    <h3 class="sub-h">Strategic and operational, week by week</h3>
+    <div class="lv-trend">${weeks.map((w) => { const sg = (w.byClass.strategic || 0) + (w.byClass.creative || 0), op = (w.byClass.operations || 0) + (w.byClass.admin || 0) + (w.byClass.meetings || 0); return `<div class="lvt" title="Week of ${shortDate(w.a)}: ${hours(sg)} strategic and creative, ${hours(op)} operations, admin and meetings${w.total ? "" : " (nothing recorded)"}"><span class="lvt-bar">${w.total ? `<i class="op" style="height:${(op / maxW) * 100}%"></i><i class="sg" style="height:${(sg / maxW) * 100}%"></i>` : `<i class="none"></i>`}</span><em>${shortDate(w.a).replace(/^\w+ /, "")}</em></div>`; }).join("")}</div>
+    <p class="hint small"><b>Recorded</b> time from your log, last 4 weeks, by the class you gave each category. A week with nothing recorded is shown empty, not as zero.</p>`
+    : `<p class="hint">Record time against categories and give each a class (Time log → Categories) to see where your hours go.</p>`;
+  return `<section class="card lv-hours"><div class="cardhead"><h2 data-ico="pie">Where your hours go</h2></div>${body}</section>
+  <div class="hq-cols">
+    <div class="col">${section("Reclaimable time", `<div class="hq-stats"><div class="hq-stat"><span class="hs-l">From your opportunities</span><b class="hs-v">${hours(reclaimable)}<small>/wk</small></b><span class="hs-s">estimated, not yet reclaimed</span></div><div class="hq-stat"><span class="hs-l">Recorded as hand-off-able</span><b class="hs-v">${all ? `${hours(handOff / 4)}<small>/wk</small>` : "—"}</b><span class="hs-s">“could be delegated” or “automated” classes</span></div></div>
+      ${value ? `<p class="hint small">At <b>${money(value, cur, { cents: false })} an hour</b> (your assumption), the estimated reclaimable time is worth about ${money((reclaimable / 60) * value * 52 / 12, cur, { cents: false })} a month. Compare it with what handing it off would cost; this is arithmetic on your numbers, not advice.</p>` : ""}
+      <form class="su-form" data-form="lv-value"><span class="inp unit"><input type="number" name="v" min="0" step="1" value="${value || ""}" placeholder="optional" aria-label="Your hourly value"><em>${esc(cur)} an hour, your assumption</em></span><button type="submit" class="btn sm">Save</button></form>`, { ico: "timer" })}</div>
+    <div class="col">${section("Bottlenecks and automation", `${bottlenecks.length ? `<h3 class="sub-h">Only you, for now</h3><ul class="hq-list">${bottlenecks.map((l) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="leverage" data-id="${esc(l.id)}"><span class="rt"><b>${esc(l.name)}</b><span>${dur(leverageMath(l).weekly)} a week · marked as needing you</span></span></button></li>`).join("")}</ul>` : ""}
+      ${auto.length ? `<h3 class="sub-h">Automation candidates</h3><ul class="hq-list">${auto.map((x) => `<li class="hq-row"><span class="rt"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></span></li>`).join("")}</ul>` : ""}
+      ${!bottlenecks.length && !auto.length ? `<p class="hint">Nothing stands out yet. Opportunities marked “needs me” and work you keep adding by hand show here.</p>` : ""}`, { ico: "leverage" })}</div>
+  </div>`;
+}
+R.forms["lv-value"] = (f) => {
+  const hq = hqOf(H.state());
+  const v = Math.max(0, Number(f.elements.v.value) || 0);
+  saveHQ({ ...hq, time: { ...hq.time, hourValue: v } });
+  H.toast(v ? "Saved as your assumption" : "No hourly value");
+};
+
 R.acts["lv-from-task"] = (el) => {
   const t = byId(H.state(), "task", el.dataset.id);
   if (!t) return false;

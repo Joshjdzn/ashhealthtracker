@@ -167,6 +167,8 @@ export const KINDS = {
       remind: { type: "int", min: 0, max: 40320 }, // minutes before; none = no reminder
       status: ch(["confirmed", "tentative", "cancelled"]),
       extId: t(300), feed: t(60), // where an imported event came from
+      sub: t(10), // a calendar subscription's id: the event is read-only (server/calfeeds.mjs)
+      of: REF, ofDate: D, // one occurrence of a repeating event, changed on its own: the series and the date it replaces
       private: B,
     },
     required: ["start"],
@@ -176,7 +178,8 @@ export const KINDS = {
     fields: {
       start: { type: "instant", required: true }, end: { type: "instant" },
       category: t(40), project: t(80), note: t(500),
-      focus: B, isBreak: B, taskId: REF,
+      focus: B, isBreak: B, taskId: REF, eventId: REF,
+      from: ch(["", "timer", "manual", "event"], ""), // how it was recorded: a timer, by hand, or confirmed from a calendar event
     },
   },
   plan: {
@@ -470,13 +473,15 @@ export function departmentExport(doc, depts, { leavePrivate = false } = {}) {
 /* ── HQ settings (meta "hq") ───────────────────────────────────────────── */
 
 export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "wealth", "lifestyle", "goals"];
+/** How a category's hours are classed for leverage (Time → Leverage). Optional, yours to change. */
+export const TIME_CLASSES = { strategic: "Strategic", creative: "Creative", operations: "Routine operations", admin: "Admin", meetings: "Meetings", delegatable: "Could be delegated", automatable: "Could be automated", personal: "Personal" };
 export const DEFAULT_TIME_CATEGORIES = [
-  { id: "strategic", name: "Strategic work", group: "work" }, { id: "operational", name: "Operational work", group: "work" },
-  { id: "meetings", name: "Meetings", group: "work" }, { id: "admin", name: "Admin", group: "work" },
+  { id: "strategic", name: "Strategic work", group: "work", cls: "strategic" }, { id: "operational", name: "Operational work", group: "work", cls: "operations" },
+  { id: "meetings", name: "Meetings", group: "work", cls: "meetings" }, { id: "admin", name: "Admin", group: "work", cls: "admin" },
   { id: "learning", name: "Learning", group: "growth" }, { id: "exercise", name: "Exercise", group: "health" },
-  { id: "personal", name: "Personal", group: "personal" }, { id: "relationships", name: "Relationships", group: "personal" },
-  { id: "household", name: "Household", group: "personal" }, { id: "travel", name: "Travel", group: "personal" },
-  { id: "entertainment", name: "Entertainment", group: "personal" }, { id: "rest", name: "Rest", group: "personal" },
+  { id: "personal", cls: "personal", name: "Personal", group: "personal" }, { id: "relationships", cls: "personal", name: "Relationships", group: "personal" },
+  { id: "household", cls: "personal", name: "Household", group: "personal" }, { id: "travel", cls: "personal", name: "Travel", group: "personal" },
+  { id: "entertainment", cls: "personal", name: "Entertainment", group: "personal" }, { id: "rest", cls: "personal", name: "Rest", group: "personal" },
 ];
 export const DEFAULT_PROMPTS = {
   morning: ["What matters most today?", "What would make today a good day?"],
@@ -495,12 +500,12 @@ export const DEFAULT_HQ = {
     categories: DEFAULT_TIME_CATEGORIES,
     workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:30",
     blocks: [], // time-block template: [{ days, start, end, label, kind }]
-    focusGoalMin: 0,
+    focusGoalMin: 0, hourValue: 0,
   },
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0 },
   lifestyle: { areas: DEFAULT_AREAS },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {} },
-  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true } },
+  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
   briefing: { depts: {} },
   // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
@@ -527,7 +532,7 @@ export function cleanHQ(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const bool = (v, def) => (typeof v === "boolean" ? v : def);
   const time = r.time || {};
-  const cats = Array.isArray(time.categories) ? time.categories.map((c) => c && { id: str(c.id, 40).toLowerCase().replace(/[^\w-]/g, "") || null, name: str(c.name, 40), group: ["work", "growth", "health", "personal"].includes(c.group) ? c.group : "personal", color: str(c.color, 20) || undefined })
+  const cats = Array.isArray(time.categories) ? time.categories.map((c) => c && { id: str(c.id, 40).toLowerCase().replace(/[^\w-]/g, "") || null, name: str(c.name, 40), group: ["work", "growth", "health", "personal"].includes(c.group) ? c.group : "personal", color: str(c.color, 20) || undefined, cls: TIME_CLASSES[c.cls] || c.cls === "none" ? c.cls : DEFAULT_TIME_CATEGORIES.find((x) => x.id === c.id)?.cls })
     .filter((c) => c && c.id && c.name).slice(0, 40) : null;
   const blocks = Array.isArray(time.blocks) ? time.blocks.filter((b) => b && TIME_RE.test(b.start) && TIME_RE.test(b.end) && b.start < b.end).slice(0, 40)
     .map((b) => ({ days: Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter((x) => x >= 0 && x <= 6))] : [1, 2, 3, 4, 5], start: b.start, end: b.end, label: str(b.label, 60) || "Block", kind: ["work", "focus", "exercise", "break", "personal", "protected"].includes(b.kind) ? b.kind : "work" })) : null;
@@ -561,6 +566,8 @@ export function cleanHQ(raw) {
       workEnd: TIME_RE.test(time.workEnd) ? time.workEnd : d.time.workEnd,
       blocks: blocks ?? d.time.blocks,
       focusGoalMin: Math.max(0, Math.min(1440, Math.round(Number(time.focusGoalMin)) || 0)),
+      // an hourly value you choose, only to put a price on reclaimed time (labelled as your assumption); 0 = none
+      hourValue: Math.max(0, Math.min(100000, Math.round(Number(time.hourValue) * 100) / 100 || 0)),
     },
     mind: { prompts, promptsOn: bool(mind.promptsOn, true), meditationGoalMin: Math.max(0, Math.min(10000, Math.round(Number(mind.meditationGoalMin)) || 0)) },
     lifestyle: { areas: strList(r.lifestyle?.areas, 40, 40) || d.lifestyle.areas },
@@ -568,7 +575,11 @@ export function cleanHQ(raw) {
       currency: /^[A-Z]{3}$/.test(w.currency) ? w.currency : "USD",
       spend: strList(w.spend, 60, 60) || d.wealth.spend, income: strList(w.income, 60, 30) || d.wealth.income, budgets, fx,
     },
-    calendar: { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])) },
+    calendar: (() => {
+      const from = Math.max(0, Math.min(20, Math.round(Number(r.calendar?.from)) || 0));
+      const to = Math.max(from + 4, Math.min(24, Math.round(Number(r.calendar?.to)) || 24));
+      return { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(r.calendar?.workweek, false) };
+    })(),
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },

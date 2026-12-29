@@ -12,8 +12,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 |---|---|---|
 | M1 | Data integrity, reliability & privacy | Done (see below) |
 | M2 | Setup Center, optional templates, progressive suggestions | Done (see below) |
-| M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Next |
-| M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Pending |
+| M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Done (see below) |
+| M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Next |
 | M5 | Mind, Lifestyle, Goals refinement | Pending |
 | M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Pending |
 | M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Pending |
@@ -78,6 +78,37 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Settings:** `hq.setup` (done, skipped, templates and hints as dated maps, plus hidden) is cleaned in `cleanHQ`.
 - **Tests:** `test/hqsetup.test.js`.
 
+### M3 — what changed
+- **Calendar subscriptions** (`server/calfeeds.mjs`, routes `/api/calfeeds…`): you paste a private ICS address (Google's secret iCal address, iCloud's public link, Outlook's ICS link).
+  - The server reads it once before keeping it, then every 3 hours, or on demand from Calendar → Calendars.
+  - **Read-only:** events carry `sub`, open a details view (never a form), can't be dragged, and the server refuses PUT and DELETE on them with a 409.
+  - **The address is a credential:** it's kept in meta `calfeeds` (not in `DATA_META`, so it's out of backups, exports and the off-site copy). The page only sees the host. It's never logged, and errors are reported without it.
+  - **SSRF guard:** https only (webcal becomes https), no credentials in the URL, port 443, and every resolved address must be public, checked again at connect time through a custom `lookup` so DNS can't switch it. At most 3 redirects (each checked), 15 s and 5 MB.
+  - Stable ids per (subscription, UID, occurrence) mean no duplicates. Vanished events are removed; a failed refresh keeps the last good copy and shows the error. Pause, resume and disconnect (which removes its events) are available.
+  - UTC times are converted to the owner's time zone (from notification settings) and tagged, so every device shows them right.
+- **.ics reading:** `EXDATE`, `RECURRENCE-ID` (a changed occurrence becomes its own event and the series skips that date) and `COUNT` are now supported.
+- **Calendar:**
+  - Clicking a repeating event offers *edit only this one* (a one-off with `of`/`ofDate`; the series skips the date once it's saved), *skip this one*, *edit the series* or *delete the series* (with the occurrences changed on their own).
+  - Dragging an occurrence asks whether it moves only that one or the whole series (weekly days move along).
+  - Overlapping events get an amber outline, with a count in the day header.
+  - Hours shown (all, 6–22, 7–20 or 8–18; events outside the range are listed with their time, never dropped) and a Mon–Fri work week, both saved in `hq.calendar`.
+  - Event search across a year either side; an event details view (when, where, time zone, overlaps, notes); a time-zone field on events.
+- **Planning assistant** (`js/hq/planner.js`, on Plan & review):
+  - Shows scheduled, available, estimated, recorded and unrecorded time as separate, labelled numbers.
+  - Suggests what could fit in the open windows ("Block it" sets an Ash HQ task block only).
+  - Observations, each with its basis: overlaps, back-to-back events with no break, estimates over the open time, unestimated tasks, focus windows, focus blocks with meetings in them, short tasks to batch, deadline risk over the next 7 days, and recorded work vs personal time (only with 5 or more entries).
+  - Past days show scheduled vs recorded; days off plan nothing.
+- **Time log:**
+  - Start a timer from what's happening now, today's tasks, or a recent category and project (linked by `taskId`/`eventId`).
+  - Finished events nothing covers are offered as "Record it" and never recorded automatically (`from: "event"`).
+  - Overlapping entries are flagged; unclassified entries can be filed in bulk; tasks show estimated vs recorded.
+- **Leverage:**
+  - Categories get an optional class (strategic, creative, routine operations, admin, meetings, could be delegated, could be automated, personal).
+  - Recorded hours by class over 4 weeks, with a strategic vs operational trend over 8 weeks; weeks with nothing recorded are shown as empty, not zero.
+  - Reclaimable time comes from your opportunities and from hand-off-able classes, with an optional hourly value labelled as your assumption.
+  - Bottlenecks are opportunities marked as needing you; automation candidates are repeated manual tasks and "automate" opportunities.
+- **Tests:** `test/hqfeeds.test.js` (SSRF guards, the address never reaching the page or a backup, refresh without duplicates, a failed refresh keeping events, read-only enforcement, disconnect, EXDATE/RECURRENCE-ID/COUNT), plus additions to `test/hqtime.test.js` (occurrences, series moves, conflicts, the planner).
+
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
   - Time: task, event, timeentry, plan, leverage.
@@ -90,13 +121,13 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Sample data** is never mixed with real data. Exploring it is explicit and session-only, and it is refused at the API layer.
 - **Routes:** Health's routes are unchanged. `#/calendar` is the global calendar; the Health month grid is `#/history`.
 - **Bank connections** need the owner's decision (a paid aggregator and their consent), so none is set up. CSV import is the supported path.
-- **Live calendar subscriptions** need the owner to paste a private ICS URL. The server-side fetch is built in M3 but stays off until a URL is added.
+- **Live calendar subscriptions** are built (M3) and do nothing until the owner pastes a private ICS address. Google Calendar's OAuth API isn't used: it would need a Google Cloud project, consent screen and verification. The secret iCal address gives the same read-only view without that.
 
 ## Next action
-M3: Time. Server-side read-only ICS subscriptions (SSRF-safe, URL kept on the server), editing one occurrence of a repeating event, the planning assistant, and timer improvements.
+M4: Wealth. Saved CSV mappings per institution, merchant rules, recurring and subscription detection, a richer dashboard, the connection architecture (disabled), and scenario comparisons.
 
 ## Tests
-`npm test` passes 367/367 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney` and `hqsetup`).
+`npm test` passes 375/375 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup` and `hqfeeds`).
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

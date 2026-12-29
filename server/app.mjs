@@ -29,7 +29,11 @@
      PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe, grooming product or book —
                                                or any Ash HQ record (task, event, journal, txn…; js/hq/records.js)
      PUT  /api/hq                     session  Ash HQ settings (departments, widgets, categories, budgets, privacy)
-     DELETE /api/items/:kind/:id      session
+     DELETE /api/items/:kind/:id      session  (events from a calendar subscription are read-only: 409)
+     GET  /api/calfeeds               session  calendar subscriptions (name, host, status — never the address)
+     POST /api/calfeeds               session  { name, url } subscribe (checked and read once before it's kept)
+     POST /api/calfeeds/:id/refresh   session  read it again now  ·  POST /api/calfeeds/refresh: all of them
+     PUT  /api/calfeeds/:id           session  { name, enabled }  ·  DELETE /api/calfeeds/:id: disconnect, events removed
      GET  /api/food/search?q=         session  saved + USDA / FatSecret / Open Food Facts (cached)
      POST /api/food/estimate          session  { text } → an AI estimate, labelled as one
      POST /api/lifts/read             session  { photos: [base64…], today, known, unit } → the sets read from a workout log photo (nothing saved)
@@ -91,6 +95,7 @@ import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
 import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
+import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens of MB
@@ -148,6 +153,7 @@ const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
+  calFetch, feedSchedule = true,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -195,6 +201,10 @@ export async function createApp({
   }
   await migrate(store);
   if (backupSchedule) backups.start();
+
+  // Calendar subscriptions (read-only ICS addresses, kept on the server): refreshed every few hours.
+  const feeds = createFeeds({ store, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
+  if (feedSchedule) feeds.start();
 
   // Notifications: rules run every five minutes, and ~15 s after you log something.
   const notifyBase = () => ({ store, cfg, storage, at: now ? now() : Date.now(), log: console });
@@ -492,9 +502,12 @@ export async function createApp({
       }
     }
     if (path === "/api/library" && method === "GET") return json(res, 200, await loadLibrary());
+    if (path === "/api/calfeeds" || path.startsWith("/api/calfeeds/")) return feedApi(req, res, method, path);
     const im = path.match(/^\/api\/items\/([a-z]+)\/([\w-]{1,60})$/);
     if (im && ITEM_KINDS.includes(im[1])) {
       const [, kind, id] = im;
+      // a subscribed calendar's events are read-only here: they change only at their source
+      if (kind === "event" && isFeedEvent(id) && (method === "PUT" || method === "DELETE")) return json(res, 409, { error: "This event comes from a subscribed calendar, so it's read-only here. Change it in that calendar." });
       if (method === "PUT") {
         const body = await readJson(req);
         const prev = await store.getItem(kind, id);
@@ -696,6 +709,25 @@ export async function createApp({
     await store.setMeta("productsSeeded", true);
   }
 
+  /** Calendar subscriptions. The address goes in once and never comes back out. */
+  async function feedApi(req, res, method, path) {
+    const fail = (e) => json(res, e.status || 500, { error: e.status ? e.message : "Something went wrong with that calendar" });
+    try {
+      if (path === "/api/calfeeds" && method === "GET") return json(res, 200, { feeds: await feeds.list() });
+      if (path === "/api/calfeeds" && method === "POST") {
+        const body = await readJson(req);
+        const r = await feeds.add({ name: body?.name, url: body?.url, color: body?.color });
+        return json(res, 200, { ok: true, ...r });
+      }
+      const fm = path.match(/^\/api\/calfeeds\/([a-z0-9]{6})(\/refresh)?$/);
+      if (fm && fm[2] && method === "POST") return json(res, 200, { ok: true, results: await feeds.refresh({ id: fm[1] }), feeds: await feeds.list() });
+      if (fm && !fm[2] && method === "PUT") return json(res, 200, { ok: true, feed: await feeds.update(fm[1], (await readJson(req)) || {}) });
+      if (fm && !fm[2] && method === "DELETE") return json(res, 200, { ok: true, ...(await feeds.remove(fm[1])) });
+      if (path === "/api/calfeeds/refresh" && method === "POST") return json(res, 200, { ok: true, results: await feeds.refresh(), feeds: await feeds.list() });
+      return json(res, 404, { error: "Not found" });
+    } catch (e) { return fail(e); }
+  }
+
   async function loadLibrary() {
     const lists = await Promise.all(ITEM_KINDS.map((k) => store.listItems(k)));
     return Object.fromEntries(ITEM_KINDS.map((k, i) => [`${k}s`, lists[i]]));
@@ -893,7 +925,7 @@ export async function createApp({
       else res.end();
     });
   });
-  server.on("close", () => { backups.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
+  server.on("close", () => { backups.stop(); feeds.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
   server.backups = backups;
   server.notifier = notifier;
   server.checkNotifications = checkNotifications;
