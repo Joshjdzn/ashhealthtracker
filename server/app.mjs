@@ -26,7 +26,9 @@
      POST /api/photos                 session  { date, pose, data: base64 JPEG } — metadata stripped
      GET  /api/photos/:id             session  the image (never cached, never public)
      DELETE /api/photos/:id           session  delete one
-     PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe, grooming product or book
+     PUT  /api/items/:kind/:id        session  save a food, meal, reward, recipe, grooming product or book —
+                                               or any Ash HQ record (task, event, journal, txn…; js/hq/records.js)
+     PUT  /api/hq                     session  Ash HQ settings (departments, widgets, categories, budgets, privacy)
      DELETE /api/items/:kind/:id      session
      GET  /api/food/search?q=         session  saved + USDA / FatSecret / Open Food Facts (cached)
      POST /api/food/estimate          session  { text } → an AI estimate, labelled as one
@@ -88,6 +90,7 @@ import { createBackups, toExport, summarize } from "./backup.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
+import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS } from "../js/hq/records.js";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens of MB
@@ -127,7 +130,12 @@ const PREFS = {
 };
 export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3, weekStart: 1 };
 
-const ITEM_KINDS = Object.keys(CLEAN); // food, meal, reward, recipe, combo, product
+// Library kinds (food, meal, reward, recipe, combo, product, book) plus every Ash HQ record kind
+// (task, event, journal, txn… — js/hq/records.js). All share the items table and its route.
+const ITEMS_CLEAN = { ...CLEAN, ...RECORD_CLEAN };
+const ITEM_KINDS = Object.keys(ITEMS_CLEAN);
+/** Record kinds a privacy group holds, and which leave through the off-site backup link (Settings → Privacy & data). */
+const offsiteHidden = (hq) => Object.keys(RECORD_KINDS).filter((k) => RECORD_KINDS[k].sensitive && !cleanHQ(hq).privacy.offsite[RECORD_KINDS[k].sensitive]);
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
 const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
@@ -231,12 +239,13 @@ export async function createApp({
     let items = 0;
     for (const kind of ITEM_KINDS) {
       for (const raw of Array.isArray(body.library?.[`${kind}s`]) ? body.library[`${kind}s`] : []) {
-        const item = CLEAN[kind](raw);
+        const item = ITEMS_CLEAN[kind](raw);
         if (item) { await store.putItem(kind, item.id, item); items += 1; }
       }
     }
     if (body.plan !== undefined) await store.setMeta("trainingPlan", cleanPlan(body.plan));
     if (body.grooming !== undefined) await store.setMeta("grooming", body.grooming === null ? null : cleanRoutine(body.grooming));
+    if (body.hq && typeof body.hq === "object") await store.setMeta("hq", cleanHQ(body.hq));
     // Backups and recovery copies also carry achievement settings and dashboard defaults.
     const tiers = cleanTiers(body.achievements?.tiers);
     if (tiers) await store.setMeta("achievementTiers", tiers);
@@ -280,6 +289,10 @@ export async function createApp({
       match.lastUsedAt = at;
       await store.setMeta("backupLinks", cfg.backupLinks);
       const doc = toExport(p, at);
+      // Journals, finances, relationships and trips stay on the server unless Settings → Privacy & data lets them out.
+      const hidden = offsiteHidden(p.meta.hq);
+      for (const k of hidden) delete doc.library[`${k}s`];
+      if (hidden.includes("account") && doc.hq) doc.hq = { ...doc.hq, wealth: undefined };
       if (url.searchParams.get("sheet") === "1") return json(res, 200, { takenAt: at, summary: summarize(p), tables: sheetTables(doc), backup: doc });
       res.setHeader("content-disposition", `attachment; filename="ash-health-backup-${at.slice(0, 10)}.json"`);
       return json(res, 200, doc);
@@ -402,16 +415,16 @@ export async function createApp({
     if (path === "/api/state" && method === "GET") {
       await seedRecipes();
       await seedProducts();
-      const [s, library, plan, tiers, catalog, ledger, bst, recovery, grooming] = await Promise.all([
+      const [s, library, plan, tiers, catalog, ledger, bst, recovery, grooming, hq] = await Promise.all([
         store.getAll(), loadLibrary(), store.getMeta("trainingPlan"), store.getMeta("achievementTiers"),
         store.getMeta("achievementCatalog"), store.getMeta("achievementLedger"), backups.status(), backups.recovery(),
-        store.getMeta("grooming"),
+        store.getMeta("grooming"), store.getMeta("hq"),
       ]);
       const k = foodKeys();
       return json(res, 200, {
         days: s.days, goals: { ...DEFAULT_GOALS, ...(s.goals || {}) }, lastSync: s.lastSync,
         prefs: cfg.prefs, storage: store.kind, open: isOpen(),
-        library, plan: plan || null, grooming: grooming || null,
+        library, plan: plan || null, grooming: grooming || null, hq: cleanHQ(hq),
         achievements: { tiers: tiers || {}, catalog: catalog || [], ledger: ledger || { initializedAt: null, entries: {} } },
         lookup: { usda: k.usdaKey ? "key" : "demo", fatsecret: !!(k.fatsecretId && k.fatsecretSecret), off: k.offEnabled, ai: !!k.anthropicKey },
         backup: { persistent: storage.persistent, where: storage.where, everyHours: bst.everyHours, lastAt: bst.lastAt, count: bst.count, recovery },
@@ -483,8 +496,8 @@ export async function createApp({
       if (method === "PUT") {
         const body = await readJson(req);
         const prev = await store.getItem(kind, id);
-        const item = CLEAN[kind]({ ...body, id });
-        if (!item) return json(res, 400, { error: kind === "food" ? "A food needs a name and calories" : "A name is required" });
+        const item = ITEMS_CLEAN[kind]({ ...body, id, ...(RECORD_KINDS[kind] && prev ? { createdAt: prev.createdAt } : {}) });
+        if (!item) return json(res, 400, { error: kind === "food" ? "A food needs a name and calories" : RECORD_KINDS[kind] ? `That ${RECORD_KINDS[kind].label.toLowerCase()} is missing something it needs` : "A name is required" });
         if (prev) item.createdAt = prev.createdAt || item.createdAt;
         if (kind === "food") item.uses = prev?.uses || { count: 0, lastUsedAt: null }; // counted by the server as you log
         await store.putItem(kind, id, item);
@@ -520,6 +533,12 @@ export async function createApp({
         if (e.status) return json(res, e.status, { error: e.message });
         throw e;
       }
+    }
+    if (path === "/api/hq" && method === "PUT") {
+      // Ash HQ settings: departments, overview widgets, time categories, prompts, areas, budgets, privacy…
+      const hq = cleanHQ(await readJson(req));
+      await store.setMeta("hq", hq);
+      return json(res, 200, { ok: true, hq });
     }
     if (path === "/api/plan" && method === "PUT") {
       const body = await readJson(req);

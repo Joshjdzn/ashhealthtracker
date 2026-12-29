@@ -1,0 +1,117 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   The departments of Ash HQ and the pages in each. One list drives the
+   navigation (desktop rail, phone tab bar and sheet, the subsection strip),
+   the command palette, page accents and breadcrumbs.
+
+   Routes are hash pages (#/tasks). Health's long-standing routes are kept
+   as they were (#/today, #/weight, #/grooming, #/reading…), so bookmarks,
+   notification links and the Apple Health guide still land where they did.
+   ────────────────────────────────────────────────────────────────────────── */
+
+export const DEPARTMENTS = [
+  {
+    id: "overview", name: "Overview", icon: "hq", accent: "overview", home: "overview",
+    blurb: "Your day at a glance",
+    pages: [
+      { id: "overview", label: "Today at HQ", icon: "hq" },
+      { id: "review", label: "Weekly review", icon: "review" },
+    ],
+  },
+  {
+    id: "health", name: "Health", icon: "health", accent: "health", home: "today",
+    blurb: "Body, food, training, recovery",
+    pages: [
+      { id: "today", label: "Today", icon: "health" },
+      { id: "weight", label: "Weight", icon: "scale" },
+      { id: "forecast", label: "On track?", icon: "target" },
+      { id: "nutrition", label: "Nutrition", icon: "fork" },
+      { id: "fitness", label: "Fitness", icon: "dumbbell" },
+      { id: "sleep", label: "Sleep", icon: "moon" },
+      { id: "steps", label: "Steps", icon: "steps", count: "stepsnav" },
+      { id: "hydration", label: "Hydration", icon: "water", count: "hydnav" },
+      { id: "history", label: "History", icon: "history" },
+    ],
+  },
+  {
+    id: "appearance", name: "Appearance", icon: "appearance", accent: "appearance", home: "grooming",
+    blurb: "Grooming, skincare, self-care",
+    pages: [{ id: "grooming", label: "Routine", icon: "appearance", count: "groomnav" }],
+  },
+  {
+    id: "time", name: "Time", icon: "time", accent: "time", home: "time",
+    blurb: "Schedule, tasks, focus, leverage",
+    pages: [
+      { id: "time", label: "Dashboard", icon: "time" },
+      { id: "calendar", label: "Calendar", icon: "calendar" },
+      { id: "tasks", label: "Tasks", icon: "tasks", count: "tasknav" },
+      { id: "tracking", label: "Time log", icon: "timer" },
+      { id: "planning", label: "Plan & review", icon: "plan" },
+      { id: "leverage", label: "Leverage", icon: "leverage" },
+    ],
+  },
+  {
+    id: "mind", name: "Mind", icon: "mind", accent: "mind", home: "mind",
+    blurb: "Reading, learning, reflection",
+    pages: [
+      { id: "mind", label: "Dashboard", icon: "mind" },
+      { id: "reading", label: "Reading", icon: "book", count: "readnav" },
+      { id: "journal", label: "Journal", icon: "journal" },
+      { id: "learning", label: "Learning", icon: "bulb" },
+      { id: "decisions", label: "Decisions", icon: "decision" },
+    ],
+  },
+  {
+    id: "wealth", name: "Wealth", icon: "wealth", accent: "wealth", home: "wealth",
+    blurb: "Cash flow, net worth, plans",
+    pages: [
+      { id: "wealth", label: "Dashboard", icon: "wealth" },
+      { id: "accounts", label: "Accounts", icon: "wallet" },
+      { id: "transactions", label: "Transactions", icon: "receipt" },
+      { id: "budget", label: "Budget & bills", icon: "pie" },
+      { id: "savings", label: "Savings goals", icon: "piggy" },
+      { id: "scenarios", label: "Scenarios", icon: "trend" },
+    ],
+  },
+  {
+    id: "lifestyle", name: "Lifestyle", icon: "lifestyle", accent: "lifestyle", home: "lifestyle",
+    blurb: "Home, travel, people, admin",
+    pages: [
+      { id: "lifestyle", label: "Dashboard", icon: "lifestyle" },
+      { id: "home", label: "Home care", icon: "home", count: "homenav" },
+      { id: "supplies", label: "Supplies", icon: "box" },
+      { id: "admin", label: "Admin & renewals", icon: "file" },
+      { id: "travel", label: "Travel", icon: "plane" },
+      { id: "people", label: "People & experiences", icon: "people" },
+    ],
+  },
+  {
+    id: "goals", name: "Goals", icon: "goals", accent: "goals", home: "goals",
+    blurb: "Objectives, habits, milestones",
+    pages: [
+      { id: "goals", label: "Goals", icon: "goals" },
+      { id: "habits", label: "Habits", icon: "repeat" },
+      { id: "achievements", label: "Achievements", icon: "trophy", count: "achnav" },
+    ],
+  },
+];
+
+/** Pages outside the departments: reached from the rail's foot, the bell and the palette. */
+export const GLOBAL_PAGES = [
+  { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "settings", label: "Settings", icon: "gear" },
+];
+
+const BY_PAGE = new Map();
+for (const d of DEPARTMENTS) for (const p of d.pages) BY_PAGE.set(p.id, { dept: d, page: p });
+for (const p of GLOBAL_PAGES) BY_PAGE.set(p.id, { dept: null, page: p });
+
+/** The department a page belongs to (null for Settings and Notifications). */
+export const deptOf = (pageId) => BY_PAGE.get(pageId)?.dept || null;
+export const pageInfo = (pageId) => BY_PAGE.get(pageId)?.page || null;
+export const deptById = (id) => DEPARTMENTS.find((d) => d.id === id) || null;
+
+/** Departments switched on in Settings (Overview and Health always are). */
+export const visibleDepts = (hq) => DEPARTMENTS.filter((d) => hq?.departments?.[d.id] !== false);
+
+/** Routes that moved: old links keep working. */
+export const ALIASES = { "": "overview", hq: "overview", "health-calendar": "history" };

@@ -1,0 +1,121 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Where Ash HQ's departments plug in. Each department module adds its pages,
+   actions, forms, panels and save hooks here when it's imported; app.js
+   merges them into its own maps. Keeps app.js from growing a section per
+   department, and keeps each department in its own files.
+
+   H holds the app's helpers (state, commit, render, openPanel, toast…),
+   handed over once at start by app.js (initHQ).
+   ────────────────────────────────────────────────────────────────────────── */
+import { cleanRecord, KIND_IDS, KINDS } from "./records.js";
+import { recordForm, readRecordForm } from "./kit.js";
+import { layoutFor } from "./forms.js";
+
+export const R = {
+  pages: {},   // id → { title, render(ctx) }
+  acts: {},    // data-act name → fn(el) (return false: no redraw)
+  forms: {},   // data-form name → fn(form)
+  panels: {},  // panel kind → fn(ctx, panel) → html
+  hooks: {},   // record kind → fn(rec, prev, ctx) before saving (may return a changed rec)
+  after: {},   // record kind → fn(rec, prev) after saving
+  quick: [],   // quick actions: { id, label, icon, dept, act, data, when?(ctx) }
+  summaries: {}, // dept id → fn(ctx) → { value, label, detail, items… } for the Overview
+};
+
+export let H = null;
+export function initHQ(helpers) { H = helpers; }
+
+/* ── records in state ──────────────────────────────────────────────────── */
+
+export const list = (state, kind, { archived = false } = {}) => (state?.library?.[`${kind}s`] || []).filter((r) => archived || !r.archived);
+export const byId = (state, kind, id) => (state?.library?.[`${kind}s`] || []).find((r) => r.id === id) || null;
+export const isDemo = (rec) => String(rec?.id || "").startsWith("demo_");
+
+/** Save a record: checked here, kept in state at once, then sent. Leaves sample mode first. */
+export function saveRecord(kind, raw, { silent = false } = {}) {
+  const st = H.state();
+  if (st.demo && !isDemo(raw)) H.leaveDemo();
+  const prev = byId(H.state(), kind, raw.id);
+  let rec = cleanRecord(kind, { ...raw, createdAt: prev?.createdAt || raw.createdAt });
+  if (!rec) { H.toast(`That ${KINDS[kind].label.toLowerCase()} is missing something it needs.`); return null; }
+  const s = H.state();
+  const others = (s.library?.[`${kind}s`] || []).filter((r) => r.id !== rec.id);
+  s.library = { ...s.library, [`${kind}s`]: [...others, rec] };
+  if (isDemo(rec)) { H.render(); return rec; } // sample records are never sent
+  H.commit(() => H.api.putItem(kind, rec));
+  R.after[kind]?.(rec, prev);
+  if (!silent && !prev) H.flashSaved?.();
+  return rec;
+}
+
+export function deleteRecord(kind, id) {
+  const s = H.state();
+  const rec = byId(s, kind, id);
+  s.library = { ...s.library, [`${kind}s`]: (s.library?.[`${kind}s`] || []).filter((r) => r.id !== id) };
+  if (!rec || isDemo(rec)) { H.render(); return; }
+  H.commit(() => H.api.deleteItem(kind, id));
+}
+
+/** Change a few fields of a record and save it. */
+export function patchRecord(kind, id, fields) {
+  const rec = byId(H.state(), kind, id);
+  if (!rec) return null;
+  return saveRecord(kind, { ...rec, ...fields });
+}
+
+/* ── the generic record form and its actions ───────────────────────────── */
+
+const parsePreset = (s) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+
+R.acts["rec-new"] = (el) => {
+  const kind = el.dataset.kind;
+  if (!KINDS[kind]) return false;
+  H.openPanel({ kind: "record", rk: kind, draft: { _new: true, ...parsePreset(el.dataset.preset) } });
+  return false;
+};
+R.acts["rec-edit"] = (el) => {
+  const rec = byId(H.state(), el.dataset.kind, el.dataset.id);
+  if (!rec) return false;
+  H.openPanel({ kind: "record", rk: el.dataset.kind, draft: { ...rec } });
+  return false;
+};
+R.acts["rec-del"] = (el) => {
+  const kind = el.dataset.kind;
+  const rec = byId(H.state(), kind, el.dataset.id);
+  if (!rec) return false;
+  if (!confirm(`Delete this ${KINDS[kind].label.toLowerCase()}${rec.title || rec.name ? ` — “${rec.title || rec.name}”` : ""}? This can't be undone (a backup has it until it rolls off).`)) return false;
+  H.closePanel();
+  deleteRecord(kind, rec.id);
+  H.toast(`${KINDS[kind].label} deleted`);
+  return false;
+};
+/** data-kind, data-id, data-field, data-value (JSON or text). */
+R.acts["rec-set"] = (el) => {
+  let v = el.dataset.value;
+  try { v = JSON.parse(v); } catch { /* text */ }
+  patchRecord(el.dataset.kind, el.dataset.id, { [el.dataset.field]: v });
+  return false;
+};
+R.acts["rec-archive"] = (el) => {
+  const rec = byId(H.state(), el.dataset.kind, el.dataset.id);
+  if (!rec) return false;
+  H.closePanel();
+  patchRecord(el.dataset.kind, rec.id, { archived: !rec.archived });
+  H.toast(rec.archived ? "Restored" : "Archived");
+  return false;
+};
+
+R.forms.record = (f) => {
+  const kind = f.dataset.kind;
+  const panel = H.panel();
+  const prev = panel?.draft || byId(H.state(), kind, f.dataset.id) || {};
+  const { _new, ...base } = prev;
+  let raw = readRecordForm(f, base);
+  if (R.hooks[kind]) raw = R.hooks[kind](raw, _new ? null : base, H.ctx()) || raw;
+  const rec = saveRecord(kind, raw);
+  if (rec) { H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
+};
+
+R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, ctx), ...(p.opts || {}) });
+
+export { KIND_IDS };

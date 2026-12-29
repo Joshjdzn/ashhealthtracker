@@ -23,10 +23,12 @@
    made yourself.
    ────────────────────────────────────────────────────────────────────────── */
 import { createHash, randomBytes } from "node:crypto";
+import { KIND_IDS as RECORD_KINDS } from "../js/hq/records.js";
 import { gzipSync, gunzipSync } from "node:zlib";
 
-export const DATA_META = ["goals", "prefs", "trainingPlan", "grooming", "productsSeeded", "achievementTiers", "achievementCatalog", "achievementLedger", "lastSync", "fieldsSeen", "schema", "notifySettings", "recipesSeeded"];
-export const DATA_ITEMS = ["food", "meal", "reward", "recipe", "combo", "product", "book"];
+export const DATA_META = ["goals", "prefs", "trainingPlan", "grooming", "productsSeeded", "achievementTiers", "achievementCatalog", "achievementLedger", "lastSync", "fieldsSeen", "schema", "notifySettings", "recipesSeeded", "hq"];
+// Every Ash HQ record kind is data too: tasks, events, journals, accounts… (js/hq/records.js)
+export const DATA_ITEMS = ["food", "meal", "reward", "recipe", "combo", "product", "book", ...RECORD_KINDS];
 export const EVERY_HOURS = [0, 1, 3, 6, 12, 24];
 export const DEFAULT_EVERY = 3;
 
@@ -51,6 +53,7 @@ export function summarize(p) {
     days: keys.length, from: keys[0] || null, to: keys.at(-1) || null, entries, liftDays: lifts,
     foods: p.items?.food?.length || 0, meals: p.items?.meal?.length || 0, rewards: p.items?.reward?.length || 0,
     recipes: p.items?.recipe?.length || 0, products: p.items?.product?.length || 0,
+    records: RECORD_KINDS.reduce((n, k) => n + (p.items?.[k]?.length || 0), 0),
   };
 }
 
@@ -63,7 +66,8 @@ export function toExport(p, takenAt) {
     format: "ash-health/backup-1", takenAt,
     days: p.days, goals: p.meta?.goals ?? undefined, plan: p.meta?.trainingPlan ?? null, prefs: p.meta?.prefs ?? undefined,
     grooming: p.meta?.grooming ?? null,
-    library: { foods: p.items?.food || [], meals: p.items?.meal || [], rewards: p.items?.reward || [], recipes: p.items?.recipe || [], combos: p.items?.combo || [], products: p.items?.product || [], books: p.items?.book || [] },
+    library: Object.fromEntries(DATA_ITEMS.map((k) => [`${k}s`, p.items?.[k] || []])),
+    hq: p.meta?.hq ?? null,
     achievements: { tiers: p.meta?.achievementTiers ?? {}, ledger: p.meta?.achievementLedger ?? null },
   };
 }

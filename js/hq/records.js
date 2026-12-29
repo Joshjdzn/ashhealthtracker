@@ -1,0 +1,514 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Ash HQ records — the data model for every department added after Health.
+
+   Each kind of record (a task, an event, a journal entry, a transaction…)
+   is stored as an item in the existing `items` table (kind + id → JSON), so
+   it rides the same API (PUT/DELETE /api/items/:kind/:id), the same
+   backups, export, import and restore as foods and recipes. Nothing new to
+   run or migrate: a kind is just a schema here.
+
+   The schema is checked the same way in the browser and on the server
+   (cleanRecord), so a malformed record can't be stored from either side.
+   Every record carries:
+     id, createdAt, updatedAt     persistent identity and timestamps
+     archived                     kept, but out of the way
+     source                       manual · import · external · template
+   and whatever its kind adds. Facts are stored (a completion, a time entry,
+   a balance on a date); anything worked out from them (due, overdue,
+   totals, net worth) is calculated, never stored, so changing a goal or a
+   schedule never rewrites history.
+
+   Privacy groups (SENSITIVE) decide what may leave the server through the
+   read-only backup link and the Google Sheet copy: journals, finances,
+   relationships and travel stay home unless you switch them on.
+   ────────────────────────────────────────────────────────────────────────── */
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DT_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
+const ID_RE = /^[\w-]{1,60}$/;
+
+/* ── field types ───────────────────────────────────────────────────────── */
+
+const str = (v, max) => (typeof v === "string" ? v.replace(/\u0000/g, "").trim().slice(0, max) : "");
+const num = (v, f) => {
+  if (v === "" || v == null || typeof v === "boolean") return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return undefined;
+  if (f.min != null && n < f.min) return undefined;
+  if (f.max != null && n > f.max) return undefined;
+  const d = f.dp ?? (f.type === "int" ? 0 : 2);
+  return Math.round(n * 10 ** d) / 10 ** d;
+};
+
+/** Clean one value by its field definition; undefined = leave it out. */
+function cleanField(f, v) {
+  switch (f.type) {
+    case "text": { const s = str(v, f.max || 200); return s || undefined; }
+    case "textarea": { const s = typeof v === "string" ? v.replace(/\u0000/g, "").slice(0, f.max || 20000) : ""; return s.trim() ? s : undefined; }
+    case "int": case "num": case "money": return num(v, f);
+    case "bool": return v === true ? true : undefined;
+    case "date": return typeof v === "string" && DATE_RE.test(v) ? v : undefined;
+    case "time": return typeof v === "string" && TIME_RE.test(v) ? v : undefined;
+    case "instant": return typeof v === "string" && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined;
+    case "datetime": return typeof v === "string" && DT_RE.test(v) ? v : undefined;
+    case "choice": return f.options.includes(v) ? v : f.default;
+    case "ref": return typeof v === "string" && ID_RE.test(v) ? v : undefined;
+    case "url": { const s = str(v, 500); return /^https?:\/\/\S+$/i.test(s) ? s : undefined; }
+    case "tags": {
+      const list = (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map((t) => str(t, 40).toLowerCase()).filter(Boolean);
+      const out = [...new Set(list)].slice(0, f.maxItems || 20);
+      return out.length ? out : undefined;
+    }
+    case "dates": {
+      const out = [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && DATE_RE.test(x)))].sort().slice(-(f.maxItems || 1000));
+      return out.length ? out : undefined;
+    }
+    case "strings": {
+      const out = (Array.isArray(v) ? v : []).map((x) => str(x, f.max || 200)).filter(Boolean).slice(0, f.maxItems || 50);
+      return out.length ? out : undefined;
+    }
+    case "list": {
+      const out = [];
+      for (const row of Array.isArray(v) ? v.slice(0, f.maxItems || 100) : []) {
+        if (!row || typeof row !== "object") continue;
+        const r = cleanShape(f.of, row);
+        if (!r) continue;
+        r.id = typeof row.id === "string" && ID_RE.test(row.id) ? row.id : newId("i");
+        out.push(r);
+      }
+      return out.length ? out : undefined;
+    }
+    case "recur": return cleanRecur(v);
+    case "map": { // { key: number } — e.g. a habit's log, a budget's amounts
+      if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+      const out = {};
+      for (const [k, x] of Object.entries(v).slice(0, f.maxItems || 2000)) {
+        if (f.keys === "date" && !DATE_RE.test(k)) continue;
+        if (f.keys !== "date" && !/^[\w .&/-]{1,60}$/.test(k)) continue;
+        const n = num(x, f.value || {});
+        if (n !== undefined) out[k] = n;
+      }
+      return Object.keys(out).length ? out : undefined;
+    }
+    default: return undefined;
+  }
+}
+
+/** A sub-object by a field map (required fields must survive). */
+function cleanShape(fields, raw) {
+  const out = {};
+  for (const [k, f] of Object.entries(fields)) {
+    const v = cleanField(f, raw[k]);
+    if (v !== undefined) out[k] = v;
+    else if (f.required) return null;
+  }
+  return out;
+}
+
+/* ── recurrence rules (see recur.js for what they mean) ────────────────── */
+
+export const RECUR_FREQS = ["daily", "weekdays", "weekly", "monthly", "yearly", "every", "months"];
+export function cleanRecur(v) {
+  if (!v || typeof v !== "object" || !RECUR_FREQS.includes(v.freq)) return undefined;
+  const r = { freq: v.freq };
+  const n = Math.round(Number(v.interval));
+  if (Number.isFinite(n) && n >= 1 && n <= 366) r.interval = n;
+  if (Array.isArray(v.days)) { const d = [...new Set(v.days.map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 6))].sort(); if (d.length) r.days = d; }
+  if (Array.isArray(v.months)) { const m = [...new Set(v.months.map(Number).filter((x) => Number.isInteger(x) && x >= 1 && x <= 12))].sort((a, b) => a - b); if (m.length) r.months = m; }
+  const dom = Math.round(Number(v.day));
+  if (Number.isFinite(dom) && dom >= 1 && dom <= 31) r.day = dom;
+  if (typeof v.until === "string" && DATE_RE.test(v.until)) r.until = v.until;
+  const c = Math.round(Number(v.count));
+  if (Number.isFinite(c) && c >= 1 && c <= 1000) r.count = c;
+  if (Array.isArray(v.skip)) { const s = v.skip.filter((x) => typeof x === "string" && DATE_RE.test(x)).slice(-200); if (s.length) r.skip = s; }
+  if (v.after === true) r.after = true; // "every N days after it's done" (routines) rather than on a fixed grid
+  return r;
+}
+
+/* ── the kinds ─────────────────────────────────────────────────────────── */
+
+const t = (max = 200, extra = {}) => ({ type: "text", max, ...extra });
+const ta = (max = 20000) => ({ type: "textarea", max });
+const ch = (options, def) => ({ type: "choice", options, default: def ?? options[0] });
+const money = (extra = {}) => ({ type: "money", min: -1e12, max: 1e12, ...extra });
+const pos = (max = 1e9, extra = {}) => ({ type: "num", min: 0, max, ...extra });
+const D = { type: "date" }, T = { type: "time" }, DT = { type: "datetime" }, B = { type: "bool" }, REF = { type: "ref" };
+
+export const PRIORITIES = ["none", "low", "medium", "high", "urgent"];
+
+export const KINDS = {
+  /* ── Time ── */
+  task: {
+    label: "Task", dept: "time",
+    fields: {
+      title: t(300, { required: true }), notes: ta(8000),
+      type: ch(["task", "idea"]), // ideas aren't actions: they never go overdue
+      status: ch(["open", "done", "cancelled"]),
+      priority: ch(PRIORITIES), category: t(40), tags: { type: "tags" },
+      due: D, dueTime: T, remindAt: DT,
+      estimateMin: { type: "int", min: 1, max: 1440 },
+      scheduledFor: DT, scheduledMin: { type: "int", min: 5, max: 1440 },
+      recur: { type: "recur" },
+      subtasks: { type: "list", of: { title: t(200, { required: true }), done: B } },
+      completedAt: { type: "instant" },
+      goalId: REF, tripId: REF,
+      // leverage: how this task could be handled with less of you
+      leverage: ch(["", "delegate", "automate", "eliminate", "simplify", "batch"], ""),
+    },
+  },
+  event: {
+    label: "Event", dept: "time",
+    fields: {
+      title: t(300, { required: true }), notes: ta(8000), location: t(300),
+      allDay: B, start: D, startTime: T, end: D, endTime: T, tz: t(60),
+      category: t(40), color: t(20), recur: { type: "recur" },
+      remind: { type: "int", min: 0, max: 40320 }, // minutes before; none = no reminder
+      status: ch(["confirmed", "tentative", "cancelled"]),
+      extId: t(300), feed: t(60), // where an imported event came from
+    },
+    required: ["start"],
+  },
+  timeentry: {
+    label: "Time entry", dept: "time",
+    fields: {
+      start: { type: "instant", required: true }, end: { type: "instant" },
+      category: t(40), project: t(80), note: t(500),
+      focus: B, isBreak: B, taskId: REF,
+    },
+  },
+  plan: {
+    // one per day ("d-2026-12-29") or week ("w-2026-12-28"): priorities, exceptions, the review
+    label: "Plan", dept: "time",
+    fields: {
+      date: { ...D, required: true }, scope: ch(["day", "week"]),
+      priorities: { type: "list", maxItems: 10, of: { title: t(200, { required: true }), done: B, taskId: REF } },
+      off: ch(["", "travel", "holiday", "rest", "sick", "other"], ""), offNote: t(200),
+      template: t(60),
+      wentWell: ta(4000), improve: ta(4000), notes: ta(8000), reviewedAt: { type: "instant" },
+    },
+  },
+  leverage: {
+    label: "Leverage opportunity", dept: "time",
+    fields: {
+      name: t(200, { required: true }), notes: ta(4000),
+      type: ch(["delegate", "automate", "eliminate", "simplify", "batch"]),
+      oneTime: B,
+      perWeek: pos(100, { dp: 2 }), minutes: pos(10000, { dp: 0 }), // how often and how long each time
+      owner: t(100), delegate: t(100), costMonthly: pos(1e7), costOnce: pos(1e8),
+      importance: ch(["low", "medium", "high"], "medium"), strategic: ch(["low", "medium", "high"], "medium"),
+      involvement: ch(["required", "partial", "none"], "partial"),
+      status: ch(["idea", "evaluating", "in-progress", "done", "kept"]),
+      category: t(40),
+    },
+  },
+
+  /* ── Mind ── */
+  journal: {
+    label: "Journal entry", dept: "mind", sensitive: "journal",
+    fields: {
+      date: { ...D, required: true }, mode: ch(["free", "morning", "evening"]),
+      title: t(200), body: ta(100000),
+      answers: { type: "list", maxItems: 20, of: { prompt: t(300, { required: true }), answer: ta(20000) } },
+      tags: { type: "tags" }, mood: t(40), draft: B,
+    },
+  },
+  mindful: {
+    label: "Mindfulness session", dept: "mind",
+    fields: { date: { ...D, required: true }, at: T, minutes: { type: "num", min: 0.5, max: 600, dp: 1, required: true }, kind: ch(["meditation", "breathing", "body scan", "walk", "other"]), note: t(1000) },
+  },
+  topic: {
+    label: "Learning topic", dept: "mind",
+    fields: { name: t(120, { required: true }), kind: ch(["topic", "course", "skill", "project"]), status: ch(["active", "paused", "done", "someday"]), description: ta(4000), progress: { type: "int", min: 0, max: 100 }, url: { type: "url" } },
+  },
+  note: {
+    label: "Note", dept: "mind",
+    fields: {
+      title: t(300, { required: true }), body: ta(40000), kind: ch(["note", "takeaway", "question", "resource"]),
+      topicId: REF, bookId: REF, url: { type: "url" }, tags: { type: "tags" },
+      review: B, due: D, interval: { type: "int", min: 0, max: 3650 }, ease: { type: "num", min: 1.3, max: 3, dp: 2 }, reps: { type: "int", min: 0, max: 10000 },
+    },
+  },
+  decision: {
+    label: "Decision", dept: "mind", sensitive: "private",
+    fields: {
+      title: t(300, { required: true }), date: D, context: ta(8000),
+      options: { type: "strings", max: 300, maxItems: 12 }, chosen: t(300), assumptions: ta(4000),
+      expected: ta(4000), risks: ta(4000), confidence: { type: "int", min: 0, max: 100 },
+      reviewOn: D, outcome: ta(8000), lessons: ta(8000), status: ch(["open", "reviewed"]),
+      area: ch(["personal", "professional", "financial", "health", "other"], "personal"), tags: { type: "tags" },
+    },
+  },
+
+  /* ── Lifestyle ── */
+  chore: {
+    label: "Home task", dept: "lifestyle",
+    fields: {
+      title: t(200, { required: true }), area: t(40), notes: ta(2000),
+      recur: { type: "recur" }, due: D, // one-time tasks use `due`; recurring ones `recur`
+      optional: B, paused: B, minutes: { type: "int", min: 1, max: 1440 },
+      done: { type: "dates", maxItems: 2000 }, skipped: { type: "dates", maxItems: 500 },
+      startOn: D,
+    },
+  },
+  asset: {
+    label: "Appliance or item", dept: "lifestyle",
+    fields: {
+      name: t(200, { required: true }), category: ch(["appliance", "electronics", "furniture", "equipment", "vehicle", "system", "other"]),
+      area: t(40), brand: t(80), model: t(80), purchased: D, price: pos(1e8), warrantyUntil: D, notes: ta(4000),
+      tasks: { type: "list", maxItems: 30, of: { title: t(200, { required: true }), everyDays: { type: "int", min: 1, max: 3650 }, last: D, notes: t(300) } },
+      service: { type: "list", maxItems: 200, of: { date: { ...D, required: true }, what: t(300, { required: true }), cost: pos(1e7), by: t(100) } },
+    },
+  },
+  supply: {
+    label: "Household supply", dept: "lifestyle",
+    fields: {
+      name: t(120, { required: true }), category: t(40), qty: pos(100000, { dp: 2 }), unit: t(20),
+      purchased: D, everyDays: { type: "int", min: 1, max: 3650 }, preferred: t(200),
+      status: ch(["ok", "low", "out"]), onList: B, note: t(300),
+    },
+  },
+  renewal: {
+    label: "Renewal or obligation", dept: "lifestyle",
+    fields: {
+      title: t(200, { required: true }), type: ch(["document", "membership", "subscription", "insurance", "warranty", "appointment", "registration", "other"]),
+      due: D, recur: { type: "recur" }, remindDays: { type: "int", min: 0, max: 365 },
+      reference: t(120), provider: t(120), cost: pos(1e8), notes: ta(4000), status: ch(["active", "done", "cancelled"]),
+    },
+  },
+  checklist: {
+    label: "Checklist", dept: "lifestyle",
+    fields: { title: t(200, { required: true }), items: { type: "list", maxItems: 200, of: { text: t(300, { required: true }), done: B } }, template: B },
+  },
+  trip: {
+    label: "Trip", dept: "lifestyle", sensitive: "travel",
+    fields: {
+      name: t(200, { required: true }), destination: t(200), start: D, end: D,
+      status: ch(["idea", "planned", "booked", "done", "cancelled"], "planned"), notes: ta(20000), memories: ta(40000),
+      itinerary: { type: "list", maxItems: 300, of: { date: D, time: T, title: t(300, { required: true }), notes: t(1000) } },
+      reservations: { type: "list", maxItems: 100, of: { kind: ch(["flight", "lodging", "car", "train", "event", "dining", "other"]), title: t(300, { required: true }), when: t(40), ref: t(120), notes: t(1000) } },
+      packing: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), done: B, group: t(40) } },
+      budget: pos(1e9), currency: t(3),
+    },
+  },
+  person: {
+    label: "Person", dept: "lifestyle", sensitive: "relationships",
+    fields: {
+      name: t(120, { required: true }), relation: t(60), birthday: t(10), anniversary: t(10), // "MM-DD" or "YYYY-MM-DD"
+      notes: ta(8000), gifts: { type: "strings", max: 200, maxItems: 50 },
+    },
+  },
+  experience: {
+    label: "Experience", dept: "lifestyle", sensitive: "relationships",
+    fields: {
+      title: t(300, { required: true }), kind: ch(["idea", "date", "place", "activity", "bucket", "memory"]),
+      status: ch(["someday", "planned", "done"]), date: D, with: t(200), place: t(200), cost: pos(1e8), notes: ta(8000),
+    },
+  },
+
+  /* ── Wealth ── */
+  account: {
+    label: "Account", dept: "wealth", sensitive: "finance",
+    fields: {
+      name: t(120, { required: true }), type: ch(["checking", "savings", "cash", "investment", "retirement", "credit", "loan", "asset", "liability"]),
+      institution: t(120), currency: t(3), liquid: B, exclude: B, // exclude = left out of net worth
+      balances: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), source: ch(["manual", "import", "connected", "calculated"]) } },
+      notes: ta(4000), last4: t(4),
+    },
+  },
+  txn: {
+    label: "Transaction", dept: "wealth", sensitive: "finance",
+    fields: {
+      date: { ...D, required: true }, amount: money({ required: true }), // positive in, negative out
+      kind: ch(["expense", "income", "transfer", "refund", "payment"]), // transfers and card payments never count as spending
+      accountId: REF, toAccountId: REF, category: t(60), merchant: t(200), note: t(1000),
+      exceptional: B, recurring: B, importId: t(60), hash: t(80),
+      splits: { type: "list", maxItems: 20, of: { category: t(60, { required: true }), amount: money({ required: true }) } },
+    },
+  },
+  bill: {
+    label: "Bill or subscription", dept: "wealth", sensitive: "finance",
+    fields: {
+      name: t(200, { required: true }), amount: pos(1e9), kind: ch(["bill", "subscription", "debt", "insurance", "other"]),
+      recur: { type: "recur" }, due: D, accountId: REF, category: t(60), autopay: B, remindDays: { type: "int", min: 0, max: 60 },
+      status: ch(["active", "paused", "cancelled"]), notes: t(1000),
+    },
+  },
+  fgoal: {
+    label: "Savings goal", dept: "wealth", sensitive: "finance",
+    fields: {
+      name: t(200, { required: true }), kind: ch(["savings", "emergency", "purchase", "debt", "milestone"]),
+      target: pos(1e12, { required: true }), accountId: REF, deadline: D, monthly: pos(1e9),
+      contributions: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } },
+      status: ch(["active", "paused", "done"]), notes: ta(4000),
+    },
+  },
+  bizmetric: {
+    label: "Business metric", dept: "wealth", sensitive: "finance",
+    fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), source: t(120), note: t(500) },
+  },
+
+  /* ── Goals ── */
+  goal: {
+    label: "Goal", dept: "goals",
+    fields: {
+      title: t(300, { required: true }), description: ta(8000), motivation: ta(4000),
+      area: ch(["health", "appearance", "time", "mind", "wealth", "lifestyle", "personal", "professional"], "personal"),
+      horizon: ch(["month", "quarter", "year", "multi-year", "open"], "quarter"),
+      status: ch(["planned", "active", "paused", "completed", "archived"], "active"), priority: ch(["low", "medium", "high"], "medium"),
+      start: D, target: D,
+      measure: ch(["milestones", "number", "linked", "done"], "milestones"),
+      unit: t(30), startValue: money(), targetValue: money(), link: t(60), // link: a metric another department keeps
+      log: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, value: money(), note: t(500) } },
+      milestones: { type: "list", maxItems: 50, of: { title: t(200, { required: true }), due: D, done: B, doneOn: D } },
+      revisions: { type: "list", maxItems: 100, of: { date: { ...D, required: true }, note: t(500, { required: true }) } },
+      reviewOn: D, notes: ta(8000), completedOn: D, reflection: ta(8000),
+    },
+  },
+  habit: {
+    label: "Habit", dept: "goals",
+    fields: {
+      title: t(200, { required: true }), area: ch(["health", "appearance", "time", "mind", "wealth", "lifestyle", "personal"], "personal"),
+      kind: ch(["check", "quantity", "duration"]), target: pos(100000, { dp: 2 }), unit: t(20),
+      freq: ch(["daily", "weekdays", "perWeek", "perMonth"]), days: { type: "strings", max: 1, maxItems: 7 }, times: { type: "int", min: 1, max: 31 },
+      link: t(40), // reading · workout · grooming · focus · meditation · journal · steps · water · sleep
+      optional: B, paused: B, start: D, goalId: REF,
+      log: { type: "map", keys: "date", value: { min: 0, max: 100000, dp: 2 } },
+      notes: ta(2000),
+    },
+  },
+};
+
+export const KIND_IDS = Object.keys(KINDS);
+
+/** Privacy groups: what stays on the server unless you choose otherwise (Settings → Privacy & data). */
+export const SENSITIVE_GROUPS = {
+  journal: "Journal entries",
+  private: "Decisions",
+  finance: "Finances",
+  relationships: "People & experiences",
+  travel: "Trips",
+};
+export const sensitiveKinds = (group) => KIND_IDS.filter((k) => KINDS[k].sensitive === group);
+
+let seq = 0;
+/** A new id: a prefix, the time and a little randomness ("t_lq3x9k2a7"). */
+export function newId(prefix = "r") {
+  seq = (seq + 1) % 1296;
+  return `${prefix}_${Date.now().toString(36)}${seq.toString(36).padStart(2, "0")}${Math.random().toString(36).slice(2, 5)}`;
+}
+
+/**
+ * One record of `kind`, checked. Returns null if it can't be kept (missing
+ * required fields, unknown kind). Timestamps: createdAt kept if valid,
+ * updatedAt set now.
+ */
+export function cleanRecord(kind, raw, now = new Date()) {
+  const def = KINDS[kind];
+  if (!def || !raw || typeof raw !== "object") return null;
+  const out = cleanShape(def.fields, raw);
+  if (!out) return null;
+  for (const k of def.required || []) if (out[k] === undefined) return null;
+  out.id = typeof raw.id === "string" && ID_RE.test(raw.id) ? raw.id : newId(kind.slice(0, 2));
+  const iso = (v) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
+  out.createdAt = iso(raw.createdAt) || now.toISOString();
+  out.updatedAt = now.toISOString();
+  if (raw.archived === true) out.archived = true;
+  out.source = ["manual", "import", "external", "template"].includes(raw.source) ? raw.source : "manual";
+  return out;
+}
+
+/** CLEAN-map entries for the server's items route (one per kind). */
+export const RECORD_CLEAN = Object.fromEntries(KIND_IDS.map((k) => [k, (raw) => cleanRecord(k, raw)]));
+
+/* ── HQ settings (meta "hq") ───────────────────────────────────────────── */
+
+export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "wealth", "lifestyle", "goals"];
+export const DEFAULT_TIME_CATEGORIES = [
+  { id: "strategic", name: "Strategic work", group: "work" }, { id: "operational", name: "Operational work", group: "work" },
+  { id: "meetings", name: "Meetings", group: "work" }, { id: "admin", name: "Admin", group: "work" },
+  { id: "learning", name: "Learning", group: "growth" }, { id: "exercise", name: "Exercise", group: "health" },
+  { id: "personal", name: "Personal", group: "personal" }, { id: "relationships", name: "Relationships", group: "personal" },
+  { id: "household", name: "Household", group: "personal" }, { id: "travel", name: "Travel", group: "personal" },
+  { id: "entertainment", name: "Entertainment", group: "personal" }, { id: "rest", name: "Rest", group: "personal" },
+];
+export const DEFAULT_PROMPTS = {
+  morning: ["What matters most today?", "What would make today a good day?"],
+  evening: ["What went well?", "What caused unnecessary stress?", "What did I learn?", "What could I improve tomorrow?", "What am I grateful for?"],
+};
+export const DEFAULT_AREAS = ["Kitchen", "Bathroom", "Bedroom", "Living room", "Office", "Laundry", "Floors", "Storage", "General"];
+export const DEFAULT_SPEND_CATEGORIES = ["Housing", "Utilities", "Groceries", "Dining", "Transport", "Health", "Personal care", "Shopping", "Subscriptions", "Entertainment", "Travel", "Gifts", "Education", "Insurance", "Fees", "Other"];
+export const DEFAULT_INCOME_CATEGORIES = ["Salary", "Owner pay", "Business income", "Interest", "Refunds", "Gifts", "Other income"];
+export const OVERVIEW_WIDGETS = ["briefing", "agenda", "attention", "priorities", "departments", "progress", "accomplished", "quick"];
+
+export const DEFAULT_HQ = {
+  profile: { name: "" },
+  departments: Object.fromEntries(DEPT_IDS.map((d) => [d, true])),
+  overview: { order: OVERVIEW_WIDGETS, hidden: [] },
+  time: {
+    categories: DEFAULT_TIME_CATEGORIES,
+    workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:30",
+    blocks: [], // time-block template: [{ days, start, end, label, kind }]
+    focusGoalMin: 0,
+  },
+  mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0 },
+  lifestyle: { areas: DEFAULT_AREAS },
+  wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {} },
+  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true } },
+  privacy: { offsite: {}, searchSensitive: true, discreet: true },
+  briefing: { depts: {} },
+};
+
+const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
+
+/** The HQ settings, checked; anything missing falls back to the default. */
+export function cleanHQ(raw) {
+  const d = DEFAULT_HQ;
+  const r = raw && typeof raw === "object" ? raw : {};
+  const bool = (v, def) => (typeof v === "boolean" ? v : def);
+  const time = r.time || {};
+  const cats = Array.isArray(time.categories) ? time.categories.map((c) => c && { id: str(c.id, 40).toLowerCase().replace(/[^\w-]/g, "") || null, name: str(c.name, 40), group: ["work", "growth", "health", "personal"].includes(c.group) ? c.group : "personal", color: str(c.color, 20) || undefined })
+    .filter((c) => c && c.id && c.name).slice(0, 40) : null;
+  const blocks = Array.isArray(time.blocks) ? time.blocks.filter((b) => b && TIME_RE.test(b.start) && TIME_RE.test(b.end) && b.start < b.end).slice(0, 40)
+    .map((b) => ({ days: Array.isArray(b.days) ? [...new Set(b.days.map(Number).filter((x) => x >= 0 && x <= 6))] : [1, 2, 3, 4, 5], start: b.start, end: b.end, label: str(b.label, 60) || "Block", kind: ["work", "focus", "exercise", "break", "personal", "protected"].includes(b.kind) ? b.kind : "work" })) : null;
+  const mind = r.mind || {};
+  const prompts = mind.prompts && typeof mind.prompts === "object" ? { morning: strList(mind.prompts.morning, 300, 10) ?? d.mind.prompts.morning, evening: strList(mind.prompts.evening, 300, 10) ?? d.mind.prompts.evening } : d.mind.prompts;
+  const w = r.wealth || {};
+  const budgets = Array.isArray(w.budgets) ? w.budgets.filter((b) => b && DATE_RE.test(b.from) && b.amounts && typeof b.amounts === "object").slice(-60).map((b) => ({
+    from: b.from, amounts: Object.fromEntries(Object.entries(b.amounts).map(([k, v]) => [str(k, 60), Math.round(Number(v) * 100) / 100]).filter(([k, v]) => k && Number.isFinite(v) && v >= 0)),
+  })).sort((a, b) => a.from.localeCompare(b.from)) : [];
+  const fx = {};
+  if (w.fx && typeof w.fx === "object") for (const [c, v] of Object.entries(w.fx)) if (/^[A-Z]{3}$/.test(c) && v && Number(v.rate) > 0) fx[c] = { rate: Number(v.rate), date: DATE_RE.test(v.date) ? v.date : null, source: str(v.source, 60) || "manual" };
+  const ov = r.overview || {};
+  const order = strList(ov.order, 30, 20)?.filter((x) => OVERVIEW_WIDGETS.includes(x));
+  const cal = r.calendar?.show || {};
+  const offsite = {};
+  for (const g of Object.keys(SENSITIVE_GROUPS)) if (r.privacy?.offsite?.[g] === true) offsite[g] = true;
+  const briefDepts = {};
+  for (const id of DEPT_IDS) if (r.briefing?.depts?.[id] === false) briefDepts[id] = false;
+  return {
+    profile: { name: str(r.profile?.name, 40) },
+    departments: Object.fromEntries(DEPT_IDS.map((id) => [id, id === "overview" || id === "health" ? true : bool(r.departments?.[id], true)])),
+    overview: { order: order?.length ? [...order, ...OVERVIEW_WIDGETS.filter((x) => !order.includes(x))] : d.overview.order, hidden: (strList(ov.hidden, 30, 20) || []).filter((x) => OVERVIEW_WIDGETS.includes(x)) },
+    time: {
+      categories: cats?.length ? cats : d.time.categories,
+      workDays: Array.isArray(time.workDays) ? [...new Set(time.workDays.map(Number).filter((x) => x >= 0 && x <= 6))].sort() : d.time.workDays,
+      workStart: TIME_RE.test(time.workStart) ? time.workStart : d.time.workStart,
+      workEnd: TIME_RE.test(time.workEnd) ? time.workEnd : d.time.workEnd,
+      blocks: blocks ?? d.time.blocks,
+      focusGoalMin: Math.max(0, Math.min(1440, Math.round(Number(time.focusGoalMin)) || 0)),
+    },
+    mind: { prompts, promptsOn: bool(mind.promptsOn, true), meditationGoalMin: Math.max(0, Math.min(10000, Math.round(Number(mind.meditationGoalMin)) || 0)) },
+    lifestyle: { areas: strList(r.lifestyle?.areas, 40, 40) || d.lifestyle.areas },
+    wealth: {
+      currency: /^[A-Z]{3}$/.test(w.currency) ? w.currency : "USD",
+      spend: strList(w.spend, 60, 60) || d.wealth.spend, income: strList(w.income, 60, 30) || d.wealth.income, budgets, fx,
+    },
+    calendar: { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])) },
+    privacy: { offsite, searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
+    briefing: { depts: briefDepts },
+  };
+}
+
+/** The HQ settings in force. */
+export const hqOf = (state) => (state?.hq ? state.hq : DEFAULT_HQ);
