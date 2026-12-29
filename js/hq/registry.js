@@ -7,7 +7,7 @@
    H holds the app's helpers (state, commit, render, openPanel, toast…),
    handed over once at start by app.js (initHQ).
    ────────────────────────────────────────────────────────────────────────── */
-import { cleanRecord, KIND_IDS, KINDS } from "./records.js";
+import { cleanRecord, cleanHQ, KIND_IDS, KINDS } from "./records.js";
 import { recordForm, readRecordForm } from "./kit.js";
 import { layoutFor } from "./forms.js";
 
@@ -66,6 +66,13 @@ export function patchRecord(kind, id, fields) {
   const rec = byId(H.state(), kind, id);
   if (!rec) return null;
   return saveRecord(kind, { ...rec, ...fields });
+}
+
+/** Save HQ settings (meta "hq"): checked, kept in state at once, then sent. Settings aren't sample data, so they're saved in sample mode too. */
+export function saveHQ(next) {
+  const st = H.state();
+  st.hq = cleanHQ(next);
+  H.commit(() => H.api.putHQ(st.hq));
 }
 
 /* ── the generic record form and its actions ───────────────────────────── */

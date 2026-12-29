@@ -8,7 +8,7 @@
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
-import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
+import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
 import { eventsOn, taskBuckets, timeTotals, blocksOn, running, entryMinutes, completeTask } from "./time.js";
@@ -318,13 +318,7 @@ R.pages.overview = {
 
 /* ── actions ───────────────────────────────────────────────────────────── */
 
-/** Save HQ settings: kept in state at once, then sent. */
-export function saveHQ(next) {
-  const st = H.state();
-  st.hq = cleanHQ(next);
-  if (st.demo) { H.render(); return; } // settings changed while looking at samples stay on this page
-  H.commit(() => H.api.putHQ(st.hq));
-}
+export { saveHQ };
 
 R.acts["ov-edit"] = () => { H.ui.ovEdit = !H.ui.ovEdit; };
 R.acts["ov-move"] = (el) => {

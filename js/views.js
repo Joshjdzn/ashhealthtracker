@@ -44,6 +44,7 @@ import { metabolismCard, energyOf } from "./energyview.js";
 import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
 import { subnav } from "./hq/kit.js";
 import { deptOf } from "./hq/depts.js";
+import { hqSettingsSection } from "./hq/settings.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -1603,6 +1604,7 @@ function dataSection(ctx) {
 export function settings(ctx) {
   return `<div class="settingsgrid">
     ${overview(ctx)}
+    ${hqSettingsSection(ctx)}
     ${goalsSection(ctx)}
     ${appleSection(ctx)}
     ${sourcesSection(ctx)}

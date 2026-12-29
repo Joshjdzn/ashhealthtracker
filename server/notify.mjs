@@ -39,6 +39,7 @@ export const CATEGORIES = {
   achievements: "Achievements & goals",
   phases: "Fitness phases",
   system: "Sync, backups & security",
+  hq: "Ash HQ: tasks, events, bills, home & dates",
 };
 export const MODES = ["on", "daily", "weekly", "off"];
 export const PRIORITIES = ["critical", "important", "info", "reminder"];

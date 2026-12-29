@@ -34,6 +34,7 @@ import { hydrationOf, hydrationDay, volText } from "../js/hydration.js";
 import { stepPlanOf, stepsDay } from "../js/steps.js";
 import { readingOf, readingDay, minText } from "../js/reading.js";
 import { clock12 } from "../js/checkpoints.js";
+import { HQ_RULES, loadHQ } from "./notify-hq.mjs";
 
 const H = 3600_000;
 const fmt = (n) => Math.round(n).toLocaleString("en-US");
@@ -65,7 +66,8 @@ export async function buildContext({ store, cfg, storage, settings, at }) {
     advice = w ? calorieAdvice({ days, g, today, energy, plat, phase: g.phase || "cut", strength, weight: w }) : null;
   }
   const ach = hasData ? evaluate({ days, g, today, catalog: buildCatalog(catalog, tiers), rewards: rewards || [] }) : null;
-  return { local, today, min: local.minutes, days, raw, g, energy, plat, advice, strength, ach, lastSync, cfg, storage, settings, at, hasData };
+  const hqx = await loadHQ(store).catch(() => null); // Ash HQ records for its own rules (notify-hq.mjs)
+  return { local, today, min: local.minutes, days, raw, g, energy, plat, advice, strength, ach, lastSync, cfg, storage, settings, at, hasData, hqx };
 }
 
 const avg7 = (days, today) => {
@@ -404,6 +406,8 @@ export const RULES = [
     },
   },
 ];
+
+RULES.push(...HQ_RULES);
 
 /**
  * Run every rule. On the very first run, rules marked `prime` only record

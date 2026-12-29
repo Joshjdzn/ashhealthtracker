@@ -245,7 +245,11 @@ export async function createApp({
     }
     if (body.plan !== undefined) await store.setMeta("trainingPlan", cleanPlan(body.plan));
     if (body.grooming !== undefined) await store.setMeta("grooming", body.grooming === null ? null : cleanRoutine(body.grooming));
-    if (body.hq && typeof body.hq === "object") await store.setMeta("hq", cleanHQ(body.hq));
+    if (body.hq && typeof body.hq === "object") {
+      // an off-site copy may leave money settings out (privacy): keep the ones already here rather than resetting them
+      const prev = cleanHQ(await store.getMeta("hq"));
+      await store.setMeta("hq", cleanHQ({ ...body.hq, wealth: body.hq.wealth ?? prev.wealth }));
+    }
     // Backups and recovery copies also carry achievement settings and dashboard defaults.
     const tiers = cleanTiers(body.achievements?.tiers);
     if (tiers) await store.setMeta("achievementTiers", tiers);
