@@ -70,6 +70,7 @@ export const api = {
   testFoodApi: (provider) => call("POST", "/api/food-apis/test", { provider }),
   putPlan: (plan) => call("PUT", "/api/plan", plan),
   putGrooming: (routine) => call("PUT", "/api/grooming", routine),
+  putHQ: (hq) => call("PUT", "/api/hq", hq),
   putTiers: (tiers) => call("PUT", "/api/achievement-tiers", tiers),
   ledger: (body) => call("POST", "/api/achievements/ledger", body),
 
@@ -86,6 +87,7 @@ export function readExport(text) {
   const out = { days: s.days, goals: { ...DEFAULT_GOALS, ...s.goals } };
   // Newer exports and backups also carry your library, training plan, achievement settings and defaults.
   if (s.library && typeof s.library === "object") out.library = s.library;
+  if (s.hq && typeof s.hq === "object") out.hq = s.hq;
   if (s.plan !== undefined) out.plan = s.plan;
   if (s.achievements && typeof s.achievements === "object") out.achievements = s.achievements;
   if (s.prefs && typeof s.prefs === "object") out.prefs = s.prefs;

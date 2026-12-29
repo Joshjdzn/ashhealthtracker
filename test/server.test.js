@@ -58,7 +58,7 @@ test("the home-screen manifest and icons load signed out; nothing else does", as
   assert.equal(m.status, 200);
   assert.match(m.headers.get("content-type"), /^application\/manifest\+json/);
   const doc = await m.json();
-  assert.equal(doc.start_url, "/#/today");
+  assert.equal(doc.start_url, "/#/overview");
   for (const i of doc.icons) {
     const r = await fetch(`${base}${i.src}`);
     assert.equal(r.status, 200, i.src);

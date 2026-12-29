@@ -1,18 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <radialGradient id="field" cx="50%" cy="-5%" r="105%">
-      <stop offset="0" stop-color="#2BB866"/>
-      <stop offset=".45" stop-color="#0B3D22"/>
-      <stop offset="1" stop-color="#03110A"/>
-    </radialGradient>
-    <linearGradient id="arc" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#7DFFB6"/>
-    </linearGradient>
-    <filter id="bloom" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="16"/></filter>
-  </defs>
-  <rect width="512" height="512" fill="url(#field)"/>
-  <circle cx="256" cy="268" r="124" fill="none" stroke="#C8FFE0" stroke-opacity=".16" stroke-width="42"/>
-  <circle cx="256" cy="268" r="124" fill="none" stroke="#5CF7A2" stroke-width="42" stroke-linecap="round" stroke-dasharray="545 780" transform="rotate(-90 256 268)" filter="url(#bloom)" opacity=".85"/>
-  <circle cx="256" cy="268" r="124" fill="none" stroke="url(#arc)" stroke-width="42" stroke-linecap="round" stroke-dasharray="545 780" transform="rotate(-90 256 268)"/>
+  <!-- Ash HQ: seven departments around one centre (the slash from ASH/HQ) -->
+  <defs><radialGradient id="f" cx="50%" cy="0%" r="100%"><stop offset="0" stop-color="#1D1B18"/><stop offset="1" stop-color="#0B0C10"/></radialGradient></defs>
+  <rect width="512" height="512" fill="url(#f)"/>
+  <g fill="none" stroke-width="26" stroke-linecap="round" opacity=".9">
+  <path d="M270.2 108.7 A148 148 0 0 1 362.3 153.1" stroke="#9AA0AE"/>
+  <path d="M380.0 175.2 A148 148 0 0 1 402.8 275.0" stroke="#9AA0AE"/>
+  <path d="M396.5 302.6 A148 148 0 0 1 332.7 382.6" stroke="#9AA0AE"/>
+  <path d="M307.1 394.9 A148 148 0 0 1 204.9 394.9" stroke="#9AA0AE"/>
+  <path d="M179.3 382.6 A148 148 0 0 1 115.5 302.6" stroke="#9AA0AE"/>
+  <path d="M109.2 275.0 A148 148 0 0 1 132.0 175.2" stroke="#9AA0AE"/>
+  <path d="M149.7 153.1 A148 148 0 0 1 241.8 108.7" stroke="#9AA0AE"/>
+  </g>
+  <path d="M226 318 L286 194" fill="none" stroke="#E8D5A8" stroke-width="30" stroke-linecap="round"/>
 </svg>

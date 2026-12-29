@@ -1,0 +1,19 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Ash HQ: every department module, imported once so each registers its
+   pages, actions and quick actions (registry.js). app.js imports this.
+   ────────────────────────────────────────────────────────────────────────── */
+import { R } from "./registry.js";
+import "./overview.js";
+
+/* Quick actions that point at features Health already has. Department modules add their own. */
+R.quick.push(
+  { id: "log-day", label: "Log today", icon: "health", dept: "health", act: "log", words: "weight sleep food supplements" },
+  { id: "log-food", label: "Log food", icon: "fork", dept: "health", act: "food-add", words: "meal diary eat" },
+  { id: "log-water", label: "Water +250 ml", icon: "water", dept: "health", act: "water-add", data: { ml: "250" }, words: "drink hydration" },
+  { id: "log-workout", label: "Log a workout", icon: "dumbbell", dept: "health", act: "workout-open", words: "exercise training gym" },
+  { id: "groom", label: "Grooming routine", icon: "appearance", dept: "appearance", href: "#/grooming", words: "skincare routine" },
+  { id: "read", label: "Start reading", icon: "book", dept: "mind", act: "read-start", href: "#/reading", words: "reading timer book" },
+  { id: "task", label: "Add a task", icon: "tasks", dept: "time", act: "hq-new", data: { kind: "task" }, words: "todo capture" },
+  { id: "event", label: "Add an event", icon: "calendar", dept: "time", act: "hq-new", data: { kind: "event" }, words: "calendar meeting appointment" },
+  { id: "expense", label: "Record an expense", icon: "receipt", dept: "wealth", act: "hq-new", data: { kind: "txn", preset: JSON.stringify({ kind: "expense" }) }, words: "spend money transaction" },
+);

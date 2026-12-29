@@ -311,7 +311,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
     return { publicKey: p.vapid.publicKey, devices: p.subs.map((x) => ({ id: x.id, ua: x.ua, createdAt: x.createdAt, lastOk: x.lastOk || null, lastError: x.lastError || null })) };
   }
   async function test() {
-    return deliver({ title: "Ash Health test notification", body: "If you can see this, browser notifications work on this device.", link: "#/settings", key: "test", priority: "info" }, { force: true });
+    return deliver({ title: "Ash HQ test notification", body: "If you can see this, browser notifications work on this device.", link: "#/settings", key: "test", priority: "info" }, { force: true });
   }
 
   return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };

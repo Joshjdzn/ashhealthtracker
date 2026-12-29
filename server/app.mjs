@@ -871,7 +871,7 @@ export async function createApp({
   async function serveStatic(res, path) {
     const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
     // sw.js sits at the root so it can show push notifications for the whole site.
-    const allowed = rel === "index.html" || rel === "sw.js" || /^(css|js)\/[\w.-]+\.(css|js)$/.test(rel) || PUBLIC_FILES.test(`/${rel}`);
+    const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || PUBLIC_FILES.test(`/${rel}`);
     const file = normalize(join(root, rel));
     if (!allowed || !file.startsWith(root + sep)) return send(res, 404, "Not found", "text/plain");
     try {
@@ -1041,37 +1041,37 @@ function redirect(res, to) {
 
 function loginPage(error = "") {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#03110A">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ash Health">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0B0C10">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ash HQ">
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<title>Sign in · Ash Health</title>
+<title>Sign in · Ash HQ</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Instrument+Serif&display=swap" rel="stylesheet">
 <style>
   :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #E7F3EB; padding: 16px;
-    font: 400 14px/1.5 "Archivo", ui-sans-serif, system-ui, sans-serif;
-    background: radial-gradient(90vmax 60vmax at 50% -10%, rgba(60,240,142,.4), rgba(30,180,100,.12) 55%, transparent 80%), #03110A; }
-  form { box-sizing: border-box; width: min(380px, 100%); border-radius: 26px; padding: 32px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    background: linear-gradient(180deg, rgba(160,255,200,.14), rgba(4,26,14,.4)), rgba(14,48,30,.42);
-    box-shadow: inset 0 0 0 1px rgba(170,255,210,.09), inset 0 1px 0 rgba(220,255,235,.1), 0 30px 70px -30px rgba(0,0,0,.9);
-    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #EEF0F4; padding: 16px;
+    font: 400 14px/1.5 "Geist", ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+    background: radial-gradient(70vmax 46vmax at 50% -12%, rgba(232,213,168,.16), transparent 70%), #0B0C10; }
+  form { box-sizing: border-box; width: min(380px, 100%); border-radius: 22px; padding: 32px 28px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
+    background: #13151B; box-shadow: inset 0 0 0 1px rgba(236,240,248,.08), 0 40px 90px -40px rgba(0,0,0,.95); }
   @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
   @media (prefers-reduced-motion: reduce) { form { animation: none; } }
-  h1 { font: 800 34px/1 "Archivo", ui-sans-serif, system-ui, sans-serif; font-stretch: 78%; letter-spacing: -0.01em; margin: 0 0 24px; }
-  h1 span { color: #39F08F; text-shadow: 0 0 18px rgba(57,240,143,.45); }
-  label { display: block; font-size: 12px; font-weight: 600; color: #8AA092; margin-bottom: 6px; }
-  input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 14px; border: 0;
-    background: rgba(150,255,195,.05); box-shadow: inset 0 0 0 1px rgba(170,255,210,.08); color: #fff; font: inherit; font-size: 16px; outline: 0; }
-  input:focus { box-shadow: inset 0 0 0 1px rgba(57,240,143,.7), 0 0 0 4px rgba(57,240,143,.12); }
-  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 999px; cursor: pointer;
-    background: linear-gradient(180deg, #FFFFFF, #DDF8E7); color: #04150B; font: 700 15px "Archivo", sans-serif;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.85), 0 0 24px -3px rgba(200,255,222,.6), 0 10px 22px -12px rgba(0,0,0,.7); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .mark { font: 700 14px "Geist", sans-serif; letter-spacing: .26em; margin: 0 0 18px; }
+  .mark span { color: #E8D5A8; }
+  h1 { font: 400 40px/1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin: 0 0 24px; }
+  label { display: block; font-size: 12.5px; font-weight: 500; color: #8A91A1; margin-bottom: 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 12px; border: 0;
+    background: #191C23; box-shadow: inset 0 0 0 1px rgba(236,240,248,.11); color: #EEF0F4; font: inherit; font-size: 16px; outline: 0; }
+  input:focus { box-shadow: inset 0 0 0 1px #E8D5A8, 0 0 0 3px rgba(232,213,168,.18); }
+  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 12px; cursor: pointer;
+    background: #E8D5A8; color: #0D0F13; font: 650 15px "Geist", sans-serif; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 160ms ease; }
+  button:hover { filter: brightness(1.06); }
   button:active { transform: scale(0.97); }
-  .err { color: #FF8F86; font-weight: 600; margin: -8px 0 14px; }
+  .err { color: #FF8A7A; font-weight: 600; margin: -8px 0 14px; }
 </style></head><body>
 <form method="post" action="/login">
-  <h1>ash<span>/health</span></h1>
+  <p class="mark">ASH<span>/</span>HQ</p>
+  <h1>Welcome back.</h1>
   ${error ? `<p class="err">${error}</p>` : ""}
   <label for="pw">Password</label>
   <input id="pw" type="password" name="password" autocomplete="current-password" autofocus required>

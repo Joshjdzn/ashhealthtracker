@@ -73,7 +73,7 @@ if (!env.APP_PASSWORD && !auth?.hash) {
 }
 
 const port = Number(env.PORT) || 5173;
-app.listen(port, () => console.log(`[web] Ash Health on :${port} — data in ${storage.where}`));
+app.listen(port, () => console.log(`[web] Ash HQ on :${port} — data in ${storage.where}`));
 
 for (const sig of ["SIGTERM", "SIGINT"]) {
   process.on(sig, () => app.close(() => store.close().finally(() => process.exit(0))));

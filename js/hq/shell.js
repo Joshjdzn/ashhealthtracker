@@ -66,8 +66,8 @@ function runQuick(id) {
   const q = R.quick.find((x) => x.id === id);
   if (!q) return;
   quickDlg().close();
-  if (q.href) { location.hash = q.href; return; }
-  H.runAct(q.act, q.data || {});
+  if (q.act) H.runAct(q.act, q.data || {});
+  if (q.href) location.hash = q.href;
 }
 
 /* ── the command palette ───────────────────────────────────────────────── */

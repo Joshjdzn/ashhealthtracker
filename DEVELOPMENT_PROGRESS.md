@@ -4,15 +4,15 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 
 - **Sprint:** 01. Turning Ash Health Tracker into Ash HQ, following the owner's master development prompt.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
-- **Last stable deployed commit:** `5501982`, the last commit before HQ work started.
+- **Last stable deployed commit:** see `git log`; milestone 2–3 (design system, shell, Overview) is the first HQ push.
 
 ## Status by milestone
 
 | # | Milestone | Status |
 |---|---|---|
-| 1 | Foundation: record layer (`js/hq/records.js`), recurrence (`js/hq/recur.js`), server wiring (items, `PUT /api/hq`, backups, export and import, off-site privacy filter) | In progress, not pushed. Server wiring is done and the 283 existing tests pass. |
-| 2 | Design system, shell (rail, phone tab bar, quick add, ⌘K palette) and the ASH/HQ rebrand | In progress. `depts.js`, `icons.js`, `kit.js`, `forms.js`, `registry.js` and `shell.js` are written; the CSS and the app.js wiring are not yet. |
-| 3 | Overview page, and existing pages redesigned to the new system | Not started |
+| 1 | Foundation: record layer (`js/hq/records.js`), recurrence (`js/hq/recur.js`), server wiring (items, `PUT /api/hq`, backups, export and import, off-site privacy filter) | Done |
+| 2 | Design system, shell (rail, phone tab bar, quick add, ⌘K palette) and the ASH/HQ rebrand (manifest, icons, sign-in page) | Done. Verified at 1440 and 390. |
+| 3 | Overview page, and existing pages redesigned to the new system | Done. Overview built; every Health page, Grooming, Reading, Achievements, Notifications and Settings checked in the new theme. Unbuilt department pages show an honest "Not built yet" page. |
 | 4 | Time: dashboard, calendar, tasks, time log, planning, leverage, insights | Not started |
 | 5 | Mind: dashboard, journal, meditation, learning with spaced review, decisions, reading additions | Not started |
 | 6 | Lifestyle: home care, maintenance, supplies, admin and renewals, travel, people and experiences | Not started |
@@ -34,17 +34,11 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Dark theme only this sprint.** A light theme is deferred.
 
 ## Next action
-Write `css/theme.css` (the new design system), rewrite the rail in `index.html` and add the `#palette` and `#quickdlg` dialogs. Then wire `js/hq/*` into `js/app.js`:
-- merge `R.pages`, `R.acts` and `R.forms`;
-- add `ctx.page`;
-- set `body[data-dept]`;
-- render the rail;
-- strip `demo_` records in `leaveDemo`.
-
-After that, build the Overview.
+Time department (`js/hq/timeview.js` or similar): dashboard, calendar (day/week/month/agenda), tasks, time log with a running timer, planning, leverage. Logic already exists in `js/hq/time.js`; demo records in `js/hq/demo.js`.
 
 ## Tests
-`npm test` passes 283/283 (last run after the server wiring).
+`npm test` passes 283/283. New HQ logic has no tests yet; they're planned with each department.
 
 ## Known issues
-None yet.
+- The Health → On track? page logs one CSP warning (an inline handler blocked). It predates Ash HQ; nothing visible breaks.
+- HQ action names are prefixed `hq-` (`hq-new`, `hq-edit`, …) because `rec-new`/`rec-edit` already belong to recipes.

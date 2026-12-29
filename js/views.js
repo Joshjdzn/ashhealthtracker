@@ -42,6 +42,8 @@ import { sheetScript, sheetManifest } from "./sheetscript.js";
 import { notificationsPage, notificationsSection } from "./notifyview.js";
 import { metabolismCard, energyOf } from "./energyview.js";
 import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
+import { subnav } from "./hq/kit.js";
+import { deptOf } from "./hq/depts.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -127,17 +129,18 @@ function tabs(act, options, current) {
 export function pageHeader(ctx, title, withGoals = true) {
   const s = dayScore(dayAt(ctx.days, ctx.today), ctx.g, true);
   const segs = s.detail.map((x) => `<i class="${x.status === "hit" ? "on" : x.status}" style="--c:${color(x.id)}" title="${esc(label(x.id))}: ${STATUS_WORD[x.status]}"></i>`).join("");
-  return `<header class="page">
-    <div>
-      <div class="eyebrow">${esc(fmtDay(ctx.today))}</div>
+  const dept = deptOf(ctx.page);
+  return `<header class="page hq-head">
+    <div class="hh-txt">
+      <div class="eyebrow">${dept ? `<a href="#/${dept.home}">${esc(dept.name)}</a> <span>·</span> ` : ""}${esc(fmtDay(ctx.today))}</div>
       <h1>${esc(title)}</h1>
     </div>
     ${withGoals ? `<div class="goalmeter" aria-label="${s.hit} of ${s.total} goals hit today">
       <div class="gm-n"><b>${s.hit}/${s.total}</b> goals hit</div>
       <div class="gm-segs">${segs}</div>
     </div>` : ""}
-    ${logButton(ctx)}
-  </header>`;
+    ${dept?.id === "health" ? logButton(ctx) : ""}
+  </header>${subnav(ctx)}`;
 }
 
 /** What the Log dialog covers, and whether today has it yet. */
@@ -1698,9 +1701,9 @@ export const PAGES = {
     title: "Achievements",
     render: (ctx) => `${pageHeader(ctx, "Achievements", false)}${demoBanner(ctx)}${achievementsPage(ctx, ctx.fresh)}`,
   },
-  calendar: {
-    title: "Calendar",
-    render: (ctx) => `${pageHeader(ctx, "Calendar", false)}${demoBanner(ctx)}${calendar(ctx)}`,
+  history: {
+    title: "History",
+    render: (ctx) => `${pageHeader(ctx, "History", false)}${demoBanner(ctx)}${calendar(ctx)}`,
   },
   forecast: {
     title: "Am I on track?",

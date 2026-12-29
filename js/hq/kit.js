@@ -116,6 +116,15 @@ export function empty({ ico = "spark", title, text = "", action = "" }) {
   return `<div class="hq-empty">${icon(ico, "ei")}<div><b>${esc(title)}</b>${text ? `<p>${text}</p>` : ""}${action ? `<div class="ea">${action}</div>` : ""}</div></div>`;
 }
 
+/** A department page that hasn't been built yet: says so plainly, stores nothing, estimates nothing. */
+export function soonPage(pg, d) {
+  const title = pg.label === "Dashboard" ? d.name : pg.label;
+  return {
+    title,
+    render: (ctx) => `${header(ctx, { title })}${section("", empty({ ico: pg.icon || d.icon, title: "Not built yet", text: `${esc(d.name)} · ${esc(pg.label)} is on this sprint's plan and arrives in a later update. Until then this page shows nothing and records nothing.`, action: `<a class="btn" href="#/overview">Back to the overview</a>` }))}`,
+  };
+}
+
 export const stat = (label, value, sub = "", cls = "") => `<div class="hq-stat ${cls}"><span class="hs-l">${esc(label)}</span><b class="hs-v">${value}</b>${sub ? `<span class="hs-s">${sub}</span>` : ""}</div>`;
 export const chip = (text, cls = "") => `<span class="hq-chip ${cls}">${esc(text)}</span>`;
 /** A progress bar; frac null = nothing to show yet. */
@@ -126,7 +135,7 @@ export const seg = (act, options, current, extra = "") => `<div class="tabs hq-s
 export const btn = (label, act, { cls = "", data = {}, ico = "", title = "" } = {}) =>
   `<button type="button" class="btn ${cls}" data-act="${act}"${Object.entries(data).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")}${title ? ` title="${esc(title)}" aria-label="${esc(title)}"` : ""}>${ico ? icon(ico) : ""}${label ? `<span>${esc(label)}</span>` : ""}</button>`;
 /** "+ New task" style button that opens a record form. */
-export const newBtn = (kind, label, preset = {}, cls = "primary") => btn(label, "rec-new", { cls, ico: "plus", data: { kind, preset: JSON.stringify(preset) } });
+export const newBtn = (kind, label, preset = {}, cls = "primary") => btn(label, "hq-new", { cls, ico: "plus", data: { kind, preset: JSON.stringify(preset) } });
 
 /* ── record forms ──────────────────────────────────────────────────────── */
 
@@ -143,7 +152,7 @@ export function recordForm({ kind, rec, title, layout, eyebrow = "", footExtra =
     <header><div><div class="eyebrow">${esc(eyebrow || def.label)}</div><h2>${esc(title || (isNew ? `New ${def.label.toLowerCase()}` : v.title || v.name || def.label))}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     ${note ? `<p class="hint">${note}</p>` : ""}
     <div class="hq-fields">${rows}</div>
-    <footer>${!isNew ? `<button type="button" class="btn danger ghost" data-act="rec-del" data-kind="${kind}" data-id="${esc(v.id)}">Delete</button>` : ""}${footExtra}
+    <footer>${!isNew ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="${kind}" data-id="${esc(v.id)}">Delete</button>` : ""}${footExtra}
       <button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">${isNew ? "Add" : "Save"}</button></footer>
   </form>`;
 }

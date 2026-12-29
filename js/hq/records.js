@@ -439,7 +439,7 @@ export const DEFAULT_PROMPTS = {
 export const DEFAULT_AREAS = ["Kitchen", "Bathroom", "Bedroom", "Living room", "Office", "Laundry", "Floors", "Storage", "General"];
 export const DEFAULT_SPEND_CATEGORIES = ["Housing", "Utilities", "Groceries", "Dining", "Transport", "Health", "Personal care", "Shopping", "Subscriptions", "Entertainment", "Travel", "Gifts", "Education", "Insurance", "Fees", "Other"];
 export const DEFAULT_INCOME_CATEGORIES = ["Salary", "Owner pay", "Business income", "Interest", "Refunds", "Gifts", "Other income"];
-export const OVERVIEW_WIDGETS = ["briefing", "agenda", "attention", "priorities", "departments", "progress", "accomplished", "quick"];
+export const OVERVIEW_WIDGETS = ["briefing", "quick", "departments", "agenda", "attention", "priorities", "progress", "accomplished"];
 
 export const DEFAULT_HQ = {
   profile: { name: "" },

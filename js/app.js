@@ -12,6 +12,13 @@ import { PAGES, CHARTS, fmtDay, dayDetails, foodDay } from "./views.js";
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
 import { decorateHeads } from "./hud.js";
+import { R, initHQ } from "./hq/registry.js";
+import { rail, initShell } from "./hq/shell.js";
+import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
+import { soonPage } from "./hq/kit.js";
+import { KIND_IDS } from "./hq/records.js";
+import { demoRecords } from "./hq/demo.js";
+import "./hq/index.js";
 import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
 import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlog.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
@@ -74,7 +81,7 @@ async function refresh() {
   state = {
     ...s, demo, raw, days: resolveAll(raw),
     goals: { ...s.goals, plan }, plan, savedPlan: s.plan || null,
-    library: demo ? { ...lib, foods: [...lib.foods, ...sample.library.foods], meals: [...lib.meals, ...sample.library.meals] } : lib,
+    library: demo ? { ...lib, foods: [...lib.foods, ...sample.library.foods], meals: [...lib.meals, ...sample.library.meals], ...demoRecords(lib, todayKey()) } : lib,
     serverLibrary: lib,
     achievements: s.achievements || { tiers: {}, catalog: [], ledger: { initializedAt: null, entries: {} } },
   };
@@ -119,11 +126,12 @@ const keepUi = () => {
 };
 
 const view = document.getElementById("view");
+const railEl = document.getElementById("rail");
 initPointerLight(view);
 /* The achievements result for the current draw, and badges first seen on this trophy-room visit. */
 let ach = null;
 let fresh = new Set();
-const ctx = () => ({ state, g: state.goals, days: state.days, raw: state.raw, today: todayKey(), ui, settings: settingsInfo, revealed, ach: ach || evaluateAll(), fresh });
+const ctx = () => ({ state, g: state.goals, days: state.days, raw: state.raw, today: todayKey(), ui, settings: settingsInfo, revealed, ach: ach || evaluateAll(), fresh, page: page(), params: routeParams });
 
 function evaluateAll() {
   const a = state.achievements || {};
@@ -134,10 +142,15 @@ function evaluateAll() {
   return ach;
 }
 
+/** The page in the address: "#/tasks?open=t_1" → "tasks" (params kept for the page to read). */
+let routeParams = {};
 function page() {
-  const h = location.hash.replace(/^#\/?/, "");
-  return PAGES[h] ? h : "today";
+  const [raw, qs] = location.hash.replace(/^#\/?/, "").split("?");
+  if (qs) routeParams = Object.fromEntries(new URLSearchParams(qs));
+  const h = ALIASES[raw] ?? raw;
+  return PAGES[h] ? h : "overview";
 }
+const setRouteParams = (p) => { routeParams = p || {}; };
 
 /* ── drawing ───────────────────────────────────────────────────────────── */
 
@@ -154,10 +167,13 @@ function render() {
     if (unseen.length) ackUnlocks(unseen.map((t) => t.id));
   } else fresh = new Set();
   const c = ctx();
+  const dept = deptOf(p);
+  document.body.dataset.dept = dept?.id || "global";
+  railEl.innerHTML = rail(c);
   beforeDraw(view, p);
   view.innerHTML = PAGES[p].render(c);
   decorateHeads(view);
-  document.title = `${PAGES[p].title} · Ash Health`;
+  document.title = p === "overview" ? "Ash HQ" : `${PAGES[p].title} · Ash HQ`;
   document.querySelectorAll("aside [data-page]").forEach((a) => a.classList.toggle("on", a.dataset.page === p));
   syncTabbar(p);
   mountCharts(c);
@@ -213,9 +229,10 @@ document.addEventListener("change", (e) => {
 /* ── phones: a tab bar along the bottom, and the rail as a "More" sheet ── */
 const moreBtn = document.querySelector(".tabbar .tmore");
 function syncTabbar(p) {
-  const tabs = [...document.querySelectorAll(".tabbar [data-page]")];
-  tabs.forEach((a) => a.classList.toggle("on", a.dataset.page === p));
-  moreBtn?.classList.toggle("on", !tabs.some((a) => a.dataset.page === p));
+  const d = deptOf(p)?.id || "";
+  const tabs = [...document.querySelectorAll(".tabbar [data-tab]")];
+  tabs.forEach((a) => a.classList.toggle("on", a.dataset.tab === d));
+  moreBtn?.classList.toggle("on", !tabs.some((a) => a.dataset.tab === d));
 }
 function setMore(open) {
   if (document.body.classList.contains("sheet-open") === open) return;
@@ -413,7 +430,7 @@ async function commit(send) {
 function exportDoc() {
   return {
     days: state.demo ? {} : state.raw, goals: state.goals, library: state.demo ? state.serverLibrary : state.library, plan: state.savedPlan,
-    grooming: state.grooming || null,
+    grooming: state.grooming || null, hq: state.hq || null,
     achievements: { tiers: state.achievements?.tiers || {}, ledger: state.demo ? null : state.achievements?.ledger || null },
     prefs: state.prefs,
     exportedAt: new Date().toISOString(), format: "ash-health/3 (per-source buckets, food diary, library)",
@@ -447,6 +464,8 @@ function leaveDemo() {
   // Sample foods leave with the sample days; anything you saved stays.
   const keep = (list) => (list || []).filter((x) => !String(x.id).startsWith("demo_"));
   state.library = { ...state.library, foods: keep(state.library.foods), meals: keep(state.library.meals) }; // recipes, products… stay
+  // Sample tasks, events, accounts… leave too: they only ever existed on this page.
+  for (const k of KIND_IDS) if (state.library[`${k}s`]) state.library[`${k}s`] = keep(state.library[`${k}s`]);
   state.plan = state.savedPlan;
   state.goals = { ...state.goals, plan: state.savedPlan };
   state.achievements.ledger = null;
@@ -1647,13 +1666,13 @@ function panelHtml() {
     case "lytes": return lytesForm(c, hydDraft);
     case "readsession": return sessionForm(c, readDraft);
     case "book": return bookForm(c, bookDraft);
-    default: return "";
+    default: return R.panels[panel.kind]?.(c, panel) ?? "";
   }
 }
 function openPanel(p) {
   panel = p;
   panelBody.innerHTML = panelHtml();
-  paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product", "book"].includes(p.kind));
+  paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product", "book", "record", "wide"].includes(p.kind) || !!p.wide);
   if (!paneldlg.open) paneldlg.showModal();
   const first = panelBody.querySelector("[data-focus]") || panelBody.querySelector("input:not([type=hidden]), select");
   if (first && matchMedia("(pointer: fine)").matches && p.kind !== "badge") first.focus();
@@ -2672,6 +2691,30 @@ const FORMS = {
   },
 };
 
+/* ── Ash HQ: departments plug their pages, actions and forms in (js/hq/registry.js) ── */
+/** Run an action by name, as if its button were pressed (quick add, the palette). */
+function runAct(act, data = {}) {
+  const fn = ACTS[act];
+  if (!fn) return;
+  const el = document.createElement("button");
+  for (const [k, v] of Object.entries(data)) el.dataset[k] = v;
+  const r = fn(el);
+  if (r === false || r instanceof Promise || act === "log") return;
+  keepUi();
+  render();
+}
+initHQ({
+  state: () => state, ctx, render, commit, openPanel, closePanel, refreshPanel, panel: () => panel, toast, leaveDemo, api,
+  runAct, setRouteParams, keepUi, ui,
+});
+initShell();
+// After initShell, so the shell's own actions (palette, quick add) are included.
+Object.assign(PAGES, R.pages);
+for (const [k, fn] of Object.entries(R.acts)) if (!ACTS[k]) ACTS[k] = fn;
+for (const [k, fn] of Object.entries(R.forms)) if (!FORMS[k]) FORMS[k] = fn;
+// Department pages not built yet get an honest placeholder rather than bouncing to the overview.
+for (const d of DEPARTMENTS) for (const pg of d.pages) if (!PAGES[pg.id]) PAGES[pg.id] = soonPage(pg, d);
+
 view.addEventListener("submit", (e) => {
   const f = e.target.closest("[data-form]");
   if (!f || !FORMS[f.dataset.form]) return;
@@ -2711,6 +2754,6 @@ if (!view.firstElementChild) render();
 // Pick up Apple Health syncs that land while the page is open.
 document.addEventListener("visibilitychange", async () => {
   // Never redraw under something you're typing into.
-  if (document.visibilityState !== "visible" || dlg.open || paneldlg.open || document.getElementById("fooddlg").open) return;
+  if (document.visibilityState !== "visible" || document.querySelector("dialog[open]")) return;
   try { await refresh(); render(); } catch { /* keep what's on screen */ }
 });

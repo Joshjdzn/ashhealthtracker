@@ -1,0 +1,224 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Sample records for sample mode — the made-up life shown while there's no
+   real log yet, alongside the sample health days (js/store.js).
+
+   They're built in the browser, carry ids starting "demo_", are never sent
+   to the server, and leave the moment you save anything real (leaveDemo).
+   Nothing here describes the owner: names, amounts and plans are invented.
+   ────────────────────────────────────────────────────────────────────────── */
+import { addDays, weekdayOf } from "./recur.js";
+
+const iso = (k, hhmm = "12:00") => new Date(`${k}T${hhmm}:00`).toISOString();
+let n = 0;
+const id = (p) => `demo_${p}${(n += 1).toString(36)}`;
+const stamp = (k) => ({ createdAt: iso(k, "08:00"), updatedAt: iso(k, "08:00"), source: "manual" });
+
+export function demoRecords(lib, today) {
+  n = 0;
+  const d = (off) => addDays(today, off);
+  const monday = addDays(today, -((weekdayOf(today) + 6) % 7));
+
+  /* ── Time ── */
+  const tasks = [
+    { title: "Renew car registration", due: d(2), priority: "high", category: "Admin" },
+    { title: "Draft Q1 hiring plan", due: d(0), dueTime: "15:00", priority: "urgent", category: "Business", estimateMin: 90, leverage: "" },
+    { title: "Book dentist cleaning", due: d(-1), priority: "medium", category: "Health" },
+    { title: "Reply to accountant", due: d(0), priority: "medium", category: "Business", estimateMin: 15 },
+    { title: "Plan weekend hike", due: d(4), category: "Personal" },
+    { title: "Weekly inbox zero", due: d(1), recur: { freq: "weekly", interval: 1, days: [5] }, category: "Admin", estimateMin: 30, leverage: "batch" },
+    { title: "Reconcile expense receipts", due: d(3), category: "Business", estimateMin: 45, leverage: "delegate" },
+    { title: "Try a standing-desk setup", type: "idea", category: "Personal" },
+    { title: "Order new running shoes", status: "done", completedAt: iso(d(-1), "18:20"), category: "Health" },
+    { title: "Send invoice batch", status: "done", completedAt: iso(d(0), "09:40"), category: "Business" },
+    { title: "Capture: podcast idea about delegation", category: "" },
+  ].map((t) => ({ id: id("t"), status: "open", type: "task", priority: "none", ...t, ...stamp(d(-3)), subtasks: t.title.startsWith("Draft") ? [{ id: id("s"), title: "Roles and timeline", done: true }, { id: id("s"), title: "Budget", done: false }, { id: id("s"), title: "Interview loop", done: false }] : undefined }));
+
+  const events = [
+    { title: "Team stand-up", start: monday, startTime: "09:30", endTime: "09:45", recur: { freq: "weekdays", days: [1, 2, 3, 4, 5] }, category: "Meetings" },
+    { title: "Strength training", start: monday, startTime: "07:00", endTime: "08:00", recur: { freq: "weekly", days: [1, 3, 5] }, category: "Exercise" },
+    { title: "Client review — Northwind", start: d(0), startTime: "13:00", endTime: "14:00", category: "Meetings", location: "Video call" },
+    { title: "Deep work: product strategy", start: d(0), startTime: "10:00", endTime: "12:00", category: "Strategic work" },
+    { title: "Dinner with Sam & Priya", start: d(1), startTime: "19:00", endTime: "21:30", category: "Relationships", location: "Osteria Nove" },
+    { title: "Quarterly planning offsite", start: d(6), allDay: true, end: d(7), category: "Strategic work" },
+    { title: "Haircut", start: d(3), startTime: "17:30", endTime: "18:00", category: "Personal" },
+    { title: "Board update call", start: d(2), startTime: "16:00", endTime: "16:45", category: "Meetings", remind: 30 },
+  ].map((e) => ({ id: id("e"), status: "confirmed", ...e, ...stamp(d(-7)) }));
+
+  const entries = [];
+  const cats = ["strategic", "operational", "meetings", "admin", "learning"];
+  for (let i = -13; i <= 0; i++) {
+    const k = d(i);
+    const wd = weekdayOf(k);
+    if (wd === 0 || wd === 6) {
+      entries.push({ start: iso(k, "10:00"), end: iso(k, "11:30"), category: "personal", note: "Errands" });
+      continue;
+    }
+    entries.push({ start: iso(k, "08:30"), end: iso(k, "10:15"), category: "strategic", focus: true, note: "Deep work" });
+    entries.push({ start: iso(k, "10:30"), end: iso(k, "11:30"), category: cats[(i + 20) % 5] });
+    entries.push({ start: iso(k, "13:00"), end: iso(k, "14:00"), category: "meetings" });
+    entries.push({ start: iso(k, "14:15"), end: iso(k, i === 0 ? "15:00" : "16:30"), category: i % 3 ? "operational" : "admin" });
+    entries.push({ start: iso(k, "07:00"), end: iso(k, "08:00"), category: "exercise" });
+  }
+  const timeentrys = entries.map((e) => ({ id: id("te"), ...e, ...stamp(e.start.slice(0, 10)) }));
+
+  const plans = [
+    { id: `demo_d-${today}`, date: today, scope: "day", priorities: [{ id: id("p"), title: "Draft Q1 hiring plan" }, { id: id("p"), title: "Client review prep", done: true }, { id: id("p"), title: "30 minutes of reading" }] },
+    { id: `demo_w-${monday}`, date: monday, scope: "week", priorities: [{ id: id("p"), title: "Hiring plan to the board" }, { id: id("p"), title: "Two long runs" }, { id: id("p"), title: "Close November books" }] },
+  ].map((p) => ({ ...p, ...stamp(d(-1)) }));
+
+  const leverages = [
+    { name: "Expense receipt reconciliation", type: "delegate", perWeek: 1, minutes: 75, owner: "Me", delegate: "Bookkeeper", costMonthly: 150, status: "evaluating", importance: "low", strategic: "low", involvement: "none" },
+    { name: "Weekly KPI report", type: "automate", perWeek: 1, minutes: 60, owner: "Me", delegate: "Scheduled dashboard", costOnce: 400, status: "in-progress", importance: "medium", strategic: "medium", involvement: "partial" },
+    { name: "Approving routine purchase orders", type: "eliminate", perWeek: 5, minutes: 6, owner: "Me", status: "idea", importance: "low", strategic: "low", involvement: "none" },
+    { name: "Calendar scheduling back-and-forth", type: "automate", perWeek: 6, minutes: 8, owner: "Me", delegate: "Booking link", status: "done", importance: "low", strategic: "low", involvement: "none" },
+  ].map((l) => ({ id: id("lv"), ...l, ...stamp(d(-20)) }));
+
+  /* ── Mind ── */
+  const journals = [
+    { date: d(0), mode: "morning", answers: [{ id: id("a"), prompt: "What matters most today?", answer: "Getting the hiring plan into a shape I can share." }, { id: id("a"), prompt: "What would make today a good day?", answer: "A focused morning block without Slack." }], tags: ["work"] },
+    { date: d(-1), mode: "evening", answers: [{ id: id("a"), prompt: "What went well?", answer: "Long run felt easy; client call went better than expected." }, { id: id("a"), prompt: "What could I improve tomorrow?", answer: "Start the deep work block on time." }], mood: "steady" },
+    { date: d(-3), mode: "free", title: "On delegation", body: "Noticing how much of my week goes to small approvals. Most of them don't need me. Worth writing down which ones could move.", tags: ["work", "leverage"] },
+  ].map((j) => ({ id: id("j"), ...j, ...stamp(j.date) }));
+  const mindfuls = [-6, -5, -3, -2, -1, 0].map((i) => ({ id: id("m"), date: d(i), at: "07:40", minutes: i === -3 ? 15 : 10, kind: "meditation", ...stamp(d(i)) }));
+  const topicId = id("tp"), topic2 = id("tp");
+  const topics = [
+    { id: topicId, name: "Negotiation", kind: "skill", status: "active", progress: 40, description: "Better commercial conversations." },
+    { id: topic2, name: "Spanish (A2 → B1)", kind: "course", status: "active", progress: 25 },
+    { id: id("tp"), name: "Woodworking", kind: "project", status: "someday" },
+  ].map((t) => ({ ...t, ...stamp(d(-40)) }));
+  const notes = [
+    { title: "Anchor with a range, not a number", kind: "takeaway", topicId, body: "Opening with a well-reasoned range gives room without looking soft.", review: true, due: d(0), interval: 3, ease: 2.5, reps: 2 },
+    { title: "BATNA before every negotiation", kind: "takeaway", topicId, review: true, due: d(2), interval: 6, ease: 2.5, reps: 3 },
+    { title: "Ser vs estar — when does it change meaning?", kind: "question", topicId: topic2, review: true, due: d(-1), interval: 1, ease: 2.3, reps: 1 },
+    { title: "Never Split the Difference — summary", kind: "resource", topicId, url: "https://example.com/never-split" },
+  ].map((x) => ({ id: id("n"), ...x, ...stamp(d(-10)) }));
+  const decisions = [
+    { title: "Hire an operations lead before a second salesperson", date: d(-21), area: "professional", context: "Ops work is eating founder time; pipeline is healthy.", options: ["Ops lead first", "Salesperson first", "Contractors for both"], chosen: "Ops lead first", expected: "Reclaim 8–10 hours a week within two months.", risks: "Slower revenue growth this quarter.", confidence: 70, reviewOn: d(40), status: "open" },
+    { title: "Switch to a 4-day training split", date: d(-60), area: "health", chosen: "Mon/Wed/Fri/Sat", expected: "Better recovery, same progress.", confidence: 60, reviewOn: d(-5), status: "open" },
+  ].map((x) => ({ id: id("dc"), ...x, ...stamp(x.date) }));
+
+  /* ── Lifestyle ── */
+  const chore = (title, area, recur, extra = {}) => ({ id: id("c"), title, area, recur, ...extra, ...stamp(d(-45)), startOn: d(-45) });
+  const chores = [
+    chore("Dishes & counters reset", "Kitchen", { freq: "daily", interval: 1 }, { done: [d(-2), d(-1)], minutes: 10 }),
+    chore("Make the bed", "Bedroom", { freq: "daily", interval: 1 }, { done: [d(-1), d(0)], minutes: 2 }),
+    chore("Clean bathroom", "Bathroom", { freq: "weekly", interval: 1, days: [6] }, { done: [d(-8)], minutes: 30 }),
+    chore("Vacuum & mop floors", "Floors", { freq: "weekly", interval: 1, days: [0] }, { done: [d(-7)], minutes: 40 }),
+    chore("Change sheets", "Bedroom", { freq: "every", interval: 10, after: true }, { done: [d(-12)], minutes: 15 }),
+    chore("Wipe fridge, toss old food", "Kitchen", { freq: "weekly", interval: 1, days: [4] }, { done: [d(-6)] }),
+    chore("Descale kettle", "Kitchen", { freq: "monthly", interval: 1, day: 1 }, { done: [d(-29)] }),
+    chore("Deep clean oven", "Kitchen", { freq: "months", months: [3, 9], day: 15 }, { optional: true }),
+    chore("Water plants", "Living room", { freq: "every", interval: 4, after: true }, { done: [d(-3)] }),
+    chore("Declutter storage closet", "Storage", null, { due: d(5) }),
+  ];
+  const assets = [
+    { name: "Dishwasher", category: "appliance", area: "Kitchen", brand: "Bosch", purchased: d(-700), warrantyUntil: d(30), tasks: [{ id: id("at"), title: "Clean filter", everyDays: 30, last: d(-34) }] },
+    { name: "HVAC system", category: "system", area: "General", tasks: [{ id: id("at"), title: "Replace air filter", everyDays: 90, last: d(-80) }], service: [{ id: id("sv"), date: d(-200), what: "Annual service", cost: 140, by: "CoolAir" }] },
+    { name: "Road bike", category: "equipment", area: "Storage", purchased: d(-900), tasks: [{ id: id("at"), title: "Chain clean & lube", everyDays: 21, last: d(-10) }] },
+  ].map((a) => ({ id: id("as"), ...a, ...stamp(d(-100)) }));
+  const supplys = [
+    { name: "Dish soap", category: "Kitchen", status: "low", everyDays: 45, purchased: d(-40) },
+    { name: "Paper towels", category: "Kitchen", status: "ok", everyDays: 30, purchased: d(-8) },
+    { name: "Laundry detergent", category: "Laundry", status: "out", onList: true },
+    { name: "Trash bags", category: "General", status: "ok", everyDays: 60, purchased: d(-20) },
+    { name: "Coffee beans", category: "Kitchen", status: "low", onList: true, preferred: "Medium roast, whole bean" },
+  ].map((x) => ({ id: id("su"), ...x, ...stamp(d(-50)) }));
+  const renewals = [
+    { title: "Car insurance", type: "insurance", due: d(18), remindDays: 21, recur: { freq: "yearly", interval: 1 }, provider: "Sample Mutual", cost: 1140 },
+    { title: "Passport", type: "document", due: d(410), remindDays: 180, reference: "ends …42" },
+    { title: "Gym membership", type: "membership", due: d(9), recur: { freq: "monthly", interval: 1 }, cost: 65 },
+    { title: "Annual physical", type: "appointment", due: d(25), remindDays: 7 },
+  ].map((x) => ({ id: id("rn"), status: "active", ...x, ...stamp(d(-90)) }));
+  const checklists = [{ id: id("cl"), title: "Weekly reset", items: [{ id: id("ci"), text: "Review calendar", done: true }, { id: id("ci"), text: "Plan meals" }, { id: id("ci"), text: "Clear desk" }], ...stamp(d(-30)) }];
+  const trips = [
+    { name: "Lisbon long weekend", destination: "Lisbon, Portugal", start: d(24), end: d(28), status: "booked", budget: 1800, currency: "USD", itinerary: [{ id: id("it"), date: d(25), time: "10:00", title: "Alfama walking tour" }, { id: id("it"), date: d(26), title: "Day trip to Sintra" }], reservations: [{ id: id("rv"), kind: "flight", title: "Outbound flight", when: d(24), ref: "ABC123" }, { id: id("rv"), kind: "lodging", title: "Apartment in Príncipe Real", when: `${d(24)} → ${d(28)}` }], packing: [{ id: id("pk"), text: "Passport", done: true }, { id: id("pk"), text: "Adapter" }, { id: id("pk"), text: "Walking shoes" }, { id: id("pk"), text: "Light jacket" }] },
+    { name: "Ski trip", destination: "Colorado", start: d(-50), end: d(-46), status: "done", memories: "Best snow in years. Next time: book the lesson earlier." },
+  ].map((x) => ({ id: id("tr"), ...x, ...stamp(d(-60)) }));
+  const people = [
+    { name: "Sam Rivera", relation: "Friend", birthday: d(12).slice(5), gifts: ["Coffee subscription", "Climbing day pass"] },
+    { name: "Priya Shah", relation: "Friend", birthday: "07-14" },
+    { name: "Mom", relation: "Family", birthday: d(40).slice(5), anniversary: "06-02", notes: "Loves gardening books." },
+  ].map((x) => ({ id: id("pp"), ...x, ...stamp(d(-200)) }));
+  const experiences = [
+    { title: "Sunrise hike at the reservoir", kind: "activity", status: "planned", date: d(5) },
+    { title: "Try the new tasting menu downtown", kind: "date", status: "someday", cost: 220 },
+    { title: "See the northern lights", kind: "bucket", status: "someday" },
+    { title: "Cooking class with friends", kind: "memory", status: "done", date: d(-30), notes: "Handmade pasta — do it again." },
+  ].map((x) => ({ id: id("ex"), ...x, ...stamp(d(-80)) }));
+
+  /* ── Wealth ── */
+  const chk = id("ac"), sav = id("ac"), card = id("ac"), inv = id("ac"), ret = id("ac"), loan = id("ac");
+  const bal = (series) => series.map(([off, amount]) => ({ id: id("b"), date: d(off), amount, source: "manual" }));
+  const accounts = [
+    { id: chk, name: "Everyday checking", type: "checking", institution: "Sample Bank", liquid: true, balances: bal([[-150, 5200], [-120, 6100], [-90, 5800], [-60, 6400], [-30, 6900], [0, 7350]]) },
+    { id: sav, name: "High-yield savings", type: "savings", institution: "Sample Bank", liquid: true, balances: bal([[-150, 18000], [-120, 19200], [-90, 20500], [-60, 21600], [-30, 22800], [0, 24100]]) },
+    { id: card, name: "Rewards card", type: "credit", institution: "Sample Card Co.", balances: bal([[-60, -1450], [-30, -1890], [0, -1320]]) },
+    { id: inv, name: "Brokerage", type: "investment", institution: "Sample Invest", balances: bal([[-150, 41000], [-90, 43800], [-30, 45200], [0, 46900]]) },
+    { id: ret, name: "Retirement (401k)", type: "retirement", institution: "Sample Invest", balances: bal([[-150, 88000], [-90, 92500], [-30, 95600], [0, 98200]]) },
+    { id: loan, name: "Car loan", type: "loan", institution: "Sample Auto", balances: bal([[-150, -16400], [-90, -15100], [-30, -13800], [0, -13150]]) },
+  ].map((a) => ({ currency: "USD", ...a, ...stamp(d(-160)) }));
+  const tx = [];
+  const spendCats = [["Groceries", -86, "Fresh Market"], ["Dining", -42, "Corner Bistro"], ["Transport", -18, "Rideshare"], ["Shopping", -64, "Online store"], ["Groceries", -54, "Fresh Market"], ["Dining", -27, "Coffee & Co"], ["Entertainment", -15, "Streaming"]];
+  for (let i = -58; i <= 0; i += 1) {
+    const k = d(i);
+    if (i % 2 === 0) { const [cat, amt, m] = spendCats[(i + 70) % spendCats.length]; tx.push({ date: k, amount: amt - ((i * 7) % 11), kind: "expense", category: cat, merchant: m, accountId: card }); }
+    if (k.endsWith("-01")) { tx.push({ date: k, amount: -2100, kind: "expense", category: "Housing", merchant: "Rent", accountId: chk }); tx.push({ date: k, amount: -65, kind: "expense", category: "Subscriptions", merchant: "Gym", accountId: card }); }
+    if (k.endsWith("-15") || k.endsWith("-01")) tx.push({ date: k, amount: 4200, kind: "income", category: "Owner pay", merchant: "Sample Studio LLC", accountId: chk });
+    if (k.endsWith("-20")) { tx.push({ date: k, amount: -1500, kind: "payment", category: "Card payment", merchant: "Rewards card", accountId: chk, toAccountId: card }); tx.push({ date: k, amount: -1000, kind: "transfer", category: "Savings", merchant: "To savings", accountId: chk, toAccountId: sav }); }
+    if (k.endsWith("-08")) tx.push({ date: k, amount: -140, kind: "expense", category: "Utilities", merchant: "City Power", accountId: chk });
+  }
+  tx.push({ date: d(-12), amount: -640, kind: "expense", category: "Travel", merchant: "Airline", accountId: card, exceptional: true, note: "Lisbon flights" });
+  const txns = tx.map((t) => ({ id: id("x"), ...t, ...stamp(t.date) }));
+  const bills = [
+    { name: "Rent", amount: 2100, kind: "bill", due: nextDom(today, 1), recur: { freq: "monthly", interval: 1, day: 1 }, category: "Housing", accountId: chk, autopay: true },
+    { name: "Electricity", amount: 140, kind: "bill", due: nextDom(today, 8), recur: { freq: "monthly", interval: 1, day: 8 }, category: "Utilities", accountId: chk },
+    { name: "Streaming bundle", amount: 15, kind: "subscription", due: nextDom(today, 12), recur: { freq: "monthly", interval: 1, day: 12 }, category: "Subscriptions", accountId: card, autopay: true },
+    { name: "Car loan payment", amount: 410, kind: "debt", due: nextDom(today, 20), recur: { freq: "monthly", interval: 1, day: 20 }, category: "Transport", accountId: chk, autopay: true },
+  ].map((b) => ({ id: id("bl"), status: "active", ...b, ...stamp(d(-100)) }));
+  const fgoals = [
+    { name: "Emergency reserve (6 months)", kind: "emergency", target: 30000, accountId: sav, status: "active", monthly: 1000 },
+    { name: "Lisbon trip", kind: "purchase", target: 1800, deadline: d(20), contributions: [{ id: id("fc"), date: d(-40), amount: 600 }, { id: id("fc"), date: d(-10), amount: 600 }], status: "active" },
+  ].map((g) => ({ id: id("fg"), ...g, ...stamp(d(-120)) }));
+  const bizmetrics = [
+    { period: d(-60).slice(0, 8) + "01", metric: "revenue", value: 48000, label: "Monthly revenue", source: "Sample monthly report" },
+    { period: d(-30).slice(0, 8) + "01", metric: "revenue", value: 52500, label: "Monthly revenue", source: "Sample monthly report" },
+    { period: d(-30).slice(0, 8) + "01", metric: "owner-pay", value: 8400, label: "Owner pay", source: "Sample payroll" },
+  ].map((b) => ({ id: id("bz"), ...b, ...stamp(d(-30)) }));
+
+  /* ── Goals ── */
+  const g1 = id("g"), g2 = id("g"), g3 = id("g"), g4 = id("g");
+  const goals = [
+    { id: g1, title: "Reach a healthy, sustainable weight", area: "health", horizon: "year", measure: "linked", link: "weight", unit: "lb", startValue: 185, targetValue: 165, start: d(-120), target: d(240), priority: "high", motivation: "Energy for the next decade." },
+    { id: g2, title: "Fully funded emergency reserve", area: "wealth", horizon: "year", measure: "linked", link: "savings", start: d(-120), target: d(200), priority: "high" },
+    { id: g3, title: "Read 24 books this year", area: "mind", horizon: "year", measure: "linked", link: "books-done", startValue: 0, targetValue: 24, start: d(-300), priority: "medium" },
+    { id: g4, title: "Hand off operations to a lead", area: "professional", horizon: "quarter", measure: "milestones", start: d(-30), target: d(60), priority: "high", milestones: [{ id: id("ms"), title: "Write role scorecard", done: true, doneOn: d(-20) }, { id: id("ms"), title: "Hire ops lead", due: d(20) }, { id: id("ms"), title: "First month handover", due: d(55) }] },
+    { id: id("g"), title: "Run a half marathon", area: "health", horizon: "year", measure: "done", status: "planned", target: d(180) },
+  ].map((g) => ({ status: "active", ...g, ...stamp(g.start || d(-30)) }));
+  const habitLog = (pattern) => Object.fromEntries(Array.from({ length: 21 }, (_, i) => [d(-20 + i), pattern(i)]).filter(([, v]) => v));
+  const habits = [
+    { title: "Read 20 minutes", area: "mind", link: "reading", kind: "duration", target: 20, unit: "min", freq: "daily" },
+    { title: "Train", area: "health", link: "workout", kind: "check", freq: "perWeek", times: 4 },
+    { title: "Meditate", area: "mind", link: "meditation", kind: "duration", target: 10, unit: "min", freq: "daily" },
+    { title: "No phone in bed", area: "personal", kind: "check", freq: "daily", log: habitLog((i) => (i % 4 === 3 ? 0 : 1)) },
+    { title: "Evening journal", area: "mind", link: "journal", kind: "check", freq: "weekdays", days: ["1", "2", "3", "4", "5"] },
+    { title: "Call family", area: "lifestyle", kind: "check", freq: "perWeek", times: 1, log: habitLog((i) => (i % 7 === 2 ? 1 : 0)) },
+  ].map((h) => ({ id: id("h"), ...h, ...stamp(d(-60)), start: d(-60) }));
+
+  const out = {
+    tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
+    chores, assets, supplys, renewals, checklists, trips, persons: people, experiences,
+    accounts, txns, bills, fgoals, bizmetrics, goals, habits,
+  };
+  // Never mix samples into a kind that already has real records.
+  for (const k of Object.keys(out)) if ((lib?.[k] || []).length) delete out[k];
+  return out;
+}
+
+/** The next date (today or later) on a given day of the month. */
+function nextDom(today, day) {
+  const [y, m] = today.split("-").map(Number);
+  const pad = (x) => String(x).padStart(2, "0");
+  const thisMonth = `${y}-${pad(m)}-${pad(day)}`;
+  if (thisMonth >= today) return thisMonth;
+  return m === 12 ? `${y + 1}-01-${pad(day)}` : `${y}-${pad(m + 1)}-${pad(day)}`;
+}

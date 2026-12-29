@@ -70,5 +70,5 @@ const P = {
 };
 
 /** An icon as inline SVG. */
-export const icon = (name, cls = "i") => `<svg class="${cls}" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${P[name] || P.grid}</svg>`;
+export const icon = (name, cls = "") => `<svg class="i${cls ? ` ${cls}` : ""}" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${P[name] || P.grid}</svg>`;
 export const hasIcon = (name) => name in P;

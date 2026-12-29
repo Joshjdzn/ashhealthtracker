@@ -11,7 +11,7 @@ import { esc, tip } from "./charts.js";
 import { weekStartOf } from "./week.js";
 import { getDayStart, addDays, streak } from "./metrics.js";
 
-export const STEP_COLOR = "#8EDB57";
+export const STEP_COLOR = "#5CC8F0"; // the steps series colour (metrics.js), not a lime that fights the Health accent
 export const STEPS_BACK = 60;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

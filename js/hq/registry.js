@@ -67,19 +67,19 @@ export function patchRecord(kind, id, fields) {
 
 const parsePreset = (s) => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
 
-R.acts["rec-new"] = (el) => {
+R.acts["hq-new"] = (el) => {
   const kind = el.dataset.kind;
   if (!KINDS[kind]) return false;
   H.openPanel({ kind: "record", rk: kind, draft: { _new: true, ...parsePreset(el.dataset.preset) } });
   return false;
 };
-R.acts["rec-edit"] = (el) => {
+R.acts["hq-edit"] = (el) => {
   const rec = byId(H.state(), el.dataset.kind, el.dataset.id);
   if (!rec) return false;
   H.openPanel({ kind: "record", rk: el.dataset.kind, draft: { ...rec } });
   return false;
 };
-R.acts["rec-del"] = (el) => {
+R.acts["hq-del"] = (el) => {
   const kind = el.dataset.kind;
   const rec = byId(H.state(), kind, el.dataset.id);
   if (!rec) return false;
@@ -90,13 +90,13 @@ R.acts["rec-del"] = (el) => {
   return false;
 };
 /** data-kind, data-id, data-field, data-value (JSON or text). */
-R.acts["rec-set"] = (el) => {
+R.acts["hq-set"] = (el) => {
   let v = el.dataset.value;
   try { v = JSON.parse(v); } catch { /* text */ }
   patchRecord(el.dataset.kind, el.dataset.id, { [el.dataset.field]: v });
   return false;
 };
-R.acts["rec-archive"] = (el) => {
+R.acts["hq-archive"] = (el) => {
   const rec = byId(H.state(), el.dataset.kind, el.dataset.id);
   if (!rec) return false;
   H.closePanel();
