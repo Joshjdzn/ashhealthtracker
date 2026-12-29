@@ -112,7 +112,7 @@ export function createGoogle({ clientId = "", clientSecret = "", redirectUri = "
       await saveTokens(next);
       return next.access;
     }
-    async function call(url, { method = "GET", query, body, raw = false } = {}) {
+    async function call(url, { method = "GET", query, body, raw = false, headers = {} } = {}) {
       const u = new URL(url);
       for (const [k, v] of Object.entries(query || {})) {
         if (v == null) continue;
@@ -122,7 +122,7 @@ export function createGoogle({ clientId = "", clientSecret = "", redirectUri = "
         const token = await access(attempt > 0);
         let r;
         try {
-          r = await fetchImpl(u.toString(), { method, headers: { authorization: `Bearer ${token}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+          r = await fetchImpl(u.toString(), { method, headers: { ...headers, authorization: `Bearer ${token}`, ...(body !== undefined ? { "content-type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
         } catch (e) { throw new ApiError("transient", `Couldn't reach Google: ${e.message}`); }
         if (r.status === 401 && attempt === 0) continue; // refresh once and retry
         if (r.ok) return raw ? r : r.status === 204 ? null : r.json();

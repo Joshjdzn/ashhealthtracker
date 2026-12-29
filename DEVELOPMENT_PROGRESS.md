@@ -12,8 +12,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 |---|---|---|
 | M1 | Shared integration architecture, credential protection, sync engine, privacy and offline fixes | Done |
 | M2 | Ash Inbox | Done (AI assistance prepared, off) |
-| M3 | Connected calendar (Google Calendar, invitations, scheduling) | Next |
-| M4 | Connected wealth (provider research, institution imports, investments) | Pending |
+| M3 | Connected calendar (Google Calendar, invitations, scheduling) | Done |
+| M4 | Connected wealth (provider research, institution imports, investments) | Next |
 | M5 | Universal Action Center | Pending |
 | M6 | Automation rule engine | Pending |
 | M7 | Documents, purchases, travel intelligence | Pending |
@@ -84,6 +84,31 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Keyboard shortcuts.
   - Organising and sending are disabled until that permission is granted.
 - **Connections page** (`js/hq/connectionsview.js`, `#/connections`): status per service, permissions, sync now, automatic on/off, allow more, disconnect, setup steps, and the synthetic account.
+
+### Sprint 03 M3 — what changed
+- **Google Calendar connector** (`server/gcal.mjs`, mapping in `js/hq/gcalmap.js`):
+  - Calendars and events sync with a sync token per calendar; the first read covers 90 days back and everything ahead. An expired token (410) re-reads in full without duplicates.
+  - Repeats map to Ash HQ rules; cancelled or moved dates come off the series. A repeat Ash HQ can't express is kept with a note.
+  - Synced events are ordinary `event` items (`gcal: "conn|calendar|event"`), so the calendar, planner, conflicts and time log use them as they are. Your category on a Google event survives Google's changes.
+  - Each calendar can be hidden (its copies go) or made private (everything from it is private: off-site copies, search, notifications). Changing privacy re-reads that calendar in full.
+- **Writes go to Google first** (`server/connectapi.mjs`, `js/hq/gcalview.js`):
+  - Editing, moving, skipping a date or deleting a Google event calls Google; Ash HQ shows the change only once Google accepted it. A stale edit (Google's version changed) is refused with the current version.
+  - `saveRecord`/`deleteRecord` hand records another service holds to `R.external[kind]` (registry). A record hook may return `false` to take a save over.
+  - New events can go to a Google calendar you can write to, with guests and a Meet link. Anything that would email someone opens a preview first (who, when, which account) with a choice to send or not. Deleting asks whether to tell guests.
+  - Invitations can be answered (Going / Maybe / Not going) where someone else organised them.
+  - Read-only connections show a lock and say which permission to allow. Google events with guests, or repeating ones, aren't dragged on the grid; they change from their details.
+- **Scheduling** (`js/hq/schedule.js`, tested):
+  - Availability is *busy* (an event on a calendar Ash HQ can see), *held* (inferred from your settings: protected and focus blocks, buffers, travel, days off) or *free*.
+  - Guests are *known* when their free/busy is shared with you (`POST /api/calendar/freebusy`, busy times only) or *unknown*. Unknown is never shown as free: those times are marked unconfirmed.
+  - **Find a time** (calendar header): length, range, buffer, guests, days off, focus blocks; a strip per day and a few suggestions a day; "What this is based on" lists every source and how fresh it is. Picking a time opens a new event with the guests filled in.
+  - **Week load** (week view): scheduled time, meeting time, meetings outside working hours, runs of three or more back to back, the busiest day. Labelled as planned time, not time spent.
+- **Workflows, never twice:**
+  - Inbox → calendar: "Add to calendar" on appointment, travel and dated mail. The event keeps `fromMail`; the conversation then shows "On your calendar" instead (the server also refuses a second Google event from the same email on the same day).
+  - Inbox → task: "Make a task" keeps `fromMail` too and shows the task afterwards.
+  - Meeting → preparation: "Add preparation time" finds the nearest free 30 (or 15) minutes in the three hours before, as an Ash HQ-only event with `prepFor` (one per meeting).
+  - Completed event → recorded time: the existing time-log suggestions already include Google events.
+  - Reservation → itinerary is part of M7 (travel).
+- Fixed in passing: a Health dialog rule capped every wide field in Ash HQ forms at 240px.
 
 ## Sprint 02 status
 
@@ -322,7 +347,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M3 (Google Calendar connector on the same architecture: calendars, events, incremental sync tokens, writes with preview, invitations), then M5 Action Center, M4 wealth, M6 automations, M7 documents and purchases, M8 search and Ash AI, M9/M10.
+Sprint 03: continue with M4 (provider research for the five institutions, CSV parsers, investments) and M5 Action Center, then M6 automations, M7 documents, purchases and travel, M8 search and Ash AI, M9/M10.
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
@@ -332,7 +357,7 @@ Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 402/402 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 427/427 (Sprint 03 adds `hqconnect` and `hqcalendar`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

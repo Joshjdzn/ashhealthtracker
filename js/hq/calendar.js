@@ -25,6 +25,7 @@ import { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetwe
 import { calendarItems, lanes, eventColor, SOURCES } from "./calitems.js";
 import { saveHQ } from "./overview.js";
 import { parseICS } from "./ics.js";
+import { workload } from "./schedule.js";
 
 export { calendarItems, lanes, eventColor, SOURCES };
 
@@ -154,6 +155,22 @@ function dayAside(ctx, d) {
   </aside>`;
 }
 
+/** How heavy the week looks, from the calendar (planned, never time spent). Says nothing on an empty week. */
+function weekLoad(ctx, days) {
+  const hq = hqOf(ctx.state);
+  const w = workload(list(ctx.state, "event"), days[0], days[days.length - 1], hq.time);
+  if (!w.total.scheduled) return "";
+  const busiest = w.busiest && w.busiest.meetingMin ? w.busiest : null;
+  const bits = [
+    `<span><b>${dur(w.total.scheduled)}</b> scheduled</span>`,
+    w.total.meetings ? `<span><b>${dur(w.total.meetingMin)}</b> in ${plural(w.total.meetings, "meeting")}</span>` : "",
+    w.total.outside ? `<span class="warn"><b>${w.total.outside}</b> ${w.total.outside === 1 ? "meeting" : "meetings"} outside working hours</span>` : "",
+    w.total.chains ? `<span class="warn"><b>${w.total.chains}</b> ${w.total.chains === 1 ? "run" : "runs"} of 3+ back to back</span>` : "",
+    busiest ? `<span>Busiest: <b>${WD[parseKey(busiest.date).getDay()]}</b> (${dur(busiest.meetingMin)} of meetings)</span>` : "",
+  ].filter(Boolean);
+  return `<div class="cal-load" aria-label="This week's load">${bits.join("")}<em>From your calendars: planned time, not time spent.</em></div>`;
+}
+
 R.pages.calendar = {
   title: "Calendar",
   render: (ctx) => {
@@ -172,6 +189,7 @@ R.pages.calendar = {
     return `${header(ctx, {
       title: "Calendar",
       actions: `<button type="button" class="btn ghost" data-act="cf-open">${icon("link")}<span>Calendars${fl?.length ? ` · ${fl.length}` : ""}</span></button>
+        <button type="button" class="btn ghost" data-act="ft-open">${icon("search")}<span>Find a time</span></button>
         <button type="button" class="btn primary" data-act="hq-new" data-kind="event" data-preset='${esc(preset)}'>${icon("plus")}<span>New event</span></button>`,
     })}
     ${fl?.some((f) => f.lastError && f.enabled) ? `<div class="banner soft"><span><b>A subscribed calendar couldn't be read.</b> ${esc(fl.find((f) => f.lastError).name)}: ${esc(fl.find((f) => f.lastError).lastError)} Its last good copy is still shown.</span><button type="button" class="btn" data-act="cf-open">Calendars</button></div>` : ""}
@@ -190,6 +208,7 @@ R.pages.calendar = {
         <p class="hint small">Events outside the hours shown are listed at the top with their time.</p></div></details>` : ""}
     </div>
     <div class="cal-src" role="group" aria-label="Show on the calendar">${SOURCES.map(([k, l]) => `<button type="button" class="srcchip${show[k] ? " on" : ""}" data-act="cal-src" data-k="${k}" aria-pressed="${!!show[k]}">${l}</button>`).join("")}</div>
+    ${v === "week" && !q ? weekLoad(ctx, days) : ""}
     ${v === "day" ? `<div class="cal-dayw">${body}${dayAside(ctx, d)}</div>` : body}
     ${imported ? `<p class="hint small cal-foot">${plural(imported, "event")} imported from .ics files: copies, edited at their source and imported again.</p>` : ""}`;
   },

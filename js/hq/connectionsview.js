@@ -12,12 +12,13 @@
 import { esc, icon, header, plural, empty } from "./kit.js";
 import { R, H } from "./registry.js";
 import { ago } from "../metrics.js";
+import { gcalAccounts, loadGcals } from "./gcalview.js";
 
 const c = { data: null, loading: false, at: 0, error: null };
 async function load(force = false) {
   if (c.loading || (!force && c.data && Date.now() - c.at < 20_000)) return;
   c.loading = true;
-  try { c.data = await H.api.connections(); c.error = null; } catch (e) { c.error = e.message; }
+  try { [c.data] = await Promise.all([H.api.connections(), loadGcals(true)]); c.error = null; } catch (e) { c.error = e.message; }
   c.loading = false; c.at = Date.now();
   H.render();
 }
@@ -40,6 +41,35 @@ function serviceRow(conn, s, name) {
   </li>`;
 }
 
+/** Each Google calendar of an account: shown here or not, and private or not (private keeps its events
+    off-site, out of search and never named in notifications, like a private event). */
+function calRows(conn) {
+  const acct = (gcalAccounts() || []).find((a) => a.id === conn.id);
+  if (!acct?.calendars.length) return "";
+  return `<ul class="cn-cals" aria-label="Calendars in ${esc(conn.account)}">${acct.calendars.map((k) => `<li>
+    <span class="cn-cdot" style="--cc:${esc(k.color || "var(--a-time)")}"></span>
+    <span class="cn-cname"><b>${esc(k.name)}</b><em>${k.writable ? "Can be changed here" : ["owner", "writer"].includes(k.role) ? "Read only (permission not given)" : "Read only"}</em></span>
+    <label class="chk sm"><input type="checkbox" data-act="cn-cal" data-id="${conn.id}" data-cal="${esc(k.id)}" data-f="private"${k.private ? " checked" : ""}${k.on ? "" : " disabled"}><i></i>Private</label>
+    <button type="button" class="switch${k.on ? " on" : ""}" role="switch" aria-checked="${k.on}" aria-label="Show ${esc(k.name)}" data-act="cn-cal" data-id="${conn.id}" data-cal="${esc(k.id)}" data-f="on"><i></i></button>
+  </li>`).join("")}</ul>`;
+}
+R.acts["cn-cal"] = async (el) => {
+  const acct = (gcalAccounts() || []).find((a) => a.id === el.dataset.id);
+  if (!acct) return false;
+  const cals = Object.fromEntries(acct.calendars.map((k) => [k.id, k.on]));
+  const priv = Object.fromEntries(acct.calendars.map((k) => [k.id, !!k.private]));
+  const k = acct.calendars.find((x) => x.id === el.dataset.cal);
+  if (el.dataset.f === "on") cals[k.id] = !k.on; else priv[k.id] = !k.private;
+  try {
+    await H.api.putConnection(acct.id, { services: { calendar: { options: { cals, priv } } } });
+    H.toast(el.dataset.f === "on" ? (cals[k.id] ? `Showing “${k.name}”` : `“${k.name}” hidden: its events are removed here, not in Google`) : priv[k.id] ? `“${k.name}” is private: kept off-site, out of search and notifications` : `“${k.name}” is no longer private`);
+    await H.api.syncConnection(acct.id, "calendar");
+    await H.refresh();
+  } catch (e) { H.toast(e.message); }
+  load(true);
+  return false;
+};
+
 function card(conn, perms) {
   const missing = PERM_ORDER.filter((p) => !conn.perms.includes(p) && !(p === "mail.read" && conn.perms.includes("mail.modify")));
   return `<article class="card cn" id="cn-${conn.id}">
@@ -49,10 +79,11 @@ function card(conn, perms) {
       ${conn.status === "auth" ? `<span class="hq-chip bad">Reconnect needed</span>` : ""}
     </header>
     <ul class="cn-svcs">${serviceRow(conn, "mail", "Email")}${serviceRow(conn, "calendar", "Calendar")}</ul>
+    ${calRows(conn)}
     <div class="cn-perms"><span class="hs-l">Allowed</span>${conn.perms.length ? conn.perms.filter((p) => perms[p]).map((p) => `<span class="cn-perm" title="${esc(perms[p].detail)}">${esc(perms[p].label)}</span>`).join("") : "<em>nothing</em>"}</div>
     <form class="cn-edit" data-form="cn-edit" data-id="${conn.id}">
-      <label class="field"><span>Name</span><input name="name" value="${esc(conn.name)}" maxlength="60"></label>
-      <label class="field"><span>This account is</span><select name="kind"><option value="personal"${conn.kind === "personal" ? " selected" : ""}>Personal</option><option value="business"${conn.kind === "business" ? " selected" : ""}>Business</option></select></label>
+      <label class="field"><span>Name</span><span class="inp"><input name="name" value="${esc(conn.name)}" maxlength="60"></span></label>
+      <label class="field"><span>This account is</span><span class="inp"><select name="kind"><option value="personal"${conn.kind === "personal" ? " selected" : ""}>Personal</option><option value="business"${conn.kind === "business" ? " selected" : ""}>Business</option></select></span></label>
       <button type="submit" class="btn sm">Save</button>
     </form>
     <div class="cn-foot">
@@ -94,7 +125,7 @@ R.pages.connections = {
       </div><div class="col">
         <section class="card hq-sec"><div class="cardhead"><h2 data-ico="grid">Try it with invented data</h2></div>
           <p class="hint">A synthetic test account runs the real Gmail and Calendar connectors against a stand-in for Google, filled with made-up messages and events (bank notices, orders, a flight, friends asking things). It's labelled “synthetic” everywhere and can be removed at any time.</p>
-          <form data-form="cn-synth" class="cn-synth"><label class="field"><span>Kind</span><select name="preset"><option value="personal">Personal mailbox</option><option value="business">Business mailbox</option></select></label><button type="submit" class="btn">Add a synthetic account</button></form>
+          <form data-form="cn-synth" class="cn-synth"><label class="field"><span>Kind</span><span class="inp"><select name="preset"><option value="personal">Personal mailbox</option><option value="business">Business mailbox</option></select></span></label><button type="submit" class="btn">Add a synthetic account</button></form>
         </section>
         <section class="card hq-sec"><div class="cardhead"><h2 data-ico="shield">How access is kept</h2></div>
           <ul class="fresh"><li>Tokens are sealed with ${d.providers.vault === "TOKEN_KEY" ? "your TOKEN_KEY" : "the session secret (setting TOKEN_KEY on Railway is stronger)"} and never sent to the browser, logs or backups.</li>

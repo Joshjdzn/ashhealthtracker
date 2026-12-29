@@ -314,6 +314,8 @@ button.hq-row:first-child, a.hq-row:first-child { border-top: 0; }
 .hq-form > header { margin-bottom: 14px; }
 .hq-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
 .hq-fields .field.wide, .hq-fields .hq-chk.wide, .hq-fields .hq-recur { grid-column: 1 / -1; }
+/* a Health dialog rule (dialog .field.wide { max-width: 240px }) must not shrink wide fields in Ash HQ forms */
+dialog .hq-fields .field.wide { max-width: none; margin-bottom: 0; }
 .hq-fields .field .inp.ta { padding: 0; }
 .hq-fields textarea { width: 100%; min-height: 80px; resize: vertical; padding: 10px 12px; border: 0; background: none; color: var(--t1); font: inherit; line-height: 1.5; outline: 0; }
 .hq-fields select { width: 100%; }
@@ -2095,3 +2097,90 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
   /* reading a conversation on a phone: the conversation gets the screen */
   #view:has(.ix.reading) > .hq-head, #view:has(.ix.reading) > .subnav, #view:has(.ix.reading) > .banner { display: none; }
 }
+
+/* ── Sprint 03 M3: Google calendar previews, invitations, Find a time, week load ───────────── */
+/* guests and video only matter for a Google calendar: hidden while “Ash HQ only” is picked */
+.hq-form:has(select[name="f._cal"] option[value=""]:checked) :is(label:has([name="f._att"]), label:has([name="f._meet"])) { display: none; }
+.gcp .ev-dl, .gci .ev-dl { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 12px; margin: 6px 0 14px; }
+.gcp dt { color: var(--t3); font-size: 13px; }
+.gcp dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.gcp dd .icon, .gci dd .icon { width: 15px; height: 15px; vertical-align: -2px; color: var(--t3); }
+.gcp-who, .gci-who { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gcp-who li, .gci-who li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gcp-who li span, .gci-who li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gci-who li em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--t3); white-space: nowrap; }
+.gci-who li.st-accepted .icon { color: var(--ok); }
+.gci-who li.st-declined .icon { color: var(--bad); }
+.gci-who li.st-tentative .icon { color: var(--warn); }
+.gcp-send { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; margin: 4px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--s2); cursor: pointer; }
+.gcp-send input { margin: 3px 0 0; width: 17px; height: 17px; accent-color: var(--acc); }
+.gcp-send span { display: grid; gap: 2px; min-width: 0; }
+.gcp-send b { font-weight: 600; color: var(--t1); }
+.gcp-send em { font-style: normal; font-size: 12.5px; color: var(--t3); }
+.gci-rsvp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; background: var(--s2); }
+.gci-rsvp .hint { flex-basis: 100%; }
+.gci-more { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.gci-more:empty { display: none; }
+
+.cal-load { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; margin: 0 0 12px; padding: 9px 14px; border-radius: 12px; background: var(--s1); border: 1px solid var(--line); font-size: 13px; color: var(--t2); }
+.cal-load b { color: var(--t1); font-variant-numeric: tabular-nums; }
+.cal-load .warn b { color: var(--warn); }
+.cal-load em { margin-left: auto; font-style: normal; font-size: 12px; color: var(--t4); }
+
+.ftp { width: min(720px, 100%); }
+#paneldlg form.ft-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; align-items: end; margin: 4px 0 14px; }
+.ft-form .field.wide { grid-column: 1 / -1; }
+.ft-chks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.ft-g { display: flex; gap: 8px; align-items: stretch; }
+.ft-g .inp { flex: 1; min-width: 0; }
+.ft-days { display: grid; gap: 6px; max-height: min(52vh, 520px); overflow: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
+.ft-day { display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-areas: "d strip" "d slots"; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ft-day:first-child { border-top: 0; }
+.ft-day h3 { grid-area: d; margin: 0; font-size: 13px; font-weight: 500; color: var(--t3); line-height: 1.2; }
+.ft-day h3 b { display: block; font-size: 20px; font-weight: 600; color: var(--t1); font-variant-numeric: tabular-nums; }
+.ft-day h3 em { font-style: normal; }
+.ft-strip { grid-area: strip; position: relative; height: 10px; border-radius: 5px; background: color-mix(in oklab, var(--ok) 16%, var(--s2)); overflow: hidden; }
+.ft-strip.off { background: var(--s2); height: auto; padding: 2px 8px; font-size: 12px; color: var(--t4); }
+.ft-strip i, .ft-key i { position: absolute; top: 0; bottom: 0; }
+.ft-busy { background: color-mix(in oklab, var(--acc) 70%, var(--s3)); }
+.ft-held { background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--t3) 45%, transparent) 0 3px, transparent 3px 6px); }
+.ft-guest { background: color-mix(in oklab, var(--warn) 55%, transparent); top: 60% !important; }
+.ft-slots { grid-area: slots; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 32px; }
+.ft-slot { display: inline-flex; align-items: center; gap: 2px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line2); background: var(--s1); color: var(--t1); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), transform 160ms var(--ease-out); }
+.ft-slot span { color: var(--t3); }
+.ft-slot em { display: inline-flex; margin-left: 4px; color: var(--warn); }
+.ft-slot em .icon { width: 14px; height: 14px; }
+.ft-slot.focus { border-style: dashed; }
+.ft-slot:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) { .ft-slot:hover { border-color: var(--acc); background: color-mix(in oklab, var(--acc) 10%, var(--s1)); } }
+.ft-src { margin-top: 12px; font-size: 13px; }
+.ft-src summary { cursor: pointer; color: var(--t2); }
+.ft-src ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.ft-src li em { font-style: normal; color: var(--t3); }
+.ft-src li.unk em { color: var(--warn); }
+.ft-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--t3); }
+.ft-key span { display: inline-flex; align-items: center; gap: 6px; }
+.ft-key i { position: relative; display: inline-block; width: 18px; height: 8px; border-radius: 4px; top: auto !important; }
+
+.ix-make { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ix-made { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 12px; border-radius: 10px; border: 1px solid color-mix(in oklab, var(--ok) 35%, var(--line)); background: color-mix(in oklab, var(--ok) 8%, var(--s1)); color: var(--t2); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.ix-made span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-made b { color: var(--t1); font-weight: 600; }
+.ix-made .icon { flex: none; width: 15px; height: 15px; color: var(--ok); }
+
+.cn-cals { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.cn-edit .inp { min-height: 40px; }
+.cn-cals li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: color-mix(in oklab, var(--s2) 60%, transparent); }
+.cn-cdot { width: 10px; height: 10px; border-radius: 50%; background: var(--cc); }
+.cn-cname { display: grid; min-width: 0; }
+.cn-cname b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cname em { font-style: normal; font-size: 12px; color: var(--t3); }
+
+@media (max-width: 760px) {
+  #paneldlg form.ft-form { grid-template-columns: 1fr 1fr; }
+  .ft-day { grid-template-columns: 52px minmax(0, 1fr); }
+  .ft-days { max-height: none; }
+  .cal-load em { margin-left: 0; flex-basis: 100%; }
+  .gcp .ev-dl, .gci .ev-dl { grid-template-columns: 76px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .ft-slot { transition: none; } }

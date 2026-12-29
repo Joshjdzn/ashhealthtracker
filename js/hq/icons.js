@@ -78,6 +78,8 @@ const P = {
   sliders: '<path d="M4 5.5h7M14.5 5.5H16M4 10h2M9.5 10H16M4 14.5h7M14.5 14.5H16"/><circle cx="12.7" cy="5.5" r="1.7"/><circle cx="7.7" cy="10" r="1.7"/><circle cx="12.7" cy="14.5" r="1.7"/>',
   lock: '<rect x="4.5" y="8.5" width="11" height="8" rx="2"/><path d="M7 8.5V6.5a3 3 0 0 1 6 0v2"/>',
   spark: '<path d="M10 2.8l1.6 4.4 4.6 1.6-4.6 1.6L10 15l-1.6-4.6-4.6-1.6 4.6-1.6z"/>',
+  help: '<circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M10 13.6v.1"/>',
+  clock: '<circle cx="10" cy="10" r="7"/><path d="M10 6.5V10l2.4 1.6"/>',
 };
 
 /** An icon as inline SVG. */

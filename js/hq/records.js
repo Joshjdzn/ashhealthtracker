@@ -156,6 +156,7 @@ export const KINDS = {
       // leverage: how this task could be handled with less of you
       leverage: ch(["", "delegate", "automate", "eliminate", "simplify", "batch"], ""),
       private: B, // treated like a private decision: kept off-site, out of alerts and search
+      fromMail: t(120), // the email conversation it was made from (no duplicates from the same email)
     },
   },
   event: {
@@ -170,6 +171,12 @@ export const KINDS = {
       sub: t(10), // a calendar subscription's id: the event is read-only (server/calfeeds.mjs)
       of: REF, ofDate: D, // one occurrence of a repeating event, changed on its own: the series and the date it replaces
       private: B,
+      // a connected Google calendar: "connection|calendar|event", its version, guests and links (server/gcal.mjs)
+      gcal: t(400), etag: t(200), organizer: t(200), video: t(500), link: t(500),
+      attendees: { type: "list", maxItems: 100, of: { email: t(200, { required: true }), name: t(120), status: ch(["needsAction", "accepted", "declined", "tentative"]), optional: B, self: B } },
+      fromMail: t(120), // the email conversation it was made from (no duplicates from the same email)
+      transparent: B, // shows as free (Google "transparency"), so it never blocks a time
+      prepFor: t(80), // a preparation block made for this meeting (one per meeting)
     },
     required: ["start"],
   },

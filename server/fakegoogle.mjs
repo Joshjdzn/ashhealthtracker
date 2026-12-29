@@ -112,8 +112,20 @@ function presetCalendars(preset, now, me) {
     cals.push({ id: "family@group.calendar.example", summary: "Family", accessRole: "writer", backgroundColor: "#33b679", timeZone: "America/Los_Angeles" });
     events["family@group.calendar.example"] = [ev("gf1", { summary: "Family dinner", start: { dateTime: day(5, 18) }, end: { dateTime: day(5, 20) }, organizer: { email: "mom@family.example" } })];
   }
-  return { cals, events };
+  // other people's free/busy that is shared with you (Priya shares hers; nobody else does)
+  const shared = preset === "business" ? {} : { "priya@mail.example": [{ start: day(1, 9), end: day(1, 12) }, { start: day(2, 13), end: day(2, 17) }, { start: day(3, 9), end: day(3, 10) }] };
+  return { cals, events, shared };
 }
+
+/* Google answers with instants that carry their offset; a wall time sent with a timeZone is turned into one. */
+function wallToInstant(dateTime, tz) {
+  if (!dateTime || /([zZ]|[+-]\d\d:\d\d)$/.test(dateTime) || !tz) return dateTime;
+  const guess = Date.parse(`${dateTime}Z`);
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  const asIfUtc = Date.parse(`${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}:${parts.second}Z`);
+  return new Date(guess - (asIfUtc - guess)).toISOString();
+}
+const normTimes = (e) => { for (const k of ["start", "end"]) if (e[k]?.dateTime) e[k] = { ...e[k], dateTime: wallToInstant(e[k].dateTime, e[k].timeZone) }; return e; };
 
 /* ── the fake API ────────────────────────────────────────────────────────── */
 
@@ -135,8 +147,9 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
   const log = []; // [{ id: historyId, type, msgId, labels }]
   const add = (m, type = "messagesAdded") => { m.historyId = String(++history); msgs.set(m.id, m); log.push({ id: history, type, msgId: m.id, threadId: m.threadId, labelIds: m.labelIds }); };
   if (preset !== "empty") presetMessages(preset, meAddr).forEach((spec, i) => add(buildMessage(spec, i, now, meAddr)));
-  const { cals, events } = preset === "empty" ? { cals: [{ id: me, summary: "Calendar", primary: true, accessRole: "owner" }], events: { [me]: [] } } : presetCalendars(preset, now, me);
+  const { cals, events, shared = {} } = preset === "empty" ? { cals: [{ id: me, summary: "Calendar", primary: true, accessRole: "owner" }], events: { [me]: [] } } : presetCalendars(preset, now, me);
   const evLog = []; // changes for syncToken
+  const sentInvites = []; // who'd have been emailed an invitation (sendUpdates=all)
   let evSeq = 1;
   const failures = [];
   const calls = [];
@@ -252,7 +265,7 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
       if (rest === "users/me/calendarList") return json({ items: cals });
       if (rest === "freeBusy" && method === "POST") {
         const out = {};
-        for (const { id } of body.items || []) out[id] = { busy: (events[id] || []).filter((e) => e.status !== "cancelled" && e.start.dateTime && e.end.dateTime >= body.timeMin && e.start.dateTime <= body.timeMax && e.transparency !== "transparent").map((e) => ({ start: e.start.dateTime, end: e.end.dateTime })) };
+        for (const { id } of body.items || []) out[id] = shared[id] ? { busy: shared[id].filter((b) => b.end >= body.timeMin && b.start <= body.timeMax) } : !events[id] ? { errors: [{ domain: "global", reason: "notFound" }], busy: [] } : { busy: (events[id] || []).filter((e) => e.status !== "cancelled" && e.start.dateTime && e.end.dateTime >= body.timeMin && e.start.dateTime <= body.timeMax && e.transparency !== "transparent").map((e) => ({ start: e.start.dateTime, end: e.end.dateTime })) };
         return json({ calendars: out });
       }
       const ce = rest.match(/^calendars\/([^/]+)\/events(\/([^/]+))?$/);
@@ -271,7 +284,9 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
           return json({ items: list.map((e) => structuredClone(e)), nextSyncToken: `st-${evSeq}` });
         }
         if (!ce[3] && method === "POST") {
-          const e = { ...body, id: `new${++evSeq}`, status: "confirmed", etag: `"e-${evSeq}"`, updated: new Date().toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=new${evSeq}` };
+          const e = { ...normTimes(body), id: `new${++evSeq}`, status: body.status || "confirmed", etag: `"e-${evSeq}"`, updated: new Date().toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=new${evSeq}` };
+          if (body.conferenceData?.createRequest && url.searchParams.get("conferenceDataVersion") === "1") { e.hangoutLink = `https://meet.example/${evSeq}-syn-thetic`; delete e.conferenceData; }
+          sentInvites.push(...(url.searchParams.get("sendUpdates") === "all" ? (body.attendees || []).map((a) => a.email) : []));
           if (e.attendees) e.attendees = e.attendees.map((a) => ({ ...a, responseStatus: a.self || a.email === me ? "accepted" : "needsAction" }));
           list.push(e);
           evLog.push({ seq: evSeq, calId, event: structuredClone(e) });
@@ -280,8 +295,9 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         const e = list.find((x) => x.id === decodeURIComponent(ce[3] || ""));
         if (!e) return err(404, "Not Found", "notFound");
         if (method === "PATCH") {
-          if (init.headers?.["if-match"] && init.headers["if-match"] !== e.etag) return err(412, "Precondition Failed", "conditionNotMet");
-          Object.assign(e, body, { etag: `"e-${e.id}-${++evSeq}"`, updated: new Date().toISOString() });
+          const ifMatch = init.headers?.["if-match"] || init.headers?.["If-Match"];
+          if (ifMatch && ifMatch !== e.etag) return err(412, "Precondition Failed", "conditionNotMet");
+          Object.assign(e, normTimes(body), { etag: `"e-${e.id}-${++evSeq}"`, updated: new Date().toISOString() });
           evLog.push({ seq: evSeq, calId, event: structuredClone(e) });
           return json(e);
         }
@@ -302,6 +318,7 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
     fetch: fakeFetch,
     email: me,
     calls,
+    sentInvites,
     failNext(status, n = 1, message) { for (let i = 0; i < n; i++) failures.push({ status, message }); },
     expireHistory() { minHistory.value = history + 1; },
     /** A new message arrives (tests, and the synthetic account's "new mail" button). */

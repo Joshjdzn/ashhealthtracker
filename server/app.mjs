@@ -101,6 +101,8 @@ import { createConnections } from "./connections.mjs";
 import { createMailStore } from "./mailstore.mjs";
 import { createGmail } from "./gmail.mjs";
 import { createConnectApi } from "./connectapi.mjs";
+import { createGcal } from "./gcal.mjs";
+import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens of MB
@@ -216,7 +218,9 @@ export async function createApp({
   let conns = null;
   const mail = createMailStore({ store, ...(now ? { now } : {}), accounts: async () => (conns ? (await conns.list()).filter((c) => c.services.mail?.allowed).map((c) => ({ id: c.id, email: c.account, kind: c.kind })) : []) });
   const gmail = createGmail({ mail });
-  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, ...connAdapters }, ...(now ? { now } : {}) });
+  const ownerTz = async () => (await store.getMeta("notifySettings"))?.timeZone || null;
+  const gcal = createGcal({ store, tz: ownerTz });
+  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, ...connAdapters }, ...(now ? { now } : {}) });
   if (connSchedule) conns.start();
   const googleInfo = () => ({
     google: {
@@ -227,7 +231,8 @@ export async function createApp({
     vault: vault.source,
   });
   const connectApi = createConnectApi({
-    store, conns, mail, gmail, json, readJson, redirect, googleInfo,
+    store, conns, mail, gmail, gcal, json, readJson, redirect, googleInfo,
+    onCalendarPurge: async (c) => { for (const e of await store.listItems("event")) if (String(e.gcal || "").startsWith(`${c.id}|`)) await store.deleteItem("event", e.id); },
     sessionOf: (req) => readCookies(req.headers.cookie)[COOKIE] || "open",
   });
 
@@ -528,13 +533,15 @@ export async function createApp({
     }
     if (path === "/api/library" && method === "GET") return json(res, 200, await loadLibrary());
     if (path === "/api/calfeeds" || path.startsWith("/api/calfeeds/")) return feedApi(req, res, method, path);
-    if (path === "/api/connections" || path.startsWith("/api/connections/") || path.startsWith("/api/connect/") || path.startsWith("/api/mail/")) {
+    if (path === "/api/connections" || path.startsWith("/api/connections/") || path.startsWith("/api/connect/") || path.startsWith("/api/mail/") || path.startsWith("/api/calendar/")) {
       const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
       if (r !== false) return r;
     }
     const im = path.match(/^\/api\/items\/([a-z]+)\/([\w-]{1,60})$/);
     if (im && ITEM_KINDS.includes(im[1])) {
       const [, kind, id] = im;
+      // a connected Google calendar's events change at Google first (with its permission), then here
+      if (kind === "event" && isGoogleEvent(id) && (method === "PUT" || method === "DELETE")) return connectApi.googleEvent(req, res, method, id);
       // a subscribed calendar's events are read-only here: they change only at their source
       if (kind === "event" && isFeedEvent(id) && (method === "PUT" || method === "DELETE")) return json(res, 409, { error: "This event comes from a subscribed calendar, so it's read-only here. Change it in that calendar." });
       if (method === "PUT") {

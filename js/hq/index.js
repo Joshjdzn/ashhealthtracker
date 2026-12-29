@@ -5,6 +5,7 @@
 import { R } from "./registry.js";
 import "./overview.js";
 import "./calendar.js";
+import "./gcalview.js";
 import "./tasksview.js";
 import "./timeview.js";
 import "./mindview.js";

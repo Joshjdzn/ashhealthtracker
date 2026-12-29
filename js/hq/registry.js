@@ -16,7 +16,8 @@ export const R = {
   acts: {},    // data-act name → fn(el) (return false: no redraw)
   forms: {},   // data-form name → fn(form)
   panels: {},  // panel kind → fn(ctx, panel) → html
-  hooks: {},   // record kind → fn(rec, prev, ctx) before saving (may return a changed rec)
+  hooks: {},   // record kind → fn(rec, prev, ctx) before saving (may return a changed rec, or false to take the save over)
+  external: {}, // record kind → { owns(rec, prev), save(rec, prev, opts), remove(rec) } for records another service holds
   after: {},   // record kind → fn(rec, prev) after saving
   quick: [],   // quick actions: { id, label, icon, dept, act, data, when?(ctx) }
   summaries: {}, // dept id → fn(ctx) → { value, label, detail, items… } for the Overview
@@ -60,6 +61,9 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
   const prev = byId(H.state(), kind, raw.id);
   let rec = cleanRecord(kind, { ...raw, createdAt: prev?.createdAt || raw.createdAt });
   if (!rec) { H.toast(`That ${KINDS[kind].label.toLowerCase()} is missing something it needs.`); return null; }
+  // a record that lives in another service (a Google Calendar event) is changed there first and only
+  // shown changed here once that service has accepted it: nothing claims success before it's confirmed
+  if (!isDemo(rec) && R.external[kind]?.owns(rec, prev)) { R.external[kind].save(rec, prev, { silent, onSaved }); return rec; }
   const s = H.state();
   // an edited record keeps its place in its list; a new one goes on the end
   const cur = s.library?.[`${kind}s`] || [];
@@ -79,6 +83,7 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
 export function deleteRecord(kind, id) {
   const s = H.state();
   const rec = byId(s, kind, id);
+  if (rec && !isDemo(rec) && R.external[kind]?.owns(rec, rec)) { R.external[kind].remove(rec); return; }
   s.library = { ...s.library, [`${kind}s`]: (s.library?.[`${kind}s`] || []).filter((r) => r.id !== id) };
   if (!rec || isDemo(rec)) { H.render(); return; }
   H.commit(() => H.api.deleteItem(kind, id));
@@ -147,7 +152,11 @@ R.forms.record = (f) => {
   const prev = panel?.draft || byId(H.state(), kind, f.dataset.id) || {};
   const { _new, ...base } = prev;
   let raw = readRecordForm(f, base);
-  if (R.hooks[kind]) raw = R.hooks[kind](raw, _new ? null : base, H.ctx()) || raw;
+  if (R.hooks[kind]) {
+    const hooked = R.hooks[kind](raw, _new ? null : base, H.ctx());
+    if (hooked === false) return; // the hook took the save over (e.g. a preview before Google sends invitations)
+    raw = hooked || raw;
+  }
   const rec = saveRecord(kind, raw);
   if (rec) { H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
 };

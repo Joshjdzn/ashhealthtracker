@@ -1,0 +1,161 @@
+/* The Google Calendar connector: syncing calendars into Ash HQ, and the
+   changes you make (each one previewed on the page first).
+
+   Sync, per calendar you keep switched on:
+   - First time (or when Google says the sync token expired, 410): every
+     event from 90 days ago on, page by page; events no longer there are
+     removed. Google's nextSyncToken is kept per calendar.
+   - After that: only what changed since the token (showDeleted), so a
+     moved, edited or cancelled event is updated here.
+   Events become ordinary Ash HQ event records with a `gcal` reference
+   ("connection|calendar|event"), so every calendar view shows them. A
+   cancelled occurrence of a repeating event becomes a skipped date; a
+   changed one becomes its own event linked to the series (`of`).
+
+   Writes need the "Change your calendar events" permission. Updates carry
+   the event's etag (If-Match): if it changed in Google meanwhile, nothing is
+   overwritten and the page is told (409). Invitations go out only when you
+   chose "send invitations" in the preview. */
+
+import { randomBytes } from "node:crypto";
+import { cleanRecord } from "../js/hq/records.js";
+import { fromGoogle, toGoogle, gEventId, gcalRef, zoneParts } from "../js/hq/gcalmap.js";
+import { ApiError } from "./google.mjs";
+
+const WINDOW_DAYS = 90;
+
+export function createGcal({ store, tz = async () => null }) {
+  const enc = encodeURIComponent;
+  async function putEvent(id, fields) {
+    const prev = await store.getItem("event", id);
+    // what only Ash HQ knows about the event (your category) survives Google's changes
+    const rec = cleanRecord("event", { category: prev?.category, ...fields, id, createdAt: prev?.createdAt });
+    if (!rec) return null;
+    if (prev && JSON.stringify({ ...prev, updatedAt: 0 }) === JSON.stringify({ ...rec, updatedAt: 0 })) return prev; // unchanged
+    await store.putItem("event", id, rec);
+    return rec;
+  }
+  const origDate = (ev, zone) => (ev.originalStartTime?.dateTime ? zoneParts(ev.originalStartTime.dateTime, zone).date : ev.originalStartTime?.date);
+
+  async function sync({ conn, call, cp, save, endpoints, options = {}, now = () => Date.now() }) {
+    const base = endpoints.calendar;
+    const zone = (await tz()) || undefined;
+    const list = (await call(`${base}/users/me/calendarList`)).items || [];
+    cp.cals = list.slice(0, 50).map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, color: c.backgroundColor || null, role: c.accessRole, primary: !!c.primary }));
+    cp.tokens ||= {};
+    const off = options.cals || {}; // calId → false: not synced
+    const priv = options.priv || {}; // calId → true: everything from it is private (off-site copies, search, notifications)
+    cp.priv ||= {};
+    let fetched = 0, changed = 0;
+    const all = await store.listItems("event");
+    for (const cal of cp.cals) {
+      const mine = (e) => String(e.gcal || "").startsWith(`${conn.id}|${cal.id}|`);
+      if (off[cal.id] === false) { // switched off: its copies go
+        for (const e of all.filter(mine)) { await store.deleteItem("event", e.id); changed += 1; }
+        delete cp.tokens[cal.id];
+        continue;
+      }
+      const isPriv = priv[cal.id] === true;
+      // privacy changed: read the calendar again in full so every copy carries the new setting
+      if (!!cp.priv[cal.id] !== isPriv) { delete cp.tokens[cal.id]; cp.priv[cal.id] = isPriv; }
+      const map = (ev) => { const f = fromGoogle(ev, { connId: conn.id, calId: cal.id, calName: cal.name, tz: zone }); if (isPriv) f.private = true; return f; };
+      let token = cp.tokens[cal.id] || null;
+      let full = !token, pageToken, guard = 0;
+      const seen = new Set();
+      const skips = new Map(); // series id → dates to skip
+      while (guard++ < 200) {
+        let r;
+        try {
+          r = await call(`${base}/calendars/${enc(cal.id)}/events`, { query: token ? { syncToken: token, pageToken, showDeleted: true, maxResults: 250 } : { timeMin: new Date(now() - WINDOW_DAYS * 86400000).toISOString(), pageToken, maxResults: 250, singleEvents: false } });
+        } catch (e) {
+          // the token expired: start this calendar again from scratch (a full read, then stale copies go)
+          if (e.status === 410 && token) { token = null; full = true; pageToken = undefined; seen.clear(); skips.clear(); delete cp.tokens[cal.id]; continue; }
+          throw e;
+        }
+        for (const ev of r.items || []) {
+          fetched += 1;
+          const id = gEventId(conn.id, cal.id, ev.id);
+          seen.add(id);
+          if (ev.recurringEventId) {
+            const series = gEventId(conn.id, cal.id, ev.recurringEventId);
+            const d = origDate(ev, zone);
+            if (d) skips.set(series, [...(skips.get(series) || []), d]);
+            if (ev.status === "cancelled") { if (await store.getItem("event", id)) { await store.deleteItem("event", id); changed += 1; } continue; }
+            if (await putEvent(id, { ...map(ev), of: series, ofDate: d })) changed += 1;
+            continue;
+          }
+          if (ev.status === "cancelled") {
+            for (const e of (await store.listItems("event")).filter((x) => x.id === id || x.of === id)) { await store.deleteItem("event", e.id); changed += 1; }
+            continue;
+          }
+          const fields = map(ev);
+          const prev = await store.getItem("event", id);
+          if (fields.recur && prev?.recur?.skip) fields.recur.skip = [...new Set([...(fields.recur.skip || []), ...prev.recur.skip])].sort();
+          if (await putEvent(id, fields)) changed += 1;
+        }
+        pageToken = r.nextPageToken;
+        if (r.nextSyncToken) cp.tokens[cal.id] = r.nextSyncToken;
+        await save(cp);
+        if (!pageToken) break;
+      }
+      // cancelled or changed occurrences: their dates come off the series
+      for (const [series, dates] of skips) {
+        const s = await store.getItem("event", series);
+        if (s?.recur) {
+          const skip = [...new Set([...(s.recur.skip || []), ...dates])].sort();
+          if (skip.length !== (s.recur.skip || []).length) { await putEvent(series, { ...s, recur: { ...s.recur, skip } }); changed += 1; }
+        }
+      }
+      if (full) for (const e of (await store.listItems("event")).filter(mine)) if (!seen.has(e.id)) { await store.deleteItem("event", e.id); changed += 1; }
+      await save(cp);
+    }
+    return { fetched, changed, phase: Object.keys(cp.tokens).length ? "incremental" : "initial" };
+  }
+
+  /* ── writes ── */
+  async function insert({ call, endpoints }, conn, calId, rec, { sendUpdates = "none", meet = false } = {}) {
+    const zone = (await tz()) || "UTC";
+    const body = toGoogle(rec, zone);
+    if (meet) body.conferenceData = { createRequest: { requestId: randomBytes(8).toString("hex"), conferenceSolutionKey: { type: "hangoutsMeet" } } };
+    const ev = await call(`${endpoints.calendar}/calendars/${enc(calId)}/events`, { method: "POST", query: { sendUpdates, ...(meet ? { conferenceDataVersion: 1 } : {}) }, body });
+    const cal = (conn.services?.calendar?.cp?.cals || []).find((c) => c.id === calId);
+    return putEvent(gEventId(conn.id, calId, ev.id), { ...fromGoogle(ev, { connId: conn.id, calId, calName: cal?.name || "Google", tz: zone }), ...(rec.fromMail ? { fromMail: rec.fromMail } : {}) });
+  }
+  async function update({ call, endpoints }, conn, prev, next, { sendUpdates = "none" } = {}) {
+    const ref = gcalRef(prev);
+    if (!ref) throw new ApiError("permanent", "That event isn't linked to Google");
+    const zone = (await tz()) || "UTC";
+    const body = toGoogle(next, zone);
+    if (!next.attendees?.length && prev.attendees?.length) body.attendees = [];
+    let ev;
+    try {
+      ev = await call(`${endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(ref.id)}`, { method: "PATCH", query: { sendUpdates }, body, headers: prev.etag ? { "if-match": prev.etag } : {} });
+    } catch (e) {
+      if (e.status === 412) throw Object.assign(new ApiError("conflict", "This event changed in Google Calendar since it was last synced, so your change wasn't applied. Sync, then try again.", { status: 412 }), { conflict: true });
+      throw e;
+    }
+    const cal = (conn.services?.calendar?.cp?.cals || []).find((c) => c.id === ref.cal);
+    return putEvent(prev.id, { ...fromGoogle(ev, { connId: conn.id, calId: ref.cal, calName: cal?.name || prev.feed, tz: zone }), ...(prev.of ? { of: prev.of, ofDate: prev.ofDate } : {}), ...(prev.fromMail ? { fromMail: prev.fromMail } : {}) });
+  }
+  async function remove({ call, endpoints }, conn, prev, { sendUpdates = "none" } = {}) {
+    const ref = gcalRef(prev);
+    if (!ref) throw new ApiError("permanent", "That event isn't linked to Google");
+    try { await call(`${endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(ref.id)}`, { method: "DELETE", query: { sendUpdates } }); }
+    catch (e) { if (e.status !== 404 && e.status !== 410) throw e; } // already gone at Google: fine
+    for (const e of (await store.listItems("event")).filter((x) => x.id === prev.id || x.of === prev.id)) await store.deleteItem("event", e.id);
+    return true;
+  }
+  /** Accept, decline or maybe: your own attendee entry only. */
+  async function respond({ call, endpoints }, conn, prev, response) {
+    const ref = gcalRef(prev);
+    if (!ref) throw new ApiError("permanent", "That event isn't linked to Google");
+    const url = `${endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(ref.id)}`;
+    const ev = await call(url);
+    const attendees = (ev.attendees || []).map((a) => (a.self || String(a.email).toLowerCase() === conn.account ? { ...a, responseStatus: response } : a));
+    if (!attendees.some((a) => a.responseStatus === response && (a.self || String(a.email).toLowerCase() === conn.account))) throw new ApiError("permanent", "You aren't on this event's guest list");
+    const next = await call(url, { method: "PATCH", query: { sendUpdates: "all" }, body: { attendees } });
+    const zone = (await tz()) || "UTC";
+    return putEvent(prev.id, { ...fromGoogle(next, { connId: conn.id, calId: ref.cal, calName: prev.feed, tz: zone }), ...(prev.of ? { of: prev.of, ofDate: prev.ofDate } : {}) });
+  }
+  return { sync, insert, update, remove, respond };
+}

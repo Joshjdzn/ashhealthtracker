@@ -16,7 +16,8 @@
    s star · # trash · x select · / search · ? help. */
 
 import { esc, icon, header, empty, plural } from "./kit.js";
-import { R, H } from "./registry.js";
+import { R, H, list, byId } from "./registry.js";
+import { eventFromMail, mailToEvent } from "./gcalview.js";
 import { hqOf } from "./records.js";
 import { MAIL_CATS, catName, parseAddressList } from "./mail.js";
 import { saveHQ } from "./overview.js";
@@ -210,7 +211,8 @@ function readHtml(p) {
         ${t.needsReply ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="1">No reply needed</button>` : t.handled ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="0">Needs a reply after all</button>` : ""}
         <button type="button" class="btn sm" data-act="mail-cats">Categories…</button>
       </div>
-      ${t.deadlines?.length ? `<p class="ix-dl">${icon("calendar")}Mentions ${t.deadlines.map((d) => `<b>${esc(d.phrase)}</b>${d.date ? ` (${esc(new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }))})` : ""}`).join(", ")}. <button type="button" class="linkbtn" data-act="mail-to-task">Make a task</button></p>` : ""}
+      ${mailLinks(t)}
+      ${t.deadlines?.length ? `<p class="ix-dl">${icon("calendar")}Mentions ${t.deadlines.map((d) => `<b>${esc(d.phrase)}</b>${d.date ? ` (${esc(new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }))})` : ""}`).join(", ")}.</p>` : ""}
     </div>
     <div class="ix-msgs">${messages.map((m, i) => messageHtml(m, i, messages, a)).join("")}</div>
     <div class="ix-replybar"><button type="button" class="btn" data-act="mail-reply" data-v="reply">${icon("reply")}Reply</button><button type="button" class="btn" data-act="mail-reply" data-v="forward">${icon("forward")}Forward</button></div>
@@ -322,10 +324,32 @@ R.forms["mail-cats"] = async (f) => {
 };
 R.acts["mail-to-task"] = () => {
   const t = c.open?.thread; if (!t) return false;
+  const have = taskFromMail(t.id);
+  if (have) { H.runAct("hq-edit", { kind: "task", id: have.id }); return false; } // made once: open it rather than add another
   const d = t.deadlines?.find((x) => x.date);
-  H.runAct("hq-new", { kind: "task", preset: JSON.stringify({ title: `Reply: ${t.subject}`.slice(0, 200), due: d?.date || undefined, notes: `From ${t.from?.name || t.from?.email} in Inbox (${t.subject}). Mentions: ${(t.deadlines || []).map((x) => x.phrase).join(", ")}` }) });
+  H.runAct("hq-new", { kind: "task", preset: JSON.stringify({ title: `Reply: ${t.subject}`.slice(0, 200), due: d?.date || undefined, fromMail: t.id, notes: `From ${t.from?.name || t.from?.email} in Inbox (${t.subject}).${t.deadlines?.length ? ` Mentions: ${t.deadlines.map((x) => x.phrase).join(", ")}` : ""}` }) });
   return false;
 };
+R.acts["mail-to-event"] = () => {
+  const t = c.open?.thread; if (!t) return false;
+  const have = eventFromMail(H.state(), t.id);
+  if (have) { H.runAct("ev-open", { id: have.id, date: have.start }); return false; }
+  mailToEvent(t);
+  return false;
+};
+const taskFromMail = (tid) => list(H.state(), "task").find((x) => x.fromMail === tid) || null;
+/** What this conversation already became (an event, a task), or the buttons to make one: never twice. */
+function mailLinks(t) {
+  const ev = eventFromMail(H.state(), t.id), task = taskFromMail(t.id);
+  const calish = t.cats.some((x) => ["appointments", "travel"].includes(x)) || t.deadlines?.some((d) => d.date);
+  const actionish = t.needsReply || t.cats.includes("action") || t.deadlines?.length;
+  if (!ev && !task && !calish && !actionish) return "";
+  const day = (k) => new Date(`${k}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  return `<div class="ix-make">
+    ${ev ? `<button type="button" class="ix-made" data-act="mail-to-event">${icon("calendar")}<span>On your calendar: <b>${esc(ev.title)}</b>, ${esc(day(ev.start))}</span></button>` : calish ? `<button type="button" class="btn sm" data-act="mail-to-event">${icon("calendar")}<span>Add to calendar</span></button>` : ""}
+    ${task ? `<button type="button" class="ix-made" data-act="mail-to-task">${icon("tasks")}<span>Task: <b>${esc(task.title)}</b>${task.status === "done" ? " (done)" : task.due ? `, due ${esc(day(task.due))}` : ""}</span></button>` : actionish ? `<button type="button" class="btn sm" data-act="mail-to-task">${icon("tasks")}<span>Make a task</span></button>` : ""}
+  </div>`;
+}
 
 /* ── writing ── */
 const draftId = (acct) => `${acct}:d${Math.random().toString(36).slice(2, 12)}`;

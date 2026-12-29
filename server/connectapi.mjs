@@ -21,20 +21,27 @@
      POST /api/mail/rules/test                { rule } how many threads it would match, with examples
      POST /api/mail/reclassify                apply changed rules to everything stored
 
+     GET  /api/calendar/calendars             connected calendars: which sync, which can be changed
+     POST /api/calendar/create                { conn, cal, event, sendUpdates: all|none, meet } create in Google
+     POST /api/calendar/rsvp                  { id, response: accepted|tentative|declined }
+     POST /api/calendar/freebusy              { emails, from, to }: guests' busy times where shared, others unknown
+     PUT/DELETE /api/items/event/ev_g…        (routed here) change or delete at Google first, ?notify=all
+
    Every write to Gmail is something you pressed; nothing here runs on its own. */
 
 import { randomBytes } from "node:crypto";
 import { ApiError, GOOGLE_PERMS } from "./google.mjs";
 import { buildRaw, validEmail } from "./gmail.mjs";
 import { ruleMatches, parseAddressList } from "../js/hq/mail.js";
-import { cleanMail } from "../js/hq/records.js";
+import { cleanMail, cleanRecord } from "../js/hq/records.js";
+import { gcalRef } from "../js/hq/gcalmap.js";
 
 const ACTIONS = {
   archive: { remove: ["INBOX"] }, inbox: { add: ["INBOX"] }, read: { remove: ["UNREAD"] }, unread: { add: ["UNREAD"] },
   star: { add: ["STARRED"] }, unstar: { remove: ["STARRED"] },
 };
 
-export function createConnectApi({ store, conns, mail, gmail, json, readJson, redirect, sessionOf, googleInfo, onCalendarPurge = async () => {} }) {
+export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJson, redirect, sessionOf, googleInfo, onCalendarPurge = async () => {} }) {
   const fail = (res, e) => {
     // an input problem (no status from a provider) is the request's fault: 400; a provider's 5xx is 502
     const status = e instanceof ApiError ? (e.kind === "permission" ? 403 : e.kind === "auth" ? 401 : e.kind === "rate" ? 429 : e.kind === "permanent" && (!e.status || e.status < 500) ? 400 : 502) : (e.status || 500);
@@ -87,6 +94,53 @@ export function createConnectApi({ store, conns, mail, gmail, json, readJson, re
           return json(res, 200, { ok: Object.values(results).every((r) => r.ok || r.skipped), results });
         }
         if (method === "DELETE" && !cm[2]) return json(res, 200, { ok: true, ...(await conns.remove(c.id, { purge })) });
+      }
+
+      /* ── calendar ── */
+      if (path === "/api/calendar/calendars" && method === "GET") {
+        const list = (await conns.list()).filter((c) => c.services.calendar?.allowed);
+        const raw = await Promise.all(list.map((c) => conns.get(c.id)));
+        return json(res, 200, { accounts: list.map((c, i) => ({ id: c.id, name: c.name, account: c.account, synthetic: c.synthetic, writable: c.perms.includes("cal.write"), status: c.services.calendar, calendars: (raw[i]?.services?.calendar?.cp?.cals || []).map((x) => ({ ...x, on: c.services.calendar.options?.cals?.[x.id] !== false, private: c.services.calendar.options?.priv?.[x.id] === true, writable: c.perms.includes("cal.write") && ["owner", "writer"].includes(x.role) })) })) });
+      }
+      if (path === "/api/calendar/create" && method === "POST") {
+        const b = await readJson(req);
+        const c = await conns.get(String(b?.conn || ""));
+        if (!c) return json(res, 400, { error: "Pick a connected calendar" });
+        if (!c.perms.includes("cal.write")) return json(res, 403, { error: "Creating events needs the “Change your calendar events” permission. Allow it from Connections.", kind: "permission" });
+        const rec = cleanRecord("event", { ...(b?.event || {}), id: "tmp" });
+        if (!rec) return json(res, 400, { error: "An event needs a title and a date" });
+        if (rec.fromMail && (await store.listItems("event")).some((e) => e.fromMail === rec.fromMail && e.start === rec.start)) return json(res, 409, { error: "That email is already on your calendar", duplicate: true });
+        const item = await gcal.insert(conns.apiFor(c), c, String(b.cal || c.account), rec, { sendUpdates: b?.sendUpdates === "all" ? "all" : "none", meet: b?.meet === true });
+        return json(res, 200, { ok: true, item });
+      }
+      if (path === "/api/calendar/rsvp" && method === "POST") {
+        const b = await readJson(req);
+        const prev = await store.getItem("event", String(b?.id || ""));
+        const ref = gcalRef(prev);
+        if (!ref) return json(res, 404, { error: "That event isn't from a connected Google calendar" });
+        const c = await conns.get(ref.conn);
+        if (!c?.perms.includes("cal.write")) return json(res, 403, { error: "Answering invitations needs the “Change your calendar events” permission.", kind: "permission" });
+        if (!["accepted", "tentative", "declined"].includes(b?.response)) return json(res, 400, { error: "Accept, maybe or decline" });
+        return json(res, 200, { ok: true, item: await gcal.respond(conns.apiFor(c), c, prev, b.response) });
+      }
+
+      if (path === "/api/calendar/freebusy" && method === "POST") {
+        // guests' busy times, only where their calendar is shared with you; everyone else is "unknown"
+        const b = await readJson(req);
+        const emails = [...new Set((Array.isArray(b?.emails) ? b.emails : []).map((e) => String(e).trim().toLowerCase()).filter(validEmail))].slice(0, 20);
+        const t0 = Date.parse(b?.from), t1 = Date.parse(b?.to);
+        if (!emails.length) return json(res, 200, { people: [] });
+        if (!(t1 > t0) || t1 - t0 > 62 * 86400000) return json(res, 400, { error: "Pick a range of up to two months" });
+        const list = (await conns.list()).filter((c) => c.services.calendar?.allowed && c.services.calendar.on !== false);
+        if (!list.length) return json(res, 200, { people: emails.map((email) => ({ email, known: false, why: "No Google calendar is connected" })) });
+        const c = await conns.get(list[0].id);
+        const { call, endpoints } = conns.apiFor(c);
+        const r = await call(`${endpoints.calendar}/freeBusy`, { method: "POST", body: { timeMin: new Date(t0).toISOString(), timeMax: new Date(t1).toISOString(), items: emails.map((id) => ({ id })) } });
+        return json(res, 200, { via: c.account, people: emails.map((email) => {
+          const x = r?.calendars?.[email];
+          if (!x || x.errors?.length) return { email, known: false, why: "Their calendar isn't shared with you" };
+          return { email, known: true, busy: (x.busy || []).slice(0, 500).map((s) => ({ start: s.start, end: s.end })) };
+        }) });
       }
 
       /* ── mail ── */
@@ -211,7 +265,30 @@ export function createConnectApi({ store, conns, mail, gmail, json, readJson, re
       return fail(res, e);
     }
   }
-  return { handle };
+  /** PUT or DELETE /api/items/event/ev_g…: the change goes to Google first; only then is it kept here. */
+  async function googleEvent(req, res, method, id) {
+    try {
+      const prev = await store.getItem("event", id);
+      const ref = gcalRef(prev);
+      if (!prev || !ref) return json(res, 404, { error: "That Google event isn't here any more; sync and try again" });
+      const c = await conns.get(ref.conn);
+      if (!c) return json(res, 409, { error: "That calendar isn't connected any more" });
+      if (!c.perms.includes("cal.write")) return json(res, 409, { error: "This event comes from Google Calendar and this connection can only read it. Allow “Change your calendar events” in Connections to edit it here." });
+      const notify = new URL(req.url, "http://x").searchParams.get("notify") === "all" ? "all" : "none";
+      if (method === "DELETE") { await gcal.remove(conns.apiFor(c), c, prev, { sendUpdates: notify }); return json(res, 200, { ok: true }); }
+      const body = await readJson(req);
+      const base = typeof body?._base === "string" ? body._base : null;
+      if (base && prev.updatedAt && prev.updatedAt > base) return json(res, 409, { error: "This changed somewhere else after you opened it, so your change wasn't applied.", conflict: true, current: prev });
+      const next = cleanRecord("event", { ...body, id, createdAt: prev.createdAt });
+      if (!next) return json(res, 400, { error: "An event needs a title and a date" });
+      const item = await gcal.update(conns.apiFor(c), c, prev, next, { sendUpdates: notify });
+      return json(res, 200, { ok: true, item });
+    } catch (e) {
+      if (e.conflict) return json(res, 409, { error: e.message, conflict: true, current: await store.getItem("event", id) });
+      return fail(res, e);
+    }
+  }
+  return { handle, googleEvent };
 }
 
 export const newDraftId = (acct) => `${acct}:d${randomBytes(6).toString("hex")}`;

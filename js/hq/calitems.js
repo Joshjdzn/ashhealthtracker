@@ -42,7 +42,8 @@ export function calendarItems(st, a, b, show = hqOf(st).calendar.show) {
     out.push({
       key: o.id, kind: "event", date: o.date, end: o.end, s: o.allDay ? null : o.start, f: o.allDay ? null : o.finish,
       title: ev.title, sub: ev.location || ev.category || "", color: eventColor(hq, ev), rk: "event", id: ev.id, rec: ev,
-      drag: !o.allDay && !ev.extId && !ev.sub, tentative: ev.status === "tentative", recurs: !!ev.recur, imported: !!ev.extId, readOnly: !!ev.sub, feed: ev.feed || "",
+      // a Google event with guests, or a repeating one, is changed from its details (with a preview), not by dragging
+      drag: !o.allDay && !ev.extId && !ev.sub && !(ev.gcal && (ev.recur || ev.of || (ev.attendees || []).some((x) => !x.self))), google: !!ev.gcal, tentative: ev.status === "tentative", recurs: !!ev.recur, imported: !!ev.extId, readOnly: !!ev.sub, feed: ev.feed || "",
     });
   }
   const tasks = list(st, "task").filter((t) => t.status === "open");

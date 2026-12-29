@@ -100,6 +100,13 @@ export const api = {
   sendMail: (draft) => call("POST", "/api/mail/send", { draft, confirm: true }),
   testMailRule: (rule) => call("POST", "/api/mail/rules/test", { rule }),
   reclassifyMail: () => call("POST", "/api/mail/reclassify", {}),
+  // connected Google calendars: changes go to Google first and are kept here once Google has them
+  gcals: () => call("GET", "/api/calendar/calendars"),
+  gcalCreate: (body) => call("POST", "/api/calendar/create", body),
+  gcalRsvp: (id, response) => call("POST", "/api/calendar/rsvp", { id, response }),
+  gcalFreeBusy: (emails, from, to) => call("POST", "/api/calendar/freebusy", { emails, from, to }),
+  putGoogleEvent: (rec, notify) => call("PUT", `/api/items/event/${encodeURIComponent(rec.id)}${notify ? "?notify=all" : ""}`, rec),
+  deleteGoogleEvent: (id, notify) => call("DELETE", `/api/items/event/${encodeURIComponent(id)}${notify ? "?notify=all" : ""}`),
   calFeeds: () => call("GET", "/api/calfeeds"),
   addCalFeed: (body) => call("POST", "/api/calfeeds", body),
   refreshCalFeed: (id) => call("POST", id ? `/api/calfeeds/${encodeURIComponent(id)}/refresh` : "/api/calfeeds/refresh", {}),
