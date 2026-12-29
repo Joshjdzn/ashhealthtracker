@@ -1,0 +1,226 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   Lifestyle → Documents (#/documents) and Purchases (#/purchases), and the
+   Inbox buttons that turn an order email into a purchase and a booking
+   email into a trip's reservations.
+
+   Documents: details here; the file encrypted on the server (server/docs.mjs).
+   Identity documents need the server's own key first, and never leave it.
+   Purchases: a status is only what an email said (with the phrase and date)
+   or what you set. Ash HQ doesn't track parcels, order or start returns.
+   ────────────────────────────────────────────────────────────────────────── */
+import { esc, icon, header, section, empty, money, plural, shortDate, relDays } from "./kit.js";
+import { R, H, list, byId, saveRecord } from "./registry.js";
+import { hqOf, newId } from "./records.js";
+import { addDays, daysBetween } from "./recur.js";
+import { orderFrom, reservationsFrom, trackingLink } from "./extract.js";
+import { connectionsCache, loadConnections } from "./connectionsview.js";
+import { uploadDocFile } from "../store.js";
+
+const CATS = { insurance: "Insurance", home: "Home", vehicle: "Vehicle", medical: "Medical", tax: "Tax", warranty: "Warranties", receipt: "Receipts", travel: "Travel", legal: "Legal", identity: "Identity", other: "Other" };
+const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const strongKey = () => connectionsCache.data?.providers?.vault === "TOKEN_KEY";
+
+/* ── documents ── */
+function expiryChip(d, k) {
+  if (!d.expires) return "";
+  const n = daysBetween(k, d.expires);
+  return `<span class="hq-chip ${n < 0 ? "bad" : n <= (d.remindDays || 60) ? "warn" : "calm"}">${n < 0 ? `Expired ${esc(shortDate(d.expires))}` : n === 0 ? "Expires today" : `Expires ${esc(relDays(d.expires, k))}`}</span>`;
+}
+R.pages.documents = {
+  title: "Documents",
+  render: (ctx) => {
+    const docs = list(ctx.state, "doc");
+    const k = ctx.today;
+    const by = {};
+    for (const d of docs) (by[d.category] ||= []).push(d);
+    const head = header(ctx, { title: "Documents", sub: `${icon("lock")} The papers you need to find quickly. Details live here; each file is encrypted on your server and only ever downloaded by you.`, actions: `<button type="button" class="btn primary" data-act="doc-new">${icon("plus")}<span>Add a document</span></button>` });
+    const card = (d) => `<li class="dc">
+      <span class="dc-ico">${icon(d.identity ? "shield" : d.mime?.startsWith("image/") ? "file" : "file")}</span>
+      <div class="dc-b"><b>${esc(d.title)}</b><span>${[d.issuer, d.number4 ? `…${d.number4}` : "", d.file ? `${esc(d.fileName || "file")} · ${kb(d.size || 0)}` : "No file"].filter(Boolean).map((x) => (x.startsWith("<") ? x : esc(x))).join(" · ")}</span></div>
+      ${expiryChip(d, k)}
+      <div class="dc-a">${d.file ? `${d.mime?.startsWith("image/") && d.mime !== "image/heic" ? `<a class="btn sm ghost" href="/api/docs/file/${esc(d.file)}?inline=1" target="_blank" rel="noopener">View</a>` : ""}<a class="btn sm ghost" href="/api/docs/file/${esc(d.file)}" download>${icon("upload")}<span>Download</span></a>` : ""}<button type="button" class="btn sm" data-act="doc-edit" data-id="${esc(d.id)}">${icon("edit")}<span>Edit</span></button></div>
+    </li>`;
+    return `${head}
+      ${docs.length ? Object.keys(CATS).filter((c) => by[c]).map((c) => section(CATS[c], `<ul class="dc-list">${by[c].sort((a, b) => (a.expires || "9") < (b.expires || "9") ? -1 : 1).map(card).join("")}</ul>`, { ico: c === "identity" ? "shield" : "file" })).join("")
+        : `<section class="card">${empty({ ico: "file", title: "No documents yet", text: "Insurance cards, warranties, the car's papers, tax letters: add the details and, if you like, the file. Expiry dates show up in the Action Center before they arrive." })}</section>`}
+      ${section("How files are kept", `<ul class="fresh"><li>Only PDF, PNG, JPEG, WebP and HEIC, checked by their contents. Nothing that could run or display as a page is accepted. 15 MB at most.</li><li>Photos lose their location and camera details. Every file is encrypted before it's stored, and checked when it's read back.</li><li>Files always download (images can be viewed in a locked-down tab). They're never read, indexed or sent anywhere.</li><li>The list of documents is in your backups; the files themselves aren't (your database's own backups hold them), so keep the originals.</li><li>Identity documents (passport, licence, ID card) ${strongKey() ? "are accepted: this server has its own encryption key. They never leave it, even if you allow documents in off-site copies." : "need the server's own encryption key first (TOKEN_KEY on Railway). Until then, keep only the details here, not the file."}</li></ul>`, { ico: "shield" })}`;
+  },
+  mount: () => { if (!connectionsCache.data) loadConnections(); },
+};
+R.acts["doc-new"] = () => { H.openPanel({ kind: "docedit", doc: { id: null, title: "", category: "insurance" } }); return false; };
+R.acts["doc-edit"] = (el) => { const d = byId(H.state(), "doc", el.dataset.id); if (d) H.openPanel({ kind: "docedit", doc: { ...d } }); return false; };
+R.panels.docedit = (ctx, p) => {
+  const d = p.doc;
+  const idOk = strongKey();
+  return `<form class="qk hq-form" data-form="docedit">
+    <header><div><div class="eyebrow">Document</div><h2>${esc(d.id ? d.title : "Add a document")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <div class="hq-fields">
+      <label class="field wide"><span>What it is</span><span class="inp"><input name="title" value="${esc(d.title)}" maxlength="200" required placeholder="e.g. Car insurance card" data-focus></span></label>
+      <label class="field"><span>Kind</span><span class="inp"><select name="category">${Object.entries(CATS).map(([v, l]) => `<option value="${v}"${d.category === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
+      <label class="field"><span>From (issuer)</span><span class="inp"><input name="issuer" value="${esc(d.issuer || "")}" maxlength="120"></span></label>
+      <label class="field"><span>Last 4 of its number (optional)</span><span class="inp"><input name="number4" value="${esc(d.number4 || "")}" maxlength="4" inputmode="numeric" pattern="[0-9A-Za-z]{0,4}"></span></label>
+      <label class="field"><span>Expires</span><span class="inp"><input type="date" name="expires" value="${esc(d.expires || "")}"></span></label>
+      <label class="field"><span>Remind me (days before)</span><span class="inp"><input type="number" name="remindDays" min="0" max="365" value="${esc(d.remindDays ?? 60)}"></span></label>
+      <label class="chk hq-chk wide"><input type="checkbox" name="identity"${d.identity ? " checked" : ""}${idOk || d.identity ? "" : " disabled"}><i></i>Identity document (passport, licence, ID card)${idOk ? "" : " · needs TOKEN_KEY on the server before a file can be added"}</label>
+      <label class="field wide"><span>${d.file ? `File: ${esc(d.fileName || "")} (${kb(d.size || 0)}). Choose another to replace it` : "File (optional): PDF, PNG, JPEG, WebP or HEIC, up to 15 MB"}</span><span class="inp"><input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,.heic"></span></label>
+      <label class="field wide"><span>Notes</span><span class="inp ta"><textarea name="notes" rows="3" maxlength="4000">${esc(d.notes || "")}</textarea></span></label>
+    </div>
+    <p class="hint small">Don't put full ID or account numbers in the notes: the last four digits are enough to recognise it.</p>
+    <footer>${d.id ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="doc" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">${d.id ? "Save" : "Add"}</button></footer>
+  </form>`;
+};
+R.forms.docedit = async (f) => {
+  const p = H.panel(); if (!p) return;
+  const d = p.doc;
+  const v = (n) => f.elements[n]?.value?.trim() || undefined;
+  const identity = f.elements.identity?.checked || false;
+  const file = f.elements.file?.files?.[0];
+  const btn = f.querySelector('button[type="submit"]');
+  let info = null;
+  if (file) {
+    if (file.size > 15 * 1048576) { H.toast("That file is over 15 MB"); return; }
+    if (btn) { btn.disabled = true; btn.textContent = "Encrypting and saving…"; }
+    try { info = await uploadDocFile(file, { identity }); } catch (e) { H.toast(e.message); if (btn) { btn.disabled = false; btn.textContent = d.id ? "Save" : "Add"; } return; }
+  }
+  H.leaveDemo?.();
+  const old = d.file;
+  const rec = saveRecord("doc", { ...d, id: d.id || newId("dc"), title: v("title"), category: v("category"), issuer: v("issuer"), number4: v("number4"), expires: v("expires"), remindDays: Number(v("remindDays")) || 0, notes: v("notes"), identity,
+    ...(info ? { file: info.id, fileName: info.name, mime: info.mime, size: info.size, sha: info.sha } : {}) });
+  if (rec) {
+    if (info && old && old !== info.id) H.api.deleteDocFile?.(old).catch(() => {});
+    H.closePanel(); H.toast(d.id ? "Saved" : "Document added");
+  }
+};
+
+/* ── purchases ── */
+const STATUS = { ordered: ["Ordered", "calm"], shipped: ["Shipped", "warn"], delivered: ["Delivered", "ok"], returned: ["Returned", "calm"], cancelled: ["Cancelled", "calm"], unknown: ["Status unknown", "calm"] };
+R.pages.purchases = {
+  title: "Purchases",
+  render: (ctx) => {
+    const k = ctx.today, cur = hqOf(ctx.state).wealth.currency;
+    const ps = list(ctx.state, "purchase").sort((a, b) => ((b.date || "") > (a.date || "") ? 1 : -1));
+    const open = ps.filter((p) => p.status === "ordered" || p.status === "shipped");
+    const windows = ps.filter((p) => p.status === "delivered" && p.returnBy && p.returnBy >= k);
+    const rest = ps.filter((p) => !open.includes(p) && !windows.includes(p));
+    const row = (p) => {
+      const [label, cls] = STATUS[p.status] || STATUS.unknown;
+      const link = trackingLink(p.carrier, p.tracking);
+      return `<li class="pu">
+        <div class="pu-b"><b>${esc(p.item)}</b><span>${[p.merchant, p.date ? shortDate(p.date) : "", p.orderId ? `Order ${p.orderId}` : ""].filter(Boolean).map(esc).join(" · ")}</span>
+          <em><span class="hq-chip ${cls}">${label}</span>${p.evidence ? ` per the email of ${esc(shortDate(p.statusAt || p.date || k))}: ${esc(p.evidence)}` : p.statusAt ? ` as you set it on ${esc(shortDate(p.statusAt))}` : ""}</em>
+          ${p.tracking ? `<em>${esc(p.carrier || "Carrier")} ${esc(p.tracking)}${link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">check with ${esc(p.carrier)}</a>` : ""}</em>` : ""}
+          ${p.returnBy ? `<em class="${p.returnBy >= k && daysBetween(k, p.returnBy) <= 7 ? "warn" : ""}">Returns until ${esc(shortDate(p.returnBy))}${p.returnBy >= k ? ` (${plural(daysBetween(k, p.returnBy), "day")} left)` : " (closed)"}</em>` : ""}
+          ${p.warrantyUntil ? `<em>Warranty until ${esc(shortDate(p.warrantyUntil))}</em>` : ""}</div>
+        <span class="pu-amt">${p.amount ? money(Math.abs(p.amount), p.currency || cur) : ""}</span>
+        <div class="pu-a">${p.status === "shipped" ? `<button type="button" class="btn sm" data-act="pu-status" data-id="${esc(p.id)}" data-v="delivered">It arrived</button>` : ""}<button type="button" class="btn sm ghost" data-act="hq-edit" data-kind="purchase" data-id="${esc(p.id)}">${icon("edit")}</button></div>
+      </li>`;
+    };
+    return `${header(ctx, { title: "Purchases", sub: "What you've bought and where it stands, as far as your emails say. Ash HQ doesn't track parcels, place orders or start returns.", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="purchase" data-preset='${esc(JSON.stringify({ date: k, status: "ordered" }))}'>${icon("plus")}<span>Add a purchase</span></button>` })}
+      ${ps.length ? "" : `<section class="card">${empty({ ico: "box", title: "No purchases yet", text: "Open an order or shipping email in the Inbox and choose “Track this order”, or add one by hand. Return windows show up in the Action Center before they close." })}</section>`}
+      ${open.length ? section("On the way", `<ul class="pu-list">${open.map(row).join("")}</ul>`, { ico: "box" }) : ""}
+      ${windows.length ? section("Can still be returned", `<ul class="pu-list">${windows.map(row).join("")}</ul>`, { ico: "history" }) : ""}
+      ${rest.length ? section("Earlier", `<ul class="pu-list">${rest.slice(0, 60).map(row).join("")}</ul>`, { ico: "receipt" }) : ""}`;
+  },
+};
+R.acts["pu-status"] = (el) => {
+  const p = byId(H.state(), "purchase", el.dataset.id); if (!p) return false;
+  const k = H.ctx().today;
+  const days = Number((p.notes || "").match(/returns within (\d+) days/i)?.[1]) || 0;
+  saveRecord("purchase", { ...p, status: el.dataset.v, statusAt: k, evidence: undefined, returnBy: p.returnBy || (days ? addDays(k, days) : undefined) }, { silent: true });
+  H.toast(days ? `Marked delivered. Returns open until ${shortDate(addDays(k, days))}.` : "Marked delivered");
+  return false;
+};
+
+/* ── from the Inbox: an order → a purchase; a booking → a trip ── */
+const msgInput = (t, messages) => (messages || []).map((m) => ({ subject: m.subject || t.subject, text: m.text || m.snippet || "", from: m.from || t.from, date: m.date || t.date }));
+R.mailExtras = (t, messages) => {
+  const st = H.state();
+  const out = [];
+  const found = msgInput(t, messages).map(orderFrom).filter(Boolean);
+  if (found.length) {
+    const o = found.reduce((a, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v != null)) }), {});
+    const have = list(st, "purchase").find((p) => (o.orderId && p.orderId === o.orderId) || p.fromMail === t.id);
+    const newer = have && o.status && o.status !== have.status && (!have.statusAt || (o.statusAt || "") >= have.statusAt) && ["ordered", "shipped", "delivered", "returned", "cancelled"].indexOf(o.status) > ["ordered", "shipped", "delivered", "returned", "cancelled"].indexOf(have.status);
+    out.push(have ? `<button type="button" class="ix-made" data-act="hq-edit" data-kind="purchase" data-id="${esc(have.id)}">${icon("box")}<span>Purchase: <b>${esc(have.item)}</b> · ${esc((STATUS[have.status] || STATUS.unknown)[0])}</span></button>${newer ? `<button type="button" class="btn sm" data-act="pu-from-mail" data-id="${esc(have.id)}">Update to “${esc(STATUS[o.status][0])}” (this email says ${esc(o.evidence || "so")})</button>` : ""}`
+      : `<button type="button" class="btn sm" data-act="pu-from-mail">${icon("box")}<span>Track this order</span></button>`);
+  }
+  const res = msgInput(t, messages).flatMap(reservationsFrom);
+  if (res.length) {
+    const trip = list(st, "trip").find((x) => (x.reservations || []).some((r) => res.some((n) => n.ref && r.ref === n.ref)));
+    out.push(trip ? `<a class="ix-made" href="#/travel">${icon("plane")}<span>On your trip: <b>${esc(trip.name)}</b></span></a>` : `<button type="button" class="btn sm" data-act="trip-from-mail">${icon("plane")}<span>Add to a trip</span></button>`);
+  }
+  return out.join("");
+};
+const openThread = () => R.inboxOpen?.() || null;
+R.acts["pu-from-mail"] = (el) => {
+  const o0 = openThread(); if (!o0) return false;
+  const { thread: t, messages } = o0;
+  const o = msgInput(t, messages).map(orderFrom).filter(Boolean).reduce((a, b) => ({ ...a, ...Object.fromEntries(Object.entries(b).filter(([, v]) => v != null)) }), {});
+  const have = el.dataset.id && byId(H.state(), "purchase", el.dataset.id);
+  if (have) {
+    const k = H.ctx().today;
+    saveRecord("purchase", { ...have, status: o.status, evidence: o.evidence, statusAt: o.statusAt, carrier: have.carrier || o.carrier || undefined, tracking: have.tracking || o.tracking || undefined, returnBy: have.returnBy || (o.status === "delivered" && o.returnDays ? addDays(o.statusAt || k, o.returnDays) : undefined) }, { silent: true });
+    H.toast(`Updated to “${STATUS[o.status][0]}”, from this email`);
+    return false;
+  }
+  H.runAct("hq-new", { kind: "purchase", preset: JSON.stringify({ item: o.item || `Order${o.orderId ? ` ${o.orderId}` : ""} from ${o.merchant || "a shop"}`, merchant: o.merchant, date: String(t.date || "").slice(0, 10) || H.ctx().today, amount: o.amount ? -Math.abs(o.amount) : undefined, currency: o.currency || undefined, orderId: o.orderId || undefined, status: o.status || "unknown", evidence: o.evidence || undefined, statusAt: o.statusAt || undefined, carrier: o.carrier || undefined, tracking: o.tracking || undefined, fromMail: t.id, notes: o.returnDays ? `Returns within ${o.returnDays} days of delivery (as the email says).` : undefined }) });
+  return false;
+};
+R.acts["trip-from-mail"] = () => {
+  const o0 = openThread(); if (!o0) return false;
+  const res = msgInput(o0.thread, o0.messages).flatMap(reservationsFrom);
+  H.openPanel({ kind: "tripadd", res, subject: o0.thread.subject, trip: "" });
+  return false;
+};
+R.panels.tripadd = (ctx, p) => {
+  const k = ctx.today;
+  const trips = list(ctx.state, "trip").filter((x) => x.status !== "cancelled" && (!x.end || x.end >= k));
+  const first = p.res.map((r) => r.date).sort()[0];
+  const match = trips.find((x) => x.start && x.end && first >= addDays(x.start, -2) && first <= addDays(x.end, 2));
+  const pick = p.trip || match?.id || "new";
+  return `<div class="qk">
+    <header><div><div class="eyebrow">From “${esc(p.subject)}”</div><h2>Add to a trip</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <ul class="re-res">${p.res.map((r) => `<li><b>${icon(r.kind === "flight" ? "plane" : "home")} ${esc(r.title)}</b><span>${esc(shortDate(r.date))}${r.time ? ` ${esc(r.time)}` : ""}${r.endDate ? ` → ${esc(shortDate(r.endDate))}${r.endTime ? ` ${esc(r.endTime)}` : ""}` : ""}${r.ref ? ` · ref ${esc(r.ref)}` : ""}${r.amount ? ` · ${esc(money(r.amount, r.currency || "USD"))}` : ""}</span></li>`).join("")}</ul>
+    <p class="hint small">Read from the email as written. Check the times with the airline or hotel: Ash HQ doesn't look anything up.</p>
+    <label class="field"><span>Trip</span><span class="inp"><select data-trip-pick><option value="new"${pick === "new" ? " selected" : ""}>A new trip${p.res.find((r) => r.place) ? ` to ${esc(p.res.find((r) => r.kind === "flight")?.place || p.res[0].place)}` : ""}</option>${trips.map((x) => `<option value="${esc(x.id)}"${pick === x.id ? " selected" : ""}>${esc(x.name)}${x.start ? ` (${esc(shortDate(x.start))})` : ""}</option>`).join("")}</select></span></label>
+    <div class="formfoot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-act="trip-add-go" data-trip="${esc(pick)}">Add ${plural(p.res.length, "reservation")}</button></div>
+  </div>`;
+};
+document.addEventListener("change", (e) => { const p = H?.panel?.(); if (p?.kind === "tripadd" && e.target.matches("[data-trip-pick]")) { p.trip = e.target.value; H.refreshPanel(); } });
+R.acts["trip-add-go"] = (el) => {
+  const p = H.panel(); if (!p) return false;
+  H.leaveDemo?.();
+  const fl = p.res.find((r) => r.kind === "flight");
+  const dates = p.res.flatMap((r) => [r.date, r.endDate]).filter(Boolean).sort();
+  let trip = el.dataset.trip !== "new" ? byId(H.state(), "trip", el.dataset.trip) : { id: newId("tr"), name: `Trip to ${fl?.place || p.res[0].place || "somewhere"}`, destination: fl?.place || p.res[0].place, status: "booked", reservations: [], itinerary: [] };
+  if (!trip) return false;
+  const resv = [...(trip.reservations || [])], itin = [...(trip.itinerary || [])];
+  for (const r of p.res) {
+    if (r.ref && resv.some((x) => x.ref === r.ref && x.title === r.title)) continue;
+    resv.push({ kind: r.kind, title: r.title, when: `${r.date}${r.time ? ` ${r.time}` : ""}${r.endDate ? ` → ${r.endDate}${r.endTime ? ` ${r.endTime}` : ""}` : ""}`, ref: r.ref || undefined, notes: `From the email “${p.subject}”.` });
+    itin.push({ date: r.date, time: r.time || undefined, title: r.kind === "flight" ? `Flight ${r.title}` : `Check in: ${r.title}` });
+    if (r.kind === "lodging" && r.endDate) itin.push({ date: r.endDate, time: r.endTime || undefined, title: `Check out: ${r.title}` });
+  }
+  const start = [trip.start, dates[0]].filter(Boolean).sort()[0], end = [trip.end, dates.at(-1)].filter(Boolean).sort().at(-1);
+  const rec = saveRecord("trip", { ...trip, start, end, status: trip.status === "idea" || trip.status === "planned" ? "booked" : trip.status, reservations: resv, itinerary: itin.sort((a, b) => `${a.date}${a.time || ""}` < `${b.date}${b.time || ""}` ? -1 : 1) }, { silent: true });
+  if (rec) { H.closePanel(); H.toast(`Added to “${rec.name}”`); }
+  return false;
+};
+
+/* ── what needs you: expiring documents, closing return windows ── */
+R.extraActions = (ctx) => {
+  const k = ctx.today, out = [];
+  for (const d of list(ctx.state, "doc")) {
+    if (!d.expires) continue;
+    const n = daysBetween(k, d.expires);
+    if (n > (d.remindDays || 60) || n < -30) continue;
+    out.push({ key: `doc:${d.id}:${d.expires}`, dept: "lifestyle", ico: "file", when: n <= 14 ? "now" : "soon", weight: n < 0 ? 6 : 3, title: n < 0 ? `${d.title} expired` : `${d.title} expires ${relDays(d.expires, k)}`, sub: `${shortDate(d.expires)}${d.issuer ? ` · ${d.issuer}` : ""}`, primary: { label: "Open", act: "doc-edit", data: { id: d.id } } });
+  }
+  for (const p of list(ctx.state, "purchase")) {
+    if (p.status !== "delivered" || !p.returnBy || p.returnBy < k) continue;
+    const n = daysBetween(k, p.returnBy);
+    if (n > 7) continue;
+    out.push({ key: `return:${p.id}:${p.returnBy}`, dept: "lifestyle", ico: "box", when: n <= 2 ? "now" : "soon", weight: 3, title: `Return window for ${p.item} closes ${relDays(p.returnBy, k)}`, sub: `${p.merchant || ""}${p.merchant ? " · " : ""}only if you want to return it`, primary: { label: "Open", href: "#/purchases" } });
+  }
+  return out;
+};

@@ -16,8 +16,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M4 | Connected wealth (provider research, institution imports, investments) | Done (SimpleFIN tested against a stand-in only) |
 | M5 | Universal Action Center | Done |
 | M6 | Automation rule engine | Done |
-| M7 | Documents, purchases, travel intelligence | Next |
-| M8 | Universal search and Ash AI | Pending |
+| M7 | Documents, purchases, travel intelligence | Done |
+| M8 | Universal search and Ash AI | Next |
 | M9 | Navigation and refinement | Pending |
 | M10 | Verification, archive, OWNER_SETUP.md | Pending |
 
@@ -138,6 +138,12 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Gmail actions need the rule's own tick ("Allow this rule to change Gmail") AND the account's "Organise your email" permission; otherwise they're skipped and the log says why. The mail is re-synced after a batch.
   - The editor says the rule back as a sentence, tests it on the last 30 days without changing anything, and saves new rules off unless you choose "Save and turn on". Six templates, always added switched off.
 - Triggers: `store.putItem` is wrapped in `app.mjs` for `txn`, `event` and `task` (any source: the page, CSV, SimpleFIN, Google Calendar); mail rules run after each mail sync.
+
+### Sprint 03 M7 — what changed
+- **Documents** (`server/docs.mjs`, kind `doc`, privacy group `documents`, page `#/documents`): details as a record; the file as raw bytes (`POST /api/docs/file` with `x-ash-upload: 1`, which needs a preflight like JSON does). Only PDF, PNG, JPEG, WebP and HEIC by their first bytes; 15 MB; JPEG metadata stripped; encrypted with the vault before storing; SHA-256 checked on reading; always served as a download with nosniff and a sandbox policy (images may be viewed inline in it). Deleting a document deletes its file. Identity documents need `TOKEN_KEY` (not the session-secret fallback) and are never in off-site copies even when documents are allowed. Files aren't in JSON backups (the list is). Expiry reminders go to the Action Center.
+- **Purchases** (kind `purchase`, page `#/purchases`) and **reservations** (`js/hq/extract.js`, tested): an order email gives the merchant, order number, item, amount, carrier, tracking number and return window; its status is only ever a phrase the email contains, kept as evidence with the email's date. A later email can move the status forward, only when you press "Update". "It arrived" is yours to press; the return window then starts from that day if the email gave one. Tracking links go to the carrier's own page. Nothing is tracked, ordered or returned by Ash HQ.
+- **Travel**: flight and stay confirmations give their dates, times and codes; "Add to a trip" (Inbox) adds them to an existing trip around those dates or a new one, as reservations and itinerary lines, once per confirmation code.
+- Inbox shows what a conversation already became (purchase, trip, event, task) instead of offering it again.
 
 ## Sprint 02 status
 
@@ -376,7 +382,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M7 (documents, purchases, travel), then M8 search and Ash AI, M9/M10.
+Sprint 03: continue with M8 (search and Ash AI), then M9/M10.
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
@@ -386,7 +392,7 @@ Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 442/442 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance` and `hqrules`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 447/447 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules` and `hqdocs`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

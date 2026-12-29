@@ -256,6 +256,18 @@ export const LAYOUTS = {
   ],
 };
 
+LAYOUTS.purchase = () => [
+  { f: "item", label: "What", wide: true, focus: true }, { f: "merchant", label: "From" }, { f: "date", label: "Bought on" },
+  { f: "amount", label: "Paid (money out is negative)" }, { f: "orderId", label: "Order number" },
+  { f: "status", label: "Status", opts: [["ordered", "Ordered"], ["shipped", "Shipped"], ["delivered", "Delivered"], ["returned", "Returned"], ["cancelled", "Cancelled"], ["unknown", "Not known"]] },
+  { f: "carrier", label: "Carrier" }, { f: "tracking", label: "Tracking number" },
+  { f: "returnBy", label: "Can be returned until" }, { f: "warrantyUntil", label: "Warranty until" },
+  { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.doc = () => [
+  { f: "title", label: "What it is", wide: true }, { f: "issuer", label: "From (issuer)" }, { f: "expires", label: "Expires" },
+  { f: "remindDays", label: "Remind me (days before)" }, { f: "notes", label: "Notes", rows: 3 },
+];
 LAYOUTS.holding = (ctx) => [
   { f: "symbol", label: "Symbol" }, { f: "name", label: "Name" },
   { f: "accountId", label: "Account", type: "choice", opts: lib(ctx, "account").map((a) => [a.id, a.name]) },

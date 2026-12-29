@@ -305,6 +305,26 @@ export const KINDS = {
       review: ta(8000), // after the trip: how it went, what to remember next time
     },
   },
+  // a document you keep (insurance, warranty, ID…): its details here; the file itself is encrypted on the server
+  doc: {
+    label: "Document", dept: "lifestyle", sensitive: "documents",
+    fields: {
+      title: t(200, { required: true }), category: ch(["insurance", "home", "vehicle", "medical", "tax", "warranty", "receipt", "travel", "legal", "identity", "other"], "other"),
+      identity: B, // a passport, licence or ID card: kept to the strictest handling (see server/docs.mjs)
+      expires: D, remindDays: { type: "int", min: 0, max: 365 }, issuer: t(120), number4: t(4), notes: ta(4000),
+      file: t(60), fileName: t(200), mime: t(60), size: { type: "int", min: 0, max: 50e6 }, sha: t(80),
+      purchaseId: REF,
+    },
+  },
+  // something you bought: status only ever from an email or from you, with the evidence kept
+  purchase: {
+    label: "Purchase", dept: "lifestyle", sensitive: "finance",
+    fields: {
+      item: t(300, { required: true }), merchant: t(200), date: D, amount: money(), currency: t(3), orderId: t(80),
+      status: ch(["ordered", "shipped", "delivered", "returned", "cancelled", "unknown"], "ordered"), evidence: t(300), statusAt: D,
+      carrier: t(40), tracking: t(40), returnBy: D, warrantyUntil: D, docId: REF, fromMail: t(120), notes: ta(2000),
+    },
+  },
   person: {
     label: "Person", dept: "lifestyle", sensitive: "relationships",
     fields: {
@@ -445,6 +465,7 @@ export const SENSITIVE_GROUPS = {
   relationships: "People & experiences",
   travel: "Trips",
   calendars: "Events from outside calendars",
+  documents: "Documents",
 };
 export const sensitiveKinds = (group) => KIND_IDS.filter((k) => KINDS[k].sensitive === group);
 /**
@@ -468,7 +489,10 @@ export function stripPrivate(doc, allowed = {}) {
   for (const k of KIND_IDS) {
     const list = out.library[`${k}s`];
     if (!Array.isArray(list)) continue;
-    const kept = list.filter((r) => { const g = groupOf(k, r); if (g && !allowed[g]) { omitted.add(g); return false; } return true; });
+    const kept = list.filter((r) => {
+      if (k === "doc" && r?.identity) { omitted.add("documents"); return false; } // identity documents never leave, whatever is allowed
+      const g = groupOf(k, r); if (g && !allowed[g]) { omitted.add(g); return false; } return true;
+    });
     if (KINDS[k].sensitive && !allowed[KINDS[k].sensitive]) { delete out.library[`${k}s`]; omitted.add(KINDS[k].sensitive); } else out.library[`${k}s`] = kept;
   }
   if (!allowed.finance && out.hq && typeof out.hq === "object") { out.hq = { ...out.hq, wealth: undefined }; omitted.add("finance"); }

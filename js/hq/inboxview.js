@@ -211,7 +211,7 @@ function readHtml(p) {
         ${t.needsReply ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="1">No reply needed</button>` : t.handled ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="0">Needs a reply after all</button>` : ""}
         <button type="button" class="btn sm" data-act="mail-cats">Categories…</button>
       </div>
-      ${mailLinks(t)}
+      ${mailLinks(t, messages)}
       ${t.deadlines?.length ? `<p class="ix-dl">${icon("calendar")}Mentions ${t.deadlines.map((d) => `<b>${esc(d.phrase)}</b>${d.date ? ` (${esc(new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }))})` : ""}`).join(", ")}.</p>` : ""}
     </div>
     <div class="ix-msgs">${messages.map((m, i) => messageHtml(m, i, messages, a)).join("")}</div>
@@ -339,15 +339,18 @@ R.acts["mail-to-event"] = () => {
 };
 const taskFromMail = (tid) => list(H.state(), "task").find((x) => x.fromMail === tid) || null;
 /** What this conversation already became (an event, a task), or the buttons to make one: never twice. */
-function mailLinks(t) {
+R.inboxOpen = () => c.open && !c.open.error ? c.open : null; // the open conversation, for other modules' buttons
+function mailLinks(t, messages = []) {
   const ev = eventFromMail(H.state(), t.id), task = taskFromMail(t.id);
+  const extra = R.mailExtras?.(t, messages) || "";
   const calish = t.cats.some((x) => ["appointments", "travel"].includes(x)) || t.deadlines?.some((d) => d.date);
   const actionish = t.needsReply || t.cats.includes("action") || t.deadlines?.length;
-  if (!ev && !task && !calish && !actionish) return "";
+  if (!ev && !task && !calish && !actionish && !extra) return "";
   const day = (k) => new Date(`${k}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
   return `<div class="ix-make">
     ${ev ? `<button type="button" class="ix-made" data-act="mail-to-event">${icon("calendar")}<span>On your calendar: <b>${esc(ev.title)}</b>, ${esc(day(ev.start))}</span></button>` : calish ? `<button type="button" class="btn sm" data-act="mail-to-event">${icon("calendar")}<span>Add to calendar</span></button>` : ""}
     ${task ? `<button type="button" class="ix-made" data-act="mail-to-task">${icon("tasks")}<span>Task: <b>${esc(task.title)}</b>${task.status === "done" ? " (done)" : task.due ? `, due ${esc(day(task.due))}` : ""}</span></button>` : actionish ? `<button type="button" class="btn sm" data-act="mail-to-task">${icon("tasks")}<span>Make a task</span></button>` : ""}
+    ${extra}
   </div>`;
 }
 

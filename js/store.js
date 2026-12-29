@@ -35,6 +35,16 @@ async function call(method, path, body) {
   return data;
 }
 
+/** A document's file, sent as raw bytes; the server checks its type, cleans it and encrypts it. */
+export async function uploadDocFile(file, { identity = false } = {}) {
+  if (sampleGuard.on) throw Object.assign(new Error("You're exploring sample data, so nothing was saved."), { sample: true });
+  const res = await fetch(`/api/docs/file?${new URLSearchParams({ name: file.name || "document", ...(identity ? { identity: "1" } : {}) })}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: file });
+  if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || `Server said ${res.status}`), { status: res.status, data });
+  return data.file;
+}
+
 /** { days, goals, lastSync, storage, open, library, plan, achievements, lookup } */
 export const fetchState = () => call("GET", "/api/state");
 
@@ -87,6 +97,7 @@ export const api = {
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   // automation rules: test (changes nothing), apply to older items (confirmed), history
+  deleteDocFile: (id) => call("DELETE", `/api/docs/file/${encodeURIComponent(id)}`),
   testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),
   backfillRule: (id, days) => call("POST", `/api/rules/${encodeURIComponent(id)}/backfill`, { days, confirm: true }),
   ruleLog: (id) => call("GET", `/api/rules/log${id ? `?rule=${encodeURIComponent(id)}` : ""}`),

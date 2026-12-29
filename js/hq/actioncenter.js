@@ -93,6 +93,7 @@ export function actionItems(ctx, { all = false } = {}) {
     const stale = pf.byAccount.filter((a) => a.stale);
     if (stale.length) add({ key: `holdings:${stale.map((a) => a.accountId).join(",")}:${k.slice(0, 7)}`, dept: "wealth", ico: "trend", when: "later", weight: 1, title: `Holdings in ${plural(stale.length, "account")} are over a week old`, sub: stale.map((a) => byId(st, "account", a.accountId)?.name || "An account").join(", "), primary: { label: "Import", act: "csv-open", data: {} } });
   }
+  for (const x of R.extraActions?.(ctx) || []) add(x); // documents expiring, return windows closing (docsview.js)
   const s = hq.actions;
   const visible = out.filter((x) => all || (!s.dismiss[x.key] && !(s.snooze[x.key] && s.snooze[x.key] > k)));
   return visible.sort((a, b) => b.weight - a.weight);

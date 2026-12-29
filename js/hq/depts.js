@@ -91,6 +91,8 @@ export const DEPARTMENTS = [
       { id: "home", label: "Home care", icon: "home", count: "homenav" },
       { id: "supplies", label: "Supplies", icon: "box" },
       { id: "admin", label: "Admin & renewals", icon: "file" },
+      { id: "documents", label: "Documents", icon: "file" },
+      { id: "purchases", label: "Purchases", icon: "box" },
       { id: "travel", label: "Travel", icon: "plane" },
       { id: "people", label: "People & experiences", icon: "people" },
     ],

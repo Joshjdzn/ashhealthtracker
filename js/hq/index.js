@@ -20,6 +20,7 @@ import "./inboxview.js";
 import "./connectionsview.js";
 import "./actioncenter.js";
 import "./rulesview.js";
+import "./docsview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

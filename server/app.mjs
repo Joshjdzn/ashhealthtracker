@@ -104,6 +104,7 @@ import { createConnectApi } from "./connectapi.mjs";
 import { createGcal } from "./gcal.mjs";
 import { createFinanceSync } from "./simplefin.mjs";
 import { createRules } from "./rules.mjs";
+import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
@@ -224,6 +225,7 @@ export async function createApp({
   const ownerTz = async () => (await store.getMeta("notifySettings"))?.timeZone || null;
   const gcal = createGcal({ store, tz: ownerTz });
   // bank balances and transactions (SimpleFIN): your import rules and history sort them, as with a CSV file
+  const docs = createDocs({ store, vault });
   // automation rules: new transactions, events and tasks (from any source) and new mail are offered to them
   const putRaw = store.putItem.bind(store);
   const RULE_KINDS = new Set(["txn", "event", "task"]);
@@ -458,7 +460,9 @@ export async function createApp({
     if (path.startsWith("/api/")) {
       // Cross-site pages can't send a JSON body without a preflight this
       // server never approves, so requiring JSON on writes stops CSRF.
-      if ((method === "POST" || method === "PUT" || method === "PATCH") && !/^application\/json\b/.test(req.headers["content-type"] || "")) {
+      // A document upload is raw bytes instead, so it carries a custom header: that also needs a preflight.
+      const upload = path === "/api/docs/file" && method === "POST" && req.headers["x-ash-upload"] === "1" && /^application\/octet-stream\b/.test(req.headers["content-type"] || "");
+      if ((method === "POST" || method === "PUT" || method === "PATCH") && !upload && !/^application\/json\b/.test(req.headers["content-type"] || "")) {
         return json(res, 415, { error: "Send application/json" });
       }
       return api(req, res, method, path);
@@ -552,6 +556,22 @@ export async function createApp({
       const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
       if (r !== false) return r;
     }
+    if (path === "/api/docs/file" && method === "POST") {
+      // a document's file: raw bytes, checked, cleaned and encrypted before storing
+      const u = new URL(req.url, "http://x");
+      const r = await docs.put(await readBytes(req), { name: u.searchParams.get("name") || "", identity: u.searchParams.get("identity") === "1" });
+      return r.error ? json(res, r.status, { error: r.error }) : json(res, 200, { ok: true, file: r.info });
+    }
+    const dfm = path.match(/^\/api\/docs\/file\/(f[0-9a-f]{16})$/);
+    if (dfm) {
+      if (method === "GET") {
+        const f = await docs.get(dfm[1]);
+        if (!f) return json(res, 404, { error: "That file isn't here" });
+        res.writeHead(200, { ...HEADERS, ...fileHeaders(f.info, { inline: new URL(req.url, "http://x").searchParams.get("inline") === "1" }) });
+        return res.end(f.data);
+      }
+      if (method === "DELETE") { await docs.remove(dfm[1]); return json(res, 200, { ok: true }); }
+    }
     if (path.startsWith("/api/rules/")) {
       if (path === "/api/rules/test" && method === "POST") {
         const b = await readJson(req);
@@ -598,6 +618,7 @@ export async function createApp({
         return json(res, 200, { ok: true, item });
       }
       if (method === "DELETE") {
+        if (kind === "doc") { const prev = await store.getItem("doc", id); if (prev?.file) await docs.remove(prev.file); } // its file goes with it
         await store.deleteItem(kind, id);
         return json(res, 200, { ok: true });
       }
