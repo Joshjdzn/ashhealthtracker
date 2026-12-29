@@ -303,6 +303,7 @@ export const KINDS = {
     fields: {
       name: t(120, { required: true }), relation: t(60), birthday: t(10), anniversary: t(10), // "MM-DD" or "YYYY-MM-DD"
       notes: ta(8000), gifts: { type: "strings", max: 200, maxItems: 50 },
+      email: t(200), phone: t(40), // the Inbox treats an address you've saved here as someone you know
     },
   },
   experience: {
@@ -401,10 +402,16 @@ export const SENSITIVE_GROUPS = {
   finance: "Finances",
   relationships: "People & experiences",
   travel: "Trips",
+  calendars: "Events from outside calendars",
 };
 export const sensitiveKinds = (group) => KIND_IDS.filter((k) => KINDS[k].sensitive === group);
-/** The privacy group a record belongs to: its kind's, or "private" for a task, event or note marked private. */
-export const groupOf = (kind, rec) => KINDS[kind]?.sensitive || (rec?.private === true ? "private" : null);
+/**
+ * The privacy group a record belongs to: its kind's; "private" for a task, event or note marked private;
+ * "calendars" for an event that came from outside (a subscription, an .ics file, a connected calendar),
+ * which can hold other people's details and so stays out of copies unless you allow it.
+ */
+export const groupOf = (kind, rec) => KINDS[kind]?.sensitive || (rec?.private === true ? "private" : null)
+  || (kind === "event" && (rec?.sub || rec?.extId || rec?.gcal) ? "calendars" : null);
 
 /**
  * A copy of an export (`{ library, hq, … }`) without the privacy groups
@@ -519,6 +526,9 @@ export const DEFAULT_HQ = {
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {} },
+  // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
+  // important, domains that mean business, categories of your own, and optional AI (off).
+  mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} } },
 };
 
 const SETUP_ID = /^[a-z][\w:.-]{0,80}$/;
@@ -638,6 +648,7 @@ export function cleanHQ(raw) {
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
+    mail: cleanMail(r.mail),
     recs: (() => {
       const items = {};
       for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };
@@ -646,6 +657,37 @@ export function cleanHQ(raw) {
       return { items, off };
     })(),
   };
+}
+
+/* Ash Inbox settings: see DEFAULT_HQ.mail. Rule conditions are plain text; categories must exist. */
+const MAIL_BASE_CATS = ["action", "important", "awaiting", "business", "personal", "finance", "receipts", "travel", "appointments", "documents", "newsletters", "notifications", "low", "spam"];
+const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+const DOMAIN_RE = /^[a-z0-9.-]+\.[a-z]{2,}$/;
+export function cleanMail(m) {
+  const x = m && typeof m === "object" ? m : {};
+  const categories = [];
+  for (const c of Array.isArray(x.categories) ? x.categories.slice(0, 30) : []) {
+    const name = str(c?.name, 40);
+    const id = /^u[a-z0-9]{2,20}$/.test(c?.id) ? c.id : null;
+    if (name && id && !categories.some((y) => y.id === id)) categories.push({ id, name });
+  }
+  const known = new Set([...MAIL_BASE_CATS, ...categories.map((c) => c.id)]);
+  const cats = (v) => (Array.isArray(v) ? [...new Set(v.filter((c) => known.has(c)))].slice(0, 10) : []);
+  const rules = [];
+  for (const r of Array.isArray(x.rules) ? x.rules.slice(0, 200) : []) {
+    const w = r?.when || {};
+    const when = {};
+    for (const k of ["from", "domain", "acct", "subject", "words", "label"]) { const v = str(w[k], 200); if (v) when[k] = v; }
+    if (w.attach === true) when.attach = true;
+    if (w.contact === true || w.contact === false) when.contact = w.contact;
+    const then = { add: cats(r?.then?.add), remove: cats(r?.then?.remove) };
+    if (!Object.keys(when).length || (!then.add.length && !then.remove.length)) continue;
+    rules.push({ id: /^r[\w-]{2,40}$/.test(r?.id) ? r.id : `r${Math.random().toString(36).slice(2, 9)}`, name: str(r?.name, 80) || "Untitled rule", on: r?.on !== false, when, then });
+  }
+  const list = (v, re, max) => [...new Set((Array.isArray(v) ? v : []).map((e) => String(e || "").trim().toLowerCase()).filter((e) => re.test(e)))].slice(0, max);
+  const aiCats = {};
+  for (const c of ["personal", "business", "newsletters", "notifications", "receipts", "travel", "appointments"]) if (x.ai?.cats?.[c] === true) aiCats[c] = true;
+  return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats } };
 }
 
 /** The HQ settings in force. */

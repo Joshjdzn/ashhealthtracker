@@ -47,6 +47,9 @@ if (env.PASSWORD_RESET === "1") {
   console.warn("[web] PASSWORD_RESET=1: the Settings password was cleared; sign in with APP_PASSWORD, then remove PASSWORD_RESET.");
 }
 
+// The address people reach this site at (for Google's sign-in callback).
+const publicUrl = (env.PUBLIC_URL || (env.RAILWAY_PUBLIC_DOMAIN ? `https://${env.RAILWAY_PUBLIC_DOMAIN}` : onRailway ? "" : `http://localhost:${Number(env.PORT) || 5173}`)).replace(/\/+$/, "");
+
 const app = await createApp({
   store,
   root,
@@ -57,6 +60,15 @@ const app = await createApp({
   storage,
   version: env.RAILWAY_GIT_COMMIT_SHA || "",
   // Optional: food lookup keys can also be set in Settings → Food lookup.
+  // Google (Gmail, Calendar): a Google Cloud OAuth client of your own, and this site's public address
+  // for the callback. Without them the Connections page explains what's missing.
+  google: {
+    clientId: env.GOOGLE_CLIENT_ID || "",
+    clientSecret: env.GOOGLE_CLIENT_SECRET || "",
+    redirectUri: publicUrl ? `${publicUrl}/api/connect/google/callback` : "",
+  },
+  // Seals provider tokens, calendar addresses and documents. Set it on Railway (any long random text).
+  tokenKey: env.TOKEN_KEY || "",
   foodEnv: {
     usdaKey: env.USDA_API_KEY,
     anthropicKey: env.ANTHROPIC_API_KEY,

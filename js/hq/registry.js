@@ -34,6 +34,24 @@ export const byId = (state, kind, id) => (state?.library?.[`${kind}s`] || []).fi
 export const isDemo = (rec) => String(rec?.id || "").startsWith("demo_");
 
 /** Save a record: checked here, kept in state at once, then sent. Leaves sample mode first. */
+/* Versions: the server's updatedAt for each record, as last seen. A save sends it as _base; the server
+   refuses (409) if what it holds is newer, so an edit made offline, or in a stale tab, can never
+   silently overwrite a change made elsewhere. Only server times are used, never this device's clock. */
+export const stamps = new Map(); // "kind:id" → updatedAt
+export function rememberStamps(library) {
+  stamps.clear();
+  for (const k of Object.keys(KINDS)) for (const r of library?.[`${k}s`] || []) if (r?.updatedAt && !isDemo(r)) stamps.set(`${k}:${r.id}`, r.updatedAt);
+}
+/** A save of one record, sent with the version it was based on; the reply's version becomes the new base. */
+export function putRecord(kind, rec, { force = false } = {}) {
+  return async () => {
+    const key = `${kind}:${rec.id}`;
+    const r = await H.api.putItem(kind, force ? rec : { ...rec, _base: stamps.get(key) });
+    if (r?.item?.updatedAt) stamps.set(key, r.item.updatedAt);
+    return r;
+  };
+}
+
 export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved = null } = {}) {
   const st = H.state();
   // exploring samples: anything new is a sample too, kept on this page only
@@ -49,8 +67,10 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
   if (isDemo(rec)) { if (!quiet) H.render(); onSaved?.("sample"); return rec; } // sample records are never sent
   // quiet: saved without redrawing the page (autosave while you type). onSaved hears how it went:
   // "saved" once the server has it, "queued" while offline, "failed" if it was refused.
-  if (quiet) H.deliver(() => H.api.putItem(kind, rec)).then((r) => onSaved?.(r));
-  else { const p = H.commit(() => H.api.putItem(kind, rec)); if (onSaved) Promise.resolve(p).then(() => onSaved("sent")); }
+  const send = putRecord(kind, rec);
+  const how = { key: `${kind}:${rec.id}`, conflict: { kind, rec, label: KINDS[kind].label } };
+  if (quiet) H.deliver(send, how).then((r) => onSaved?.(r));
+  else { const p = H.commit(send, how); if (onSaved) Promise.resolve(p).then(() => onSaved("sent")); }
   R.after[kind]?.(rec, prev);
   if (!silent && !prev) H.flashSaved?.();
   return rec;

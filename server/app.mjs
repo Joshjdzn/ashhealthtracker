@@ -68,7 +68,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomUUID, randomBytes } from "node:crypto";
 import { COOKIE, TTL_SECONDS, sessions, sameSecret, hashPassword, checkHash, newToken, readCookies, limiter } from "./auth.mjs";
 import { parseIngest } from "./apple.mjs";
 import { DEFAULT_GOALS, GOAL_IDS } from "../js/metrics.js";
@@ -96,6 +96,11 @@ import { createNotifier, CATEGORIES } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
 import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
 import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
+import { createVault } from "./vault.mjs";
+import { createConnections } from "./connections.mjs";
+import { createMailStore } from "./mailstore.mjs";
+import { createGmail } from "./gmail.mjs";
+import { createConnectApi } from "./connectapi.mjs";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_BODY = 40 * 1024 * 1024; // a 90-day per-sample export can run to tens of MB
@@ -153,7 +158,7 @@ const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
-  calFetch, feedSchedule = true,
+  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", connSchedule = true, connAdapters = {},
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -203,8 +208,28 @@ export async function createApp({
   if (backupSchedule) backups.start();
 
   // Calendar subscriptions (read-only ICS addresses, kept on the server): refreshed every few hours.
-  const feeds = createFeeds({ store, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
+  const vault = createVault({ tokenKey, secret: secret || randomBytes(32).toString("hex") }); // no secret only in tests: a key for this process
+  const feeds = createFeeds({ store, vault, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
   if (feedSchedule) feeds.start();
+
+  // Connections to outside accounts (Google, synthetic test accounts) and Ash Inbox.
+  let conns = null;
+  const mail = createMailStore({ store, ...(now ? { now } : {}), accounts: async () => (conns ? (await conns.list()).filter((c) => c.services.mail?.allowed).map((c) => ({ id: c.id, email: c.account, kind: c.kind })) : []) });
+  const gmail = createGmail({ mail });
+  conns = createConnections({ store, vault, google: googleCfg, adapters: { mail: gmail, ...connAdapters }, ...(now ? { now } : {}) });
+  if (connSchedule) conns.start();
+  const googleInfo = () => ({
+    google: {
+      configured: conns.google.configured, redirectUri: googleCfg.redirectUri || null,
+      needs: [!googleCfg.clientId && "GOOGLE_CLIENT_ID", !googleCfg.clientSecret && "GOOGLE_CLIENT_SECRET", !googleCfg.redirectUri && "PUBLIC_URL"].filter(Boolean),
+    },
+    synthetic: { configured: true },
+    vault: vault.source,
+  });
+  const connectApi = createConnectApi({
+    store, conns, mail, gmail, json, readJson, redirect, googleInfo,
+    sessionOf: (req) => readCookies(req.headers.cookie)[COOKIE] || "open",
+  });
 
   // Notifications: rules run every five minutes, and ~15 s after you log something.
   const notifyBase = () => ({ store, cfg, storage, at: now ? now() : Date.now(), log: console });
@@ -503,6 +528,10 @@ export async function createApp({
     }
     if (path === "/api/library" && method === "GET") return json(res, 200, await loadLibrary());
     if (path === "/api/calfeeds" || path.startsWith("/api/calfeeds/")) return feedApi(req, res, method, path);
+    if (path === "/api/connections" || path.startsWith("/api/connections/") || path.startsWith("/api/connect/") || path.startsWith("/api/mail/")) {
+      const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
+      if (r !== false) return r;
+    }
     const im = path.match(/^\/api\/items\/([a-z]+)\/([\w-]{1,60})$/);
     if (im && ITEM_KINDS.includes(im[1])) {
       const [, kind, id] = im;
@@ -511,6 +540,10 @@ export async function createApp({
       if (method === "PUT") {
         const body = await readJson(req);
         const prev = await store.getItem(kind, id);
+        // Optimistic concurrency: the page sends the version it last saw (_base). If what's stored is
+        // newer (another device, a calendar sync), nothing is overwritten: 409 with the current record.
+        const base = typeof body?._base === "string" ? body._base : null;
+        if (base && prev?.updatedAt && prev.updatedAt > base) return json(res, 409, { error: "This changed somewhere else after you opened it, so your change wasn't applied.", conflict: true, current: prev });
         const item = ITEMS_CLEAN[kind]({ ...body, id, ...(RECORD_KINDS[kind] && prev ? { createdAt: prev.createdAt } : {}) });
         if (!item) return json(res, 400, { error: kind === "food" ? "A food needs a name and calories" : RECORD_KINDS[kind] ? `That ${RECORD_KINDS[kind].label.toLowerCase()} is missing something it needs` : "A name is required" });
         if (prev) item.createdAt = prev.createdAt || item.createdAt;
@@ -716,7 +749,7 @@ export async function createApp({
       if (path === "/api/calfeeds" && method === "GET") return json(res, 200, { feeds: await feeds.list() });
       if (path === "/api/calfeeds" && method === "POST") {
         const body = await readJson(req);
-        const r = await feeds.add({ name: body?.name, url: body?.url, color: body?.color });
+        const r = await feeds.add({ name: body?.name, url: body?.url, color: body?.color, private: body?.private === true });
         return json(res, 200, { ok: true, ...r });
       }
       const fm = path.match(/^\/api\/calfeeds\/([a-z0-9]{6})(\/refresh)?$/);
@@ -925,7 +958,7 @@ export async function createApp({
       else res.end();
     });
   });
-  server.on("close", () => { backups.stop(); feeds.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
+  server.on("close", () => { backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
   server.backups = backups;
   server.notifier = notifier;
   server.checkNotifications = checkNotifications;

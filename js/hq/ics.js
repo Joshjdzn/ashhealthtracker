@@ -144,5 +144,7 @@ function toEvent(c, feed, opts = {}) {
     notes: notes.filter(Boolean).join("\n\n").slice(0, 8000) || undefined,
     status: status === "CANCELLED" ? "cancelled" : status === "TENTATIVE" ? "tentative" : "confirmed",
     recur: rid ? undefined : recur, extId: rid ? `${uid}#${rid}`.slice(0, 300) : uid, feed: feed.slice(0, 60),
+    // a private or confidential event at its source stays private here
+    private: /^(PRIVATE|CONFIDENTIAL)$/i.test(c.CLASS?.value || "") || undefined,
   };
 }

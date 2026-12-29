@@ -11,10 +11,15 @@
            rewards ("reward"), cached food lookups ("lookup") and AI
            estimates ("estimate")
      snapshots  backups of all of the above, gzipped (see backup.mjs)
+     ext   synced copies of outside data (email threads and messages, …), by
+           collection + id, with a sort key, search text and tags so pages can
+           ask for one bounded, filtered, paginated slice. Never in /api/state
+           and never in backups: it comes back from its source.
+     blobs files (documents), stored as given (the caller encrypts them)
 
    dump() and restore() read and write everything at once, for backups.
    ────────────────────────────────────────────────────────────────────────── */
-import { readFile, writeFile, mkdir, rename, rm } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, rm, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 export async function openStore({ databaseUrl, file }) {
@@ -54,6 +59,23 @@ async function openPg(url) {
       data bytea not null
     );
     create table if not exists photos (
+      id text primary key,
+      created_at timestamptz not null default now(),
+      info jsonb not null,
+      data bytea not null
+    );
+    create table if not exists ext (
+      coll text not null,
+      id text not null,
+      sort text not null default '',
+      search text not null default '',
+      tags text[] not null default '{}',
+      data jsonb not null,
+      primary key (coll, id)
+    );
+    create index if not exists ext_sort on ext (coll, sort desc, id desc);
+    create index if not exists ext_tags on ext using gin (tags);
+    create table if not exists blobs (
       id text primary key,
       created_at timestamptz not null default now(),
       info jsonb not null,
@@ -230,8 +252,100 @@ async function openPg(url) {
     async deletePhoto(id) {
       await pool.query("delete from photos where id = $1", [id]);
     },
+
+    /* synced outside data (see the note at the top) */
+    async extPut(coll, rows) {
+      if (!rows.length) return;
+      await tx(async (c) => {
+        for (const r of rows) {
+          await c.query(
+            `insert into ext (coll, id, sort, search, tags, data) values ($1, $2, $3, $4, $5, $6::jsonb)
+             on conflict (coll, id) do update set sort = excluded.sort, search = excluded.search, tags = excluded.tags, data = excluded.data`,
+            [coll, r.id, r.sort || "", r.search || "", r.tags || [], JSON.stringify(r.data)],
+          );
+        }
+      });
+    },
+    async extGet(coll, id) {
+      const r = await pool.query("select id, sort, tags, data from ext where coll = $1 and id = $2", [coll, id]);
+      return r.rows[0] || null;
+    },
+    async extGetMany(coll, ids) {
+      if (!ids.length) return [];
+      const r = await pool.query("select id, sort, tags, data from ext where coll = $1 and id = any($2)", [coll, ids]);
+      return r.rows;
+    },
+    async extDelete(coll, ids) {
+      if (ids.length) await pool.query("delete from ext where coll = $1 and id = any($2)", [coll, ids]);
+    },
+    async extDeletePrefix(coll, prefix) {
+      await pool.query("delete from ext where coll = $1 and starts_with(id, $2)", [coll, prefix]);
+    },
+    async extList(coll, o = {}) {
+      const { where, args } = extWhere(coll, o);
+      const limit = Math.max(1, Math.min(500, o.limit || 50));
+      const asc = o.order === "asc";
+      if (o.cursor) {
+        const [cs, ci] = o.cursor.split("\u0000");
+        args.push(cs, ci ?? "");
+        where.push(asc ? `(sort, id) > ($${args.length - 1}, $${args.length})` : `(sort, id) < ($${args.length - 1}, $${args.length})`);
+      }
+      args.push(limit + 1);
+      const r = await pool.query(`select id, sort, tags, data from ext where ${where.join(" and ")} order by sort ${asc ? "asc" : "desc"}, id ${asc ? "asc" : "desc"} limit $${args.length}`, args);
+      const rows = r.rows.slice(0, limit);
+      return { rows, next: r.rows.length > limit ? `${rows.at(-1).sort}\u0000${rows.at(-1).id}` : null };
+    },
+    async extCount(coll, o = {}) {
+      const { where, args } = extWhere(coll, o);
+      const r = await pool.query(`select count(*)::int as n from ext where ${where.join(" and ")}`, args);
+      return r.rows[0].n;
+    },
+    /** How many rows carry each tag that starts with `prefix` (within the filter). */
+    async extTagCounts(coll, prefix, o = {}) {
+      const { where, args } = extWhere(coll, o);
+      args.push(`${prefix}%`);
+      const r = await pool.query(`select t, count(*)::int as n from ext, unnest(tags) t where ${where.join(" and ")} and t like $${args.length} group by t`, args);
+      return Object.fromEntries(r.rows.map((x) => [x.t, x.n]));
+    },
+
+    /* files (documents); the caller encrypts the bytes */
+    async putBlob(info, data) {
+      await pool.query("insert into blobs (id, info, data) values ($1, $2::jsonb, $3) on conflict (id) do update set info = excluded.info, data = excluded.data", [info.id, JSON.stringify(info), data]);
+    },
+    async getBlob(id) {
+      const r = await pool.query("select info, data from blobs where id = $1", [id]);
+      return r.rows[0] ? { info: r.rows[0].info, data: r.rows[0].data } : null;
+    },
+    async deleteBlob(id) { await pool.query("delete from blobs where id = $1", [id]); },
+    async listBlobs() { return (await pool.query("select info from blobs order by created_at desc")).rows.map((r) => r.info); },
     close: () => pool.end(),
   };
+}
+
+/** The where clause for an ext query: tags (all), anyTags, notTags, a prefix, a sort range, and words to search for. */
+function extWhere(coll, o) {
+  const where = ["coll = $1"], args = [coll];
+  if (o.tags?.length) { args.push(o.tags); where.push(`tags @> $${args.length}`); }
+  if (o.anyTags?.length) { args.push(o.anyTags); where.push(`tags && $${args.length}`); }
+  if (o.notTags?.length) { args.push(o.notTags); where.push(`not (tags && $${args.length})`); }
+  if (o.prefix) { args.push(o.prefix); where.push(`starts_with(id, $${args.length})`); }
+  if (o.since) { args.push(o.since); where.push(`sort >= $${args.length}`); }
+  if (o.until) { args.push(o.until); where.push(`sort <= $${args.length}`); }
+  for (const w of extWords(o.q)) { args.push(`%${w.replace(/[\\%_]/g, (c) => `\\${c}`)}%`); where.push(`search like $${args.length}`); }
+  return { where, args };
+}
+export const extWords = (q) => String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8);
+/** Does a row match an ext query? (the file store's version of extWhere) */
+export function extMatch(row, o = {}) {
+  const tags = row.tags || [];
+  if (o.tags?.some((t) => !tags.includes(t))) return false;
+  if (o.anyTags?.length && !o.anyTags.some((t) => tags.includes(t))) return false;
+  if (o.notTags?.some((t) => tags.includes(t))) return false;
+  if (o.prefix && !row.id.startsWith(o.prefix)) return false;
+  if (o.since && (row.sort || "") < o.since) return false;
+  if (o.until && (row.sort || "") > o.until) return false;
+  const text = row.search || "";
+  return extWords(o.q).every((w) => text.includes(w));
 }
 
 /* ── JSON file ─────────────────────────────────────────────────────────── */
@@ -259,8 +373,72 @@ async function openFile(file) {
     return chain;
   };
 
+  // Synced outside data lives in its own file, written at most every 300 ms,
+  // so a sync of thousands of messages isn't thousands of full rewrites.
+  const extFile = `${file}.ext.json`, blobDir = `${file}.blobs`;
+  let ext = null, extTimer = null, extChain = Promise.resolve();
+  const extLoad = async () => {
+    if (ext) return ext;
+    try { ext = JSON.parse(await readFile(extFile, "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; ext = {}; }
+    return ext;
+  };
+  const extWrite = async () => {
+    await mkdir(dirname(extFile), { recursive: true });
+    await writeFile(`${extFile}.tmp`, JSON.stringify(ext));
+    await rename(`${extFile}.tmp`, extFile);
+  };
+  const extFlush = () => {
+    clearTimeout(extTimer);
+    extTimer = setTimeout(() => { extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }, 300);
+    extTimer.unref?.();
+  };
+  const extRows = async (coll) => Object.values((await extLoad())[coll] || {});
+  const pub = (r) => r && { id: r.id, sort: r.sort, tags: r.tags, data: structuredClone(r.data) };
+  const extKey = (r) => `${r.sort}\u0000${r.id}`;
+
   return {
     kind: "file",
+    async extPut(coll, rows) {
+      if (!rows.length) return;
+      const c = ((await extLoad())[coll] ||= {});
+      for (const r of rows) c[r.id] = { id: r.id, sort: r.sort || "", search: r.search || "", tags: r.tags || [], data: r.data };
+      extFlush();
+    },
+    async extGet(coll, id) { return pub((await extLoad())[coll]?.[id]) || null; },
+    async extGetMany(coll, ids) { const c = (await extLoad())[coll] || {}; return ids.map((id) => pub(c[id])).filter(Boolean); },
+    async extDelete(coll, ids) { const c = (await extLoad())[coll]; if (c) { for (const id of ids) delete c[id]; extFlush(); } },
+    async extDeletePrefix(coll, prefix) { const c = (await extLoad())[coll]; if (c) { for (const id of Object.keys(c)) if (id.startsWith(prefix)) delete c[id]; extFlush(); } },
+    async extList(coll, o = {}) {
+      const limit = Math.max(1, Math.min(500, o.limit || 50));
+      const asc = o.order === "asc";
+      let rows = (await extRows(coll)).filter((r) => extMatch(r, o));
+      rows.sort((a, b) => (extKey(a) < extKey(b) ? -1 : extKey(a) > extKey(b) ? 1 : 0));
+      if (!asc) rows.reverse();
+      if (o.cursor) rows = rows.filter((r) => (asc ? extKey(r) > o.cursor : extKey(r) < o.cursor));
+      const page = rows.slice(0, limit);
+      return { rows: page.map(pub), next: rows.length > limit ? extKey(page.at(-1)) : null };
+    },
+    async extCount(coll, o = {}) { return (await extRows(coll)).filter((r) => extMatch(r, o)).length; },
+    async extTagCounts(coll, prefix, o = {}) {
+      const out = {};
+      for (const r of await extRows(coll)) if (extMatch(r, o)) for (const t of r.tags || []) if (t.startsWith(prefix)) out[t] = (out[t] || 0) + 1;
+      return out;
+    },
+    async putBlob(info, data) {
+      await mkdir(blobDir, { recursive: true });
+      await writeFile(join(blobDir, `${info.id}.bin`), data);
+      await writeFile(join(blobDir, `${info.id}.json`), JSON.stringify(info));
+    },
+    async getBlob(id) {
+      try { return { info: JSON.parse(await readFile(join(blobDir, `${id}.json`), "utf8")), data: await readFile(join(blobDir, `${id}.bin`)) }; }
+      catch (e) { if (e.code === "ENOENT") return null; throw e; }
+    },
+    async deleteBlob(id) { await rm(join(blobDir, `${id}.bin`), { force: true }); await rm(join(blobDir, `${id}.json`), { force: true }); },
+    async listBlobs() {
+      let names = [];
+      try { names = await readdir(blobDir); } catch (e) { if (e.code !== "ENOENT") throw e; }
+      return Promise.all(names.filter((n) => n.endsWith(".json")).map(async (n) => JSON.parse(await readFile(join(blobDir, n), "utf8"))));
+    },
     async getAll() {
       return { days: structuredClone(doc.days), goals: doc.meta.goals ?? null, lastSync: doc.meta.lastSync ?? null };
     },
@@ -343,7 +521,11 @@ async function openFile(file) {
       await writePhotoIndex((await readPhotoIndex()).filter((x) => x.id !== id));
       await rm(join(photoDir, `${id}.jpg`), { force: true });
     },
-    close: async () => { await chain; },
+    close: async () => {
+      await chain;
+      if (extTimer) { clearTimeout(extTimer); extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }
+      await extChain;
+    },
   };
 
   async function readIndex() {

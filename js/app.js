@@ -12,7 +12,7 @@ import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } fro
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
 import { decorateHeads } from "./hud.js";
-import { R, initHQ } from "./hq/registry.js";
+import { R, initHQ, rememberStamps, putRecord } from "./hq/registry.js";
 import { rail, initShell } from "./hq/shell.js";
 import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
 import { soonPage, setPageNotices, setPageHints } from "./hq/kit.js";
@@ -100,6 +100,7 @@ async function refresh() {
     achievements: s.achievements || { tiers: {}, catalog: [], ledger: { initializedAt: null, entries: {} } },
   };
   if (demo) state.achievements = { ...state.achievements, ledger: null }; // a sample ledger is made on first draw
+  rememberStamps(lib); // the server's version of every record, for conflict-safe saves
   settingsInfo = st;
   state.notifs = notifs;
   state.notifySettings = notifySettings;
@@ -439,9 +440,9 @@ new ResizeObserver(() => {
  * Draw the change now, send it, and if the server refuses, say so and
  * redraw from what the server actually holds.
  */
-async function commit(send) {
+async function commit(send, opts = {}) {
   render();
-  await deliver(send, { loud: true });
+  await deliver(send, { loud: true, ...opts });
 }
 
 /* ── saving honestly ───────────────────────────────────────────────────────
@@ -465,7 +466,29 @@ function showSaving() {
  * "sample" (exploring) or "failed". loud: on a refusal, alert and redraw from
  * the server (form saves); quiet saves (autosave) only report.
  */
-async function deliver(send, { loud = false } = {}) {
+/* Saves of one record (same key) go one at a time, in order: the second waits for the first, so it is
+   sent with the version the first one produced. Different records don't wait for each other. */
+const lanes = new Map();
+function deliver(send, opts = {}) {
+  if (!opts.key) return deliverNow(send, opts);
+  const p = (lanes.get(opts.key) || Promise.resolve()).catch(() => {}).then(() => deliverNow(send, opts));
+  lanes.set(opts.key, p);
+  p.finally(() => { if (lanes.get(opts.key) === p) lanes.delete(opts.key); });
+  return p;
+}
+/* An edit the server refused because the record changed elsewhere is kept here (this browser only),
+   so nothing you typed is lost: the Action Center offers to apply it anyway or let it go. */
+const CONFLICTS_KEY = "ash-conflicts";
+function conflicts() { try { return JSON.parse(localStorage.getItem(CONFLICTS_KEY) || "[]"); } catch { return []; } }
+function keepConflict(c) {
+  const list = conflicts().filter((x) => !(x.kind === c.kind && x.rec.id === c.rec.id));
+  list.push(c);
+  try { localStorage.setItem(CONFLICTS_KEY, JSON.stringify(list.slice(-20))); } catch { /* storage full or blocked */ }
+}
+function dropConflict(kind, id) {
+  try { localStorage.setItem(CONFLICTS_KEY, JSON.stringify(conflicts().filter((x) => !(x.kind === kind && x.rec.id === id)))); } catch { /* fine */ }
+}
+async function deliverNow(send, { loud = false, key = null, conflict = null } = {}) {
   saving.pending += 1; showSaving();
   try {
     await send();
@@ -476,9 +499,18 @@ async function deliver(send, { loud = false } = {}) {
     if (err.message === "Signed out") return "failed";
     if (err.sample) { toast(err.message); return "sample"; } // exploring samples: the change stays on this page only
     if (offline(err)) {
-      saving.waiting.push(send);
+      // one entry per record: a newer edit to the same record replaces the older one in the queue
+      if (key) saving.waiting = saving.waiting.filter((w) => w.key !== key);
+      saving.waiting.push({ send, key, conflict });
       toast("You're offline: that change isn't saved yet. It's sent as soon as you're back online.");
       return "queued";
+    }
+    if (err.status === 409 && err.data?.conflict && conflict) {
+      keepConflict({ kind: conflict.kind, rec: conflict.rec, label: conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
+      toast(`That ${String(conflict.label || "record").toLowerCase()} changed somewhere else, so your edit wasn't applied. It's kept in the Action Center for you to apply or let go.`);
+      await refresh().catch(() => {});
+      render();
+      return "conflict";
     }
     if (loud) {
       alert(`Couldn't save: ${err.message}`);
@@ -494,13 +526,19 @@ async function deliver(send, { loud = false } = {}) {
 async function sendWaiting() {
   if (!saving.waiting.length) return;
   const list = saving.waiting.splice(0);
-  let sent = 0;
-  for (const send of list) {
-    try { await send(); sent += 1; } catch (err) {
-      if (offline(err)) { saving.waiting.push(send); continue; }
+  let sent = 0, clashed = 0;
+  for (const w of list) {
+    try { await w.send(); sent += 1; } catch (err) {
+      if (offline(err)) { saving.waiting.push(w); continue; }
+      if (err.status === 409 && err.data?.conflict && w.conflict) {
+        keepConflict({ kind: w.conflict.kind, rec: w.conflict.rec, label: w.conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
+        clashed += 1;
+        continue;
+      }
       toast(`Couldn't save one change: ${err.message}`);
     }
   }
+  if (clashed) { toast(`${clashed} offline edit${clashed === 1 ? "" : "s"} weren't applied because ${clashed === 1 ? "that record" : "those records"} changed elsewhere. They're kept in the Action Center.`); await refresh().catch(() => {}); render(); }
   showSaving();
   if (sent && !saving.waiting.length) { toast(`Back online: ${sent} change${sent === 1 ? "" : "s"} saved`); queueCopy(); announce(); }
 }
@@ -2874,6 +2912,15 @@ function runAct(act, data = {}) {
 initHQ({
   state: () => state, ctx, render, commit, openPanel, closePanel, refreshPanel, panel: () => panel, toast, leaveDemo, api,
   runAct, setRouteParams, keepUi, ui, exportDoc, download, refreshCopy, deliver, refresh: async () => { await refresh(); render(); },
+  conflicts, dropConflict,
+  /** Apply an edit that clashed, on purpose: sent without a base version, so it replaces what's there. */
+  applyConflict: async (kind, id) => {
+    const c = conflicts().find((x) => x.kind === kind && x.rec.id === id);
+    if (!c) return false;
+    const r = await deliver(putRecord(kind, c.rec, { force: true }), { key: `${kind}:${id}` });
+    if (r === "saved") { dropConflict(kind, id); await refresh().catch(() => {}); render(); }
+    return r;
+  },
 });
 initShell();
 setPageNotices(demoBanner); // Ash HQ pages show the same recovery, storage and sample notices as Health's

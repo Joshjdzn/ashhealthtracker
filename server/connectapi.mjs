@@ -1,0 +1,217 @@
+/* The HTTP side of connections and Ash Inbox (all behind sign-in).
+
+     GET  /api/connections                    your connections (public view), what each provider needs
+     POST /api/connections/synthetic          { preset: personal|business, name } a labelled made-up account
+     GET  /api/connect/google/start?perms=…   → Google's consent page (state tied to this session)
+     GET  /api/connect/google/callback        ← Google; checks the state, keeps sealed tokens, → Connections
+     PUT  /api/connections/:id                { name, kind, services: { mail: { on, options }, … } }
+     POST /api/connections/:id/sync           { service } sync now
+     DELETE /api/connections/:id              revoke (where the provider allows), forget tokens, remove synced copies
+
+     GET  /api/mail/threads?box&cat&acct&kind&unread&starred&attach&q&cursor&limit   one page of threads
+     GET  /api/mail/summary?acct&kind         counts, accounts, and what needs a reply or is waiting
+     GET  /api/mail/thread/:id                a thread with its messages (HTML made safe)
+     POST /api/mail/thread/:id/cats           { add, rm } your correction (Ash HQ categories only)
+     POST /api/mail/thread/:id/handled        { done } "no reply needed" (or undo)
+     POST /api/mail/thread/:id/do             { action: archive|inbox|read|unread|star|unstar|trash, confirm }
+                                              → Gmail, only with the Organise permission; trash needs confirm
+     GET  /api/mail/attachment?msg&att        download (never shown inline)
+     GET  /api/mail/drafts · PUT/DELETE /api/mail/drafts/:id   drafts, kept here until you send or delete
+     POST /api/mail/send                      { draft, confirm: true } — only with the Send permission
+     POST /api/mail/rules/test                { rule } how many threads it would match, with examples
+     POST /api/mail/reclassify                apply changed rules to everything stored
+
+   Every write to Gmail is something you pressed; nothing here runs on its own. */
+
+import { randomBytes } from "node:crypto";
+import { ApiError, GOOGLE_PERMS } from "./google.mjs";
+import { buildRaw, validEmail } from "./gmail.mjs";
+import { ruleMatches, parseAddressList } from "../js/hq/mail.js";
+import { cleanMail } from "../js/hq/records.js";
+
+const ACTIONS = {
+  archive: { remove: ["INBOX"] }, inbox: { add: ["INBOX"] }, read: { remove: ["UNREAD"] }, unread: { add: ["UNREAD"] },
+  star: { add: ["STARRED"] }, unstar: { remove: ["STARRED"] },
+};
+
+export function createConnectApi({ store, conns, mail, gmail, json, readJson, redirect, sessionOf, googleInfo, onCalendarPurge = async () => {} }) {
+  const fail = (res, e) => {
+    // an input problem (no status from a provider) is the request's fault: 400; a provider's 5xx is 502
+    const status = e instanceof ApiError ? (e.kind === "permission" ? 403 : e.kind === "auth" ? 401 : e.kind === "rate" ? 429 : e.kind === "permanent" && (!e.status || e.status < 500) ? 400 : 502) : (e.status || 500);
+    return json(res, status === 401 ? 409 : status, { error: e.message || "Something went wrong", kind: e.kind || null });
+  };
+  const has = (c, perm) => (c?.perms || []).includes(perm) || (perm === "mail.read" && (c?.perms || []).includes("mail.modify"));
+  const accountOfThread = async (tid) => conns.get(String(tid).split(":")[0]);
+  const msgsOf = async (tid) => (await store.extList("mmsg", { tags: [`thr:${tid}`], limit: 500, order: "asc" })).rows.map((r) => r.data);
+  const purge = async (c) => { await mail.purgeAccount(c.id); await onCalendarPurge(c); };
+
+  async function handle(req, res, method, rawPath, url) {
+    let path;
+    try { path = decodeURIComponent(rawPath); } catch { return json(res, 400, { error: "Bad address" }); }
+    try {
+      /* ── connections ── */
+      if (path === "/api/connections" && method === "GET") {
+        return json(res, 200, { connections: await conns.list(), providers: googleInfo(), perms: Object.fromEntries(Object.entries(GOOGLE_PERMS).map(([k, v]) => [k, { label: v.label, detail: v.detail, service: v.service }])) });
+      }
+      if (path === "/api/connections/synthetic" && method === "POST") {
+        const b = await readJson(req);
+        const c = await conns.createSynthetic({ preset: b?.preset === "business" ? "business" : "personal", name: typeof b?.name === "string" ? b.name.slice(0, 60) : "" });
+        conns.runService(c.id, "mail", { manual: true }).catch(() => {});
+        conns.runService(c.id, "calendar", { manual: true }).catch(() => {});
+        return json(res, 200, { ok: true, id: c.id });
+      }
+      if (path === "/api/connect/google/start" && method === "GET") {
+        const perms = String(url.searchParams.get("perms") || "").split(",").filter(Boolean);
+        try {
+          const to = conns.oauthStart({ perms, connId: url.searchParams.get("conn") || null, bindTo: sessionOf(req), loginHint: url.searchParams.get("hint") || "" });
+          return redirect(res, to);
+        } catch (e) { return redirect(res, `/#/connections?error=${encodeURIComponent(e.message)}`); }
+      }
+      if (path === "/api/connect/google/callback" && method === "GET") {
+        try {
+          const c = await conns.oauthFinish({ state: url.searchParams.get("state"), code: url.searchParams.get("code"), error: url.searchParams.get("error"), bindTo: sessionOf(req) });
+          for (const s of ["mail", "calendar"]) conns.runService(c.id, s).catch(() => {});
+          return redirect(res, `/#/connections?connected=${encodeURIComponent(c.id)}`);
+        } catch (e) { return redirect(res, `/#/connections?error=${encodeURIComponent(e.message)}`); }
+      }
+      const cm = path.match(/^\/api\/connections\/(c[0-9a-f]{8})(\/sync)?$/);
+      if (cm) {
+        const c = await conns.get(cm[1]);
+        if (!c) return json(res, 404, { error: "No such connection" });
+        if (method === "PUT" && !cm[2]) { await conns.edit(c.id, await readJson(req)); mail.invalidate(); return json(res, 200, { ok: true }); }
+        if (method === "POST" && cm[2]) {
+          const b = await readJson(req);
+          const services = b?.service ? [b.service] : ["mail", "calendar"];
+          const results = {};
+          for (const s of services) results[s] = await conns.runService(c.id, s, { manual: true });
+          return json(res, 200, { ok: Object.values(results).every((r) => r.ok || r.skipped), results });
+        }
+        if (method === "DELETE" && !cm[2]) return json(res, 200, { ok: true, ...(await conns.remove(c.id, { purge })) });
+      }
+
+      /* ── mail ── */
+      if (!path.startsWith("/api/mail/")) return false;
+      const q = (k) => url.searchParams.get(k) || undefined;
+      if (path === "/api/mail/threads" && method === "GET") {
+        return json(res, 200, await mail.list({ box: q("box") || "inbox", cat: q("cat"), acct: q("acct"), kind: q("kind"), unread: q("unread") === "1", starred: q("starred") === "1", attach: q("attach") === "1", q: q("q"), cursor: q("cursor"), limit: Number(q("limit")) || 40 }));
+      }
+      if (path === "/api/mail/summary" && method === "GET") {
+        const list = (await conns.list()).filter((c) => c.services.mail?.allowed);
+        const [counts, needs, waiting] = await Promise.all([
+          mail.counts({ acct: q("acct"), kind: q("kind") }),
+          mail.list({ box: "all", cat: "action", limit: 8 }),
+          mail.list({ box: "all", cat: "awaiting", limit: 8 }),
+        ]);
+        return json(res, 200, { counts, accounts: list.map((c) => ({ id: c.id, name: c.name, account: c.account, kind: c.kind, synthetic: c.synthetic, perms: c.perms, status: c.services.mail })), needsReply: needs.threads, awaiting: waiting.threads });
+      }
+      const tm = path.match(/^\/api\/mail\/thread\/(c[0-9a-f]{8}:[\w-]{1,80})(\/(cats|handled|do))?$/);
+      if (tm) {
+        const tid = tm[1];
+        if (method === "GET" && !tm[2]) {
+          const t = await mail.thread(tid);
+          if (!t) return json(res, 404, { error: "That conversation isn't here (it may have been removed at the source)" });
+          const c = await accountOfThread(tid);
+          return json(res, 200, { ...t, account: c ? { id: c.id, name: c.name, account: c.account, synthetic: c.provider === "synthetic", canModify: has(c, "mail.modify"), canSend: has(c, "mail.send") } : null });
+        }
+        if (method === "POST" && tm[3] === "cats") {
+          const b = await readJson(req);
+          const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 10) : []);
+          return json(res, 200, { ok: true, thread: await mail.setState(tid, { add: list(b?.add), rm: list(b?.rm) }) });
+        }
+        if (method === "POST" && tm[3] === "handled") {
+          const b = await readJson(req);
+          return json(res, 200, { ok: true, thread: await mail.setState(tid, { done: b?.done !== false }) });
+        }
+        if (method === "POST" && tm[3] === "do") {
+          const b = await readJson(req);
+          const c = await accountOfThread(tid);
+          if (!c) return json(res, 404, { error: "That account isn't connected any more" });
+          if (!has(c, "mail.modify")) return json(res, 403, { error: "Organising email needs the “Organise your email” permission for this account. Grant it from Connections.", kind: "permission" });
+          const msgs = await msgsOf(tid);
+          const api = conns.apiFor(c);
+          if (b?.action === "trash") {
+            if (b?.confirm !== true) return json(res, 400, { error: "Moving to trash needs confirming" });
+            await gmail.trashThread(api, msgs.map((m) => m.gid));
+            await mail.patchLabels(msgs.map((m) => ({ id: m.id, labels: [...m.labels.filter((l) => l !== "INBOX"), "TRASH"] })));
+            return json(res, 200, { ok: true });
+          }
+          const a = ACTIONS[b?.action];
+          if (!a) return json(res, 400, { error: "Unknown action" });
+          const targets = b.action === "read" ? msgs.filter((m) => m.unread) : b.action === "unread" ? msgs.slice(-1) : msgs;
+          const done = await gmail.modifyThread(api, targets.map((m) => m.gid), a);
+          await mail.patchLabels(done.map((r) => ({ id: `${c.id}:${r.id}`, labels: r.labelIds || [] })));
+          return json(res, 200, { ok: true, thread: (await store.extGet("mthr", tid))?.data || null });
+        }
+      }
+      if (path === "/api/mail/attachment" && method === "GET") {
+        const id = String(q("msg") || ""), att = String(q("att") || "");
+        if (!/^c[0-9a-f]{8}:[\w-]{1,80}$/.test(id) || !/^[\w-]{1,400}$/.test(att)) return json(res, 400, { error: "Bad request" });
+        const row = await store.extGet("mmsg", id);
+        const a = row?.data.attachments.find((x) => x.id === att);
+        if (!a) return json(res, 404, { error: "No such attachment" });
+        const c = await conns.get(row.data.acct);
+        if (!c) return json(res, 404, { error: "That account isn't connected any more" });
+        const bytes = await gmail.attachment(conns.apiFor(c), row.data.gid, att);
+        const name = a.name.replace(/[^\w .()-]/g, "_").slice(0, 120) || "attachment";
+        res.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${name}"`, "x-content-type-options": "nosniff", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'; sandbox", "content-length": bytes.length });
+        res.end(bytes);
+        return true;
+      }
+      if (path === "/api/mail/drafts" && method === "GET") {
+        return json(res, 200, { drafts: (await store.extList("mdraft", { limit: 100 })).rows.map((r) => r.data) });
+      }
+      const dm = path.match(/^\/api\/mail\/drafts\/(c[0-9a-f]{8}:d[\w-]{4,40})$/);
+      if (dm) {
+        if (method === "PUT") {
+          const b = await readJson(req);
+          const acct = dm[1].split(":")[0];
+          if (!(await conns.get(acct))) return json(res, 400, { error: "Pick an account to write from" });
+          const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
+          const d = { id: dm[1], acct, to: str(b?.to, 2000), cc: str(b?.cc, 2000), bcc: str(b?.bcc, 2000), subject: str(b?.subject, 500), text: str(b?.text, 100_000), thread: /^c[0-9a-f]{8}:[\w-]{1,80}$/.test(b?.thread || "") ? b.thread : null, mode: ["new", "reply", "replyAll", "forward"].includes(b?.mode) ? b.mode : "new", inReplyTo: str(b?.inReplyTo, 500), references: str(b?.references, 2000), updatedAt: new Date().toISOString() };
+          await store.extPut("mdraft", [{ id: d.id, sort: d.updatedAt, tags: [`acct:${acct}`], search: `${d.subject} ${d.to}`.toLowerCase(), data: d }]);
+          return json(res, 200, { ok: true, draft: d });
+        }
+        if (method === "DELETE") { await store.extDelete("mdraft", [dm[1]]); return json(res, 200, { ok: true }); }
+      }
+      if (path === "/api/mail/send" && method === "POST") {
+        const b = await readJson(req);
+        const row = await store.extGet("mdraft", String(b?.draft || ""));
+        if (!row) return json(res, 404, { error: "That draft isn't here any more" });
+        if (b?.confirm !== true) return json(res, 400, { error: "Sending needs confirming" });
+        const d = row.data;
+        const c = await conns.get(d.acct);
+        if (!c) return json(res, 400, { error: "That account isn't connected any more" });
+        if (!has(c, "mail.send")) return json(res, 403, { error: "Sending needs the “Send email you write here” permission for this account. Grant it from Connections; your draft is kept.", kind: "permission" });
+        const to = parseAddressList(d.to), cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
+        for (const a of [...to, ...cc, ...bcc]) if (!validEmail(a.email)) return json(res, 400, { error: `“${a.email}” isn't an email address` });
+        const raw = buildRaw({ from: { name: "", email: c.account }, to, cc, bcc, subject: d.subject, text: d.text, inReplyTo: d.inReplyTo, references: d.references });
+        const gthread = d.thread ? d.thread.split(":")[1] : undefined;
+        const sent = await gmail.send(conns.apiFor(c), { raw, threadId: gthread });
+        await store.extDelete("mdraft", [d.id]);
+        conns.runService(c.id, "mail", { manual: true }).catch(() => {});
+        return json(res, 200, { ok: true, id: sent?.id || null });
+      }
+      if (path === "/api/mail/rules/test" && method === "POST") {
+        const b = await readJson(req);
+        const rule = cleanMail({ rules: [{ ...(b?.rule || {}), on: true, then: { add: ["important"] } }] }).rules[0];
+        if (!rule) return json(res, 400, { error: "Add at least one condition" });
+        let candidates;
+        if (rule.when.words) {
+          const ids = new Map();
+          for (const w of rule.when.words.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 5)) for (const r of (await store.extList("mthr", { q: w, limit: 500 })).rows) ids.set(r.id, r.data);
+          candidates = [...ids.values()];
+        } else candidates = (await store.extList("mthr", { notTags: ["trash"], limit: 500 })).rows.map((r) => r.data);
+        const contacts = new Set();
+        const hits = candidates.filter((t) => ruleMatches({ ...rule, when: { ...rule.when, words: undefined } }, { senders: t.senders || [], acct: t.acct, subject: t.subject, text: "", labels: t.labels || [], attach: t.attach, fromContact: (t.senders || []).some((e) => contacts.has(e)) }));
+        return json(res, 200, { ok: true, count: hits.length, scanned: candidates.length, examples: hits.slice(0, 6).map((t) => ({ id: t.id, subject: t.subject, from: t.from, date: t.date })) });
+      }
+      if (path === "/api/mail/reclassify" && method === "POST") return json(res, 200, { ok: true, threads: await mail.reclassify() });
+      return json(res, 404, { error: "Not found" });
+    } catch (e) {
+      return fail(res, e);
+    }
+  }
+  return { handle };
+}
+
+export const newDraftId = (acct) => `${acct}:d${randomBytes(6).toString("hex")}`;

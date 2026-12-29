@@ -120,7 +120,7 @@ export function safeFetchText(url, { redirects = 3, maxBytes = MAX_BYTES, timeou
 
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 20);
 /** What the page may see of a subscription: never the address itself. */
-export const publicFeed = (f) => ({ id: f.id, name: f.name, host: (() => { try { return new URL(f.url).hostname; } catch { return ""; } })(), color: f.color || null, enabled: f.enabled !== false, addedAt: f.addedAt, lastSync: f.lastSync || null, lastOk: f.lastOk || null, lastError: f.lastError || null, count: f.count ?? null });
+export const publicFeed = (f) => ({ id: f.id, name: f.name, private: f.private === true, host: f.host || (() => { try { return new URL(f.url).hostname; } catch { return ""; } })(), color: f.color || null, enabled: f.enabled !== false, addedAt: f.addedAt, lastSync: f.lastSync || null, lastOk: f.lastOk || null, lastError: f.lastError || null, count: f.count ?? null });
 /** Event ids from a subscription start with this, which is how they're recognised as read-only. */
 export const feedPrefix = (id) => `ev_s${id}_`;
 export const isFeedEvent = (id) => /^ev_s[a-z0-9]{6}_/.test(String(id || ""));
@@ -129,19 +129,30 @@ export const isFeedEvent = (id) => /^ev_s[a-z0-9]{6}_/.test(String(id || ""));
  * fetchText(url) → text (injected in tests). tz(): the owner's time zone (async), so
  * UTC times land on the right local day. log: never given the address.
  */
-export function createFeeds({ store, fetchText = safeFetchText, tz = () => null, now = () => Date.now(), log = console }) {
-  const all = async () => (await store.getMeta("calfeeds")) || [];
+export function createFeeds({ store, fetchText = safeFetchText, tz = () => null, now = () => Date.now(), log = console, vault = null }) {
+  // The address is a password for that calendar: sealed at rest (vault.mjs), with a hash to spot duplicates.
+  const seal = (u) => (vault ? vault.seal(u) : u);
+  const addr = (f) => (vault ? vault.open(f.url) : f.url);
+  const fingerprint = (u) => createHash("sha256").update(String(u)).digest("hex");
+  const all = async () => {
+    const list = (await store.getMeta("calfeeds")) || [];
+    if (vault && list.some((f) => !vault.isSealed(f.url))) { // older plain addresses: seal them now
+      for (const f of list) if (!vault.isSealed(f.url)) { const u = f.url; f.host ||= (() => { try { return new URL(u).hostname; } catch { return ""; } })(); f.hash ||= fingerprint(u); f.url = seal(u); }
+      await store.setMeta("calfeeds", list);
+    }
+    return list;
+  };
   const save = (list) => store.setMeta("calfeeds", list);
 
   async function list() { return (await all()).map(publicFeed); }
 
-  async function add({ name, url, color }) {
+  async function add({ name, url, color, private: isPrivate }) {
     const feeds = await all();
     if (feeds.length >= MAX_FEEDS) throw Object.assign(new Error(`${MAX_FEEDS} calendars is the limit: remove one first.`), { status: 400 });
     const u = checkFeedUrl(url);
     if (u instanceof Error) throw Object.assign(u, { status: 400 });
-    if (feeds.some((f) => f.url === u.toString())) throw Object.assign(new Error("That calendar is already subscribed."), { status: 409 });
-    const feed = { id: randomBytes(4).toString("hex").slice(0, 6), name: String(name || "").trim().slice(0, 60) || u.hostname, url: u.toString(), color: /^#[0-9a-f]{6}$/i.test(color || "") ? color : null, enabled: true, addedAt: new Date(now()).toISOString() };
+    if (feeds.some((f) => (f.hash || fingerprint(addr(f))) === fingerprint(u.toString()))) throw Object.assign(new Error("That calendar is already subscribed."), { status: 409 });
+    const feed = { id: randomBytes(4).toString("hex").slice(0, 6), name: String(name || "").trim().slice(0, 60) || u.hostname, url: seal(u.toString()), host: u.hostname, hash: fingerprint(u.toString()), color: /^#[0-9a-f]{6}$/i.test(color || "") ? color : null, enabled: true, private: isPrivate === true, addedAt: new Date(now()).toISOString() };
     // try it before keeping it: a wrong link is reported now, not discovered later
     const r = await syncOne(feed);
     if (!r.ok) throw Object.assign(new Error(r.error), { status: 400 });
@@ -155,10 +166,12 @@ export function createFeeds({ store, fetchText = safeFetchText, tz = () => null,
     if (!f) throw Object.assign(new Error("That calendar isn't subscribed."), { status: 404 });
     if (typeof patch.name === "string" && patch.name.trim()) f.name = patch.name.trim().slice(0, 60);
     if (typeof patch.enabled === "boolean") f.enabled = patch.enabled;
+    const privChanged = typeof patch.private === "boolean" && patch.private !== (f.private === true);
+    if (typeof patch.private === "boolean") f.private = patch.private;
     if (patch.color === null || /^#[0-9a-f]{6}$/i.test(patch.color || "")) f.color = patch.color;
     await save(feeds);
     if (!f.enabled) await removeEvents(id);
-    else if (typeof patch.enabled === "boolean") await syncOne(f).then(() => save(feeds));
+    else if (typeof patch.enabled === "boolean" || privChanged) await syncOne(f).then(() => save(feeds));
     return publicFeed(f);
   }
 
@@ -181,10 +194,10 @@ export function createFeeds({ store, fetchText = safeFetchText, tz = () => null,
     feed.lastSync = new Date(now()).toISOString();
     let text;
     try {
-      text = await fetchText(feed.url);
+      text = await fetchText(addr(feed));
       if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 2000))) throw new Error("That address didn't return a calendar (ICS) file.");
     } catch (e) {
-      feed.lastError = String(e.message || "Couldn't read the calendar.").replace(feed.url, "the address").slice(0, 200);
+      feed.lastError = String(e.message || "Couldn't read the calendar.").split(addr(feed)).join("the address").slice(0, 200);
       log.warn?.(`[calendar] ${feed.name}: ${feed.lastError}`);
       return { ok: false, error: feed.lastError };
     }
@@ -196,7 +209,7 @@ export function createFeeds({ store, fetchText = safeFetchText, tz = () => null,
       const id = `${prefix}${hash(ev.extId)}`;
       keep.add(id);
       const prev = await store.getItem("event", id);
-      const rec = cleanRecord("event", { ...ev, id, sub: feed.id, feed: feed.name, source: "external", createdAt: prev?.createdAt || at });
+      const rec = cleanRecord("event", { ...ev, id, sub: feed.id, feed: feed.name, source: "external", createdAt: prev?.createdAt || at, ...(feed.private ? { private: true } : {}) });
       if (!rec) continue;
       // unchanged events aren't rewritten (updatedAt aside)
       const same = prev && JSON.stringify({ ...prev, updatedAt: 0 }) === JSON.stringify({ ...rec, updatedAt: 0 });

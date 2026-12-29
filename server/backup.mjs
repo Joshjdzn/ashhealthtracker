@@ -27,7 +27,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { KIND_IDS as RECORD_KINDS } from "../js/hq/records.js";
 import { gzipSync, gunzipSync } from "node:zlib";
 
-export const DATA_META = ["goals", "prefs", "trainingPlan", "grooming", "productsSeeded", "achievementTiers", "achievementCatalog", "achievementLedger", "lastSync", "fieldsSeen", "schema", "notifySettings", "recipesSeeded", "hq"];
+export const DATA_META = ["goals", "prefs", "trainingPlan", "grooming", "productsSeeded", "achievementTiers", "achievementCatalog", "achievementLedger", "lastSync", "fieldsSeen", "schema", "notifySettings", "recipesSeeded", "hq", "mailstate"];
 // Every Ash HQ record kind is data too: tasks, events, journals, accounts… (js/hq/records.js)
 export const DATA_ITEMS = ["food", "meal", "reward", "recipe", "combo", "product", "book", ...RECORD_KINDS];
 export const EVERY_HOURS = [0, 1, 3, 6, 12, 24];

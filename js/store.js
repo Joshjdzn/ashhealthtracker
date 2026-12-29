@@ -31,7 +31,7 @@ async function call(method, path, body) {
     throw new Error("Signed out");
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Server said ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `Server said ${res.status}`), { status: res.status, data });
   return data;
 }
 
