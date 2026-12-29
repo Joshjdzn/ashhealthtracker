@@ -75,6 +75,9 @@ export function actionItems(ctx, { all = false } = {}) {
   }
   if (on.inbox !== false) {
     const sum = inboxSummary();
+    for (const d of (sum?.drafts || []).filter((x) => x.sendState === "uncertain")) {
+      add({ key: `unsent:${d.id}:${d.sendAt || ""}`, dept: "inbox", ico: "send", when: "now", weight: 9, title: `Check whether “${d.subject || "(no subject)"}” was sent`, sub: "Gmail didn't confirm it. Your draft is kept, and it won't be sent again unless you say so.", primary: { label: "Check", act: "mail-draft-open", data: { id: d.id } } });
+    }
     for (const t of sum?.needsReply || []) {
       const dl = t.deadlines?.find((x) => x.date);
       add({ key: `mail:${t.id}:${t.date || ""}`, dept: "inbox", ico: "reply", when: dl && dl.date <= addDays(k, 2) ? "now" : "soon", weight: dl ? 5 : 3, title: `Reply to ${t.from?.name || t.from?.email || "someone"}: ${t.subject}`, sub: dl ? `They mention ${dl.phrase} (${shortDate(dl.date)})` : "Asked you something; no answer from you since", primary: { label: "Open", href: `#/inbox?t=${encodeURIComponent(t.id)}` } });

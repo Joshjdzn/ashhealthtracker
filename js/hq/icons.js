@@ -80,6 +80,9 @@ const P = {
   spark: '<path d="M10 2.8l1.6 4.4 4.6 1.6-4.6 1.6L10 15l-1.6-4.6-4.6-1.6 4.6-1.6z"/>',
   help: '<circle cx="10" cy="10" r="7"/><path d="M8 8a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M10 13.6v.1"/>',
   clock: '<circle cx="10" cy="10" r="7"/><path d="M10 6.5V10l2.4 1.6"/>',
+  alert: '<path d="M10 3.2 17.4 16H2.6z"/><path d="M10 8v3.6M10 13.6v.1"/>',
+  key: '<circle cx="7" cy="12.5" r="3.5"/><path d="M9.5 10 16 3.5M13.5 6l2 2M11.8 7.7l1.6 1.6"/>',
+  pulse: '<path d="M2.5 10h3.2l2-4.5 3.2 9 2.1-4.5h4.5"/>',
 };
 
 /** An icon as inline SVG. */

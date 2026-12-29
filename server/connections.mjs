@@ -14,6 +14,7 @@
      transient  → back off: 2, 5, 15, 30, 60 minutes
      auth       → "Reconnect needed"; no more tries until you reconnect
      permission → that service stops until the permission is granted
+     setup      → something in Google Cloud needs turning on (an API); stops
      permanent  → back off and show the error
    A manual refresh runs at once (unless it's already running).
 
@@ -48,6 +49,7 @@ export function publicConnection(c, running = new Set()) {
     id: c.id, provider: c.provider, providerName: prov.name, synthetic: SYNTHETIC.has(c.provider),
     name: c.name, account: c.account, kind: c.kind || "personal", createdAt: c.createdAt,
     perms: c.perms || [], status: c.status || "ok", statusText: c.statusText || "",
+    identity: c.provider === "google" ? (c.subject ? "verified" : "address") : null, reconnectedAt: c.reconnectedAt || null,
     services: Object.fromEntries(prov.services.map((s) => {
       const v = c.services?.[s] || {};
       const allowed = (c.perms || []).includes(SERVICE_INFO[s].perm) || (s === "mail" && (c.perms || []).includes("mail.modify")) || (s === "calendar" && (c.perms || []).includes("cal.write"));
@@ -73,7 +75,14 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
 
   /* ── tokens ── */
   const tokensOf = (c) => (c?.tokens ? vault.open(c.tokens) : null);
-  const setTokens = (id, t) => update((list) => { const c = list.find((x) => x.id === id); if (c) c.tokens = vault.seal(t); });
+  /** A refreshed token. Its scope (when Google sends one) is what's granted now: a permission taken away at Google goes here too. */
+  const setTokens = (id, t) => update((list) => {
+    const c = list.find((x) => x.id === id);
+    if (!c) return;
+    const { scope, ...rest } = t;
+    c.tokens = vault.seal(rest);
+    if (scope && c.provider === "google") c.perms = permsFromScope(scope);
+  });
 
   const fakeFins = new Map();
   function fakeFinFor(c) {
@@ -116,22 +125,48 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
     if (!code) throw new ApiError("permanent", "Google didn't send a code back");
     const t = await google.exchange(String(code), p.verifier);
     const who = await google.userinfo(t.access_token);
-    const granted = permsFromScope(t.scope);
+    // Google's stable account id ("sub") identifies the account; an address can change, the id can't.
+    const sub = String(who?.sub || "");
+    const email = String(who?.email || "").toLowerCase();
+    if (!sub || !email) throw new ApiError("permanent", "Google didn't say which account signed in, so nothing was connected. Try again.");
+    // include_granted_scopes: the scope Google returns is everything this account has granted now,
+    // so it replaces what we had. A permission you took away is gone here too.
+    const granted = t.scope ? permsFromScope(t.scope) : p.perms;
     const tokens = { access: t.access_token, refresh: t.refresh_token || null, expiresAt: new Date(now() + (t.expires_in || 3600) * 1000).toISOString() };
-    return update(async (list) => {
-      let c = (p.connId && list.find((x) => x.id === p.connId)) || list.find((x) => x.provider === "google" && x.account === who.email);
+    const outcome = await update(async (list) => {
+      const google_ = list.filter((x) => x.provider === "google");
+      const same = (x) => (x.subject ? x.subject === sub : x.account === email); // older connections have no id yet: matched by address once
+      if (p.connId) {
+        const target = list.find((x) => x.id === p.connId);
+        if (!target || target.provider !== "google") return { refused: "This connection was removed. Start again from Connections." };
+        if (!same(target)) return { refused: `You signed in as ${email}, but this connection is ${target.account}. Nothing was changed. Choose ${target.account} on Google's screen, or use “Add another account” to connect ${email}.`, other: google_.some((x) => x !== target && same(x)) };
+      }
+      let c = (p.connId && list.find((x) => x.id === p.connId)) || google_.find(same);
       if (c) {
         const prev = tokensOf(c) || {};
         c.tokens = vault.seal({ ...tokens, refresh: tokens.refresh || prev.refresh || null });
-        c.perms = [...new Set([...(c.perms || []), ...granted])].sort();
+        c.subject = sub;
+        if (c.account !== email) c.account = email; // the address changed at Google; the account is the same
+        c.perms = [...new Set(granted)].sort();
         c.status = "ok"; c.statusText = "";
+        c.reconnectedAt = new Date(now()).toISOString();
       } else {
-        c = { id: newId(), provider: "google", account: who.email, name: who.email, kind: "personal", createdAt: new Date(now()).toISOString(), perms: granted, tokens: vault.seal(tokens), services: {}, status: "ok" };
+        c = { id: newId(), provider: "google", subject: sub, account: email, name: email, kind: "personal", createdAt: new Date(now()).toISOString(), perms: [...new Set(granted)].sort(), tokens: vault.seal(tokens), services: {}, status: "ok" };
         list.push(c);
       }
-      for (const s of PROVIDERS.google.services) { c.services[s] ||= {}; c.services[s].nextAt = new Date(now()).toISOString(); if (c.services[s].status === "permission" || c.services[s].status === "auth") c.services[s].status = "waiting"; }
-      return c;
+      for (const s of PROVIDERS.google.services) {
+        c.services[s] ||= {};
+        c.services[s].nextAt = new Date(now()).toISOString();
+        if (["permission", "auth", "setup"].includes(c.services[s].status)) c.services[s].status = "waiting";
+      }
+      return { conn: c };
     });
+    if (outcome.refused) {
+      // the grant Google just made for the wrong account isn't kept; revoke it unless another connection uses that account
+      if (!outcome.other) await google.revoke(t.refresh_token || t.access_token).catch(() => {});
+      throw new ApiError("permanent", outcome.refused, { reason: "wrong_account" });
+    }
+    return outcome.conn;
   }
   async function createSynthetic({ preset = "personal", name } = {}) {
     const id = newId();
@@ -237,9 +272,9 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
         const s = (x.services[service] ||= {});
         s.failures = (s.failures || 0) + 1;
         s.lastError = { at: new Date(now()).toISOString(), kind, message: String(e.message || e).slice(0, 300) };
-        s.status = kind === "auth" ? "auth" : kind === "permission" ? "permission" : kind === "rate" ? "rate" : "error";
+        s.status = kind === "auth" ? "auth" : kind === "permission" ? "permission" : kind === "setup" ? "setup" : kind === "rate" ? "rate" : "error";
         const wait = kind === "rate" ? Math.max((e.retryAfter || 0) * 1000, BACKOFF[Math.min(s.failures - 1, BACKOFF.length - 1)]) : BACKOFF[Math.min(s.failures - 1, BACKOFF.length - 1)];
-        s.nextAt = kind === "auth" || kind === "permission" ? null : new Date(now() + wait).toISOString();
+        s.nextAt = kind === "auth" || kind === "permission" || kind === "setup" ? null : new Date(now() + wait).toISOString();
         if (kind === "auth") { x.status = "auth"; x.statusText = "Reconnect needed"; }
       });
       log.error?.(`[sync] ${service} for ${id} failed (${kind}): ${String(e.message || e).slice(0, 200)}`);
@@ -253,7 +288,7 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
     for (const c of list) {
       for (const s of PROVIDERS[c.provider]?.services || []) {
         const v = c.services?.[s] || {};
-        if (v.nextAt === null && (v.status === "auth" || v.status === "permission")) continue;
+        if (v.nextAt === null && ["auth", "permission", "setup"].includes(v.status)) continue;
         if (!v.nextAt || Date.parse(v.nextAt) <= now()) runService(c.id, s).catch(() => {});
       }
     }

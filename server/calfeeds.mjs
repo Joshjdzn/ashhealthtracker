@@ -29,6 +29,7 @@ import { isIP } from "node:net";
 import { createHash, randomBytes } from "node:crypto";
 import { parseICS } from "../js/hq/ics.js";
 import { cleanRecord } from "../js/hq/records.js";
+import { googleUids, icsUid } from "../js/hq/gcalmap.js";
 
 export const MAX_FEEDS = 10;
 export const MAX_BYTES = 5_000_000;
@@ -120,7 +121,7 @@ export function safeFetchText(url, { redirects = 3, maxBytes = MAX_BYTES, timeou
 
 const hash = (s) => createHash("sha256").update(s).digest("hex").slice(0, 20);
 /** What the page may see of a subscription: never the address itself. */
-export const publicFeed = (f) => ({ id: f.id, name: f.name, private: f.private === true, host: f.host || (() => { try { return new URL(f.url).hostname; } catch { return ""; } })(), color: f.color || null, enabled: f.enabled !== false, addedAt: f.addedAt, lastSync: f.lastSync || null, lastOk: f.lastOk || null, lastError: f.lastError || null, count: f.count ?? null });
+export const publicFeed = (f) => ({ id: f.id, name: f.name, private: f.private === true, host: f.host || (() => { try { return new URL(f.url).hostname; } catch { return ""; } })(), color: f.color || null, enabled: f.enabled !== false, addedAt: f.addedAt, lastSync: f.lastSync || null, lastOk: f.lastOk || null, lastError: f.lastError || null, count: f.count ?? null, dupes: f.dupes || 0 });
 /** Event ids from a subscription start with this, which is how they're recognised as read-only. */
 export const feedPrefix = (id) => `ev_s${id}_`;
 export const isFeedEvent = (id) => /^ev_s[a-z0-9]{6}_/.test(String(id || ""));
@@ -205,7 +206,11 @@ export function createFeeds({ store, fetchText = safeFetchText, tz = () => null,
     const prefix = feedPrefix(feed.id);
     const keep = new Set();
     const at = new Date(now()).toISOString();
+    // the same calendar connected through Google already brings these: shown once, from the connection
+    const connected = googleUids(await store.listItems("event"));
+    let dupes = 0;
     for (const ev of events) {
+      if (connected.has(icsUid(ev))) { dupes += 1; continue; }
       const id = `${prefix}${hash(ev.extId)}`;
       keep.add(id);
       const prev = await store.getItem("event", id);
@@ -220,7 +225,8 @@ export function createFeeds({ store, fetchText = safeFetchText, tz = () => null,
     feed.lastOk = at;
     feed.lastError = null;
     feed.count = keep.size;
-    return { ok: true, count: keep.size, skipped, removed };
+    feed.dupes = dupes;
+    return { ok: true, count: keep.size, skipped, removed, dupes };
   }
 
   /** Refresh one (id) or every enabled subscription; with `stale`, only those not read in EVERY_HOURS. */

@@ -38,6 +38,22 @@ export function idHash(s) {
 /** The Ash HQ id of a Google event: one per connection, calendar and event. */
 export const gEventId = (connId, calId, eventId) => `ev_g${connId.slice(1, 7)}_${idHash(`${calId}|${eventId}`)}`;
 export const isGoogleEvent = (id) => /^ev_g[0-9a-f]{6}_/.test(String(id || ""));
+/**
+ * The UIDs a connected Google event is known by in an ICS feed of the same calendar: its iCalUID, and
+ * Google's own form "<event id>@google.com" (an occurrence's id carries a date suffix: the series' UID).
+ */
+export function googleUids(events) {
+  const out = new Set();
+  for (const e of events) {
+    if (!e.gcal) continue;
+    if (e.ical) out.add(String(e.ical).toLowerCase());
+    const id = String(e.gcal).split("|")[2];
+    if (id) out.add(`${id.replace(/_\d{8}(T\d{6}Z?)?$/, "")}@google.com`.toLowerCase());
+  }
+  return out;
+}
+/** The UID an imported (ICS) event came with, without the occurrence part. */
+export const icsUid = (ev) => String(ev?.extId || "").split("#")[0].toLowerCase();
 export const gcalRef = (rec) => { const [conn, cal, id] = String(rec?.gcal || "").split("|"); return conn && cal && id ? { conn, cal, id } : null; };
 
 /** EXDATE lines → dates in tz. */
@@ -65,9 +81,17 @@ export function fromGoogle(ev, { connId, calId, calName = "", tz } = {}) {
   let recur;
   let unsupported = false;
   if (rrule) {
-    recur = icsRule(rrule.replace(/^RRULE:/i, ""), s.date) || undefined;
+    // Google applies BYDAY in the event's own zone. Where that zone's date differs from yours (a 7am
+    // Tuesday event in Lisbon is Monday night in Los Angeles), the weekdays move by the same day.
+    const own = timed ? (ev.start.timeZone ? zoneParts(ev.start.dateTime, ev.start.timeZone).date : String(ev.start.dateTime).slice(0, 10)) : s.date;
+    const shift = timed && own && s.date ? Math.round((Date.parse(`${s.date}T12:00:00Z`) - Date.parse(`${own}T12:00:00Z`)) / 86400000) : 0;
+    recur = icsRule(rrule.replace(/^RRULE:/i, ""), own || s.date) || undefined;
     if (!recur) unsupported = true;
-    else { const skip = exdates(ev.recurrence, tz); if (skip.length) recur.skip = skip; }
+    else {
+      if (shift && recur.freq === "weekly") recur.days = [...new Set(recur.days.map((d) => (((d + shift) % 7) + 7) % 7))].sort();
+      else if (shift && recur.freq === "weekdays") { recur = { ...recur, freq: "weekly", days: [1, 2, 3, 4, 5].map((d) => (((d + shift) % 7) + 7) % 7).sort() }; }
+      const skip = exdates(ev.recurrence, tz); if (skip.length) recur.skip = skip;
+    }
   }
   const video = ev.hangoutLink || ev.conferenceData?.entryPoints?.find((x) => x.entryPointType === "video")?.uri;
   const notes = stripHtml(ev.description);
@@ -80,6 +104,7 @@ export function fromGoogle(ev, { connId, calId, calName = "", tz } = {}) {
     status: ev.status === "tentative" ? "tentative" : ev.status === "cancelled" ? "cancelled" : "confirmed",
     recur,
     gcal: `${connId}|${calId}|${ev.id}`.slice(0, 400), etag: ev.etag ? String(ev.etag).slice(0, 200) : undefined,
+    ical: ev.iCalUID ? String(ev.iCalUID).slice(0, 300) : undefined,
     feed: String(calName || "Google").slice(0, 60), source: "external",
     private: /^(private|confidential)$/.test(ev.visibility || "") || undefined,
     attendees: (ev.attendees || []).slice(0, 100).filter((a) => a.email).map((a) => ({ email: String(a.email).toLowerCase(), name: a.displayName || undefined, status: ["needsAction", "accepted", "declined", "tentative"].includes(a.responseStatus) ? a.responseStatus : undefined, optional: a.optional || undefined, self: a.self || undefined })),

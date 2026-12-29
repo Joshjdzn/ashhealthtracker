@@ -109,7 +109,7 @@ export function createGoogle({ clientId = "", clientSecret = "", redirectUri = "
       if (!t.refresh) throw new ApiError("auth", "This connection can't refresh its access: reconnect it");
       const n = await refresh(t.refresh);
       const next = { ...t, access: n.access_token, expiresAt: new Date(Date.now() + (n.expires_in || 3600) * 1000).toISOString(), ...(n.refresh_token ? { refresh: n.refresh_token } : {}) };
-      await saveTokens(next);
+      await saveTokens(n.scope ? { ...next, scope: n.scope } : next); // the scope says what's granted now
       return next.access;
     }
     async function call(url, { method = "GET", query, body, raw = false, headers = {} } = {}) {
@@ -132,6 +132,11 @@ export function createGoogle({ clientId = "", clientSecret = "", redirectUri = "
         const retryAfter = Number(r.headers.get?.("retry-after")) || 0;
         if (r.status === 401) throw new ApiError("auth", "Google stopped accepting this connection: reconnect it", { status: 401 });
         if (r.status === 429 || (r.status === 403 && /rateLimit|RESOURCE_EXHAUSTED/i.test(reason))) throw new ApiError("rate", "Google asked to slow down; trying again later", { status: r.status, retryAfter, reason });
+        // an API that isn't switched on in the Google Cloud project: a setup step, not a missing permission
+        if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used in project|is disabled/i.test(`${reason} ${msg} ${JSON.stringify(err?.error?.details || "")}`)) {
+          const api = /calendar/i.test(u.hostname + u.pathname) ? "Google Calendar API" : /gmail/i.test(u.hostname + u.pathname) ? "Gmail API" : "API";
+          throw new ApiError("setup", `The ${api} isn't turned on in your Google Cloud project. Turn it on in Google Cloud (APIs & Services → Library → ${api} → Enable), wait a minute, then press Sync now.`, { status: 403, reason: "accessNotConfigured" });
+        }
         if (r.status === 403 && /insufficient|PERMISSION_DENIED|forbidden/i.test(reason + msg)) throw new ApiError("permission", `This needs a permission the connection doesn't have (${msg})`, { status: 403, reason });
         if (r.status >= 500) throw new ApiError("transient", `Google had a problem (${r.status})`, { status: r.status });
         throw new ApiError("permanent", msg, { status: r.status, reason });

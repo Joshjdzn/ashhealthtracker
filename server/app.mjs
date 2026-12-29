@@ -1044,6 +1044,7 @@ export async function createApp({
   server.on("close", () => { backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
   server.backups = backups;
   server.notifier = notifier;
+  server.conns = conns; // tests reach the stand-in accounts through this
   server.checkNotifications = checkNotifications;
   return server;
 }

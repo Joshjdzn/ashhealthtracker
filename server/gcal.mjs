@@ -17,9 +17,9 @@
    overwritten and the page is told (409). Invitations go out only when you
    chose "send invitations" in the preview. */
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { cleanRecord } from "../js/hq/records.js";
-import { fromGoogle, toGoogle, gEventId, gcalRef, zoneParts } from "../js/hq/gcalmap.js";
+import { fromGoogle, toGoogle, gEventId, gcalRef, zoneParts, googleUids, icsUid } from "../js/hq/gcalmap.js";
 import { ApiError } from "./google.mjs";
 
 const WINDOW_DAYS = 90;
@@ -43,8 +43,11 @@ export function createGcal({ store, tz = async () => null }) {
 
   async function sync({ conn, call, cp, save, endpoints, options = {}, now = () => Date.now() }) {
     const base = endpoints.calendar;
-    const zone = (await tz()) || undefined;
     const list = (await call(`${base}/users/me/calendarList`)).items || [];
+    // times are placed in your time zone; until the page has told the server yours, the primary calendar's
+    // (the server itself runs in UTC, which would put every event at the wrong hour)
+    const zone = (await tz()) || list.find((c) => c.primary)?.timeZone || undefined;
+    if (cp.zone !== (zone || null)) { cp.tokens = {}; cp.zone = zone || null; } // your zone changed: re-read so every time moves with it
     cp.cals = list.slice(0, 50).map((c) => ({ id: c.id, name: c.summaryOverride || c.summary || c.id, color: c.backgroundColor || null, role: c.accessRole, primary: !!c.primary }));
     cp.tokens ||= {};
     const off = options.cals || {}; // calId → false: not synced
@@ -113,22 +116,38 @@ export function createGcal({ store, tz = async () => null }) {
       if (full) for (const e of (await store.listItems("event")).filter(mine)) if (!seen.has(e.id)) { await store.deleteItem("event", e.id); changed += 1; }
       await save(cp);
     }
+    // a subscription (ICS) to the same calendar: its copies of these events go; the feed keeps skipping them
+    const now_ = await store.listItems("event");
+    const uids = googleUids(now_);
+    for (const e of now_) if (e.sub && e.extId && uids.has(icsUid(e))) { await store.deleteItem("event", e.id); changed += 1; }
     return { fetched, changed, phase: Object.keys(cp.tokens).length ? "incremental" : "initial" };
   }
 
   /* ── writes ── */
-  async function insert({ call, endpoints }, conn, calId, rec, { sendUpdates = "none", meet = false } = {}) {
-    const zone = (await tz()) || "UTC";
+  const zoneOf = async (conn) => (await tz()) || conn?.services?.calendar?.cp?.zone || "UTC";
+  /**
+   * Create an event. With a request key the event gets an id derived from it (Google accepts ids made of
+   * 0-9 and a-v), so pressing Create twice, or retrying after a dropped connection, can't make two:
+   * Google answers 409 for the second and the first is used.
+   */
+  async function insert({ call, endpoints }, conn, calId, rec, { sendUpdates = "none", meet = false, key = "" } = {}) {
+    const zone = await zoneOf(conn);
     const body = toGoogle(rec, zone);
-    if (meet) body.conferenceData = { createRequest: { requestId: randomBytes(8).toString("hex"), conferenceSolutionKey: { type: "hangoutsMeet" } } };
-    const ev = await call(`${endpoints.calendar}/calendars/${enc(calId)}/events`, { method: "POST", query: { sendUpdates, ...(meet ? { conferenceDataVersion: 1 } : {}) }, body });
+    if (key) body.id = `ash${createHash("sha256").update(`${conn.id}|${calId}|${key}`).digest("hex").slice(0, 26)}`;
+    if (meet) body.conferenceData = { createRequest: { requestId: key ? body.id : randomBytes(8).toString("hex"), conferenceSolutionKey: { type: "hangoutsMeet" } } };
+    let ev;
+    try { ev = await call(`${endpoints.calendar}/calendars/${enc(calId)}/events`, { method: "POST", query: { sendUpdates, ...(meet ? { conferenceDataVersion: 1 } : {}) }, body }); }
+    catch (e) {
+      if (!(e.status === 409 && body.id)) throw e;
+      ev = await call(`${endpoints.calendar}/calendars/${enc(calId)}/events/${enc(body.id)}`); // already made by the first press
+    }
     const cal = (conn.services?.calendar?.cp?.cals || []).find((c) => c.id === calId);
     return putEvent(gEventId(conn.id, calId, ev.id), { ...fromGoogle(ev, { connId: conn.id, calId, calName: cal?.name || "Google", tz: zone }), ...(rec.fromMail ? { fromMail: rec.fromMail } : {}) });
   }
   async function update({ call, endpoints }, conn, prev, next, { sendUpdates = "none" } = {}) {
     const ref = gcalRef(prev);
     if (!ref) throw new ApiError("permanent", "That event isn't linked to Google");
-    const zone = (await tz()) || "UTC";
+    const zone = await zoneOf(conn);
     const body = toGoogle(next, zone);
     if (!next.attendees?.length && prev.attendees?.length) body.attendees = [];
     let ev;
@@ -158,8 +177,46 @@ export function createGcal({ store, tz = async () => null }) {
     const attendees = (ev.attendees || []).map((a) => (a.self || String(a.email).toLowerCase() === conn.account ? { ...a, responseStatus: response } : a));
     if (!attendees.some((a) => a.responseStatus === response && (a.self || String(a.email).toLowerCase() === conn.account))) throw new ApiError("permanent", "You aren't on this event's guest list");
     const next = await call(url, { method: "PATCH", query: { sendUpdates: "all" }, body: { attendees } });
-    const zone = (await tz()) || "UTC";
+    const zone = await zoneOf(conn);
     return putEvent(prev.id, { ...fromGoogle(next, { connId: conn.id, calId: ref.cal, calName: prev.feed, tz: zone }), ...(prev.of ? { of: prev.of, ofDate: prev.ofDate } : {}) });
   }
-  return { sync, insert, update, remove, respond };
+  /** One date of a repeating event, as Google has it (an "instance"), found by its original date. */
+  async function instanceOn({ call, endpoints }, conn, series, date) {
+    const ref = gcalRef(series);
+    if (!ref) throw new ApiError("permanent", "That event isn't linked to Google");
+    const zone = await zoneOf(conn);
+    const day = Date.parse(`${date}T12:00:00Z`);
+    const r = await call(`${endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(ref.id)}/instances`, { query: { timeMin: new Date(day - 2 * 86400000).toISOString(), timeMax: new Date(day + 2 * 86400000).toISOString(), maxResults: 20 } });
+    const hit = (r.items || []).find((x) => origDate(x, zone) === date || (x.start?.date || (x.start?.dateTime && zoneParts(x.start.dateTime, zone).date)) === date);
+    if (!hit) throw new ApiError("permanent", "Google has no occurrence of this event on that date. Sync, then try again.", { status: 404 });
+    return { ref, inst: hit, zone };
+  }
+  /**
+   * Change one date of a repeating Google event (its time, title, place…), leaving the rest of the
+   * series alone. Google keeps it as an exception; here it becomes its own event linked to the series.
+   */
+  async function updateOccurrence(api, conn, series, date, next, { sendUpdates = "none" } = {}) {
+    const { ref, inst, zone } = await instanceOn(api, conn, series, date);
+    const body = toGoogle({ ...next, recur: undefined }, zone);
+    delete body.recurrence;
+    if (!next.attendees?.length && series.attendees?.length && next.attendees) body.attendees = [];
+    const ev = await api.call(`${api.endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(inst.id)}`, { method: "PATCH", query: { sendUpdates }, body, headers: inst.etag ? { "if-match": inst.etag } : {} });
+    const cal = (conn.services?.calendar?.cp?.cals || []).find((c) => c.id === ref.cal);
+    const rec = await putEvent(gEventId(conn.id, ref.cal, ev.id), { ...fromGoogle(ev, { connId: conn.id, calId: ref.cal, calName: cal?.name || series.feed, tz: zone }), of: series.id, ofDate: date });
+    const s = await store.getItem("event", series.id);
+    if (s?.recur) await putEvent(series.id, { ...s, recur: { ...s.recur, skip: [...new Set([...(s.recur.skip || []), date])].sort() } });
+    return rec;
+  }
+  /** Skip one date of a repeating Google event: that occurrence is cancelled at Google; the series stays as it is. */
+  async function skipOccurrence(api, conn, series, date, { sendUpdates = "none" } = {}) {
+    const { ref, inst } = await instanceOn(api, conn, series, date);
+    try { await api.call(`${api.endpoints.calendar}/calendars/${enc(ref.cal)}/events/${enc(inst.id)}`, { method: "DELETE", query: { sendUpdates } }); }
+    catch (e) { if (e.status !== 404 && e.status !== 410) throw e; }
+    const s = await store.getItem("event", series.id);
+    const out = s?.recur ? await putEvent(series.id, { ...s, recur: { ...s.recur, skip: [...new Set([...(s.recur.skip || []), date])].sort() } }) : s;
+    const exc = gEventId(conn.id, ref.cal, inst.id);
+    if (await store.getItem("event", exc)) await store.deleteItem("event", exc);
+    return out;
+  }
+  return { sync, insert, update, remove, respond, updateOccurrence, skipOccurrence };
 }

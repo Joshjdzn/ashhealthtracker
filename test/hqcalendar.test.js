@@ -36,7 +36,11 @@ test("a calendar sync brings Google events in as ordinary events, with repeats, 
   const evs = await events();
   assert.equal(evs.length, 7, "six personal events (one an invitation) and the family dinner");
   const yoga = evs.find((e) => e.title === "Yoga");
-  assert.deepEqual(yoga.recur, { freq: "weekly", interval: 1, days: [2, 4] });
+  // Tuesdays and Thursdays where Google applies them (the event's own zone: the stand-in writes UTC instants);
+  // in Los Angeles that can be the evening before, and the weekdays move with it
+  const gp2 = new Date(Date.now()); gp2.setDate(gp2.getDate() + 1); gp2.setHours(7, 0, 0, 0);
+  const shift = Math.round((Date.parse(`${yoga.start}T12:00:00Z`) - Date.parse(`${gp2.toISOString().slice(0, 10)}T12:00:00Z`)) / 86400000);
+  assert.deepEqual(yoga.recur, { freq: "weekly", interval: 1, days: [2, 4].map((d) => (d + shift + 7) % 7).sort() });
   assert.equal(evs.find((e) => e.title === "Therapy").private, true, "private at Google, private here");
   const coffee = evs.find((e) => e.title === "Coffee with Priya");
   assert.equal(coffee.attendees.length, 2);

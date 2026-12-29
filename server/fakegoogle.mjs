@@ -94,7 +94,7 @@ function hashCode(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.cha
 function presetCalendars(preset, now, me) {
   const day = (n, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + n); d.setHours(h, m, 0, 0); return d.toISOString(); };
   const date = (n) => { const d = new Date(now); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
-  const ev = (id, o) => ({ id, status: "confirmed", etag: `"e-${id}-1"`, updated: new Date(now).toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=${id}`, ...o });
+  const ev = (id, o) => ({ id, iCalUID: `${id}@google.com`, status: "confirmed", etag: `"e-${id}-1"`, updated: new Date(now).toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=${id}`, ...o });
   const cals = [{ id: me, summary: preset === "business" ? "Studio" : "Personal", primary: true, accessRole: "owner", backgroundColor: "#7986cb", timeZone: "America/Los_Angeles" }];
   const events = {
     [me]: preset === "business" ? [
@@ -128,6 +128,23 @@ function wallToInstant(dateTime, tz) {
 }
 const normTimes = (e) => { for (const k of ["start", "end"]) if (e[k]?.dateTime) e[k] = { ...e[k], dateTime: wallToInstant(e[k].dateTime, e[k].timeZone) }; return e; };
 
+/** A series' occurrences between two instants (FREQ=DAILY, or WEEKLY with BYDAY): enough for the stand-in. */
+function expand(e, t0, t1) {
+  const rule = (e.recurrence || []).find((x) => /^RRULE:/.test(x));
+  if (!rule || !e.start?.dateTime) return [];
+  const byday = (rule.match(/BYDAY=([A-Z,]+)/) || [])[1]?.split(",");
+  const daily = /FREQ=DAILY/.test(rule);
+  const s0 = Date.parse(e.start.dateTime), len = Date.parse(e.end.dateTime) - s0;
+  const out = [];
+  for (let t = s0; t <= t1 && out.length < 400; t += 86400000) {
+    const wd = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"][new Date(t).getUTCDay()];
+    if (t < t0 || (!daily && byday && !byday.includes(wd)) || (!daily && !byday && t !== s0 && (t - s0) % (7 * 86400000))) continue;
+    const st = new Date(t).toISOString().replace(/\.\d{3}Z$/, "Z");
+    out.push({ id: `${e.id}_${st.replace(/[-:]/g, "")}`, recurringEventId: e.id, originalStartTime: { dateTime: st }, start: { dateTime: st }, end: { dateTime: new Date(t + len).toISOString().replace(/\.\d{3}Z$/, "Z") }, summary: e.summary, location: e.location, attendees: e.attendees, organizer: e.organizer, status: "confirmed", etag: `"i-${e.id}-${t}"`, htmlLink: e.htmlLink });
+  }
+  return out;
+}
+
 /* ── the fake API ────────────────────────────────────────────────────────── */
 
 export const FAKE_BASE = "https://fake-google.invalid";
@@ -155,6 +172,10 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
   const failures = [];
   const calls = [];
   const minHistory = { value: 0 }; // history older than this "expired" (404)
+  const sends = []; // every message actually sent (tests count these)
+  const matchFail = [];
+  const sendDelay = { ms: 0 };
+  const loseReply = { n: 0 };
 
   const json = (body, status = 200, headers = {}) => new Response(body == null ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
   const err = (status, message, reason = "") => json({ error: { code: status, message, errors: [{ reason }] } }, status);
@@ -164,26 +185,45 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
     const method = (init.method || "GET").toUpperCase();
     const path = url.pathname;
     calls.push(`${method} ${path}`);
+    const mi = matchFail.findIndex((x) => x.re.test(path));
+    if (mi >= 0) { const [m] = matchFail.splice(mi, 1); return err(m.status, "fail"); }
     const f = failures.shift();
     if (f) return f.status === 429 ? json({ error: { code: 429, message: "Rate Limit Exceeded", errors: [{ reason: "rateLimitExceeded" }] } }, 429, { "retry-after": "30" }) : err(f.status, f.message || "fail");
     const body = init.body ? (typeof init.body === "string" && init.body.startsWith("{") ? JSON.parse(init.body) : Object.fromEntries(new URLSearchParams(init.body))) : {};
     const auth = init.headers?.authorization || init.headers?.Authorization || "";
 
+    // tokens.accounts: { code → { sub, email, scope } } lets one stand-in sign in as several Google accounts
+    const acctOf = (code) => tokens.accounts?.[code] || null;
     if (path === "/token") {
       if (body.grant_type === "authorization_code") {
-        if (body.code !== (tokens.code || "good-code")) return json({ error: "invalid_grant" }, 400);
+        const a = acctOf(body.code);
+        if (!a && body.code !== (tokens.code || "good-code")) return json({ error: "invalid_grant" }, 400);
         if (tokens.verifierCheck && !tokens.verifierCheck(body.code_verifier)) return json({ error: "invalid_grant", error_description: "PKCE verifier mismatch" }, 400);
+        if (a) return json({ access_token: `at-${body.code}.1`, refresh_token: `rt-${body.code}`, expires_in: 3600, scope: a.scope, token_type: "Bearer" });
         return json({ access_token: "at-1", refresh_token: "rt-1", expires_in: 3600, scope: tokens.scope || "openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.readonly", token_type: "Bearer" });
       }
       if (body.grant_type === "refresh_token") {
+        const code = String(body.refresh_token || "").replace(/^rt-/, "");
+        const a = acctOf(code);
+        if (a) return a.revoked ? json({ error: "invalid_grant" }, 400) : json({ access_token: `at-${code}.${Date.now()}`, expires_in: 3600, ...(a.scope ? { scope: a.scope } : {}) });
         if (tokens.revoked || body.refresh_token !== "rt-1" && body.refresh_token !== "synthetic") return json({ error: "invalid_grant" }, 400);
-        return json({ access_token: `at-${Date.now()}`, expires_in: 3600 });
+        return json({ access_token: `at-${Date.now()}`, expires_in: 3600, ...(tokens.refreshScope ? { scope: tokens.refreshScope } : {}) });
       }
       return json({ error: "unsupported_grant_type" }, 400);
     }
-    if (path === "/revoke") { tokens.revoked = true; return new Response(null, { status: 200 }); }
+    if (path === "/revoke") {
+      const code = String(url.searchParams.get("token") || "").replace(/^(rt|at)-/, "").split(".")[0];
+      if (acctOf(code)) acctOf(code).revoked = true; else tokens.revoked = true;
+      (tokens.revokedTokens ||= []).push(url.searchParams.get("token"));
+      return new Response(null, { status: 200 });
+    }
     if (!/^Bearer \S+/.test(auth)) return err(401, "Login Required", "required");
-    if (path === "/userinfo") return json({ sub: "fake-sub", email: me, email_verified: true, name: preset === "business" ? "Studio (synthetic)" : "You (synthetic)" });
+    if (path === "/userinfo") {
+      const a = acctOf(auth.replace(/^Bearer at-/, "").split(".")[0]);
+      if (a) return json({ sub: a.sub, email: a.email, email_verified: true, name: a.name || a.email });
+      return json({ sub: tokens.sub || "fake-sub", email: me, email_verified: true, name: preset === "business" ? "Studio (synthetic)" : "You (synthetic)" });
+    }
+    if (tokens.disabledApis?.some((x) => path.includes(x))) return json({ error: { code: 403, message: `${path.includes("gmail") ? "Gmail" : "Google Calendar"} API has not been used in project 123456 before or it is disabled.`, status: "PERMISSION_DENIED", errors: [{ reason: "accessNotConfigured" }] } }, 403);
 
     // ── Gmail ──
     const g = path.match(/^\/gmail\/v1\/users\/me\/(.+)$/);
@@ -199,6 +239,11 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         const q = url.searchParams.get("q") || "";
         const nd = q.match(/newer_than:(\d+)d/);
         if (nd) list = list.filter((m) => Number(m.internalDate) >= now - Number(nd[1]) * 86400000);
+        const rid = q.match(/rfc822msgid:(\S+)/);
+        if (rid) list = list.filter((m) => (m.payload.headers.find((h) => h.name === "Message-ID")?.value || "").replace(/[<>]/g, "") === rid[1]);
+        if (/\bin:sent\b/.test(q)) list = list.filter((m) => m.labelIds.includes("SENT"));
+        const af = q.match(/after:(\d+)/);
+        if (af) list = list.filter((m) => Number(m.internalDate) >= Number(af[1]) * 1000);
         const max = Math.min(500, Number(url.searchParams.get("maxResults")) || 100);
         const start = Number(url.searchParams.get("pageToken") || 0);
         const page = list.slice(start, start + max);
@@ -211,6 +256,7 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         if (!mm[3] && method === "GET") {
           const fmt = url.searchParams.get("format") || "full";
           if (fmt === "minimal") return json({ id: m.id, threadId: m.threadId, labelIds: m.labelIds, historyId: m.historyId, internalDate: m.internalDate });
+          if (fmt === "metadata") return json({ id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: m.internalDate, payload: { headers: m.payload.headers } });
           return json(structuredClone(m));
         }
         if (mm[3] === "modify" && method === "POST") {
@@ -236,6 +282,7 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         return json({ size: 64, data: Buffer.from(`Synthetic attachment ${am[2]} (made-up content for testing).`).toString("base64url") });
       }
       if (rest === "messages/send" && method === "POST") {
+        if (sendDelay.ms) await new Promise((res) => setTimeout(res, sendDelay.ms));
         const raw = Buffer.from(body.raw || "", "base64url").toString("utf8");
         const subject = raw.match(/^Subject: (.*)$/mi)?.[1] || "(no subject)";
         const to = raw.match(/^To: (.*)$/mi)?.[1] || "";
@@ -243,7 +290,12 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         if (/^Content-Transfer-Encoding: base64/mi.test(raw)) text = Buffer.from(text.replace(/\s+/g, ""), "base64").toString("utf8");
         const m = buildMessage([0, new Date().getHours(), meAddr, subject, text, { labels: ["SENT"], to, thread: body.threadId, html: false }], msgs.size + 100, Date.now(), meAddr);
         m.id = `sent${++evSeq}`;
+        const given = raw.match(/^Message-ID: (<[^>\r\n]+>)/mi)?.[1];
+        if (given) m.payload.headers = m.payload.headers.map((h) => (h.name === "Message-ID" ? { ...h, value: given } : h));
+        m.payload.headers = m.payload.headers.map((h) => (h.name === "Subject" ? { ...h, value: subject } : h.name === "To" ? { ...h, value: to } : h));
         add(m);
+        sends.push(m.id);
+        if (loseReply.n > 0) { loseReply.n -= 1; throw new TypeError("fetch failed: the connection was reset"); } // it went, but the answer never arrived
         return json({ id: m.id, threadId: m.threadId, labelIds: m.labelIds });
       }
       if (rest === "history" && method === "GET") {
@@ -269,6 +321,15 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         for (const { id } of body.items || []) out[id] = shared[id] ? { busy: shared[id].filter((b) => b.end >= body.timeMin && b.start <= body.timeMax) } : !events[id] ? { errors: [{ domain: "global", reason: "notFound" }], busy: [] } : { busy: (events[id] || []).filter((e) => e.status !== "cancelled" && e.start.dateTime && e.end.dateTime >= body.timeMin && e.start.dateTime <= body.timeMax && e.transparency !== "transparent").map((e) => ({ start: e.start.dateTime, end: e.end.dateTime })) };
         return json({ calendars: out });
       }
+      const ci = rest.match(/^calendars\/([^/]+)\/events\/([^/]+)\/instances$/);
+      if (ci && method === "GET") {
+        const list = events[decodeURIComponent(ci[1])];
+        const e = list?.find((x) => x.id === decodeURIComponent(ci[2]));
+        if (!e) return err(404, "Not Found", "notFound");
+        const t0 = Date.parse(url.searchParams.get("timeMin") || 0), t1 = Date.parse(url.searchParams.get("timeMax") || "2100-01-01");
+        const items = expand(e, t0, t1).map((i) => list.find((x) => x.id === i.id) || i).filter((i) => i.status !== "cancelled");
+        return json({ items });
+      }
       const ce = rest.match(/^calendars\/([^/]+)\/events(\/([^/]+))?$/);
       if (ce) {
         const calId = decodeURIComponent(ce[1]);
@@ -285,7 +346,10 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
           return json({ items: list.map((e) => structuredClone(e)), nextSyncToken: `st-${evSeq}` });
         }
         if (!ce[3] && method === "POST") {
-          const e = { ...normTimes(body), id: `new${++evSeq}`, status: body.status || "confirmed", etag: `"e-${evSeq}"`, updated: new Date().toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=new${evSeq}` };
+          if (body.id && !/^[a-v0-9]{5,1024}$/.test(body.id)) return err(400, "Invalid resource id value.", "invalid");
+          if (body.id && list.some((x) => x.id === body.id)) return err(409, "The requested identifier already exists.", "duplicate");
+          ++evSeq;
+          const e = { ...normTimes(body), id: body.id || `new${evSeq}`, status: body.status || "confirmed", etag: `"e-${evSeq}"`, updated: new Date().toISOString(), organizer: { email: me, self: true }, htmlLink: `https://calendar.example/event?eid=new${evSeq}` };
           if (body.conferenceData?.createRequest && url.searchParams.get("conferenceDataVersion") === "1") { e.hangoutLink = `https://meet.example/${evSeq}-syn-thetic`; delete e.conferenceData; }
           sentInvites.push(...(url.searchParams.get("sendUpdates") === "all" ? (body.attendees || []).map((a) => a.email) : []));
           if (e.attendees) e.attendees = e.attendees.map((a) => ({ ...a, responseStatus: a.self || a.email === me ? "accepted" : "needsAction" }));
@@ -293,7 +357,13 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
           evLog.push({ seq: evSeq, calId, event: structuredClone(e) });
           return json(e);
         }
-        const e = list.find((x) => x.id === decodeURIComponent(ce[3] || ""));
+        let e = list.find((x) => x.id === decodeURIComponent(ce[3] || ""));
+        if (!e) { // an occurrence of a series that has no exception yet: make one, as Google does on a change
+          const sid = decodeURIComponent(ce[3] || "").replace(/_\d{8}(T\d{6}Z)?$/, "");
+          const series = list.find((x) => x.id === sid && x.recurrence);
+          const inst = series && expand(series, 0, Date.parse("2100-01-01")).find((i) => i.id === decodeURIComponent(ce[3]));
+          if (inst && (method === "PATCH" || method === "DELETE" || method === "GET")) { e = inst; list.push(e); }
+        }
         if (!e) return err(404, "Not Found", "notFound");
         if (method === "PATCH") {
           const ifMatch = init.headers?.["if-match"] || init.headers?.["If-Match"];
@@ -305,7 +375,7 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
         if (method === "DELETE") {
           e.status = "cancelled";
           evLog.push({ seq: ++evSeq, calId, event: structuredClone(e) });
-          list.splice(list.indexOf(e), 1);
+          if (!e.recurringEventId) list.splice(list.indexOf(e), 1); // a cancelled occurrence stays, like Google's exceptions
           return new Response(null, { status: 204 });
         }
         if (method === "GET") return json(e);
@@ -321,9 +391,17 @@ export function createFakeGoogle({ preset = "personal", email, now = Date.now(),
     calls,
     sentInvites,
     failNext(status, n = 1, message) { for (let i = 0; i < n; i++) failures.push({ status, message }); },
-    expireHistory() { minHistory.value = history + 1; },
+    expireHistory() { minHistory.value = history; }, // what came before now is too old; a checkpoint taken from now on is fine
+    /** Fail the next request whose path matches (e.g. halfway through a recovery). */
+    failNextMatching(re, status = 503) { matchFail.push({ re, status }); },
+    sends,
+    slowSends(ms) { sendDelay.ms = ms; },
+    /** The next send goes through but its answer is lost (a dropped connection). */
+    loseNextSendReply(n = 1) { loseReply.n = n; },
     /** A new message arrives (tests, and the synthetic account's "new mail" button). */
     deliver(spec) { const m = buildMessage(spec, msgs.size + 1, Date.now(), meAddr); m.id = `n${++evSeq}`; add(m); return m; },
+    /** Change a message's labels as another device would (recorded in history like Gmail does). */
+    relabel(id, labelIds) { const m = msgs.get(id); if (!m) return null; m.labelIds = [...labelIds]; m.historyId = String(++history); log.push({ id: history, type: "labelsChanged", msgId: m.id, threadId: m.threadId, labelIds: m.labelIds }); return m; },
     deleteMessage(id) { const m = msgs.get(id); if (!m) return; msgs.delete(id); history += 1; log.push({ id: history, type: "messagesDeleted", msgId: id, threadId: m.threadId }); },
     /** Change a calendar event as if from another device. */
     editEvent(calId, id, patch) { const e = events[calId]?.find((x) => x.id === id); if (!e) return null; Object.assign(e, patch, { etag: `"e-${id}-${++evSeq}"`, updated: new Date().toISOString() }); evLog.push({ seq: evSeq, calId, event: structuredClone(e) }); return e; },

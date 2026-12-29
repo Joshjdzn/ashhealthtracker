@@ -146,10 +146,29 @@ function listHtml(p) {
       <button type="button" class="btn sm" data-act="mail-bulk" data-v="read">Mark read</button>
       <button type="button" class="btn sm" data-act="mail-bulk" data-v="archive">Archive</button>
       <button type="button" class="linkbtn" data-act="mail-sel-none">Clear</button></div>` : ""}
+    ${unconfirmedHtml()}
+    ${p.box === "drafts" ? draftsHtml() : ""}
     ${c.error && !loading ? `<p class="ix-err">${esc(c.error)}</p>` : ""}
     ${loading && !c.threads.length ? `<div class="ix-skel" aria-busy="true">${"<i></i>".repeat(6)}</div>` : !c.threads.length ? `<div class="ix-none">${p.q ? `Nothing matches “${esc(p.q)}”.` : p.cat === "action" ? "Nothing needs a reply. Mail that asks you something, from a person, shows up here." : "Nothing here."}</div>` : `<ul class="ix-rows${loading ? " stale" : ""}">${c.threads.map((t, i) => rowHtml(t, i, p)).join("")}</ul>`}
     ${c.next ? `<button type="button" class="btn ix-more" data-act="mail-more">${c.loading ? "Loading…" : "Load more"}</button>` : ""}
   </section>`;
+}
+
+const SEND_BADGE = { uncertain: ["Not confirmed", "warn"], sending: ["Sending…", ""], failed: ["Not sent", "warn"] };
+/** Messages written in Ash HQ and not sent yet (Gmail's own drafts are listed below them). */
+function draftsHtml() {
+  const ds = c.summary?.drafts || [];
+  if (!ds.length) return "";
+  return `<div class="ix-sec">Written in Ash HQ</div><ul class="ix-drafts">${ds.map((d) => {
+    const b = SEND_BADGE[d.sendState];
+    return `<li><button type="button" class="ix-draft" data-act="mail-draft-open" data-id="${esc(d.id)}">${acctDot(d.acct)}<span class="ix-dt"><b>${esc(d.to || "No recipient yet")}</b><em>${esc(d.subject || "(no subject)")}</em></span>${b ? `<i class="ix-badge ${b[1]}">${b[0]}</i>` : `<time>${esc(when(d.updatedAt))}</time>`}</button></li>`;
+  }).join("")}</ul>`;
+}
+/** A send Gmail never confirmed: shown on every list until you decide. */
+function unconfirmedHtml() {
+  const u = (c.summary?.drafts || []).filter((d) => d.sendState === "uncertain");
+  if (!u.length) return "";
+  return `<button type="button" class="ix-unconf" data-act="mail-draft-open" data-id="${esc(u[0].id)}">${icon("alert")}<span><b>${u.length === 1 ? `“${esc(u[0].subject || "(no subject)")}” may not have been sent` : `${u.length} messages may not have been sent`}</b><em>Gmail didn't confirm it. Check before sending again.</em></span></button>`;
 }
 
 function srcdoc(m) {
@@ -387,12 +406,37 @@ R.acts["mail-reply"] = (el) => {
   return false;
 };
 const draftState = { timer: null, status: "", sending: false };
+R.acts["mail-draft-open"] = async (el) => {
+  try {
+    const all = (await H.api.mailDrafts()).drafts || [];
+    const d = all.find((x) => x.id === el.dataset.id);
+    if (!d) { H.toast("That draft isn't here any more"); c.sumAt = 0; loadSummary(true); return false; }
+    const { sendState, connected, ...draft } = d;
+    H.openPanel({ kind: "compose", wide: true, draft, uncertain: sendState === "uncertain", likely: d.send?.likely || null });
+  } catch (e) { H.toast(e.message); }
+  return false;
+};
 R.panels.compose = (ctx, p) => {
   const d = p.draft;
   const accts = c.summary?.accounts || [];
   const a = accts.find((x) => x.id === d.acct);
   const canSend = (a?.perms || []).includes("mail.send");
   const title = { reply: "Reply", replyAll: "Reply all", forward: "Forward" }[d.mode] || "New message";
+  if (p.uncertain) {
+    const at = d.send?.at ? new Date(d.send.at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "earlier";
+    return `<header class="ph"><div><div class="eyebrow">Not confirmed</div><h2>${esc(d.subject || "(no subject)")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+      <div class="cp-check cp-unconf">
+        <p class="cp-why">${icon("alert")}<span>You pressed Send ${esc(at)}, but Gmail's answer never arrived, so it may or may not have gone to <b>${esc(d.to || "the recipients")}</b>. Ash HQ won't send it again on its own.</span></p>
+        ${p.likely ? `<p class="hint">Found a sent message with the same subject to the same people (${esc(new Date(p.likely.at).toLocaleString([], { timeStyle: "short", dateStyle: "medium" }))}). If that's this one, mark it sent.</p>` : p.checked ? `<p class="hint">It isn't in your Sent mail yet. Gmail can take a minute to show it; check again, or send it again if you're sure it didn't go.</p>` : ""}
+        <div class="cp-acts">
+          <button type="button" class="btn" data-act="mail-send-check"${p.checking ? " disabled" : ""}>${icon("search")}<span>${p.checking ? "Checking…" : p.checked ? "Check again" : "Check Sent mail"}</span></button>
+          <button type="button" class="btn" data-act="mail-send-resolve" data-v="sent">${icon("check")}<span>It was sent</span></button>
+          <button type="button" class="btn ghost" data-act="mail-send-resolve" data-v="draft">Keep as a draft</button>
+          <button type="button" class="btn ${p.again ? "danger" : "ghost"}" data-act="mail-send-again"${draftState.sending ? " disabled" : ""}>${icon("send")}<span>${draftState.sending ? "Sending…" : p.again ? "Send again anyway" : "Send again"}</span></button>
+        </div>
+        ${p.again ? `<p class="hint small">Only if it isn't in Sent: sending again may give them two copies.</p>` : ""}
+      </div>`;
+  }
   if (p.confirm) {
     const to = parseAddressList(d.to), cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
     return `<header class="ph"><div><div class="eyebrow">Check before sending</div><h2>${esc(d.subject || "(no subject)")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
@@ -451,17 +495,52 @@ R.forms["mail-send"] = async (f) => {
   H.refreshPanel();
 };
 R.acts["mail-send-back"] = () => { const p = H.panel(); if (p) { p.confirm = false; H.refreshPanel(); } return false; };
-R.acts["mail-send-now"] = async () => {
+async function doSend(resend) {
   const p = H.panel(); if (!p || draftState.sending) return false;
   draftState.sending = true; H.refreshPanel();
   try {
-    await H.api.sendMail(p.draft.id);
+    const r = await H.api.sendMail(p.draft.id, resend);
     H.closePanel();
-    H.toast("Sent");
+    H.toast(r?.already ? "That message was already sent" : "Sent");
     c.key = null; c.openId = null; c.sumAt = 0;
     setTimeout(() => { loadSummary(true); loadList(params(H.ctx())); }, 800);
-  } catch (e) { H.toast(`Not sent: ${e.message}`); }
+  } catch (e) {
+    const st = e.data?.state;
+    if (st === "uncertain") { Object.assign(p, { uncertain: true, confirm: false, again: false, checked: false }); p.draft = { ...p.draft, send: { state: "uncertain", at: new Date().toISOString() } }; }
+    else if (st === "sending") H.toast("It's already being sent. Wait a moment, then look in the Inbox.");
+    else if (st === "sent") { H.closePanel(); H.toast("That message was already sent"); }
+    else H.toast(`Not sent: ${e.message}`);
+    c.sumAt = 0; loadSummary(true);
+  }
   draftState.sending = false; H.refreshPanel?.();
+  return false;
+}
+R.acts["mail-send-now"] = () => doSend(false);
+R.acts["mail-send-again"] = () => {
+  const p = H.panel(); if (!p) return false;
+  if (!p.again) { p.again = true; H.refreshPanel(); return false; } // a second press, after the warning
+  return doSend(true);
+};
+R.acts["mail-send-check"] = async () => {
+  const p = H.panel(); if (!p || p.checking) return false;
+  p.checking = true; H.refreshPanel();
+  try {
+    const r = await H.api.checkSent(p.draft.id);
+    if (r.state === "sent") { H.closePanel(); H.toast("Found it in Sent: it was delivered to Gmail"); c.sumAt = 0; loadSummary(true); return false; }
+    p.checked = true; p.likely = r.likely || null;
+  } catch (e) { H.toast(e.message); }
+  p.checking = false; H.refreshPanel();
+  return false;
+};
+R.acts["mail-send-resolve"] = async (el) => {
+  const p = H.panel(); if (!p) return false;
+  const sent = el.dataset.v === "sent";
+  try {
+    await H.api.resolveSend(p.draft.id, sent);
+    if (sent) { H.closePanel(); H.toast("Marked as sent"); }
+    else { p.uncertain = false; p.draft = { ...p.draft, send: null }; H.refreshPanel(); H.toast("Kept as a draft"); }
+    c.sumAt = 0; loadSummary(true);
+  } catch (e) { H.toast(e.message); }
   return false;
 };
 R.acts["mail-draft-delete"] = async () => {

@@ -19,13 +19,16 @@
                                               → Gmail, only with the Organise permission; trash needs confirm
      GET  /api/mail/attachment?msg&att        download (never shown inline)
      GET  /api/mail/drafts · PUT/DELETE /api/mail/drafts/:id   drafts, kept here until you send or delete
-     POST /api/mail/send                      { draft, confirm: true } — only with the Send permission
+     POST /api/mail/send                      { draft, confirm: true, resend } — only with the Send permission; once per draft
+     POST /api/mail/send/check                { draft } after an unconfirmed send: look for it in Sent (read-only)
+     POST /api/mail/send/resolve              { draft, sent } you say whether it went
      POST /api/mail/rules/test                { rule } how many threads it would match, with examples
      POST /api/mail/reclassify                apply changed rules to everything stored
 
      GET  /api/calendar/calendars             connected calendars: which sync, which can be changed
      POST /api/calendar/create                { conn, cal, event, sendUpdates: all|none, meet } create in Google
      POST /api/calendar/rsvp                  { id, response: accepted|tentative|declined }
+     POST /api/calendar/occurrence            { id, date, action: skip|edit, event, sendUpdates }: one date of a series
      POST /api/calendar/freebusy              { emails, from, to }: guests' busy times where shared, others unknown
      PUT/DELETE /api/items/event/ev_g…        (routed here) change or delete at Google first, ?notify=all
 
@@ -47,13 +50,50 @@ const ACTIONS = {
 export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJson, redirect, sessionOf, googleInfo, onCalendarPurge = async () => {} }) {
   const fail = (res, e) => {
     // an input problem (no status from a provider) is the request's fault: 400; a provider's 5xx is 502
-    const status = e instanceof ApiError ? (e.kind === "permission" ? 403 : e.kind === "auth" ? 401 : e.kind === "rate" ? 429 : e.kind === "permanent" && (!e.status || e.status < 500) ? 400 : 502) : (e.status || 500);
+    const status = e instanceof ApiError ? (e.kind === "permission" ? 403 : e.kind === "setup" ? 409 : e.kind === "auth" ? 401 : e.kind === "rate" ? 429 : e.kind === "permanent" && (!e.status || e.status < 500) ? 400 : 502) : (e.status || 500);
     return json(res, status === 401 ? 409 : status, { error: e.message || "Something went wrong", kind: e.kind || null });
   };
   const has = (c, perm) => (c?.perms || []).includes(perm) || (perm === "mail.read" && (c?.perms || []).includes("mail.modify"));
   const accountOfThread = async (tid) => conns.get(String(tid).split(":")[0]);
   const msgsOf = async (tid) => (await store.extList("mmsg", { tags: [`thr:${tid}`], limit: 500, order: "asc" })).rows.map((r) => r.data);
-  const purge = async (c) => { await mail.purgeAccount(c.id); await onCalendarPurge(c); };
+  const purge = async (c) => { await mail.purgeAccount(c.id); await store.extDeletePrefix("msent", `${c.id}:`); await onCalendarPurge(c); };
+
+  /* ── sending, once ── */
+  const creating = new Set(); // calendar request keys being added right now
+  const sending = new Map(); // draft id → the send in flight (a second request for the same draft is refused)
+  const SENDING_STALE = 2 * 60_000; // "sending" this long ago with no outcome (the server restarted mid-send): uncertain
+  const sendStateOf = (d) => {
+    const st = d?.send?.state || null;
+    if (st === "sending" && !sending.has(d.id) && Date.now() - Date.parse(d.send.at) > SENDING_STALE) return "uncertain";
+    return st;
+  };
+  const putDraftRow = (d) => store.extPut("mdraft", [{ id: d.id, sort: d.updatedAt || new Date().toISOString(), tags: [`acct:${d.acct}`, ...(d.send?.state ? [`send:${d.send.state}`] : [])], search: `${d.subject} ${d.to}`.toLowerCase(), data: d }]);
+  /** It went: keep a receipt (so a repeated request answers "already sent") and drop the draft. Receipts last 30 days. */
+  async function markSent(d, { gid, at, msgId }) {
+    await store.extPut("msent", [{ id: d.id, sort: at, tags: [`acct:${d.acct}`], search: "", data: { draft: d.id, acct: d.acct, gid, at, msgId, subject: d.subject, to: d.to } }]);
+    await store.extDelete("mdraft", [d.id]);
+    const old = await store.extIds("msent", { until: new Date(Date.now() - 30 * 86400000).toISOString() });
+    if (old.length) await store.extDelete("msent", old.map((x) => x.id));
+  }
+  /** Find an unconfirmed send in Gmail's Sent mail: by the Message-ID Ash HQ gave it, else by subject and recipients. */
+  async function findSent(c, d) {
+    const { call, endpoints } = conns.apiFor(c);
+    const base = `${endpoints.gmail}/users/me`;
+    if (d.send?.msgId) {
+      const r = await call(`${base}/messages`, { query: { q: `rfc822msgid:${d.send.msgId.replace(/[<>]/g, "")}`, includeSpamTrash: true, maxResults: 5 } });
+      if (r.messages?.length) return { exact: true, gid: r.messages[0].id };
+    }
+    const after = Math.floor((Date.parse(d.send?.at || 0) - 120_000) / 1000);
+    const r = await call(`${base}/messages`, { query: { q: `in:sent after:${after}`, maxResults: 25 } });
+    const want = parseAddressList(d.to).map((x) => x.email.toLowerCase());
+    for (const m of r.messages || []) {
+      const x = await call(`${base}/messages/${m.id}`, { query: { format: "metadata", metadataHeaders: ["Subject", "To"] } });
+      const h = Object.fromEntries((x.payload?.headers || []).map((y) => [y.name.toLowerCase(), y.value]));
+      const to = new Set(parseAddressList(h.to || "").map((y) => y.email.toLowerCase()));
+      if ((h.subject || "") === (d.subject || "") && want.every((e) => to.has(e))) return { exact: false, gid: m.id, at: new Date(Number(x.internalDate) || Date.now()).toISOString() };
+    }
+    return null;
+  }
   const purgeFinance = async (c) => {
     for (const t of await store.listItems("txn")) if (t.importId === `sf:${c.id}`) await store.deleteItem("txn", t.id);
     for (const a of await store.listItems("account")) if (String(a.extId || "").startsWith(`sf:${c.id}|`)) {
@@ -134,8 +174,35 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
         const rec = cleanRecord("event", { ...(b?.event || {}), id: "tmp" });
         if (!rec) return json(res, 400, { error: "An event needs a title and a date" });
         if (rec.fromMail && (await store.listItems("event")).some((e) => e.fromMail === rec.fromMail && e.start === rec.start)) return json(res, 409, { error: "That email is already on your calendar", duplicate: true });
-        const item = await gcal.insert(conns.apiFor(c), c, String(b.cal || c.account), rec, { sendUpdates: b?.sendUpdates === "all" ? "all" : "none", meet: b?.meet === true });
-        return json(res, 200, { ok: true, item });
+        const key = /^[\w-]{8,64}$/.test(b?.key || "") ? b.key : "";
+        if (key && creating.has(key)) return json(res, 409, { error: "That event is already being added.", duplicate: true });
+        if (key) creating.add(key);
+        try {
+          const item = await gcal.insert(conns.apiFor(c), c, String(b.cal || c.account), rec, { sendUpdates: b?.sendUpdates === "all" ? "all" : "none", meet: b?.meet === true, key });
+          return json(res, 200, { ok: true, item });
+        } finally { creating.delete(key); }
+      }
+      if (path === "/api/calendar/occurrence" && method === "POST") {
+        // one date of a repeating Google event: { id, date, action: "skip" | "edit", event, sendUpdates }
+        const b = await readJson(req);
+        const series = await store.getItem("event", String(b?.id || ""));
+        const ref = gcalRef(series);
+        if (!series?.recur || !ref) return json(res, 404, { error: "That isn't a repeating event from a connected Google calendar" });
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(b?.date || "")) return json(res, 400, { error: "Which date?" });
+        const c = await conns.get(ref.conn);
+        if (!c?.perms.includes("cal.write")) return json(res, 403, { error: "Changing events needs the “Change your calendar events” permission. Allow it from Connections.", kind: "permission" });
+        const sendUpdates = b?.sendUpdates === "all" ? "all" : "none";
+        if (b.action === "skip") return json(res, 200, { ok: true, item: await gcal.skipOccurrence(conns.apiFor(c), c, series, b.date, { sendUpdates }) });
+        if (b.action !== "edit") return json(res, 400, { error: "Skip or edit?" });
+        const next = cleanRecord("event", { ...series, ...(b.event || {}), id: "tmp", recur: undefined });
+        if (!next) return json(res, 400, { error: "An event needs a title and a date" });
+        try {
+          const item = await gcal.updateOccurrence(conns.apiFor(c), c, series, b.date, next, { sendUpdates });
+          return json(res, 200, { ok: true, item, series: await store.getItem("event", series.id) });
+        } catch (e) {
+          if (e.status === 412) return json(res, 409, { error: "That date changed in Google Calendar since it was last synced, so your change wasn't applied. Sync, then try again.", conflict: true });
+          throw e;
+        }
       }
       if (path === "/api/calendar/rsvp" && method === "POST") {
         const b = await readJson(req);
@@ -181,7 +248,8 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
           mail.list({ box: "all", cat: "awaiting", limit: 8 }),
         ]);
         const live = new Set(list.map((c) => c.id)); // only accounts still connected
-        return json(res, 200, { counts, accounts: list.map((c) => ({ id: c.id, name: c.name, account: c.account, kind: c.kind, synthetic: c.synthetic, perms: c.perms, status: c.services.mail })), needsReply: needs.threads.filter((t) => live.has(t.acct)), awaiting: waiting.threads.filter((t) => live.has(t.acct)) });
+        const drafts = (await store.extList("mdraft", { limit: 50 })).rows.map((r) => r.data).filter((d) => live.has(d.acct)).map((d) => ({ id: d.id, acct: d.acct, to: d.to, subject: d.subject, mode: d.mode, updatedAt: d.updatedAt, sendState: sendStateOf(d), sendAt: d.send?.at || null, likely: d.send?.likely || null }));
+        return json(res, 200, { drafts, counts, accounts: list.map((c) => ({ id: c.id, name: c.name, account: c.account, kind: c.kind, synthetic: c.synthetic, perms: c.perms, status: c.services.mail })), needsReply: needs.threads.filter((t) => live.has(t.acct)), awaiting: waiting.threads.filter((t) => live.has(t.acct)) });
       }
       const tm = path.match(/^\/api\/mail\/thread\/(c[0-9a-f]{8}:[\w-]{1,80})(\/(cats|handled|do))?$/);
       if (tm) {
@@ -237,7 +305,8 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
         return true;
       }
       if (path === "/api/mail/drafts" && method === "GET") {
-        return json(res, 200, { drafts: (await store.extList("mdraft", { limit: 100 })).rows.map((r) => r.data) });
+        const live = new Set((await conns.list()).map((c) => c.id));
+        return json(res, 200, { drafts: (await store.extList("mdraft", { limit: 100 })).rows.map((r) => ({ ...r.data, sendState: sendStateOf(r.data), connected: live.has(r.data.acct) })) });
       }
       const dm = path.match(/^\/api\/mail\/drafts\/(c[0-9a-f]{8}:d[\w-]{4,40})$/);
       if (dm) {
@@ -245,30 +314,92 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
           const b = await readJson(req);
           const acct = dm[1].split(":")[0];
           if (!(await conns.get(acct))) return json(res, 400, { error: "Pick an account to write from" });
+          const prev = (await store.extGet("mdraft", dm[1]))?.data;
+          if (sending.has(dm[1]) || sendStateOf(prev) === "sending") return json(res, 409, { error: "This message is being sent, so it can't be changed now.", state: "sending" });
+          if (await store.extGet("msent", dm[1])) return json(res, 409, { error: "This message was already sent.", state: "sent" });
           const str = (v, n) => (typeof v === "string" ? v.slice(0, n) : "");
           const d = { id: dm[1], acct, to: str(b?.to, 2000), cc: str(b?.cc, 2000), bcc: str(b?.bcc, 2000), subject: str(b?.subject, 500), text: str(b?.text, 100_000), thread: /^c[0-9a-f]{8}:[\w-]{1,80}$/.test(b?.thread || "") ? b.thread : null, mode: ["new", "reply", "replyAll", "forward"].includes(b?.mode) ? b.mode : "new", inReplyTo: str(b?.inReplyTo, 500), references: str(b?.references, 2000), updatedAt: new Date().toISOString() };
-          await store.extPut("mdraft", [{ id: d.id, sort: d.updatedAt, tags: [`acct:${acct}`], search: `${d.subject} ${d.to}`.toLowerCase(), data: d }]);
-          return json(res, 200, { ok: true, draft: d });
+          if (prev?.send) d.send = prev.send; // an unconfirmed send stays unconfirmed while you edit
+          await putDraftRow(d);
+          return json(res, 200, { ok: true, draft: { ...d, sendState: sendStateOf(d) } });
         }
-        if (method === "DELETE") { await store.extDelete("mdraft", [dm[1]]); return json(res, 200, { ok: true }); }
+        if (method === "DELETE") {
+          if (sending.has(dm[1])) return json(res, 409, { error: "This message is being sent right now.", state: "sending" });
+          await store.extDelete("mdraft", [dm[1]]); return json(res, 200, { ok: true });
+        }
       }
       if (path === "/api/mail/send" && method === "POST") {
+        // One message, sent at most once. The draft records "sending" before Gmail is asked; a clear
+        // refusal from Gmail puts it back ("failed", nothing was sent); no answer (network, Gmail's 5xx)
+        // leaves it "uncertain", and an uncertain draft is never sent again unless you say so.
         const b = await readJson(req);
-        const row = await store.extGet("mdraft", String(b?.draft || ""));
+        const id = String(b?.draft || "");
+        if (sending.has(id)) return json(res, 409, { error: "This message is already being sent.", state: "sending" });
+        const receipt = await store.extGet("msent", id);
+        if (receipt) return json(res, 200, { ok: true, already: true, id: receipt.data.gid || null, state: "sent" });
+        const row = await store.extGet("mdraft", id);
         if (!row) return json(res, 404, { error: "That draft isn't here any more" });
         if (b?.confirm !== true) return json(res, 400, { error: "Sending needs confirming" });
         const d = row.data;
+        const st = sendStateOf(d);
+        if (st === "sending") return json(res, 409, { error: "This message is already being sent.", state: "sending" });
+        if (st === "uncertain" && b?.resend !== true) return json(res, 409, { error: "Gmail didn't confirm whether this was sent. Check your Sent folder first; send again only if it isn't there.", state: "uncertain" });
         const c = await conns.get(d.acct);
         if (!c) return json(res, 400, { error: "That account isn't connected any more" });
         if (!has(c, "mail.send")) return json(res, 403, { error: "Sending needs the “Send email you write here” permission for this account. Grant it from Connections; your draft is kept.", kind: "permission" });
         const to = parseAddressList(d.to), cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
         for (const a of [...to, ...cc, ...bcc]) if (!validEmail(a.email)) return json(res, 400, { error: `“${a.email}” isn't an email address` });
-        const raw = buildRaw({ from: { name: "", email: c.account }, to, cc, bcc, subject: d.subject, text: d.text, inReplyTo: d.inReplyTo, references: d.references });
+        const attempt = randomBytes(9).toString("hex");
+        const msgId = `<ash.${attempt}@${String(c.account).split("@")[1] || "ash-hq.invalid"}>`; // lets "check" find it in Sent afterwards
+        const raw = buildRaw({ from: { name: "", email: c.account }, to, cc, bcc, subject: d.subject, text: d.text, inReplyTo: d.inReplyTo, references: d.references, messageId: msgId });
         const gthread = d.thread ? d.thread.split(":")[1] : undefined;
-        const sent = await gmail.send(conns.apiFor(c), { raw, threadId: gthread });
-        await store.extDelete("mdraft", [d.id]);
-        conns.runService(c.id, "mail", { manual: true }).catch(() => {});
-        return json(res, 200, { ok: true, id: sent?.id || null });
+        const at = new Date().toISOString();
+        const run = (async () => {
+          await putDraftRow({ ...d, send: { state: "sending", at, attempt, msgId } });
+          let sent;
+          try { sent = await gmail.send(conns.apiFor(c), { raw, threadId: gthread }); }
+          catch (e) {
+            // Gmail said no (permission, rate, a bad request): nothing went out. No answer: it might have.
+            const definite = e instanceof ApiError && (["permission", "auth", "rate", "setup"].includes(e.kind) || (e.kind === "permanent" && e.status > 0 && e.status < 500));
+            await putDraftRow({ ...d, send: definite ? { state: "failed", at, error: String(e.message).slice(0, 200) } : { state: "uncertain", at, attempt, msgId, error: String(e.message).slice(0, 200) } });
+            throw Object.assign(e, { sendState: definite ? "failed" : "uncertain" });
+          }
+          await markSent(d, { gid: sent?.id || null, at, msgId });
+          return sent;
+        })();
+        sending.set(id, run);
+        try {
+          const sent = await run;
+          conns.runService(c.id, "mail", { manual: true }).catch(() => {});
+          return json(res, 200, { ok: true, id: sent?.id || null, state: "sent" });
+        } catch (e) {
+          if (e.sendState === "uncertain") return json(res, 503, { error: "Gmail didn't confirm whether this was sent (the connection dropped or Gmail had a problem). Your draft is kept. Check your Sent folder before sending again.", state: "uncertain" });
+          return fail(res, e);
+        } finally { sending.delete(id); }
+      }
+      if (path === "/api/mail/send/check" && method === "POST") {
+        // after an unconfirmed send: look for it in Gmail's Sent mail (read-only)
+        const b = await readJson(req);
+        const row = await store.extGet("mdraft", String(b?.draft || ""));
+        if (!row) return json(res, 200, { state: (await store.extGet("msent", String(b?.draft || ""))) ? "sent" : "gone" });
+        const d = row.data;
+        if (sendStateOf(d) !== "uncertain") return json(res, 200, { state: sendStateOf(d) || "draft" });
+        const c = await conns.get(d.acct);
+        if (!c) return json(res, 200, { state: "uncertain", checked: false, why: "That account isn't connected any more" });
+        const found = await findSent(c, d);
+        if (found?.exact) { await markSent(d, { gid: found.gid, at: d.send.at, msgId: d.send.msgId }); return json(res, 200, { state: "sent", found: true }); }
+        if (found) { await putDraftRow({ ...d, send: { ...d.send, likely: { gid: found.gid, at: found.at } } }); return json(res, 200, { state: "uncertain", likely: found }); }
+        return json(res, 200, { state: "uncertain", found: false });
+      }
+      if (path === "/api/mail/send/resolve" && method === "POST") {
+        // you checked: it was sent (keep a receipt, drop the draft) or it wasn't (back to an ordinary draft)
+        const b = await readJson(req);
+        const row = await store.extGet("mdraft", String(b?.draft || ""));
+        if (!row) return json(res, 404, { error: "That draft isn't here any more" });
+        if (sending.has(row.id)) return json(res, 409, { error: "This message is being sent right now.", state: "sending" });
+        if (b?.sent === true) { await markSent(row.data, { gid: row.data.send?.likely?.gid || null, at: row.data.send?.at || new Date().toISOString(), msgId: row.data.send?.msgId || "" }); return json(res, 200, { ok: true, state: "sent" }); }
+        await putDraftRow({ ...row.data, send: null });
+        return json(res, 200, { ok: true, state: "draft" });
       }
       if (path === "/api/mail/rules/test" && method === "POST") {
         const b = await readJson(req);

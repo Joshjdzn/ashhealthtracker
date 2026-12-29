@@ -1994,6 +1994,26 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
 .cp-check dt { color: var(--t3); }
 .cp-check dd { margin: 0; overflow-wrap: anywhere; }
 .cp-prev { max-height: 260px; overflow: auto; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: var(--s2); white-space: pre-wrap; font: inherit; font-size: 13.5px; color: var(--t2); }
+/* drafts written here, and a send Gmail never confirmed */
+.ix-drafts { list-style: none; margin: 0 8px 6px; padding: 0; display: grid; gap: 2px; }
+.ix-draft { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.ix-draft:hover { background: var(--s2); }
+.ix-dt { min-width: 0; flex: 1; display: grid; }
+.ix-dt b, .ix-dt em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ix-dt b { font-size: 13.5px; font-weight: 600; }
+.ix-dt em { font-style: normal; font-size: 12.5px; color: var(--t3); }
+.ix-draft time { font-size: 12px; color: var(--t4); }
+.ix-badge { flex: none; padding: 2px 8px; border-radius: 999px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--t2); background: var(--s3, var(--s2)); }
+.ix-badge.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.ix-unconf { display: flex; align-items: flex-start; gap: 10px; margin: 6px 10px 8px; padding: 10px 12px; border: 0; border-radius: 12px; color: inherit; text-align: left; font: inherit; cursor: pointer; background: color-mix(in srgb, var(--warn) 8%, var(--s1)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 26%, transparent); }
+.ix-unconf svg { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--warn); }
+.ix-unconf span { display: grid; gap: 2px; }
+.ix-unconf b { font-size: 13.5px; font-weight: 600; }
+.ix-unconf em { font-style: normal; font-size: 12.5px; color: var(--t3); }
+.cp-why { display: flex; gap: 10px; margin: 0 0 12px; line-height: 1.5; }
+.cp-why svg { flex: none; width: 18px; height: 18px; margin-top: 2px; color: var(--warn); }
+.cp-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+@media (max-width: 640px) { .cp-acts .btn { flex: 1 1 calc(50% - 8px); justify-content: center; } }
 .mc-list { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 6px; }
 .mc-list label { display: flex; gap: 10px; padding: 9px 10px; border-radius: 10px; background: var(--s2); cursor: pointer; }
 .mc-list input { accent-color: var(--a-inbox); margin-top: 2px; }

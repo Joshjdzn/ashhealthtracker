@@ -12,7 +12,7 @@ import { R, H, list, byId, stamps } from "./registry.js";
 import { LAYOUTS } from "./forms.js";
 import { hqOf } from "./records.js";
 import { addDays, parseKey, fromMin, toMin, weekdayOf } from "./recur.js";
-import { eventsBetween, eventsOn } from "./time.js";
+import { eventsBetween, eventsOn, detachOccurrence } from "./time.js";
 import { gcalRef } from "./gcalmap.js";
 import { parseAddressList } from "./mail.js";
 import { dayAvailability, findSlots, busyByDay, isMeeting } from "./schedule.js";
@@ -59,7 +59,9 @@ LAYOUTS.event = (ctx) => {
 
 /* ── saving: Google first, and a preview whenever someone would be emailed ── */
 
-const strip = (raw) => { const { _cal, _att, _meet, _new, _detach, ...rest } = raw; return rest; };
+const strip = (raw) => { const { _cal, _att, _meet, _new, _detach, _gocc, ...rest } = raw; return rest; };
+// one key per form or preview: pressing Create twice, or "Try again" after a dropped connection, can't add two
+const reqKey = (p) => (p ? (p.reqKey ||= `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`) : "");
 const addrs = (txt) => parseAddressList(String(txt || "")).map((a) => ({ email: a.email.toLowerCase(), name: a.name || undefined })).filter((a) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a.email));
 const formEl = () => document.querySelector('#paneldlg form[data-form="record"]');
 function setBusy(form, on, label = "Saving to Google…") {
@@ -95,18 +97,18 @@ async function googleSave(rec, { notify = false, form = null, quiet = false } = 
     return false;
   } finally { setBusy(form, false); }
 }
-async function googleCreate({ rec, conn, cal, notify, meet }, form = null) {
+async function googleCreate({ rec, conn, cal, notify, meet, key }, form = null) {
   if (offline()) { H.toast("Adding to a Google calendar needs a connection. Nothing was sent."); return false; }
   setBusy(form, true, "Adding to Google…");
   try {
     const { id, ...event } = rec;
-    const r = await H.api.gcalCreate({ conn, cal, event, sendUpdates: notify ? "all" : "none", meet });
+    const r = await H.api.gcalCreate({ conn, cal, event, sendUpdates: notify ? "all" : "none", meet, key });
     applyItem(r.item);
     H.closePanel();
     H.toast(notify && guests(rec).length ? `Added to Google Calendar. ${plural(guests(rec).length, "invitation")} sent.` : "Added to Google Calendar");
     return true;
   } catch (e) {
-    H.toast(e.data?.duplicate ? "That email is already on your calendar, so it wasn't added twice." : failText(e));
+    H.toast(e.data?.duplicate ? (/being added/.test(e.message) ? "It's already being added." : "That email is already on your calendar, so it wasn't added twice.") : failText(e));
     return false;
   } finally { setBusy(form, false); }
 }
@@ -127,8 +129,34 @@ R.external.event = {
   remove: (rec) => { googleDelete(rec, false); },
 };
 
+/** Change one date of a repeating Google event; the rest of the series stays as it is. */
+async function googleOccurrence({ seriesId, date, rec, notify }, form = null) {
+  if (offline()) { H.toast("Changes to a Google calendar need a connection. Nothing was changed."); return false; }
+  setBusy(form, true);
+  try {
+    const { id, of, ofDate, gcal, etag, recur, ...event } = rec;
+    const r = await H.api.gcalOccurrence({ id: seriesId, date, action: "edit", event, sendUpdates: notify ? "all" : "none" });
+    applyItem(r.item);
+    if (r.series) applyItem(r.series);
+    H.toast(`Changed for ${shortDate(date)} only in Google Calendar${notify ? ", and guests were told" : ""}`);
+    return true;
+  } catch (e) { H.toast(e.data?.conflict ? e.message : failText(e)); return false; }
+  finally { setBusy(form, false); }
+}
 const prevHook = R.hooks.event;
 R.hooks.event = (raw, base, ctx) => {
+  if (raw._gocc) { // one date of a Google series (see gc-occ-edit)
+    const { id: seriesId, date } = raw._gocc;
+    const series = byId(H.state(), "event", seriesId);
+    const rec = { ...strip(raw), recur: undefined };
+    if (raw._att != null && series) {
+      const keep = new Map((series.attendees || []).map((a) => [a.email, a]));
+      rec.attendees = [...(series.attendees || []).filter((a) => a.self), ...addrs(raw._att).map((a) => keep.get(a.email) || a)];
+    }
+    if (guests(rec).length) { H.openPanel({ kind: "gcpreview", mode: "occ", rec, prev: series, seriesId, date, added: [], removed: [], notify: true, back: raw }); return false; }
+    googleOccurrence({ seriesId, date, rec, notify: false }, formEl()).then((ok) => { if (ok) H.closePanel(); });
+    return false;
+  }
   const target = raw._cal || "";
   const editingGoogle = !!base?.gcal;
   if (!target && !editingGoogle) return strip(prevHook ? prevHook(raw, base, ctx) || raw : raw);
@@ -140,8 +168,9 @@ R.hooks.event = (raw, base, ctx) => {
     const rec = { ...strip(raw), attendees: addrs(raw._att) };
     if (!rec.attendees.length) delete rec.attendees;
     const meet = raw._meet === true;
-    if (rec.attendees?.length || meet) { H.openPanel({ kind: "gcpreview", mode: "create", rec, conn, cal, meet, notify: true, back: raw }); return false; }
-    googleCreate({ rec, conn, cal, notify: false, meet }, form);
+    const key = reqKey(H.panel());
+    if (rec.attendees?.length || meet) { H.openPanel({ kind: "gcpreview", mode: "create", rec, conn, cal, meet, notify: true, back: raw, reqKey: key }); return false; }
+    googleCreate({ rec, conn, cal, notify: false, meet, key }, form);
     return false;
   }
   // an existing Google event
@@ -178,7 +207,7 @@ R.panels.gcpreview = (ctx, p) => {
   const sendLabel = p.mode === "create" ? `Email an invitation to ${g.length === 1 ? g[0].email : plural(g.length, "guest")}` : `Email ${g.length + (p.removed?.length || 0) === 1 ? "the guest" : "the guests"} about this change`;
   const anyone = g.length || p.removed?.length;
   return `<div class="qk gcp">
-    <header><div><div class="eyebrow">${p.mode === "create" ? "Check before it's sent" : "Check before saving"}</div><h2>${esc(r.title)}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <header><div><div class="eyebrow">${p.mode === "create" ? "Check before it's sent" : p.mode === "occ" ? `Only ${esc(shortDate(p.date))} changes` : "Check before saving"}</div><h2>${esc(r.title)}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <dl class="ev-dl">
       <dt>Calendar</dt><dd>${icon("calendar")} Google · ${esc(calName)}${cal?.synthetic || cal?.acct?.synthetic ? ` <em class="ix-synth">stand-in account: nothing leaves Ash HQ</em>` : ""}</dd>
       <dt>When</dt><dd>${esc(whenText(r))}</dd>
@@ -200,8 +229,8 @@ document.addEventListener("change", (e) => {
 });
 R.acts["gcp-back"] = () => {
   const p = H.panel(); if (!p) return false;
-  const draft = p.mode === "create" ? { ...p.back, _new: true } : { ...p.prev, ...p.back };
-  H.openPanel({ kind: "record", rk: "event", draft });
+  const draft = p.mode === "create" ? { ...p.back, _new: true } : p.mode === "occ" ? { ...p.back } : { ...p.prev, ...p.back };
+  H.openPanel({ kind: "record", rk: "event", draft, ...(p.reqKey ? { reqKey: p.reqKey } : {}) });
   return false;
 };
 R.acts["gcp-go"] = (el) => {
@@ -209,7 +238,8 @@ R.acts["gcp-go"] = (el) => {
   el.disabled = true; el.textContent = p.mode === "create" ? "Adding…" : "Saving…";
   const anyone = guests(p.rec).length || p.removed?.length;
   const notify = !!(anyone && p.notify);
-  if (p.mode === "create") googleCreate({ rec: p.rec, conn: p.conn, cal: p.cal, notify, meet: !!p.meet }).then((ok) => { if (!ok) { el.disabled = false; el.textContent = "Try again"; } });
+  if (p.mode === "create") googleCreate({ rec: p.rec, conn: p.conn, cal: p.cal, notify, meet: !!p.meet, key: reqKey(p) }).then((ok) => { if (!ok) { el.disabled = false; el.textContent = "Try again"; } });
+  else if (p.mode === "occ") googleOccurrence({ seriesId: p.seriesId, date: p.date, rec: p.rec, notify }).then((ok) => { if (ok) H.closePanel(); else { el.disabled = false; el.textContent = "Try again"; } });
   else googleSave(p.rec, { notify }).then((ok) => { if (ok) H.closePanel(); else { el.disabled = false; el.textContent = "Try again"; } });
   return false;
 };
@@ -270,8 +300,7 @@ R.panels.gcinfo = (ctx, p) => {
   const series = ev.of ? byId(ctx.state, "event", ev.of) : null;
   const acts = gc == null ? `<p class="hint small">Checking whether this calendar can be changed here…</p>`
     : !writable ? `<p class="hint small">${icon("lock")} This connection can read “${esc(ev.feed || "this calendar")}” but not change it. Allow “Change your calendar events” in <a href="#/connections">Connections</a> to edit it here.</p>`
-    : ev.recur ? `<p class="hint small">This repeats in Google Calendar. Skip one date, or change the whole series here. To change just one date's time, open it in Google Calendar.</p>
-      <div class="ev-choice"><button type="button" class="btn" data-act="gc-skip" data-id="${esc(ev.id)}" data-date="${date}">Skip ${esc(shortDate(date))}</button><button type="button" class="btn" data-act="hq-edit" data-kind="event" data-id="${esc(ev.id)}">${icon("repeat")}<span>Edit the series</span></button><button type="button" class="btn ghost danger" data-act="hq-del" data-kind="event" data-id="${esc(ev.id)}">Delete the series</button></div>`
+    : ev.recur ? `<div class="ev-choice"><button type="button" class="btn" data-act="gc-occ-edit" data-id="${esc(ev.id)}" data-date="${date}">${icon("edit")}<span>Change ${esc(shortDate(date))} only</span></button><button type="button" class="btn" data-act="gc-skip" data-id="${esc(ev.id)}" data-date="${date}">Skip ${esc(shortDate(date))}</button><button type="button" class="btn ghost" data-act="hq-edit" data-kind="event" data-id="${esc(ev.id)}">${icon("repeat")}<span>Edit the series</span></button><button type="button" class="btn ghost danger" data-act="hq-del" data-kind="event" data-id="${esc(ev.id)}">Delete the series</button></div>`
     : `<div class="formfoot"><button type="button" class="btn ghost danger" data-act="hq-del" data-kind="event" data-id="${esc(ev.id)}">Delete</button><button type="button" class="btn" data-act="hq-edit" data-kind="event" data-id="${esc(ev.id)}">${icon("edit")}<span>Edit</span></button></div>`;
   return `<div class="qk evinfo gci">
     <header><div><div class="eyebrow">${esc(WD_LONG[pd.getDay()])}, ${esc(MO_LONG[pd.getMonth()])} ${pd.getDate()}</div><h2>${esc(ev.title)}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
@@ -297,11 +326,25 @@ R.acts["gc-rsvp"] = (el) => {
   H.api.gcalRsvp(ev.id, el.dataset.v).then((r) => { applyItem(r.item); H.refreshPanel(); H.toast(`Answered: ${RSVP[el.dataset.v][0].toLowerCase()}`); }).catch((e) => { H.toast(failText(e)); H.refreshPanel(); });
   return false;
 };
+R.acts["gc-occ-edit"] = (el) => {
+  const ev = byId(H.state(), "event", el.dataset.id);
+  if (!ev?.recur) return false;
+  const k = el.dataset.date;
+  const occ = eventsBetween([ev], k, k).find((o) => o.date === k);
+  const { single } = detachOccurrence(ev, k, occ && !occ.allDay ? { startTime: fromMin(occ.start), endTime: fromMin(Math.min(1439, occ.finish)) } : {});
+  // keeps the series' id so the form shows its guests; _gocc sends the save to that one date
+  H.openPanel({ kind: "record", rk: "event", draft: { ...single, id: ev.id, recur: undefined, of: undefined, ofDate: undefined, _gocc: { id: ev.id, date: k } } });
+  return false;
+};
+/** Skip one date: that occurrence is cancelled at Google (the series itself isn't rewritten). */
 R.acts["gc-skip"] = (el) => {
   const ev = byId(H.state(), "event", el.dataset.id);
   if (!ev?.recur) return false;
-  const skip = [...new Set([...(ev.recur.skip || []), el.dataset.date])].sort();
-  googleSave({ ...ev, recur: { ...ev.recur, skip } }, { quiet: true }).then((ok) => { if (ok) { H.closePanel(); H.toast(`“${ev.title}” skipped on ${shortDate(el.dataset.date)} in Google Calendar`); } });
+  if (offline()) { H.toast("Changes to a Google calendar need a connection. Nothing was changed."); return false; }
+  el.disabled = true;
+  H.api.gcalOccurrence({ id: ev.id, date: el.dataset.date, action: "skip" })
+    .then((r) => { if (r.item) applyItem(r.item); H.closePanel(); H.toast(`“${ev.title}” skipped on ${shortDate(el.dataset.date)} in Google Calendar`); })
+    .catch((e) => { el.disabled = false; H.toast(failText(e)); });
   return false;
 };
 /** Preparation before a meeting: the nearest free 30 (or 15) minutes in the three hours before it. Kept in Ash HQ only. */

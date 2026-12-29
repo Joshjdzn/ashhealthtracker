@@ -295,6 +295,13 @@ async function openPg(url) {
       const rows = r.rows.slice(0, limit);
       return { rows, next: r.rows.length > limit ? `${rows.at(-1).sort}\u0000${rows.at(-1).id}` : null };
     },
+    /** Ids, sort keys and tags only (no data), every row that matches: cheap enough to reconcile a whole mailbox. */
+    async extIds(coll, o = {}) {
+      const { where, args } = extWhere(coll, o);
+      if (o.ids) { args.push(o.ids); where.push(`id = any($${args.length})`); }
+      const r = await pool.query(`select id, sort, tags from ext where ${where.join(" and ")}`, args);
+      return r.rows;
+    },
     async extCount(coll, o = {}) {
       const { where, args } = extWhere(coll, o);
       const r = await pool.query(`select count(*)::int as n from ext where ${where.join(" and ")}`, args);
@@ -417,6 +424,10 @@ async function openFile(file) {
       if (o.cursor) rows = rows.filter((r) => (asc ? extKey(r) > o.cursor : extKey(r) < o.cursor));
       const page = rows.slice(0, limit);
       return { rows: page.map(pub), next: rows.length > limit ? extKey(page.at(-1)) : null };
+    },
+    async extIds(coll, o = {}) {
+      const ids = o.ids ? new Set(o.ids) : null;
+      return (await extRows(coll)).filter((r) => (!ids || ids.has(r.id)) && extMatch(r, o)).map((r) => ({ id: r.id, sort: r.sort, tags: [...(r.tags || [])] }));
     },
     async extCount(coll, o = {}) { return (await extRows(coll)).filter((r) => extMatch(r, o)).length; },
     async extTagCounts(coll, prefix, o = {}) {

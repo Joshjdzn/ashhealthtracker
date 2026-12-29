@@ -55,30 +55,49 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
     return rows.length;
   }
 
+  // A message row's tags carry its thread, account and labels ("l:INBOX"), so a whole mailbox can be
+  // reconciled from ids and tags alone, without reading any message body. "lv" marks rows that have them.
+  const msgTags = (m) => [`thr:${m.threadId}`, `acct:${m.acct}`, "lv", ...(m.labels || []).slice(0, 40).map((l) => `l:${l}`)];
   async function putMessages(msgs) {
     if (!msgs.length) return 0;
-    await store.extPut("mmsg", msgs.map((m) => ({ id: m.id, sort: m.date, tags: [`thr:${m.threadId}`, `acct:${m.acct}`], search: "", data: m })));
+    await store.extPut("mmsg", msgs.map((m) => ({ id: m.id, sort: m.date, tags: msgTags(m), search: "", data: m })));
     return rethread(msgs.map((m) => m.threadId));
   }
+  const withLabels = (d, labels) => ({ ...d, labels, unread: labels.includes("UNREAD"), starred: labels.includes("STARRED"), inbox: labels.includes("INBOX"), spam: labels.includes("SPAM"), trash: labels.includes("TRASH"), sent: labels.includes("SENT"), draft: labels.includes("DRAFT") });
   /** Update labels on stored messages (a label change synced from Gmail, or one we made). */
   async function patchLabels(updates) {
-    const rows = await store.extGetMany("mmsg", updates.map((u) => u.id));
     const byId = new Map(updates.map((u) => [u.id, u.labels]));
-    const next = rows.map((r) => {
-      const labels = byId.get(r.id);
-      const d = { ...r.data, labels, unread: labels.includes("UNREAD"), starred: labels.includes("STARRED"), inbox: labels.includes("INBOX"), spam: labels.includes("SPAM"), trash: labels.includes("TRASH"), sent: labels.includes("SENT"), draft: labels.includes("DRAFT") };
-      return { id: r.id, sort: r.sort, tags: r.tags, search: "", data: d };
-    });
-    await store.extPut("mmsg", next);
-    await rethread(next.map((r) => r.data.threadId));
-    return next.map((r) => r.id);
+    const out = [];
+    const ids = [...byId.keys()];
+    for (let i = 0; i < ids.length; i += 200) {
+      const rows = await store.extGetMany("mmsg", ids.slice(i, i + 200));
+      const next = rows.map((r) => { const d = withLabels(r.data, byId.get(r.id)); return { id: r.id, sort: r.sort, tags: msgTags(d), search: "", data: d }; });
+      await store.extPut("mmsg", next);
+      await rethread(next.map((r) => r.data.threadId));
+      out.push(...next.map((r) => r.id));
+    }
+    return out;
   }
   async function removeMessages(ids) {
-    const rows = await store.extGetMany("mmsg", ids);
+    const rows = await store.extIds("mmsg", { ids });
     await store.extDelete("mmsg", ids);
-    await rethread(rows.map((r) => r.data.threadId));
+    await rethread(rows.map((r) => (r.tags.find((t) => t.startsWith("thr:")) || "").slice(4)).filter(Boolean));
   }
-  const has = async (ids) => new Set((await store.extGetMany("mmsg", ids)).map((r) => r.id));
+  const has = async (ids) => (ids.length ? new Set((await store.extIds("mmsg", { ids })).map((r) => r.id)) : new Set());
+  /**
+   * Every stored message of one account as { id, gid, date, labels }, from ids and tags only.
+   * Rows written before labels were tagged are read once (200 at a time) and given their tags.
+   */
+  async function index(acct) {
+    const rows = await store.extIds("mmsg", { tags: [`acct:${acct}`] });
+    const old = rows.filter((r) => !r.tags.includes("lv")).map((r) => r.id);
+    for (let i = 0; i < old.length; i += 200) {
+      const full = await store.extGetMany("mmsg", old.slice(i, i + 200));
+      await store.extPut("mmsg", full.map((r) => ({ id: r.id, sort: r.sort, tags: msgTags(r.data), search: "", data: r.data })));
+      for (const r of full) { const x = rows.find((y) => y.id === r.id); if (x) x.tags = msgTags(r.data); }
+    }
+    return rows.map((r) => ({ id: r.id, gid: r.id.slice(acct.length + 1), date: r.sort, labels: r.tags.filter((t) => t.startsWith("l:")).map((t) => t.slice(2)) }));
+  }
 
   /** One page of threads. box: inbox|all|archived|sent|drafts|spam|trash; cat; acct; kind; unread; q. */
   async function list({ acct, kind, cat, box = "inbox", unread, starred, attach, q, cursor, limit = 40 } = {}) {
@@ -156,5 +175,5 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
     await rethread([tid]);
     return (await store.extGet("mthr", tid))?.data || null;
   }
-  return { putMessages, patchLabels, removeMessages, has, rethread, list, counts, thread, reclassify, purgeAccount, setState, invalidate, CATS: MAIL_CATS };
+  return { putMessages, patchLabels, removeMessages, has, index, rethread, list, counts, thread, reclassify, purgeAccount, setState, invalidate, CATS: MAIL_CATS };
 }
