@@ -576,6 +576,8 @@ dialog[open] { animation: dlg-in 260ms var(--ease-out); }
 dialog[open]::backdrop { animation: fade-in 260ms var(--ease-out); }
 @keyframes dlg-in { from { opacity: 0; transform: scale(.96) translateY(6px); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* to full opacity: for panels that start hidden, where "from 0" alone would end back at 0 */
+@keyframes fade-full { from { opacity: 0; } to { opacity: 1; } }
 /* the toast rises from the bottom edge */
 #toast:not([hidden]) { transition: opacity 400ms ease, transform 400ms ease; box-shadow: var(--edge), 0 16px 40px -14px rgba(0, 0, 0, .9), 0 0 30px -12px rgba(57, 240, 143, .45); }
 @starting-style { #toast:not([hidden]) { opacity: 0; transform: translate(-50%, 24px); } }
@@ -597,7 +599,7 @@ dialog[open]::backdrop { animation: fade-in 260ms var(--ease-out); }
 /* fewer and gentler: no travel, no drift, no wave — fades and states only */
 @media (prefers-reduced-motion: reduce) {
   .ambient i, .vessel .wave { animation: none; }
-  [data-enter] .ppanel, [data-enter] header.page > * { animation: fade-in 200ms ease forwards; transform: none; }
+  [data-enter] .ppanel, [data-enter] header.page > * { animation: fade-full 200ms ease forwards; transform: none; }
   [data-enter] .cp-fill, [data-enter] .gtop-bar > span, [data-enter] .gs-bar > span, [data-enter] .gbar > span, [data-enter] .gc-bar > span,
   [data-enter] .cons .cb > span, [data-enter] .wg-bar .fill, [data-enter] .vessel .liquid,
   [data-enter] .hb span, [data-enter] .gw span, [data-enter] .ring .arc, [data-enter] .card.score::after { animation: none; }
