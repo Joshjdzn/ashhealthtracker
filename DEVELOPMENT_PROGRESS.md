@@ -16,9 +16,9 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Done (see below) |
 | M5 | Mind, Lifestyle, Goals refinement | Done (see below) |
 | M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Done (see below; AI stays off) |
-| M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Next |
-| M8 | Automation Center in Settings | Pending |
-| M9 | QA, smoke-test script, performance, Sprint 02 review archive | Pending |
+| M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Done (see below) |
+| M8 | Automation Center | Done (see below) |
+| M9 | QA, smoke-test script, performance, Sprint 02 review archive | Done (see below) |
 
 ### M1 — what changed
 - **Sample mode** (`js/app.js` `refresh()`, `js/store.js` `sampleGuard`, `js/views.js` `demoBanner`/`sampleRow`):
@@ -168,6 +168,62 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Optional AI:** stays off. No records are sent anywhere; the engine runs in the browser.
 - **Tests:** `test/hqinsights.test.js`, additions to `test/hqmind.test.js` (Markdown safety, reminders), and `test/syntax.test.js`. That last one parses every client and server module, because a syntax error in a view module (which other tests don't import) blanks the whole app. It caught one during this milestone.
 
+### M7 — what changed
+- **Light theme** with **System / Dark / Light** under Settings → Display → Theme, saved on the device (`localStorage` `ash-theme`), so a phone can follow the system while a desktop stays dark.
+  - `js/theme-boot.js` sets `<html data-theme>` before the first paint. It's a classic script because the CSP allows no inline scripts.
+  - `js/theme.js` changes the theme, follows the system setting while on System, syncs other tabs and keeps the phone's status-bar colour (`theme-color`) in step.
+  - Light tokens live in `css/theme.css` (`:root[data-theme="light"]`): white cards on pale paper, ink type, mid-tone accents that still carry dark text as fills.
+    - Text set in an accent mixes in ink through `--dk` (0% in dark, so dark is unchanged).
+    - Shadows keep their shape at a fraction of the weight (`--shade`, `--sha`); scrims use `--scrim`.
+  - `css/light-app.css` is **generated** by `scripts/light-theme.mjs` (`npm run light-theme`) from the ~380 literal colours in `app.css`.
+    - Every colour declaration is copied in order under `:where(:root[data-theme="light"])`, which adds no specificity, and the file loads between `app.css` and `theme.css`. The cascade therefore matches the original, and dark mode is untouched.
+    - Dark surfaces snap to surface tokens; light text snaps to text tokens; accent text and lines darken; accent fills keep their colour; dark text on an ink fill flips.
+    - `test/lighttheme.test.js` fails when the file is stale.
+- **Shared chart** (`js/hq/chart.js`, `seriesChart`):
+  - Missing periods break the line and show as a "No data" band, never as zero.
+  - Each period is a column with a tooltip listing every series; a guide line follows the pointer.
+  - Dashed series for comparisons, a legend with "calculated" notes, range tabs (`rangeTabs`), drill-down links per column, and a hidden data table plus a one-sentence label for screen readers.
+  - Dots are zero-length round-capped strokes, so they stay round when the SVG stretches.
+- **Touch:** dragging sideways across any chart (Health charts too) scrubs through its tooltips (`elementFromPoint`, charts allow only vertical panning). A tap on a chart column that links somewhere shows its numbers first; a second tap follows the link.
+- **Wealth:**
+  - Net worth uses the shared chart, with a 6/12/24-month range (`?nw=`) and an **Assets & liabilities** comparison (`?nwv=al`).
+  - Each month links to that month's transactions.
+  - The income and spending bars use the same tooltips.
+  - `netWorthSeries` now also returns assets and liabilities.
+- **Time log:** "Week by week" shows 12 weeks of recorded and focus hours. `weeklyHours` in `time.js` keeps a week with nothing recorded as missing, not zero.
+- **Overview → Customize:** drag handles reorder sections by mouse or finger (pointer capture; neighbours slide aside). The arrows stay for keyboards and screen readers.
+- **Money formatting:** `money(v, c, { compact: true })` gives "$162K" for chart axes.
+
+### M8 — what changed
+- **Automation Center** (`#/automation`, listed with the Setup Center; the rail's Apple Health status line opens it; Settings → Ash HQ links to it). It lists:
+  - Coming in: Apple Health, calendar subscriptions, bank CSV imports, bank connections, business metrics, food lookup.
+  - Going out: notifications and push, off-site copies, AI, writing to external calendars.
+  - Running here: server backups, reminders, this browser's recovery copy.
+- Each row shows:
+  - status (Running, Manual, Needs attention, Error, Off, Not set up);
+  - source and last activity (and next run for backups);
+  - what it can touch, what it would need, and any errors;
+  - actions that work from there: Back up now, Refresh calendars, Send a test push, Subscribe, Import a CSV, Add a figure. Otherwise it links to where the thing is configured.
+- **Statuses come only from real facts** (`js/hq/automation.js`, tested in `test/hqautomation.test.js`):
+  - A token without a sync needs attention.
+  - A link nobody has fetched needs attention.
+  - A paused feed is Off; a failing one is an Error with its message.
+  - Overdue or temporary-storage backups are flagged.
+  - Anything never set up says "Not set up" with what it would need. Bank connections and external calendar writing have no buttons.
+- **Facts:** state plus Settings, notification settings, calendar feeds and the notification list. Tokens arrive masked and feed addresses never reach the browser; the browser check confirmed the upload token isn't in the page.
+
+### M9 — what changed
+- **`scripts/smoke.mjs`** (`npm run smoke`): a browser smoke test that needs only Playwright, with no GitHub or CI.
+  - It starts its own server on a temporary data file and opens every page (44) at 1440 dark, 1280 light, 390 dark and 390 light.
+  - It fails on page errors, console errors, sideways scrolling, a missing heading or the wrong theme.
+  - It checks quick add, the palette (including search speed and Escape), a record form and the theme switch, and reports draw times.
+  - `--large` seeds 5,000 transactions, 1,500 events, 3,000 time entries, 800 tasks and 400 journal entries. `--base URL` tests a running server; `--shots DIR` saves every page.
+- **Performance** with the large dataset:
+  - median page draw ~28 ms; slowest page (Time log) ~95 ms;
+  - palette search ~8.5 ms per keystroke over every record.
+  - In sample mode the slowest page is Health → Forecast at ~400 ms (unchanged Health code).
+- **Fix:** Escape now closes the ⌘K palette even with text typed. Before, the search box only cleared its text.
+
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
   - Time: task, event, timeentry, plan, leverage.
@@ -182,12 +238,25 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Bank connections** need the owner's decision (a paid aggregator and their consent), so none is set up. CSV import is the supported path.
 - **Live calendar subscriptions** are built (M3) and do nothing until the owner pastes a private ICS address. Google Calendar's OAuth API isn't used: it would need a Google Cloud project, consent screen and verification. The secret iCal address gives the same read-only view without that.
 
+- **Theme** is a per-device choice (System by default), not an account setting: a phone and a desktop often want different ones.
+- **Automation Center** is its own page (`#/automation`) rather than another Settings section: Settings is already long, and the page is a status board you check, not a form. Settings, the Setup Center and the rail link to it.
+- **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
+
 ## Next action
-M7: visual work (a light theme with system, dark and light persisted; shared chart interactions; mobile pass), then M8: Automation Center, then M9: QA, smoke test and the Sprint 02 review archive.
+Sprint 02 is complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
+- Choose and approve a bank data provider (or stay with CSV).
+- Paste a calendar's secret iCal address.
+- Decide whether any private group may go off-site.
+- Optionally add an Anthropic key for food estimates.
+- Review the archive's findings.
 
 ## Tests
-`npm test` passes 390/390 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights` and `syntax`).
+`npm test` passes 402/402 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.
 - The "Saving…" pill only covers saves made through `commit`/`deliver`. A few Health-side writes that call the API directly (achievement acknowledgements, push subscription) aren't counted; they're not record data.
+- After changing colours in `css/app.css`, run `npm run light-theme`. The test fails until you do.
+- The local JSON file store rewrites the whole file on every write, which is slow for bulk imports of thousands of records. Production uses Postgres, which doesn't. The smoke test writes its large dataset straight into its temporary file for this reason.
+- `css/light-app.css` (~100 KB) loads in dark mode too; it does nothing there.
+- Health's Forecast page takes ~400 ms to draw with the sample year of data. It's Health code, left as is.
