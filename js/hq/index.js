@@ -14,6 +14,8 @@ import "./goalsview.js";
 import "./setupview.js";
 import "./insightsview.js";
 import "./automationview.js";
+import "./inboxview.js";
+import "./connectionsview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

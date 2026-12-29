@@ -528,7 +528,7 @@ export const DEFAULT_HQ = {
   recs: { items: {}, off: {} },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
-  mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} } },
+  mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true },
 };
 
 const SETUP_ID = /^[a-z][\w:.-]{0,80}$/;
@@ -687,7 +687,9 @@ export function cleanMail(m) {
   const list = (v, re, max) => [...new Set((Array.isArray(v) ? v : []).map((e) => String(e || "").trim().toLowerCase()).filter((e) => re.test(e)))].slice(0, max);
   const aiCats = {};
   for (const c of ["personal", "business", "newsletters", "notifications", "receipts", "travel", "appointments"]) if (x.ai?.cats?.[c] === true) aiCats[c] = true;
-  return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats } };
+  const signatures = {};
+  for (const [k, v] of Object.entries(x.signatures || {}).slice(0, 20)) if (/^c[0-9a-f]{8}$/.test(k) && str(v, 2000)) signatures[k] = str(v, 2000);
+  return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats }, signatures, openMarksRead: x.openMarksRead !== false };
 }
 
 /** The HQ settings in force. */

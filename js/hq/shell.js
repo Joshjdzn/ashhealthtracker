@@ -173,7 +173,7 @@ function choose(i) {
 /* ── wiring ────────────────────────────────────────────────────────────── */
 
 const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-const GO = { o: "overview", h: "today", a: "grooming", t: "time", m: "mind", w: "wealth", l: "lifestyle", g: "goals" };
+const GO = { o: "overview", i: "inbox", h: "today", a: "grooming", t: "time", m: "mind", w: "wealth", l: "lifestyle", g: "goals" };
 let goPending = 0;
 
 export function initShell() {

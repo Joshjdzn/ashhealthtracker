@@ -2,9 +2,88 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 02, "Automation, intelligence & premium refinement" (milestones M1–M9 below).
+- **Sprint:** 03, "Connected personal operating system" (milestones M1–M10 below). Sprint 02 is done (its notes follow).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
-- **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test` and a browser check.
+- **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 03 status
+
+| # | Milestone | Status |
+|---|---|---|
+| M1 | Shared integration architecture, credential protection, sync engine, privacy and offline fixes | Done |
+| M2 | Ash Inbox | Done (AI assistance prepared, off) |
+| M3 | Connected calendar (Google Calendar, invitations, scheduling) | Next |
+| M4 | Connected wealth (provider research, institution imports, investments) | Pending |
+| M5 | Universal Action Center | Pending |
+| M6 | Automation rule engine | Pending |
+| M7 | Documents, purchases, travel intelligence | Pending |
+| M8 | Universal search and Ash AI | Pending |
+| M9 | Navigation and refinement | Pending |
+| M10 | Verification, archive, OWNER_SETUP.md | Pending |
+
+### Sprint 03 M1 — what changed
+- **Connections** (`server/connections.mjs`):
+  - Stored in meta `connections`, on the server only. They're never in `/api/state`, backups or exports.
+  - Several per provider. Each has a user-assigned name, a personal/business kind, and granted permissions.
+  - Each service (mail, calendar) has its own checkpoint, schedule, status, last success, last try, error and stats.
+  - Failures are sorted:
+    - auth → "Reconnect needed", no retries;
+    - rate → waits what Google asked;
+    - transient → backoff of 2/5/15/30/60 minutes;
+    - permission → that service stops;
+    - permanent.
+  - A manual run that arrives while a run is in flight waits for it.
+  - Disconnecting revokes at Google, forgets tokens and purges synced copies.
+- **Google OAuth** (`server/google.mjs`): the web-server flow.
+  - The `state` is single-use, lasts 10 minutes, and is tied to the session (a hash of the cookie). PKCE S256, offline access, `include_granted_scopes`.
+  - Permissions are separate: `mail.read`, `mail.modify`, `mail.send`, `cal.read`, `cal.write`. Identity scopes are always added.
+  - Configuration: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `PUBLIC_URL` (or Railway's `RAILWAY_PUBLIC_DOMAIN`). The callback is `/api/connect/google/callback`.
+- **Vault** (`server/vault.mjs`): AES-256-GCM. The key is HKDF from `TOKEN_KEY` (recommended), else the session secret. It seals tokens, secret calendar addresses (older ones are sealed on the next read) and documents.
+- **Bounded storage for synced data** (`server/db.mjs`):
+  - `ext` (collection, id, sort, search, tags; cursor pagination, tag counts) and `blobs`, in Postgres and the file store. The file store's ext file is written at most every 300 ms.
+  - Synced data is never in `/api/state` or backups.
+- **Synthetic test account** (`server/fakegoogle.mjs`): a stand-in Gmail/Calendar API with invented data.
+  - The real connectors run against it.
+  - It's labelled "synthetic" everywhere.
+  - The tests use it too.
+- **Privacy:**
+  - New group `calendars` covers events from subscriptions, `.ics` imports and connected calendars. It's left out of off-site and browser copies unless allowed.
+  - ICS `CLASS:PRIVATE`/`CONFIDENTIAL` events become private.
+  - A subscription can be marked private.
+- **Conflict-safe saving:**
+  - Record saves send `_base`, the server's `updatedAt` as last seen. The server answers 409 with the current record rather than overwrite something newer.
+  - The page keeps the refused edit (localStorage `ash-conflicts`) for the Action Center: apply anyway, or let go.
+  - Saves to one record are serialised in lanes. Queued offline saves collapse to one per record.
+  - Verified in the browser: two quick saves both land, and a stale tab's edit is refused and kept.
+
+### Sprint 03 M2 — what changed
+- **Gmail connector** (`server/gmail.mjs`):
+  - The first sync reads a 90-day window, page by page, resumable from its checkpoint, and skips stored messages.
+  - After that it's incremental via `history.list`. Label changes and deletions are reconciled. Expired history (404) re-reads the window without duplicates.
+  - Actions: modify, trash, attachments, and send (plain-text MIME; headers can't be injected).
+- **Mail store** (`server/mailstore.mjs`): messages (`mmsg`) and thread summaries (`mthr`) in `ext`.
+  - Each thread is reclassified whenever it changes.
+  - Your corrections and "handled" marks (meta `mailstate`, which is backed up) survive every sync.
+- **Classification** (`js/hq/mail.js`): 14 categories, each with reasons.
+  - "Needs a reply" needs a person writing to you directly, asking something, and no answer from you since.
+  - "Waiting on them" is your question unanswered for over a day.
+  - Deadlines are extracted ("by Friday", "due Mar 15", "before 3/20").
+  - User rules (`hq.mail.rules`): conditions are sender, domain, account, subject, words, label, attachment, known contact; actions add or remove categories. They're tested against stored mail before saving.
+  - Also: always-important people, business domains, your own categories, signatures.
+- **Safe display** (`js/hq/sanitize.js`): an allow-list sanitiser.
+  - Outside images are blocked and counted.
+  - Only http(s)/mailto/tel links are kept.
+  - The message is drawn in a sandboxed frame without scripts.
+  - Attachments always download, never open inline.
+- **Inbox UI** (`js/hq/inboxview.js`, `#/inbox`, `#/mailrules`):
+  - Desktop has three panes; a phone shows the list, then the conversation full screen.
+  - Unified and per-account views, search, Unread and Files filters.
+  - The "Why?" panel shows the reasons for each category.
+  - Bulk categorise, no-reply-needed, read and archive.
+  - Compose, reply, reply-all and forward, with autosaved drafts and a review-and-send step.
+  - Keyboard shortcuts.
+  - Organising and sending are disabled until that permission is granted.
+- **Connections page** (`js/hq/connectionsview.js`, `#/connections`): status per service, permissions, sync now, automatic on/off, allow more, disconnect, setup steps, and the synthetic account.
 
 ## Sprint 02 status
 
@@ -243,7 +322,9 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 02 is complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
+Sprint 03: continue with M3 (Google Calendar connector on the same architecture: calendars, events, incremental sync tokens, writes with preview, invitations), then M5 Action Center, M4 wealth, M6 automations, M7 documents and purchases, M8 search and Ash AI, M9/M10.
+
+Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
 - Paste a calendar's secret iCal address.
 - Decide whether any private group may go off-site.

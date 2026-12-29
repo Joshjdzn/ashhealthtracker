@@ -20,6 +20,14 @@ export const DEPARTMENTS = [
     ],
   },
   {
+    id: "inbox", name: "Inbox", icon: "mail", accent: "inbox", home: "inbox",
+    blurb: "All your email, sorted",
+    pages: [
+      { id: "inbox", label: "Inbox", icon: "inbox", count: "inboxnav" },
+      { id: "mailrules", label: "Rules & categories", icon: "sliders" },
+    ],
+  },
+  {
     id: "health", name: "Health", icon: "health", accent: "health", home: "today",
     blurb: "Body, food, training, recovery",
     pages: [
@@ -102,6 +110,7 @@ export const GLOBAL_PAGES = [
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
   { id: "automation", label: "Automation", icon: "bolt" },
+  { id: "connections", label: "Connections", icon: "link" },
   { id: "settings", label: "Settings", icon: "gear" },
 ];
 
@@ -118,4 +127,4 @@ export const deptById = (id) => DEPARTMENTS.find((d) => d.id === id) || null;
 export const visibleDepts = (hq) => DEPARTMENTS.filter((d) => hq?.departments?.[d.id] !== false);
 
 /** Routes that moved: old links keep working. */
-export const ALIASES = { "": "overview", hq: "overview", "health-calendar": "history" };
+export const ALIASES = { "": "overview", hq: "overview", "health-calendar": "history", mail: "inbox", email: "inbox" };
