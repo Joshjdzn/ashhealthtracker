@@ -15,7 +15,10 @@ import { eventsOn, taskBuckets, timeTotals, blocksOn, running, entryMinutes, com
 import { choreSummary, renewalsSoon, shoppingList, tripsView, datesSoon, maintenanceDue, travelDays } from "./lifestyle.js";
 import { netWorth, cashFlow, monthStart, billsSoon } from "./wealth.js";
 import { journalOn, mindfulTotals, dueForReview, decisionsToReview } from "./mind.js";
-import { habitStatus, goalProgress } from "./goals.js";
+import { habitStatus, goalProgress, habitScheduled } from "./goals.js";
+import { planDay } from "./planner.js";
+import { visibleRecs } from "./insights.js";
+import { recommendations } from "./insightsview.js";
 import { sourcesFor } from "./bridge.js";
 import { addDays, parseKey, weekdayOf, toMin, fromMin, daysBetween } from "./recur.js";
 import { dayAt, dayScore, goalProgress as weightGoal, fmt1 } from "../metrics.js";
@@ -167,11 +170,33 @@ function briefing(ctx) {
       <div class="ob-date">${WD_LONG[d.getDay()]} · ${MO_LONG[d.getMonth()]} ${d.getDate()}</div>
       <h1 class="ob-hi">Good ${part === "night" ? "evening" : part}${name ? `, ${esc(name)}` : ""}.</h1>
       <p class="ob-line">${bits.join(" <span>·</span> ")}</p>
+      ${briefMore(ctx, ag, att, b)}
     </div>
     <div class="ob-act">
       <button type="button" class="btn ghost" data-act="ov-edit" title="Rearrange or hide sections">${icon("sliders")}<span>Customize</span></button>
     </div>
   </section>`;
+}
+
+/** The briefing's details, folded away: priorities, how the day fits, what's due soon, and one suggestion. */
+function briefMore(ctx, ag, att, b) {
+  const st = ctx.state, k = ctx.today;
+  if (st.demo) return "";
+  const plan = byId(st, "plan", `d-${k}`);
+  const pr = (plan?.priorities || []).filter((p) => !p.done);
+  const now = new Date();
+  const p = planDay({ events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hqOf(st).time, day: k, today: k, nowMin: now.getHours() * 60 + now.getMinutes() });
+  const habitsDue = list(st, "habit").filter((h) => !h.paused && !h.archived && habitScheduled(h, k)).length;
+  const top = visibleRecs(recommendations(ctx), hqOf(st).recs, k)[0];
+  const lines = [
+    pr.length ? `Priorities: ${pr.slice(0, 3).map((x) => `<b>${esc(x.title)}</b>`).join(", ")}` : "",
+    p.workday ? `${dur(p.available)} open in work hours${p.estimated ? `, ${dur(p.estimated)} of tasks estimated` : ""} <a href="#/planning">Plan</a>` : "",
+    habitsDue ? `${plural(habitsDue, "habit")} for today <a href="#/habits">Habits</a>` : "",
+    att.length ? `Needs a look: ${att.slice(0, 2).map((x) => esc(x.title)).join("; ")}` : "",
+    top ? `Suggestion: ${esc(top.title)} <a href="#/insights">Insights</a>` : "",
+  ].filter(Boolean);
+  if (!lines.length) return "";
+  return `<details class="ob-more"><summary>More about today</summary><ul>${lines.map((l) => `<li>${l}</li>`).join("")}</ul></details>`;
 }
 
 function agendaWidget(ctx) {

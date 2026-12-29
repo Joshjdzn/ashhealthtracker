@@ -10,6 +10,36 @@ export function journalDays(journals, today, n = 30) {
   const from = addDays(today, -(n - 1));
   return new Set((journals || []).filter((j) => !j.archived && !j.draft && j.date >= from && j.date <= today).map((j) => j.date)).size;
 }
+/**
+ * A little Markdown, safely: the text is escaped first, then # headings,
+ * **bold**, *italic*, `code`, > quotes and - / 1. lists become HTML. No links,
+ * images or raw HTML, so nothing in an entry can load or run anything.
+ */
+export function miniMarkdown(text) {
+  const escp = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const inline = (v) => escp(v).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  const out = [];
+  let list = null;
+  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  for (const line of String(text || "").split("\n")) {
+    const h = /^(#{1,3})\s+(.*)$/.exec(line), ul = /^\s*[-*]\s+(.*)$/.exec(line), ol = /^\s*\d+[.)]\s+(.*)$/.exec(line), q = /^>\s?(.*)$/.exec(line);
+    if (ul || ol) { const t = ul ? "ul" : "ol"; if (list !== t) { close(); out.push(`<${t}>`); list = t; } out.push(`<li>${inline((ul || ol)[1])}</li>`); continue; }
+    close();
+    if (h) out.push(`<h${h[1].length + 2}>${inline(h[2])}</h${h[1].length + 2}>`);
+    else if (q) out.push(`<blockquote>${inline(q[1])}</blockquote>`);
+    else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+  }
+  close();
+  return out.join("");
+}
+
+/** Every tag used in the journal, most used first: [[tag, count]]. */
+export function journalTags(journals) {
+  const n = {};
+  for (const j of journals || []) for (const t of j.tags || []) n[t] = (n[t] || 0) + 1;
+  return Object.entries(n).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
 export function searchJournal(journals, q) {
   const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return journals;

@@ -15,6 +15,8 @@ export const DEPARTMENTS = [
     pages: [
       { id: "overview", label: "Today at HQ", icon: "hq" },
       { id: "review", label: "Weekly review", icon: "review" },
+      { id: "month", label: "Monthly review", icon: "calendar" },
+      { id: "insights", label: "Insights", icon: "spark" },
     ],
   },
   {

@@ -195,6 +195,11 @@ function fieldHtml(f, L, value, kind) {
       return wrap(`<span class="inp ta"><textarea name="${fname(L)}" rows="${L.rows || 4}" data-lines="${key}"${ph || ' placeholder="One per line — start a line with x to mark it done"'}>${esc(text)}</textarea></span>`);
     }
     case "recur": return recurField(L, value);
+    case "multi": { // several of a list (e.g. other goals), stored as their ids
+      const on = new Set((Array.isArray(value) ? value : []).map(String));
+      if (!(L.opts || []).length) return "";
+      return `<div class="field wide"><span>${esc(label)}</span><div class="multi">${L.opts.map(([o, l]) => `<label class="chk sm"><input type="checkbox" name="${fname(L)}" value="${esc(o)}" data-multi${on.has(String(o)) ? " checked" : ""}><i></i>${esc(l)}</label>`).join("")}</div>${hint}</div>`;
+    }
     case "weekdays": { // chosen days of the week, stored as strings "0"–"6"
       const on = new Set((Array.isArray(value) ? value : []).map(String));
       return `<div class="field wide"><span>${esc(label)}</span><div class="r-days" style="display:flex">${WD.map((d, i) => `<label class="dchip"><input type="checkbox" name="${fname(L)}" value="${i}" data-multi${on.has(String(i)) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div>${hint}</div>`;

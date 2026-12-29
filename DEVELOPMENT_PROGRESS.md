@@ -14,9 +14,9 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M2 | Setup Center, optional templates, progressive suggestions | Done (see below) |
 | M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Done (see below) |
 | M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Done (see below) |
-| M5 | Mind, Lifestyle, Goals refinement | Next |
-| M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Pending |
-| M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Pending |
+| M5 | Mind, Lifestyle, Goals refinement | Done (see below) |
+| M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Done (see below; AI stays off) |
+| M7 | Visual: overview command center, shared charts, motion, light theme, mobile pass | Next |
 | M8 | Automation Center in Settings | Pending |
 | M9 | QA, smoke-test script, performance, Sprint 02 review archive | Pending |
 
@@ -136,6 +136,38 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Settings cleaned in `cleanHQ`:** `wealth.rules`, `mappings`, `imports`, `dismissed`, `includeBusiness` and `scenarios` (all part of `hq.wealth`, so kept off-site unless finance is allowed).
 - **Tests:** `test/hqwealthintel.test.js`.
 
+### M5 — what changed
+- **Journal:**
+  - A month calendar of the days you wrote (a record, not a streak), with a day opening its entry or starting one for that day.
+  - Tag filter chips, and your own templates (a name and questions; entries keep the questions they were written with).
+  - Markdown preview for free entries (`miniMarkdown`: escaped first, formatting only, no links, images or HTML).
+  - Optional reminders for journal and meditation at a time you choose (`hq.mind.reminder`). They only fire on days you haven't written or meditated, and never quote anything (rules `hq.journal`, `hq.meditate`).
+- **Meditation:** any length (1–180 minutes), not just the presets.
+- **Learning:** a topic has an aim and can belong to a goal. Its activity shows notes in the last 30 days, notes in review and due, and time recorded (time entries naming the topic), as progress from activity rather than a score.
+- **Decisions:** a reasoning field ("Because…").
+- **Home:** optional "whose" label on home tasks and supplies (Me, Shared, a name).
+- **Travel:** "Before you go" tasks linked to a trip (due the day before), spending from transactions linked to the trip against its budget, and a "Looking back" note after the trip.
+- **Goals:** dependencies ("Waits on", with completed ones marked) and a Timeline view (start to target, measured progress, dated milestones, today's line; undated goals counted).
+- **Form builder:** a `multi` field type (checkbox groups).
+
+### M6 — what changed
+- **Intelligence engine** (`js/hq/insights.js`): patterns compare two groups of days (with and without), never claim a cause, and need at least 5 days in each group plus an effect size of 0.4 or more; weaker ones are counted as checked, not shown. Each result is labelled fact, calculation, estimate or pattern, with its date range, observation counts, the assumption behind it and data completeness. Current checks:
+  - sleep and focus;
+  - heavy work days and personal time;
+  - scheduled vs recorded time;
+  - travel and habits;
+  - travel and spending;
+  - reading and learning notes;
+  - home-task time (an estimate);
+  - habits behind each goal.
+
+  Journals are never read.
+- **Insights page** (`#/insights`, Overview): suggestions from your records with expand, Useful, Later (a week), Not relevant, Dismiss, and switch a kind off (`hq.recs`). A dismissed suggestion returns only if its numbers (`sig`) change, and kinds you rate useful come first. Patterns are listed with their basis. In sample mode it's clearly labelled as sample.
+- **Monthly review** (`#/month`): each department's month in facts. An unfinished month is flagged "in progress" and isn't compared; rows with data for under half the month are faded.
+- **Briefing:** "More about today" folds out today's priorities, how the day fits, habits due, what needs a look and the top suggestion.
+- **Optional AI:** stays off. No records are sent anywhere; the engine runs in the browser.
+- **Tests:** `test/hqinsights.test.js`, additions to `test/hqmind.test.js` (Markdown safety, reminders), and `test/syntax.test.js`. That last one parses every client and server module, because a syntax error in a view module (which other tests don't import) blanks the whole app. It caught one during this milestone.
+
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
   - Time: task, event, timeentry, plan, leverage.
@@ -151,10 +183,10 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Live calendar subscriptions** are built (M3) and do nothing until the owner pastes a private ICS address. Google Calendar's OAuth API isn't used: it would need a Google Cloud project, consent screen and verification. The secret iCal address gives the same read-only view without that.
 
 ## Next action
-M5: Mind, Lifestyle and Goals refinement (journal editor and calendar, learning reviews, decisions, home and travel details, goal reviews), then M6: the intelligence engine.
+M7: visual work (a light theme with system, dark and light persisted; shared chart interactions; mobile pass), then M8: Automation Center, then M9: QA, smoke test and the Sprint 02 review archive.
 
 ## Tests
-`npm test` passes 383/383 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds` and `hqwealthintel`).
+`npm test` passes 390/390 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights` and `syntax`).
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

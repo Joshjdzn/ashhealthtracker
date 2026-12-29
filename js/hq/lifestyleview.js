@@ -22,7 +22,7 @@ function choreRow(x, today) {
   const doneToday = (c.done || []).includes(today);
   const when = s.state === "overdue" ? `<span class="late">${s.lateDays ? `${plural(s.lateDays, "day")} late` : "Overdue"}</span>`
     : s.state === "due" ? "Today" : s.state === "upcoming" && s.dueOn ? relDays(s.dueOn, today) : s.state === "asNeeded" ? "Whenever it's needed" : STATE_LABEL[s.state];
-  const meta = [when, c.area, c.minutes ? `~${dur(c.minutes)}` : "", c.recur ? ruleText(c.recur, c.due || c.startOn) : "", c.optional ? "optional" : "", s.last ? `last ${relDays(s.last, today)}` : ""].filter(Boolean);
+  const meta = [when, c.area, c.who, c.minutes ? `~${dur(c.minutes)}` : "", c.recur ? ruleText(c.recur, c.due || c.startOn) : "", c.optional ? "optional" : "", s.last ? `last ${relDays(s.last, today)}` : ""].filter(Boolean);
   return `<li class="trow${doneToday ? " done" : ""}">
     <button type="button" class="rcheck${doneToday ? " on" : ""}" data-act="chore-done" data-id="${esc(c.id)}" aria-pressed="${doneToday}" aria-label="${doneToday ? "Undo" : `Mark ${esc(c.title)} done`}">${doneToday ? icon("check") : ""}</button>
     <button type="button" class="tbody" data-act="hq-edit" data-kind="chore" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><span class="tmeta">${meta.map((m, i) => (i === 0 ? m : esc(m))).join("<i>·</i>")}</span></button>
@@ -243,9 +243,37 @@ function tripDetail(ctx, t) {
         ${pack.length ? `${bar(packed / pack.length, "Packed")}<ul class="cl-items">${pack.map((p) => `<li><button type="button" class="cl-i${p.done ? " on" : ""}" data-act="pack-tick" data-id="${esc(t.id)}" data-i="${esc(p.id)}" aria-pressed="${!!p.done}"><span class="box">${p.done ? icon("check") : ""}</span>${esc(p.text)}</button></li>`).join("")}</ul>` : `<p class="hint small">Add items in the trip's form, or start from a template.</p>`}
         ${templates.length ? `<div class="starters">${templates.map((c) => `<button type="button" class="btn sm" data-act="pack-template" data-id="${esc(t.id)}" data-c="${esc(c.id)}">Add “${esc(c.title)}”</button>`).join("")}</div>` : ""}
         ${t.notes ? `<h3 class="sub-h">Notes</h3><p class="trip-notes">${esc(t.notes).replace(/\n/g, "<br>")}</p>` : ""}
+        ${tripTasks(ctx, t)}
+        ${tripSpend(ctx, t)}
+        ${(t.end || t.start) && (t.end || t.start) < k ? `<h3 class="sub-h">Looking back</h3>${t.review ? `<p class="trip-notes">${esc(t.review).replace(/\n/g, "<br>")}</p>` : `<p class="hint small">The trip's over. What would you remember for next time? Add it in the trip's form (“Looking back”).</p>`}` : ""}
       </div>
     </div>
   </section>`;
+}
+/** Things to do before leaving: tasks linked to the trip, due by its start. */
+function tripTasks(ctx, t) {
+  const ts = list(ctx.state, "task").filter((x) => x.tripId === t.id && x.status !== "cancelled");
+  if (!ts.length && (!t.start || t.start < ctx.today)) return "";
+  return `<h3 class="sub-h">Before you go</h3>
+    ${ts.length ? `<ul class="cl-items">${ts.map((x) => `<li><button type="button" class="cl-i${x.status === "done" ? " on" : ""}" data-act="${x.status === "done" ? "hq-edit" : "task-done"}" data-kind="task" data-id="${esc(x.id)}"><span class="box">${x.status === "done" ? icon("check") : ""}</span>${esc(x.title)}${x.due ? ` <em>${shortDate(x.due)}</em>` : ""}</button></li>`).join("")}</ul>` : ""}
+    <form class="mt-add" data-form="trip-task" data-id="${esc(t.id)}"><input name="title" placeholder="Something to do before leaving" maxlength="300" aria-label="Task before the trip"><button type="submit" class="btn sm">Add</button></form>`;
+}
+R.forms["trip-task"] = (f) => {
+  const t = byId(H.state(), "trip", f.dataset.id);
+  const title = f.elements.title.value.trim();
+  if (!t || !title) return;
+  saveRecord("task", { title, status: "open", tripId: t.id, due: t.start && t.start > H.ctx().today ? addDays(t.start, -1) : undefined }, { silent: true });
+  H.toast("Added, due the day before you leave");
+};
+/** Spending on the trip: transactions you linked to it, against its budget (other currencies need a rate). */
+function tripSpend(ctx, t) {
+  const st = ctx.state, hq = hqOf(st), cur = t.currency || hq.wealth.currency;
+  const tx = list(st, "txn").filter((x) => x.tripId === t.id);
+  if (!tx.length && !t.budget) return "";
+  const spent = tx.reduce((n, x) => n + (x.amount < 0 ? -x.amount : x.kind === "refund" || x.kind === "reimbursement" ? -x.amount : 0), 0);
+  return `<h3 class="sub-h">Spending</h3>
+    ${tx.length ? `${t.budget ? bar(Math.min(1, spent / t.budget), "Of the budget") : ""}<p class="hint small">${money(spent, cur, { cents: false })} recorded${t.budget ? ` of a ${money(t.budget, cur, { cents: false })} budget` : ""} across ${tx.length} transaction${tx.length === 1 ? "" : "s"} linked to this trip.</p>`
+      : `<p class="hint small">Link transactions to this trip (in a transaction's form) to see spending against the budget.</p>`}`;
 }
 
 R.pages.travel = {

@@ -9,7 +9,7 @@
 import { esc, icon, header, section, empty, chip, bar, dur, plural, relDays, shortDate, timeText, WD, WD_LONG, MO, MO_LONG } from "./kit.js";
 import { R, H, list, byId, saveRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
-import { journalOn, journalDays, searchJournal, mindfulTotals, dueForReview, reviewed, decisionsToReview } from "./mind.js";
+import { journalOn, journalDays, searchJournal, mindfulTotals, dueForReview, reviewed, decisionsToReview, miniMarkdown, journalTags } from "./mind.js";
 import { addDays, parseKey, isKey, daysBetween, nowKey } from "./recur.js";
 import { readingDay } from "../reading.js";
 import { saveHQ } from "./overview.js";
@@ -17,7 +17,7 @@ import { saveHQ } from "./overview.js";
 const weekStart = (k) => addDays(k, -((weekdayOfKey(k) + 6) % 7));
 const weekdayOfKey = (k) => parseKey(k).getDay();
 const hhmmNow = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-const MODES = { free: "Free writing", morning: "Morning reflection", evening: "Evening reflection" };
+const MODES = { free: "Free writing", morning: "Morning reflection", evening: "Evening reflection", template: "From a template" };
 
 /* ── Dashboard ─────────────────────────────────────────────────────────── */
 
@@ -99,6 +99,7 @@ R.panels.meditate = () => {
   if (!med) {
     return `<div class="qk med"><header><div><div class="eyebrow">Mind</div><h2>Meditate</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
       <div class="med-pick big">${PRESETS.map((m) => `<button type="button" class="catchip" data-act="med-start" data-min="${m}">${m} min</button>`).join("")}<button type="button" class="catchip" data-act="med-start" data-min="0">Open-ended</button></div>
+      <form class="med-custom" data-form="med-custom"><span class="inp unit"><input type="number" name="min" min="1" max="180" step="1" placeholder="Any length" aria-label="Minutes"><em>min</em></span><button type="submit" class="btn sm">Start</button></form>
       <label class="chk"><input type="checkbox" data-med-chime checked><i></i>A soft tone at the end</label></div>`;
   }
   const el = medElapsed() / 1000;
@@ -174,6 +175,11 @@ function startMed(min, chimeOn) {
   H.openPanel({ kind: "meditate" });
   medLoop();
 }
+R.forms["med-custom"] = (f) => {
+  const m = Math.round(Number(f.elements.min.value));
+  if (!(m >= 1 && m <= 180)) { H.toast("Between 1 and 180 minutes"); return; }
+  startMed(m, !!document.querySelector("[data-med-chime]")?.checked);
+};
 R.acts["med-start"] = (el) => { startMed(Number(el.dataset.min), !!document.querySelector("[data-med-chime]")?.checked); return false; };
 R.acts["med-pause"] = () => { if (med?.running) { med.acc = medElapsed(); med.running = false; keepMed(); H.refreshPanel(); } return false; };
 R.acts["med-resume"] = () => { if (med && !med.running && !med.done) { med.startedAt = Date.now(); med.running = true; keepMed(); H.refreshPanel(); medLoop(); } return false; };
@@ -200,6 +206,7 @@ function readEditor(f) {
   const prev = (id && byId(H.state(), "journal", id)) || {};
   const mode = f.dataset.mode;
   const out = { ...prev, date: f.elements.date.value || nowKey(), mode, draft: false };
+  if (mode === "template") out.template = f.dataset.template || prev.template;
   if (mode === "free") { out.title = f.elements.title.value; out.body = f.elements.body.value; }
   else out.answers = [...f.querySelectorAll("[data-prompt]")].map((t) => ({ prompt: t.dataset.prompt, answer: t.value })).filter((a) => a.answer.trim() || prev.answers?.some((p) => p.prompt === a.prompt));
   const extra = f.elements.extra?.value;
@@ -227,20 +234,22 @@ function saveEditor(f, { quiet = true } = {}) {
   return rec;
 }
 
-function editor(ctx, entry, mode) {
+function editor(ctx, entry, mode, tpl) {
   const hq = hqOf(ctx.state);
-  const e = entry || { date: ctx.today, mode };
+  const e = entry || { date: isKey(ctx.params?.date) && ctx.params.date <= ctx.today ? ctx.params.date : ctx.today, mode, template: tpl?.name };
   const m = e.mode || mode || "free";
-  const prompts = m === "free" ? [] : [...new Set([...(e.answers || []).map((a) => a.prompt), ...(hq.mind.promptsOn ? hq.mind.prompts[m] : [])])];
+  const tplPrompts = m === "template" ? (tpl?.prompts || hq.mind.templates.find((x) => x.name === e.template)?.prompts || []) : [];
+  const prompts = m === "free" ? [] : [...new Set([...(e.answers || []).map((a) => a.prompt), ...(m === "template" ? tplPrompts : hq.mind.promptsOn ? hq.mind.prompts[m] : [])])];
   const ans = (p) => e.answers?.find((a) => a.prompt === p)?.answer || "";
-  return `<form class="card jed" data-jform data-id="${esc(e.id || "")}" data-mode="${m}" autocomplete="off">
+  return `<form class="card jed" data-jform data-id="${esc(e.id || "")}" data-mode="${m}" data-template="${esc(e.template || "")}" autocomplete="off">
     <div class="jed-h">
-      <div><div class="eyebrow">${esc(MODES[m])}</div><input type="date" name="date" value="${esc(e.date)}" max="${ctx.today}" aria-label="Date" class="jdate"></div>
-      <span class="jstatus" data-jstatus>${e.id ? "Saved" : "Saves as you write"}</span>
+      <div><div class="eyebrow">${esc(m === "template" ? e.template || "Template" : MODES[m])}</div><input type="date" name="date" value="${esc(e.date)}" max="${ctx.today}" aria-label="Date" class="jdate"></div>
+      <span class="jed-r">${m === "free" ? `<button type="button" class="btn sm ghost" data-act="j-preview" aria-pressed="false">Preview</button>` : ""}<span class="jstatus" data-jstatus>${e.id ? "Saved" : "Saves as you write"}</span></span>
     </div>
     ${m === "free"
       ? `<input name="title" class="jtitle" value="${esc(e.title || "")}" placeholder="Title (optional)" maxlength="200" aria-label="Title">
-         <textarea name="body" class="jbody" rows="14" placeholder="Write freely. Nobody reads this but you." aria-label="Entry" data-focus>${esc(e.body || "")}</textarea>`
+         <textarea name="body" class="jbody" rows="14" placeholder="Write freely. Nobody reads this but you. (# heading, **bold**, *italic*, - list)" aria-label="Entry" data-focus>${esc(e.body || "")}</textarea>
+         <div class="jmd" data-jmd hidden></div>`
       : `${prompts.map((p, i) => `<label class="jq"><span>${esc(p)}</span><textarea data-prompt="${esc(p)}" rows="3"${i === 0 ? " data-focus" : ""}>${esc(ans(p))}</textarea></label>`).join("")}
          <label class="jq"><span>Anything else</span><textarea name="extra" rows="3">${esc(e.body || "")}</textarea></label>`}
     <div class="jmeta"><label class="field"><span>Tags</span><span class="inp"><input name="tags" value="${esc((e.tags || []).join(", "))}" placeholder="comma, separated"></span></label>
@@ -256,9 +265,12 @@ R.pages.journal = {
     const st = ctx.state, hq = hqOf(st);
     const all = list(st, "journal").sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || "").localeCompare(a.createdAt || ""));
     const q = ctx.params?.q || "";
-    const found = q ? searchJournal(all, q) : all;
+    const tag = ctx.params?.tag || "";
+    const found = (q ? searchJournal(all, q) : all).filter((j) => !tag || (j.tags || []).includes(tag));
     const open = ctx.params?.id ? byId(st, "journal", ctx.params.id) : null;
-    const newMode = MODES[ctx.params?.new] ? ctx.params.new : null;
+    const tplNew = String(ctx.params?.new || "").startsWith("t:") ? hq.mind.templates.find((x) => x.id === ctx.params.new.slice(2)) : null;
+    const newMode = tplNew ? "template" : MODES[ctx.params?.new] && ctx.params.new !== "template" ? ctx.params.new : null;
+    const jm = /^\d{4}-\d{2}$/.test(ctx.params?.jm || "") ? ctx.params.jm : (open?.date || ctx.today).slice(0, 7);
     const offsite = !!hq.privacy.offsite.journal;
     const groups = new Map();
     for (const j of found) { const m = j.date.slice(0, 7); if (!groups.has(m)) groups.set(m, []); groups.get(m).push(j); }
@@ -266,11 +278,14 @@ R.pages.journal = {
     return `${header(ctx, { title: "Journal", sub: `${icon("lock")} Private. Never scored, never sent to any AI service, ${offsite ? "and included in the off-site backup link because you allowed it" : "and left out of the off-site backup link"}.`, actions: `<button type="button" class="btn ghost" data-act="journal-export">${icon("upload")}<span>Export</span></button>` })}
     <div class="jgrid">
       <div class="jmain">
-        ${open || newMode ? editor(ctx, open, newMode) : `<section class="card jstart"><div class="jstart-h" role="heading" aria-level="2">Write</div><div class="jmodes">${Object.entries(MODES).map(([m, l]) => `<a class="jmode" href="#/journal?new=${m}">${icon(m === "morning" ? "sun" : m === "evening" ? "moon" : "edit")}<b>${l}</b><span>${m === "free" ? "A blank page" : esc(hq.mind.prompts[m].slice(0, 2).join(" · "))}</span></a>`).join("")}</div></section>`}
+        ${open || newMode ? editor(ctx, open, newMode, tplNew) : `<section class="card jstart"><div class="jstart-h" role="heading" aria-level="2">Write</div><div class="jmodes">${Object.entries(MODES).filter(([m]) => m !== "template").map(([m, l]) => `<a class="jmode" href="#/journal?new=${m}">${icon(m === "morning" ? "sun" : m === "evening" ? "moon" : "edit")}<b>${l}</b><span>${m === "free" ? "A blank page" : esc(hq.mind.prompts[m].slice(0, 2).join(" · "))}</span></a>`).join("")}${hq.mind.templates.map((t) => `<a class="jmode" href="#/journal?new=t:${esc(t.id)}">${icon("journal")}<b>${esc(t.name)}</b><span>${esc(t.prompts.slice(0, 2).join(" · "))}</span></a>`).join("")}</div></section>`}
         ${promptsCard(hq)}
+        ${templatesCard(hq)}
       </div>
       <aside class="jside">
         <form class="hq-search card" data-form="journal-search" role="search">${icon("search")}<input name="q" value="${esc(q)}" placeholder="Search your journal" aria-label="Search your journal">${q ? `<button type="button" class="linkbtn" data-act="journal-clear">Clear</button>` : ""}</form>
+        ${journalCalendar(all, jm, ctx.today, open?.date)}
+        ${journalTags(all).length ? `<div class="jtags">${journalTags(all).slice(0, 16).map(([t, n]) => `<button type="button" class="hq-chip${t === tag ? " acc" : ""}" data-act="j-tag" data-t="${esc(t === tag ? "" : t)}">${esc(t)} <em>${n}</em></button>`).join("")}</div>` : ""}
         <section class="card jlist">
           ${found.length ? [...groups].map(([m, js]) => `<h3>${MO_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</h3><ul>${js.map((j) => `<li><a class="jl${open?.id === j.id ? " on" : ""}" href="#/journal?id=${esc(j.id)}"><span class="jl-d"><b>${parseKey(j.date).getDate()}</b><em>${WD[parseKey(j.date).getDay()]}</em></span><span class="jl-b"><b>${esc(j.title || MODES[j.mode] || "Entry")}</b><span>${preview(j)}</span></span></a></li>`).join("")}</ul>`).join("")
             : q ? `<p class="hint">Nothing matches “${esc(q)}”.</p>` : `<p class="hint">Your entries appear here, newest first.</p>`}
@@ -295,6 +310,84 @@ R.pages.journal = {
 };
 addEventListener("pagehide", () => flushJournal());
 addEventListener("hashchange", () => { clearTimeout(jStatusTimer); flushJournal(); }, { capture: true });
+
+/** A month of journal days: a dot where you wrote; a day opens its entry (or a new one for that day). */
+function journalCalendar(all, jm, today, openDate) {
+  const first = `${jm}-01`;
+  const startPad = (parseKey(first).getDay() + 6) % 7;
+  const days = new Date(Number(jm.slice(0, 4)), Number(jm.slice(5, 7)), 0).getDate();
+  const byDay = {};
+  for (const j of all) if (j.date.startsWith(jm)) (byDay[j.date] ||= []).push(j);
+  const prev = addDays(first, -1).slice(0, 7), next = addDays(`${jm}-${String(days).padStart(2, "0")}`, 1).slice(0, 7);
+  const cells = Array.from({ length: startPad }, () => `<span></span>`).concat(Array.from({ length: days }, (_, i) => {
+    const k = `${jm}-${String(i + 1).padStart(2, "0")}`;
+    const js = byDay[k];
+    const href = js ? `#/journal?id=${encodeURIComponent(js[0].id)}` : k <= today ? `#/journal?new=free&date=${k}` : null;
+    return href ? `<a class="jc-d${js ? " has" : ""}${k === today ? " today" : ""}${k === openDate ? " on" : ""}" href="${href}" title="${js ? `${js.length} entr${js.length === 1 ? "y" : "ies"}` : "Write for this day"}">${i + 1}</a>` : `<span class="jc-d fut">${i + 1}</span>`;
+  }));
+  const n = Object.keys(byDay).length;
+  return `<section class="card jcal"><div class="jc-h"><a class="nav" href="#/journal?jm=${prev}" aria-label="Previous month">‹</a><b>${MO_LONG[Number(jm.slice(5)) - 1]} ${jm.slice(0, 4)}</b>${next <= today.slice(0, 7) ? `<a class="nav" href="#/journal?jm=${next}" aria-label="Next month">›</a>` : `<span class="nav off"></span>`}</div>
+    <div class="jc-g">${["M", "T", "W", "T", "F", "S", "S"].map((d) => `<em>${d}</em>`).join("")}${cells.join("")}</div>
+    <p class="hint small">${n ? `${n} day${n === 1 ? "" : "s"} with an entry` : "No entries this month"}. Just a record, not a streak.</p></section>`;
+}
+R.acts["j-tag"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), tag: el.dataset.t || undefined }); return false; };
+R.acts["j-preview"] = (el) => {
+  const f = el.closest("[data-jform]");
+  const box = f?.querySelector("[data-jmd]"), ta = f?.querySelector("textarea[name=body]");
+  if (!box || !ta) return false;
+  const on = box.hidden;
+  box.innerHTML = on ? miniMarkdown(ta.value) || `<p class="hint">Nothing written yet.</p>` : "";
+  box.hidden = !on; ta.hidden = on;
+  el.textContent = on ? "Edit" : "Preview";
+  el.setAttribute("aria-pressed", String(on));
+  return false;
+};
+
+/** Your own journal templates, and optional reminders for journal and meditation. */
+function templatesCard(hq) {
+  const ts = hq.mind.templates;
+  return `<details class="card jprompts"><summary>${icon("journal")}<span>Templates and reminders</span></summary>
+    <form data-form="journal-templates">
+      ${[...ts, { id: "", name: "", prompts: [] }].map((t, i) => `<fieldset class="jt"><label class="field"><span>${t.id ? "Template" : "New template"}</span><span class="inp"><input name="n${i}" value="${esc(t.name)}" maxlength="40" placeholder="e.g. Weekly reset"></span></label>
+        <label class="field wide"><span>Questions (one per line)</span><span class="inp ta"><textarea name="p${i}" rows="3">${esc(t.prompts.join("\n"))}</textarea></span></label><input type="hidden" name="id${i}" value="${esc(t.id)}"></fieldset>`).join("")}
+      <div class="hq-fields"><label class="field"><span>Journal reminder</span><span class="inp"><input type="time" name="rj" value="${esc(hq.mind.reminder.journal)}"></span></label><label class="field"><span>Meditation reminder</span><span class="inp"><input type="time" name="rm" value="${esc(hq.mind.reminder.meditate)}"></span></label></div>
+      <div class="formfoot"><span class="hint small">Clear a template's name to remove it; entries keep their questions. Reminders are optional, only come on days you haven't written or meditated, and never show anything you wrote. Leave a time empty for none.</span><button type="submit" class="btn">Save</button></div>
+    </form></details>`;
+}
+R.forms["journal-templates"] = (f) => {
+  const hq = hqOf(H.state());
+  const templates = [];
+  for (let i = 0; f.elements[`n${i}`]; i++) {
+    const name = f.elements[`n${i}`].value.trim();
+    const prompts = f.elements[`p${i}`].value.split("\n").map((x) => x.trim()).filter(Boolean);
+    if (name && prompts.length) templates.push({ id: f.elements[`id${i}`].value || undefined, name, prompts });
+  }
+  saveHQ({ ...hq, mind: { ...hq.mind, templates, reminder: { journal: f.elements.rj.value, meditate: f.elements.rm.value } } });
+  H.toast("Saved");
+};
+
+/**
+ * What a topic has actually had: notes, reviews and time recorded against it
+ * (time entries whose project or note names it). Progress from activity, not a score.
+ */
+function topicActivity(ctx, t, notes) {
+  const st = ctx.state, k = ctx.today, since = addDays(k, -30);
+  const mine = notes.filter((n) => n.topicId === t.id);
+  const reviewing = mine.filter((n) => n.review);
+  const dueNow = reviewing.filter((n) => !n.due || n.due <= k).length;
+  const name = t.name.toLowerCase();
+  const entries = list(st, "timeentry").filter((e) => e.start.slice(0, 10) >= since && (`${e.project || ""} ${e.note || ""}`.toLowerCase().includes(name)));
+  const minutes = entries.reduce((n, e) => n + (e.end ? (Date.parse(e.end) - Date.parse(e.start)) / 60000 : 0), 0);
+  const goal = t.goalId ? byId(st, "goal", t.goalId) : null;
+  const added30 = mine.filter((n) => (n.createdAt || "").slice(0, 10) >= since).length;
+  return `<div class="topic-act">
+    ${t.objective ? `<p class="t-obj"><em>Aim</em>${esc(t.objective)}</p>` : ""}
+    <div class="hq-stats"><div class="hq-stat"><span class="hs-l">Notes, last 30 days</span><b class="hs-v">${added30}</b><span class="hs-s">${plural(mine.length, "note")} in all</span></div>
+      <div class="hq-stat"><span class="hs-l">In review</span><b class="hs-v">${reviewing.length}</b><span class="hs-s">${dueNow ? `${dueNow} due now` : "none due"}</span></div>
+      <div class="hq-stat"><span class="hs-l">Time recorded, 30 days</span><b class="hs-v">${minutes ? dur(Math.round(minutes)) : "—"}</b><span class="hs-s">${minutes ? "from your time log" : "name the topic in a timer's project to count it"}</span></div></div>
+    ${goal ? `<p class="hint small">Part of the goal <a href="#/goals?s=${esc(goal.status)}">${esc(goal.title)}</a>.</p>` : ""}
+  </div>`;
+}
 
 function promptsCard(hq) {
   return `<details class="card jprompts"><summary>${icon("sliders")}<span>Reflection questions</span></summary>
@@ -369,6 +462,7 @@ R.pages.learning = {
       <div class="col">
         <section class="card">
           <div class="cardhead"><h2 data-ico="bulb">${t ? esc(t.name) : "Notes"} <span class="sub">${plural(shown.length, "note")}</span></h2>${t ? `<button type="button" class="linkbtn" data-act="learn-topic" data-t="">All notes</button>` : ""}</div>
+          ${t ? topicActivity(ctx, t, notes) : ""}
           ${shown.length ? `<ul class="hq-list">${shown.map((n) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="note" data-id="${esc(n.id)}"><span class="rt"><b>${esc(n.title)}</b><span>${[NKIND[n.kind], !t && n.topicId ? byId(st, "topic", n.topicId)?.name : "", n.bookId ? `from ${books.find((b) => b.id === n.bookId)?.title || "a book"}` : "", n.review ? (n.due && n.due > k ? `review ${relDays(n.due, k)}` : "due for review") : ""].filter(Boolean).map(esc).join(" · ")}</span></span>${n.review ? icon("repeat") : ""}</button></li>`).join("")}</ul>`
             : empty({ ico: "bulb", title: "No notes yet", text: "Takeaways, questions and resources: whatever you want to keep." })}
         </section>
@@ -433,6 +527,7 @@ R.pages.decisions = {
     const card = (d) => `<li><button type="button" class="dcard card" data-act="hq-edit" data-kind="decision" data-id="${esc(d.id)}">
       <span class="dc-h"><b>${esc(d.title)}</b>${d.status === "reviewed" ? chip("Reviewed", "ok") : d.reviewOn && d.reviewOn <= k ? chip("Review due", "warn") : d.reviewOn ? chip(`Review ${relDays(d.reviewOn, k)}`, "calm") : ""}</span>
       ${d.chosen ? `<span class="dc-l"><em>Chose</em>${esc(d.chosen)}</span>` : ""}
+      ${d.reasoning ? `<span class="dc-l"><em>Because</em>${esc(d.reasoning.slice(0, 240))}</span>` : ""}
       ${d.expected ? `<span class="dc-l"><em>Expected</em>${esc(d.expected)}</span>` : ""}
       ${d.status === "reviewed" && d.outcome ? `<span class="dc-l"><em>Outcome</em>${esc(d.outcome)}</span>` : ""}
       <span class="dc-m">${[d.date ? shortDate(d.date) : "", d.area, d.confidence != null ? `${d.confidence}% confident at the time` : ""].filter(Boolean).map(esc).join(" · ")}</span>

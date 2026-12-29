@@ -1660,3 +1660,85 @@ dialog[open]::backdrop { animation: fade-in 240ms var(--ease-out); }
   .rule-f { grid-template-columns: minmax(0, 1fr); }
   .mf { height: 120px; gap: 3px; }
 }
+
+/* ── Mind, Lifestyle, Goals additions (Sprint 02 M5) ───────────────────── */
+.jed-r { display: flex; align-items: center; gap: 10px; }
+.jmd { min-height: 320px; font-size: 16px; line-height: 1.7; color: var(--t1); }
+.jmd h3, .jmd h4, .jmd h5 { font-family: var(--serif); font-weight: 400; margin: 1em 0 .3em; }
+.jmd blockquote { margin: .6em 0; padding-left: 14px; border-left: 2px solid var(--line3); color: var(--t2); }
+.jmd code { font-family: var(--mono, monospace); font-size: .9em; padding: 1px 5px; border-radius: 5px; background: var(--s3); }
+.jcal { padding: 14px 16px; }
+.jc-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.jc-h .nav.off { visibility: hidden; }
+.jc-g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.jc-g em { font-style: normal; font-size: 10.5px; color: var(--t4); padding-bottom: 2px; }
+.jc-d { display: grid; place-items: center; aspect-ratio: 1; border-radius: 8px; font-size: 12px; color: var(--t3); text-decoration: none; position: relative; }
+.jc-d.has { color: var(--t1); background: color-mix(in srgb, var(--a-mind) 18%, var(--s2)); }
+.jc-d.today { box-shadow: inset 0 0 0 1px var(--a-mind); }
+.jc-d.on { background: var(--a-mind); color: var(--bg); }
+.jc-d.fut { opacity: .35; }
+@media (hover: hover) and (pointer: fine) { a.jc-d:hover { background: var(--s3); color: var(--t1); } }
+.jtags { display: flex; flex-wrap: wrap; gap: 6px; }
+.jtags .hq-chip { cursor: pointer; border: 0; }
+.jtags .hq-chip em { font-style: normal; color: var(--t4); }
+.jt { border: 0; padding: 0 0 10px; margin: 0 0 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.med-custom { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 10px 0; }
+.topic-act { margin: 0 0 12px; }
+.t-obj { margin: 0 0 10px; font-size: 14px; }
+.t-obj em { font-style: normal; color: var(--t3); margin-right: 8px; font-size: 12px; }
+.goal-dep { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12.5px; color: var(--t3); }
+.goal-dep svg { width: 13px; height: 13px; }
+.goal-dep b { color: var(--t2); font-weight: 550; }
+.goal-dep b.ok { color: var(--ok); }
+.goal-bar-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.goal-bar-row .ttabs { margin: 0; }
+.multi { display: flex; flex-wrap: wrap; gap: 6px; }
+.gtl { padding-top: 16px; }
+.gtl-axis { position: relative; height: 22px; margin-left: 32%; border-bottom: 1px solid var(--line); }
+.gtl-axis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--t4); }
+.gtl-now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--a-goals); opacity: .45; pointer-events: none; }
+.gtl-rows { list-style: none; margin: 0; padding: 0; position: relative; }
+.gtl-rows li { display: grid; grid-template-columns: 32% minmax(0, 1fr); align-items: center; min-height: 46px; border-bottom: 1px solid var(--line); }
+.gtl-n { display: flex; flex-direction: column; text-align: left; padding: 6px 12px 6px 0; min-width: 0; }
+.gtl-n b { font-weight: 550; font-size: 13.5px; }
+.gtl-n span { font-size: 11.5px; color: var(--t3); }
+.gtl-track { position: relative; height: 100%; min-height: 46px; }
+.gtl-bar { position: absolute; top: 50%; height: 10px; margin-top: -5px; min-width: 6px; border-radius: 6px; background: color-mix(in srgb, var(--dc, var(--a-goals)) 25%, var(--s3)); overflow: hidden; }
+.gtl-bar i { display: block; height: 100%; background: var(--dc, var(--a-goals)); }
+.gtl-bar.done { background: color-mix(in srgb, var(--ok) 50%, var(--s3)); }
+.gtl-bar.paused { opacity: .45; }
+.gtl-ms { position: absolute; top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--dc, var(--a-goals)); }
+.gtl-ms.done { background: var(--dc, var(--a-goals)); }
+@media (max-width: 860px) {
+  .gtl-axis { margin-left: 40%; }
+  .gtl-rows li { grid-template-columns: 40% minmax(0, 1fr); }
+}
+
+/* ── Insights, monthly review, briefing details (Sprint 02 M6) ─────────── */
+.recs, .ins { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rec details { border-radius: 12px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.rec summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 12px 14px; cursor: pointer; list-style: none; }
+.rec summary::-webkit-details-marker { display: none; }
+.rec-c { font-size: 11.5px; color: var(--t3); width: 100%; }
+.rec summary b { font-weight: 600; }
+.rec p { margin: 0 14px 10px; color: var(--t2); font-size: 13.5px; line-height: 1.5; }
+.rec-a { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 14px 12px; }
+.ins li { padding: 12px 14px; border-radius: 12px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.in-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.in-h b { font-weight: 600; }
+.ins p { margin: 6px 0; font-size: 13.5px; line-height: 1.5; color: var(--t1); }
+.in-m { display: block; font-size: 11.5px; color: var(--t4); line-height: 1.45; }
+.mgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.mgrid > .card { margin: 0; }
+.mrows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.mrows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+.mrows li span { color: var(--t3); font-size: 13px; }
+.mrows li b { font-variant-numeric: tabular-nums; text-align: right; }
+.mrows li em { grid-column: 1 / -1; font-style: normal; font-size: 11.5px; color: var(--t4); }
+.mrows li.thin { opacity: .55; }
+.ob-more { margin-top: 10px; max-width: 70ch; }
+.ob-more summary { cursor: pointer; color: var(--t3); font-size: 13px; width: fit-content; }
+.ob-more ul { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; color: var(--t2); }
+.ob-more a { margin-left: 6px; font-size: 12.5px; }
+@media (max-width: 1100px) { .mgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .mgrid { grid-template-columns: minmax(0, 1fr); } }

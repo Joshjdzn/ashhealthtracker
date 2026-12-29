@@ -77,13 +77,15 @@ export const LAYOUTS = {
     { f: "kind", label: "Kind", opts: opts(["meditation", "breathing", "body scan", "walk", "other"]) },
     { f: "note", label: "Note (optional)", wide: true },
   ],
-  topic: () => [
+  topic: (ctx) => [
     { f: "name", label: "Topic, course, skill or project", focus: true, wide: true },
     { f: "kind", label: "Kind", opts: opts(["topic", "course", "skill", "project"]) },
     { f: "status", label: "Status", opts: opts(["active", "paused", "done", "someday"]) },
     { f: "progress", label: "Progress (optional)", unit: "%" },
     { f: "url", label: "Link (optional)", wide: true },
+    { f: "objective", label: "What you want to be able to do", wide: true },
     { f: "description", label: "What and why", rows: 3 },
+    { f: "goalId", label: "Part of a goal", opts: [["", "—"], ...lib(ctx, "goal").map((g) => [g.id, g.title])] },
   ],
   note: (ctx) => [
     { f: "title", label: "Title", focus: true, wide: true },
@@ -102,6 +104,7 @@ export const LAYOUTS = {
     { f: "context", label: "Context", rows: 3 },
     { f: "options", label: "Options considered", rows: 3 },
     { f: "chosen", label: "What I chose", wide: true },
+    { f: "reasoning", label: "Why: the reasoning", rows: 2 },
     { f: "assumptions", label: "Assumptions", rows: 2 }, { f: "expected", label: "Expected outcome", rows: 2 }, { f: "risks", label: "Risks", rows: 2 },
     { f: "confidence", label: "Confidence", unit: "%" }, { f: "reviewOn", label: "Review on" },
     { f: "outcome", label: "Actual outcome (at review)", rows: 2 }, { f: "lessons", label: "Lessons", rows: 2 },
@@ -111,6 +114,7 @@ export const LAYOUTS = {
     { f: "title", label: "Task", focus: true, wide: true },
     { f: "area", label: "Area", opts: [["", "—"], ...hqOf(ctx.state).lifestyle.areas.map((a) => [a, a])] },
     { f: "minutes", label: "Takes about", unit: "min" },
+    { f: "who", label: "Whose (optional)", type: "suggest", opts: ["Me", "Shared", ...new Set(lib(ctx, "chore").map((c) => c.who).filter(Boolean))], ph: "Me, Shared, a name" },
     { f: "recur", label: "Repeats", after: true },
     { f: "due", label: "Due (one-time tasks)" }, { f: "startOn", label: "Starts on" },
     { f: "optional", label: "Optional — never counts against you" }, { f: "paused", label: "Paused" },
@@ -133,6 +137,7 @@ export const LAYOUTS = {
     { f: "purchased", label: "Last bought" }, { f: "everyDays", label: "Usually lasts", unit: "days" },
     { f: "preferred", label: "Preferred product", wide: true },
     { f: "note", label: "Note", wide: true },
+    { f: "who", label: "Who usually buys it (optional)", type: "suggest", opts: ["Me", "Shared"] },
   ],
   renewal: () => [
     { f: "title", label: "What", focus: true, wide: true, ph: "e.g. Passport, car insurance" },
@@ -157,6 +162,7 @@ export const LAYOUTS = {
     { f: "packing", label: "Packing list", type: "lines", key: "text", rows: 6 },
     { f: "notes", label: "Notes", rows: 3 },
     { f: "memories", label: "Memories (after)", rows: 3 },
+    { f: "review", label: "Looking back: what to remember next time", rows: 2 },
   ],
   person: () => [
     { f: "name", label: "Name", focus: true, wide: true }, { f: "relation", label: "Relationship" },
@@ -190,6 +196,7 @@ export const LAYOUTS = {
       { f: "category", label: "Category", type: "suggest", opts: [...h.spend, ...h.income] },
       { f: "merchant", label: "Merchant or source", wide: true },
       { f: "exceptional", label: "One-off (travel, a big purchase) — shown apart from usual spending" },
+      { f: "tripId", label: "Spent on a trip", opts: [["", "—"], ...lib(ctx, "trip").map((t) => [t.id, t.name])] },
       { f: "note", label: "Note", wide: true },
     ];
   },
@@ -219,7 +226,7 @@ export const LAYOUTS = {
     { f: "value", label: "Value" }, { f: "label", label: "Label", wide: true },
     { f: "source", label: "Source", ph: "e.g. Specular HQ monthly report" }, { f: "note", label: "Note", wide: true },
   ],
-  goal: () => [
+  goal: (ctx) => [
     { f: "title", label: "Goal", focus: true, wide: true },
     { f: "area", label: "Area", opts: opts(["health", "appearance", "time", "mind", "wealth", "lifestyle", "personal", "professional"]) },
     { f: "horizon", label: "Horizon", opts: [["month", "This month"], ["quarter", "This quarter"], ["year", "This year"], ["multi-year", "Multi-year"], ["open", "Open-ended"]] },
@@ -230,6 +237,7 @@ export const LAYOUTS = {
     { f: "link", label: "Linked number", opts: [["", "—"], ["weight", "Weight (7-day average)"], ["reading-total", "Reading minutes (total since start)"], ["books-done", "Books finished"], ["savings", "A savings goal's balance"], ["networth", "Net worth"], ["debt", "Total debt (cards, loans): counts down"], ["focus-week", "Focus hours this week"]] },
     { f: "startValue", label: "Starting value" }, { f: "targetValue", label: "Target value" }, { f: "unit", label: "Unit" },
     { f: "milestones", label: "Milestones", type: "lines", key: "title", rows: 4 },
+    { f: "dependsOn", label: "Waits on (other goals)", type: "multi", opts: lib(ctx, "goal").filter((g) => g.id !== ctx._editing).map((g) => [g.id, g.title]) },
     { f: "motivation", label: "Why it matters", rows: 2 },
     { f: "reviewOn", label: "Review on" },
     { f: "description", label: "Notes", rows: 2 },

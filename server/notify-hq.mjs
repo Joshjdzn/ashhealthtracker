@@ -16,7 +16,7 @@ import { billsSoon } from "../js/hq/wealth.js";
 import { decisionsToReview } from "../js/hq/mind.js";
 import { addDays, daysBetween } from "../js/hq/recur.js";
 
-const HQ_KINDS = ["task", "event", "bill", "renewal", "chore", "person", "decision"];
+const HQ_KINDS = ["task", "event", "bill", "renewal", "chore", "person", "decision", "journal", "mindful"];
 
 /** The HQ records and settings the rules need, loaded once per run. */
 export async function loadHQ(store) {
@@ -121,6 +121,29 @@ export const HQ_RULES = [
         n.emit({ type: "hq.decision", category: "hq", priority: "info", key: `hq:dec:${d.id}`, fp: d.reviewOn, minGapH: 24 * 7,
           title: discreet ? "A decision is ready to look back on" : `Look back: ${d.title}`, body: "Its review date has come. What actually happened?", link: "#/decisions" });
       }
+    },
+  },
+  {
+    // optional, set in Mind: a nudge at your chosen time if you haven't written today. Never names or quotes anything.
+    id: "hq.journal", category: "hq",
+    run({ today, min, hqx }, n) {
+      const at = hqx?.hq.mind.reminder.journal;
+      const key = `hq:journal:${today}`;
+      if (!at || !on(hqx, "mind")) return;
+      if (hqx.journals.some((j) => j.date === today && !j.draft)) return n.cancel(key);
+      if (min < hm(at)) return;
+      n.emit({ type: "hq.journal", category: "hq", priority: "info", key, fp: today, title: "A few minutes for your journal?", body: "Only if you'd like to.", link: "#/journal" });
+    },
+  },
+  {
+    id: "hq.meditate", category: "hq",
+    run({ today, min, hqx }, n) {
+      const at = hqx?.hq.mind.reminder.meditate;
+      const key = `hq:meditate:${today}`;
+      if (!at || !on(hqx, "mind")) return;
+      if (hqx.mindfuls.some((m) => m.date === today)) return n.cancel(key);
+      if (min < hm(at)) return;
+      n.emit({ type: "hq.meditate", category: "hq", priority: "info", key, fp: today, title: "Time for a pause?", body: "A few minutes of meditation, if it suits you.", link: "#/mind" });
     },
   },
 ];

@@ -43,6 +43,7 @@ function goalCard(ctx, g, src) {
     ${te != null && g.status === "active" && g.measure !== "done" ? `<p class="goal-t">${Math.round(te * 100)}% of the time to ${shortDate(g.target)} has passed. Context, not a verdict.</p>` : ""}
     ${ms.length ? `<ul class="cl-items goal-ms">${ms.map((m) => `<li><button type="button" class="cl-i${m.done ? " on" : ""}" data-act="goal-ms" data-id="${esc(g.id)}" data-m="${esc(m.id)}" aria-pressed="${!!m.done}"><span class="box">${m.done ? icon("check") : ""}</span>${esc(m.title)}${m.done && m.doneOn ? `<em>${shortDate(m.doneOn)}</em>` : m.due ? `<em>due ${relDays(m.due, k)}</em>` : ""}</button></li>`).join("")}</ul>` : ""}
     ${g.measure === "number" && g.status === "active" ? `<form class="mt-add" data-form="goal-log" data-id="${esc(g.id)}"><input name="value" inputmode="decimal" placeholder="Today's number${g.unit ? ` (${esc(g.unit)})` : ""}" aria-label="Log a value"><button type="submit" class="btn sm">Log</button></form>` : ""}
+    ${(g.dependsOn || []).length ? `<p class="goal-dep">${icon("link")}Waits on ${g.dependsOn.map((id) => { const d = byId(ctx.state, "goal", id); return d ? `<b class="${d.status === "completed" ? "ok" : ""}">${esc(d.title)}${d.status === "completed" ? " (done)" : ""}</b>` : ""; }).filter(Boolean).join(", ")}</p>` : ""}
     ${g.motivation ? `<p class="goal-why">“${esc(g.motivation)}”</p>` : ""}
     ${g.status === "active" ? `<div class="goal-a"><button type="button" class="btn sm ghost" data-act="goal-complete" data-id="${esc(g.id)}">Mark complete</button>${(g.revisions || []).length ? `<span class="hint small">${plural(g.revisions.length, "revision")}</span>` : ""}</div>` : ""}
     ${g.status === "completed" && g.completedOn ? `<p class="goal-t">Completed ${shortDate(g.completedOn)}${g.reflection ? ` · “${esc(g.reflection)}”` : ""}</p>` : ""}
@@ -55,17 +56,43 @@ R.pages.goals = {
     const st = ctx.state, src = sourcesFor(ctx);
     const all = list(st, "goal");
     const f = ["active", "planned", "paused", "completed"].includes(ctx.params?.s) ? ctx.params.s : "active";
+    const timeline = ctx.params?.v === "timeline";
     const counts = Object.fromEntries(["active", "planned", "paused", "completed"].map((s) => [s, all.filter((g) => g.status === s).length]));
     const order = { high: 0, medium: 1, low: 2 };
     const shown = all.filter((g) => g.status === f).sort((a, b) => order[a.priority] - order[b.priority] || (a.target || "9999").localeCompare(b.target || "9999"));
     return `${header(ctx, { title: "Goals", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="goal" data-preset='${esc(JSON.stringify({ status: "active", start: ctx.today, measure: "milestones" }))}'>${icon("plus")}<span>Set a goal</span></button>` })}
-    <nav class="tabs ttabs" aria-label="Goal status">${["active", "planned", "paused", "completed"].map((s) => `<button type="button" class="tab${s === f ? " on" : ""}" data-act="goal-filter" data-s="${s}" aria-pressed="${s === f}">${s[0].toUpperCase() + s.slice(1)}${counts[s] ? `<em>${counts[s]}</em>` : ""}</button>`).join("")}</nav>
-    ${shown.length ? `<ul class="goals">${shown.map((g) => goalCard(ctx, g, src)).join("")}</ul>`
+    <div class="goal-bar-row"><nav class="tabs ttabs" aria-label="Goal status">${["active", "planned", "paused", "completed"].map((s) => `<button type="button" class="tab${s === f && !timeline ? " on" : ""}" data-act="goal-filter" data-s="${s}" aria-pressed="${s === f && !timeline}">${s[0].toUpperCase() + s.slice(1)}${counts[s] ? `<em>${counts[s]}</em>` : ""}</button>`).join("")}</nav>
+      <button type="button" class="btn sm${timeline ? " primary" : " ghost"}" data-act="goal-timeline">${icon("history")}<span>Timeline</span></button></div>
+    ${timeline ? goalTimeline(ctx, all, src) : shown.length ? `<ul class="goals">${shown.map((g) => goalCard(ctx, g, src)).join("")}</ul>`
       : `<section class="card">${empty({ ico: "goals", title: f === "active" ? "No active goals" : `Nothing ${f}`, text: f === "active" ? "Pick one thing that matters. Measure it by milestones, a number you update, or a number Ash HQ already keeps (weight, reading, savings, net worth, focus time)." : "" })}</section>`}
     <p class="hint small">The small mark on a progress bar shows how much of the time to the target date has passed. Changing a target is kept as a revision, so earlier progress isn't rewritten.</p>`;
   },
 };
 R.acts["goal-filter"] = (el) => { H.setRouteParams({ s: el.dataset.s }); return false; };
+R.acts["goal-timeline"] = () => { H.setRouteParams(H.ctx().params?.v === "timeline" ? {} : { v: "timeline" }); return false; };
+
+/** Goals on a time axis: start to target, today marked, milestones as dots, dependencies named. */
+function goalTimeline(ctx, all, src) {
+  const k = ctx.today;
+  const gs = all.filter((g) => g.status !== "archived" && (g.start || g.target)).sort((a, b) => (a.start || a.target).localeCompare(b.start || b.target));
+  const undated = all.filter((g) => g.status !== "archived" && !g.start && !g.target);
+  if (!gs.length) return `<section class="card">${empty({ ico: "history", title: "Nothing to place on a timeline", text: "Give goals a start or a target date and they line up here." })}</section>`;
+  const lo = [k, ...gs.map((g) => g.start || g.target)].sort()[0];
+  const hi = [k, ...gs.map((g) => g.target || g.start), ...gs.flatMap((g) => (g.milestones || []).map((m) => m.due).filter(Boolean))].sort().at(-1);
+  const span = Math.max(30, daysBetween(lo, hi));
+  const X = (d) => `${(daysBetween(lo, d) / span) * 100}%`;
+  const years = [];
+  for (let y = Number(lo.slice(0, 4)); y <= Number(hi.slice(0, 4)); y++) for (const m of [1, 4, 7, 10]) { const d = `${y}-${String(m).padStart(2, "0")}-01`; if (d >= lo && d <= hi) years.push(d); }
+  return `<section class="card gtl"><div class="gtl-axis">${years.map((d) => `<span style="left:${X(d)}">${d.slice(5, 7) === "01" ? d.slice(0, 4) : `Q${(Number(d.slice(5, 7)) + 2) / 3}`}</span>`).join("")}</div>
+    <ul class="gtl-rows">${gs.map((g) => {
+      const a = g.start || g.target, b = g.target || g.start;
+      const p = goalProgress(g, src);
+      const deps = (g.dependsOn || []).map((id) => byId(ctx.state, "goal", id)?.title).filter(Boolean);
+      return `<li data-d="${AREA_DEPT[g.area] || "goals"}"><button type="button" class="gtl-n linkish" data-act="hq-edit" data-kind="goal" data-id="${esc(g.id)}"><b>${esc(g.title)}</b><span>${esc([g.status, deps.length ? `waits on ${deps.join(", ")}` : ""].filter(Boolean).join(" · "))}</span></button>
+        <span class="gtl-track"><i class="gtl-now" style="left:${X(k)}" aria-hidden="true"></i><span class="gtl-bar${g.status === "completed" ? " done" : g.status === "paused" ? " paused" : ""}" style="left:${X(a)};width:calc(${X(b)} - ${X(a)} + 6px)" title="${esc(`${shortDate(a)} → ${shortDate(b)}${p.frac != null ? ` · ${Math.round(p.frac * 100)}%` : ""}`)}">${p.frac != null ? `<i style="width:${p.frac * 100}%"></i>` : ""}</span>${(g.milestones || []).filter((m) => m.due).map((m) => `<i class="gtl-ms${m.done ? " done" : ""}" style="left:${X(m.due)}" title="${esc(`${m.title}: ${shortDate(m.due)}${m.done ? " (done)" : ""}`)}"></i>`).join("")}</span></li>`;
+    }).join("")}</ul>
+    <p class="hint small">Bars run from a goal's start to its target date; the fill is its measured progress, and dots are milestones with dates. The line is today.${undated.length ? ` ${plural(undated.length, "goal")} without dates ${undated.length === 1 ? "isn't" : "aren't"} shown.` : ""}</p></section>`;
+}
 R.acts["goal-ms"] = (el) => {
   const g = byId(H.state(), "goal", el.dataset.id);
   if (!g) return false;

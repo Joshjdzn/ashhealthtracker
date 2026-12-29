@@ -12,6 +12,7 @@ import "./lifestyleview.js";
 import "./wealthview.js";
 import "./goalsview.js";
 import "./setupview.js";
+import "./insightsview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

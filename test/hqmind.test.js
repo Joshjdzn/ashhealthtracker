@@ -56,3 +56,35 @@ test("decisions come up for review on their date, and only while open", () => {
   const d = [{ id: 1, status: "open", reviewOn: "2026-12-20" }, { id: 2, status: "open", reviewOn: "2027-02-01" }, { id: 3, status: "reviewed", reviewOn: "2026-12-01" }, { id: 4, status: "open" }];
   assert.deepEqual(decisionsToReview(d, "2026-12-29").map((x) => x.id), [1]);
 });
+
+test("journal Markdown is rendered safely: formatting only, nothing that loads or runs", async () => {
+  const { miniMarkdown, journalTags } = await import("../js/hq/mind.js");
+  const html = miniMarkdown("# Today\n**good** and *calm*\n- one\n- two\n> quoted\n<script>alert(1)</script> [link](http://x)");
+  assert.match(html, /<h3>Today<\/h3>/);
+  assert.match(html, /<strong>good<\/strong>/);
+  assert.match(html, /<em>calm<\/em>/);
+  assert.match(html, /<ul><li>one<\/li><li>two<\/li><\/ul>/);
+  assert.match(html, /<blockquote>quoted<\/blockquote>/);
+  assert.ok(!html.includes("<script"), "raw HTML is escaped");
+  assert.ok(!html.includes("<a "), "no links");
+  assert.deepEqual(journalTags([{ tags: ["work", "calm"] }, { tags: ["work"] }]), [["work", 2], ["calm", 1]]);
+});
+
+test("journal and meditation reminders are optional, discreet, and skip days already done", async () => {
+  const { HQ_RULES } = await import("../server/notify-hq.mjs");
+  const { cleanHQ } = await import("../js/hq/records.js");
+  const rule = HQ_RULES.find((r) => r.id === "hq.journal");
+  const sent = [], cancelled = [];
+  const n = { emit: (x) => sent.push(x), cancel: (k) => cancelled.push(k) };
+  const hqx = (journals, at = "21:00") => ({ hq: cleanHQ({ mind: { reminder: { journal: at } } }), journals, mindfuls: [] });
+  rule.run({ today: "2026-12-29", min: 21 * 60 + 5, hqx: hqx([]) }, n);
+  assert.equal(sent.length, 1);
+  assert.ok(!/journal entry|wrote/i.test(sent[0].body), "nothing about what was written");
+  rule.run({ today: "2026-12-29", min: 20 * 60, hqx: hqx([]) }, n);
+  assert.equal(sent.length, 1, "not before the time you chose");
+  rule.run({ today: "2026-12-29", min: 22 * 60, hqx: hqx([{ date: "2026-12-29" }]) }, n);
+  assert.equal(sent.length, 1, "not on a day you've written");
+  assert.equal(cancelled.length, 1);
+  rule.run({ today: "2026-12-29", min: 22 * 60, hqx: hqx([], "") }, n);
+  assert.equal(sent.length, 1, "off unless you set a time");
+});

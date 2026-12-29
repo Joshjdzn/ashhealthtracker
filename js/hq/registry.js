@@ -132,6 +132,6 @@ R.forms.record = (f) => {
   if (rec) { H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
 };
 
-R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, ctx), ...(p.opts || {}) });
+R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, { ...ctx, _editing: p.draft?.id }), ...(p.opts || {}) });
 
 export { KIND_IDS };

@@ -212,7 +212,7 @@ export const KINDS = {
   journal: {
     label: "Journal entry", dept: "mind", sensitive: "journal",
     fields: {
-      date: { ...D, required: true }, mode: ch(["free", "morning", "evening"]),
+      date: { ...D, required: true }, mode: ch(["free", "morning", "evening", "template"]), template: t(60), // a template's name, kept with the entry
       title: t(200), body: ta(100000),
       answers: { type: "list", maxItems: 20, of: { prompt: t(300, { required: true }), answer: ta(20000) } },
       tags: { type: "tags" }, mood: t(40), draft: B,
@@ -224,7 +224,7 @@ export const KINDS = {
   },
   topic: {
     label: "Learning topic", dept: "mind",
-    fields: { name: t(120, { required: true }), kind: ch(["topic", "course", "skill", "project"]), status: ch(["active", "paused", "done", "someday"]), description: ta(4000), progress: { type: "int", min: 0, max: 100 }, url: { type: "url" } },
+    fields: { name: t(120, { required: true }), kind: ch(["topic", "course", "skill", "project"]), status: ch(["active", "paused", "done", "someday"]), description: ta(4000), progress: { type: "int", min: 0, max: 100 }, url: { type: "url" }, objective: t(300), goalId: REF },
   },
   note: {
     label: "Note", dept: "mind",
@@ -239,7 +239,7 @@ export const KINDS = {
     label: "Decision", dept: "mind", sensitive: "private",
     fields: {
       title: t(300, { required: true }), date: D, context: ta(8000),
-      options: { type: "strings", max: 300, maxItems: 12 }, chosen: t(300), assumptions: ta(4000),
+      options: { type: "strings", max: 300, maxItems: 12 }, chosen: t(300), reasoning: ta(8000), assumptions: ta(4000),
       expected: ta(4000), risks: ta(4000), confidence: { type: "int", min: 0, max: 100 },
       reviewOn: D, outcome: ta(8000), lessons: ta(8000), status: ch(["open", "reviewed"]),
       area: ch(["personal", "professional", "financial", "health", "other"], "personal"), tags: { type: "tags" },
@@ -254,7 +254,7 @@ export const KINDS = {
       recur: { type: "recur" }, due: D, // one-time tasks use `due`; recurring ones `recur`
       optional: B, paused: B, minutes: { type: "int", min: 1, max: 1440 },
       done: { type: "dates", maxItems: 2000 }, skipped: { type: "dates", maxItems: 500 },
-      startOn: D,
+      startOn: D, who: t(40), // optional: whose turn or who usually does it ("Shared", a name)
     },
   },
   asset: {
@@ -271,7 +271,7 @@ export const KINDS = {
     fields: {
       name: t(120, { required: true }), category: t(40), qty: pos(100000, { dp: 2 }), unit: t(20),
       purchased: D, everyDays: { type: "int", min: 1, max: 3650 }, preferred: t(200),
-      status: ch(["ok", "low", "out"]), onList: B, note: t(300),
+      status: ch(["ok", "low", "out"]), onList: B, note: t(300), who: t(40),
     },
   },
   renewal: {
@@ -295,6 +295,7 @@ export const KINDS = {
       reservations: { type: "list", maxItems: 100, of: { kind: ch(["flight", "lodging", "car", "train", "event", "dining", "other"]), title: t(300, { required: true }), when: t(40), ref: t(120), notes: t(1000) } },
       packing: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), done: B, group: t(40) } },
       budget: pos(1e9), currency: t(3),
+      review: ta(8000), // after the trip: how it went, what to remember next time
     },
   },
   person: {
@@ -331,6 +332,7 @@ export const KINDS = {
       accountId: REF, toAccountId: REF, category: t(60), merchant: t(200), note: t(1000),
       exceptional: B, recurring: B, importId: t(60), hash: t(80),
       catBy: ch(["", "you", "rule", "history", "bank"], ""), // where the category came from: yours is never overwritten
+      tripId: REF, // spent on a trip
       pairId: t(60), // the other half of a transfer or card payment
       splits: { type: "list", maxItems: 20, of: { category: t(60, { required: true }), amount: money({ required: true }) } },
     },
@@ -373,6 +375,7 @@ export const KINDS = {
       milestones: { type: "list", maxItems: 50, of: { title: t(200, { required: true }), due: D, done: B, doneOn: D } },
       revisions: { type: "list", maxItems: 100, of: { date: { ...D, required: true }, note: t(500, { required: true }) } },
       reviewOn: D, notes: ta(8000), completedOn: D, reflection: ta(8000),
+      dependsOn: { type: "strings", max: 60, maxItems: 10 }, // other goals this one waits on (their ids)
     },
   },
   habit: {
@@ -506,7 +509,7 @@ export const DEFAULT_HQ = {
     blocks: [], // time-block template: [{ days, start, end, label, kind }]
     focusGoalMin: 0, hourValue: 0,
   },
-  mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0 },
+  mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0, templates: [], reminder: { journal: "", meditate: "" } },
   lifestyle: { areas: DEFAULT_AREAS },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false },
@@ -514,6 +517,8 @@ export const DEFAULT_HQ = {
   briefing: { depts: {} },
   // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
+  // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
+  recs: { items: {}, off: {} },
 };
 
 const SETUP_ID = /^[a-z][\w:.-]{0,80}$/;
@@ -612,7 +617,13 @@ export function cleanHQ(raw) {
       // an hourly value you choose, only to put a price on reclaimed time (labelled as your assumption); 0 = none
       hourValue: Math.max(0, Math.min(100000, Math.round(Number(time.hourValue) * 100) / 100 || 0)),
     },
-    mind: { prompts, promptsOn: bool(mind.promptsOn, true), meditationGoalMin: Math.max(0, Math.min(10000, Math.round(Number(mind.meditationGoalMin)) || 0)) },
+    mind: {
+      prompts, promptsOn: bool(mind.promptsOn, true), meditationGoalMin: Math.max(0, Math.min(10000, Math.round(Number(mind.meditationGoalMin)) || 0)),
+      // your own journal templates: a name and its questions (entries keep the questions they were written with)
+      templates: (Array.isArray(mind.templates) ? mind.templates : []).map((x) => x && { id: str(x.id, 40) || newId("jt"), name: str(x.name, 40), prompts: strList(x.prompts, 300, 12) || [] }).filter((x) => x && x.name && x.prompts.length).slice(0, 8),
+      // optional reminders: a time ("21:00") or "" for none
+      reminder: { journal: TIME_RE.test(mind.reminder?.journal) ? mind.reminder.journal : "", meditate: TIME_RE.test(mind.reminder?.meditate) ? mind.reminder.meditate : "" },
+    },
     lifestyle: { areas: strList(r.lifestyle?.areas, 40, 40) || d.lifestyle.areas },
     wealth: {
       currency: /^[A-Z]{3}$/.test(w.currency) ? w.currency : "USD",
@@ -627,6 +638,13 @@ export function cleanHQ(raw) {
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
+    recs: (() => {
+      const items = {};
+      for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };
+      const off = {};
+      for (const c of ["time", "wealth", "mind", "lifestyle", "goals", "health", "insights"]) if (r.recs?.off?.[c] === true) off[c] = true;
+      return { items, off };
+    })(),
   };
 }
 
