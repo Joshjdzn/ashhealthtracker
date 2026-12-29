@@ -97,6 +97,8 @@ export const api = {
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   // automation rules: test (changes nothing), apply to older items (confirmed), history
+  ask: (messages) => call("POST", "/api/ask", { messages }),
+  search: (q, scope = "all", cursor) => call("GET", `/api/search?${new URLSearchParams({ q, scope, ...(cursor ? { cursor } : {}) })}`),
   deleteDocFile: (id) => call("DELETE", `/api/docs/file/${encodeURIComponent(id)}`),
   testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),
   backfillRule: (id, days) => call("POST", `/api/rules/${encodeURIComponent(id)}/backfill`, { days, confirm: true }),

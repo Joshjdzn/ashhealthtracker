@@ -105,6 +105,8 @@ import { createGcal } from "./gcal.mjs";
 import { createFinanceSync } from "./simplefin.mjs";
 import { createRules } from "./rules.mjs";
 import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
+import { createSearch } from "./search.mjs";
+import { createAssistant } from "./assistant.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
@@ -164,7 +166,7 @@ const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
-  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", connSchedule = true, connAdapters = {},
+  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", connSchedule = true, connAdapters = {}, assistantClient = null,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -226,6 +228,8 @@ export async function createApp({
   const gcal = createGcal({ store, tz: ownerTz });
   // bank balances and transactions (SimpleFIN): your import rules and history sort them, as with a CSV file
   const docs = createDocs({ store, vault });
+  const search = createSearch({ store });
+  const assistant = createAssistant({ store, keyFor: async () => foodKeys().anthropicKey, ...(assistantClient ? { clientFactory: assistantClient } : {}), ...(now ? { now } : {}) });
   // automation rules: new transactions, events and tasks (from any source) and new mail are offered to them
   const putRaw = store.putItem.bind(store);
   const RULE_KINDS = new Set(["txn", "event", "task"]);
@@ -555,6 +559,18 @@ export async function createApp({
     if (path === "/api/connections" || path.startsWith("/api/connections/") || path.startsWith("/api/connect/") || path.startsWith("/api/mail/") || path.startsWith("/api/calendar/")) {
       const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
       if (r !== false) return r;
+    }
+    if (path === "/api/ask" && method === "POST") {
+      try {
+        return json(res, 200, await assistant.ask((await readJson(req))?.messages));
+      } catch (e) { return json(res, e.status || 500, { error: e.message || "Ash AI couldn't answer" }); }
+    }
+    if (path === "/api/search" && method === "GET") {
+      const u = new URL(req.url, "http://x");
+      const q = (u.searchParams.get("q") || "").slice(0, 200), scope = u.searchParams.get("scope") || "all", cursor = u.searchParams.get("cursor") || undefined;
+      const limit = Math.min(50, Number(u.searchParams.get("limit")) || 20);
+      const [records, mail] = await Promise.all([scope === "mail" ? null : search.records(q, { cursor: scope === "records" ? cursor : 0, limit }), scope === "records" ? null : search.mail(q, { cursor: scope === "mail" ? cursor : undefined, limit })]);
+      return json(res, 200, { q, records, mail });
     }
     if (path === "/api/docs/file" && method === "POST") {
       // a document's file: raw bytes, checked, cleaned and encrypted before storing

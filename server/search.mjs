@@ -1,0 +1,74 @@
+/* Search everything, on the server, a page at a time: records (tasks,
+   events, notes, people, purchases, documents' titles…) and email (subject,
+   sender and preview, from the synced copies). Nothing is loaded into the
+   browser to search it.
+
+   Privacy: with "Private items in search" off (Settings), sensitive groups
+   (journal, decisions, money, people, trips, documents) and anything marked
+   private are left out, as in the command palette. Journal text is never
+   matched, only titles and dates. Document contents are never read. */
+
+import { KINDS, KIND_IDS, cleanHQ } from "../js/hq/records.js";
+
+// what each kind is called, where it opens, and which of its fields are searched
+const MAP = {
+  task: { t: (r) => r.title, sub: (r) => `Task${r.due ? ` · due ${r.due}` : ""}${r.status === "done" ? " · done" : ""}`, href: () => "#/tasks", f: ["title", "notes", "category"] },
+  event: { t: (r) => r.title, sub: (r) => `Event · ${r.start}${r.startTime ? ` ${r.startTime}` : ""}${r.feed ? ` · ${r.feed}` : ""}`, href: (r) => `#/calendar?v=day&d=${r.start}`, f: ["title", "location", "notes", "category"] },
+  note: { t: (r) => r.title, sub: () => "Note", href: () => "#/learning", f: ["title", "body"] },
+  goal: { t: (r) => r.title, sub: (r) => `Goal · ${r.status}`, href: () => "#/goals", f: ["title", "description"] },
+  habit: { t: (r) => r.title, sub: () => "Habit", href: () => "#/habits", f: ["title"] },
+  chore: { t: (r) => r.title, sub: () => "Home care", href: () => "#/home", f: ["title", "area"] },
+  asset: { t: (r) => r.name, sub: () => "Home", href: () => "#/home", f: ["name", "brand", "model"] },
+  supply: { t: (r) => r.name, sub: () => "Supply", href: () => "#/supplies", f: ["name", "category"] },
+  renewal: { t: (r) => r.title, sub: (r) => `Admin${r.due ? ` · ${r.due}` : ""}`, href: () => "#/admin", f: ["title", "provider"] },
+  trip: { t: (r) => r.name, sub: (r) => `Trip${r.start ? ` · ${r.start}` : ""}`, href: (r) => `#/travel?id=${r.id}`, f: ["name", "destination", "notes"] },
+  person: { t: (r) => r.name, sub: (r) => `Person${r.relation ? ` · ${r.relation}` : ""}`, href: () => "#/people", f: ["name", "relation", "notes", "email"] },
+  experience: { t: (r) => r.title, sub: () => "Experience", href: () => "#/people", f: ["title", "place"] },
+  decision: { t: (r) => r.title, sub: () => "Decision", href: () => "#/decisions", f: ["title", "context"] },
+  journal: { t: (r) => r.title || `Journal · ${r.date}`, sub: (r) => `Journal · ${r.date}`, href: (r) => `#/journal?id=${r.id}`, f: ["title"] }, // titles only, never the text
+  account: { t: (r) => r.name, sub: (r) => `Account · ${r.type}`, href: () => "#/accounts", f: ["name", "institution"] },
+  txn: { t: (r) => r.merchant || r.category || "Transaction", sub: (r) => `Transaction · ${r.date}`, href: (r) => `#/transactions?m=${String(r.date).slice(0, 7)}`, f: ["merchant", "category", "note"] },
+  bill: { t: (r) => r.name, sub: () => "Bill", href: () => "#/budget", f: ["name"] },
+  holding: { t: (r) => `${r.symbol}${r.name ? ` · ${r.name}` : ""}`, sub: () => "Holding", href: () => "#/portfolio", f: ["symbol", "name"] },
+  doc: { t: (r) => r.title, sub: (r) => `Document${r.expires ? ` · expires ${r.expires}` : ""}`, href: () => "#/documents", f: ["title", "issuer", "category"] },
+  purchase: { t: (r) => r.item, sub: (r) => `Purchase${r.merchant ? ` · ${r.merchant}` : ""}${r.status ? ` · ${r.status}` : ""}`, href: () => "#/purchases", f: ["item", "merchant", "orderId", "notes"] },
+  autorule: { t: (r) => r.name, sub: () => "Rule", href: () => "#/rules", f: ["name"] },
+};
+
+const words = (q) => String(q || "").toLowerCase().split(/\s+/).map((w) => w.trim()).filter((w) => w.length >= 2).slice(0, 8);
+const dateOf = (r) => r.date || r.start || r.due || r.createdAt?.slice(0, 10) || "";
+
+export function createSearch({ store }) {
+  async function records(q, { cursor = 0, limit = 20 } = {}) {
+    const ws = words(q);
+    if (!ws.length) return { rows: [], next: null, total: 0 };
+    const hq = cleanHQ((await store.getMeta("hq")) || {});
+    const sensitiveOk = hq.privacy.searchSensitive;
+    const hits = [];
+    for (const kind of KIND_IDS) {
+      const m = MAP[kind];
+      if (!m) continue;
+      if (KINDS[kind].sensitive && !sensitiveOk) continue;
+      if (KINDS[kind].dept && hq.departments[KINDS[kind].dept] === false) continue;
+      for (const r of await store.listItems(kind)) {
+        if (r.archived || (r.private && !sensitiveOk)) continue;
+        if (kind === "doc" && r.identity && !sensitiveOk) continue;
+        const hay = m.f.map((f) => r[f]).filter((v) => typeof v === "string").join(" ").toLowerCase();
+        if (!ws.every((w) => hay.includes(w))) continue;
+        const title = String(m.t(r) || "").slice(0, 200);
+        const score = ws.reduce((n, w) => n + (title.toLowerCase().startsWith(w) ? 6 : title.toLowerCase().includes(w) ? 3 : 1), 0);
+        hits.push({ kind, id: r.id, title, sub: m.sub(r), href: m.href(r), date: dateOf(r), score });
+      }
+    }
+    hits.sort((a, b) => b.score - a.score || (a.date < b.date ? 1 : -1));
+    const start = Math.max(0, Number(cursor) || 0);
+    const rows = hits.slice(start, start + limit).map(({ score, ...x }) => x);
+    return { rows, next: start + limit < hits.length ? String(start + limit) : null, total: hits.length };
+  }
+  async function mail(q, { cursor, limit = 20 } = {}) {
+    if (!words(q).length) return { rows: [], next: null };
+    const r = await store.extList("mthr", { q: String(q).toLowerCase().slice(0, 200), notTags: ["spam", "trash"], cursor: cursor || undefined, limit: Math.min(50, limit) });
+    return { rows: r.rows.map((x) => ({ id: x.data.id, subject: x.data.subject, from: x.data.from, date: x.data.date, snippet: String(x.data.snippet || "").slice(0, 160), acct: x.data.acct })), next: r.next || null };
+  }
+  return { records, mail };
+}

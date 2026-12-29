@@ -127,6 +127,24 @@ function score(item, words) {
   return s + (item.type === "page" ? 2 : item.type === "action" ? 1 : 0);
 }
 
+/* email results for the palette: fetched from the server after a short pause, then drawn in */
+const palMailCache = new Map();
+let palMailTimer = 0;
+function palMail(q) {
+  const hit = palMailCache.get(q);
+  if (hit) return hit.map((t) => ({ type: "mail", label: t.subject || "(no subject)", sub: `${t.from?.name || t.from?.email || ""} · ${String(t.date || "").slice(0, 10)}`, icon: "mail", href: `#/inbox?t=${encodeURIComponent(t.id)}`, dept: DEPARTMENTS.find((d) => d.id === "inbox") }));
+  clearTimeout(palMailTimer);
+  palMailTimer = setTimeout(() => {
+    H.api.search(q, "mail").then((r) => {
+      palMailCache.set(q, (r.mail?.rows || []).slice(0, 5));
+      if (palMailCache.size > 50) palMailCache.delete(palMailCache.keys().next().value);
+      const dlg = palDlg();
+      if (dlg.open && dlg.querySelector("input").value.trim().toLowerCase() === q) drawPalette();
+    }).catch(() => palMailCache.set(q, []));
+  }, 250);
+  return [];
+}
+
 function drawPalette() {
   const dlg = palDlg();
   const q = dlg.querySelector("input").value.trim().toLowerCase();
@@ -135,11 +153,16 @@ function drawPalette() {
   palItems = words.length
     ? all.map((it) => [score(it, words), it]).filter(([s]) => s >= 0).sort((a, b) => b[0] - a[0]).slice(0, 40).map(([, it]) => it)
     : all.filter((it) => it.type !== "record").slice(0, 60);
+  // email isn't in this page: the server searches it (a few here, everything on the search page)
+  if (q.length >= 2) {
+    palItems.push(...palMail(q));
+    palItems.push({ type: "more", label: `Search everything for “${q}”`, sub: "Records and email", icon: "search", href: `#/search?q=${encodeURIComponent(q)}` });
+  }
   palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
-  const groups = { page: "Go to", action: "Actions", record: "Records" };
+  const groups = { page: "Go to", action: "Actions", record: "Records", mail: "Email", more: "" };
   let last = "";
   dlg.querySelector(".pal-list").innerHTML = palItems.length ? palItems.map((it, i) => {
-    const head = it.type !== last ? `<li class="pal-g">${groups[it.type]}</li>` : "";
+    const head = it.type !== last && groups[it.type] ? `<li class="pal-g">${groups[it.type]}</li>` : "";
     last = it.type;
     return `${head}<li><button type="button" class="pal-item${i === palSel ? " sel" : ""}" data-pal="${i}" style="--acc:var(--a-${it.dept?.accent || "overview"})">${icon(it.icon || "spark")}<span class="pl">${esc(it.label)}</span><span class="ps">${esc(it.sub || "")}</span></button></li>`;
   }).join("") : `<li class="pal-none">Nothing matches “${esc(q)}”.${!hqOf(H.state()).privacy.searchSensitive ? " Journals and finances are left out of search (Settings → Privacy & data)." : ""}</li>`;

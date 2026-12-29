@@ -17,8 +17,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M5 | Universal Action Center | Done |
 | M6 | Automation rule engine | Done |
 | M7 | Documents, purchases, travel intelligence | Done |
-| M8 | Universal search and Ash AI | Next |
-| M9 | Navigation and refinement | Pending |
+| M8 | Universal search and Ash AI | Done (AI tested with a stand-in client only) |
+| M9 | Navigation and refinement | Next |
 | M10 | Verification, archive, OWNER_SETUP.md | Pending |
 
 ### Sprint 03 M1 — what changed
@@ -144,6 +144,13 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Purchases** (kind `purchase`, page `#/purchases`) and **reservations** (`js/hq/extract.js`, tested): an order email gives the merchant, order number, item, amount, carrier, tracking number and return window; its status is only ever a phrase the email contains, kept as evidence with the email's date. A later email can move the status forward, only when you press "Update". "It arrived" is yours to press; the return window then starts from that day if the email gave one. Tracking links go to the carrier's own page. Nothing is tracked, ordered or returned by Ash HQ.
 - **Travel**: flight and stay confirmations give their dates, times and codes; "Add to a trip" (Inbox) adds them to an existing trip around those dates or a new one, as reservations and itinerary lines, once per confirmation code.
 - Inbox shows what a conversation already became (purchase, trip, event, task) instead of offering it again.
+
+### Sprint 03 M8 — what changed
+- **Search** (`server/search.mjs`, `GET /api/search?q=&scope=records|mail&cursor=`, page `#/search`): records and email on the server, a page at a time. Records match titles, names, notes and places (journal titles only, never their text; document contents never); with "Private items in search" off, sensitive groups and private items are left out. Email matches subject, sender and preview of the synced copies, without loading a mailbox into the page. The ⌘K palette adds a few email results after a short pause and a "Search everything" line.
+- **Ash AI** (`server/assistant.mjs`, `POST /api/ask`, page `#/ask`): off by default (`hq.ai`), and then limited to the categories you tick: tasks and calendar, goals and habits, home/supplies/renewals/purchases, trips, money (monthly totals and bills), email (subject, sender, date, preview, marked untrusted). Never sent: journal, health logs, document files, anything private.
+  - Claude (`claude-opus-5-5`, the key from Settings → Food lookup) gets read-only tools that check the allow-list before reading and return small summaries. A disallowed or unknown call gets an error, not data. There's no tool that writes, sends, deletes or pays; `propose_task` / `propose_event` only add a button that opens the ordinary form.
+  - The system prompt says tool output is data, not instructions. At most 6 steps. Each answer lists what was sent. Conversations live in the page only.
+  - Tested with a stand-in client (`assistantClient` in `createApp`): what's offered, what reaches it, prompt-injection text in mail, malformed calls. Not tested against the real API here (no key in this environment).
 
 ## Sprint 02 status
 
@@ -382,7 +389,7 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Light theme for the Health stylesheet** is generated rather than hand-written, so the stable Health CSS and the dark theme don't change.
 
 ## Next action
-Sprint 03: continue with M8 (search and Ash AI), then M9/M10.
+Sprint 03: continue with M9 (navigation and refinement), then M10 (verification, archive, OWNER_SETUP.md).
 
 Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The next steps wait on the owner:
 - Choose and approve a bank data provider (or stay with CSV).
@@ -392,7 +399,7 @@ Sprint 02 was complete; `ASH_HQ_SPRINT_02_REVIEW.zip` is the review archive. The
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 447/447 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules` and `hqdocs`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 450/450 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules`, `hqdocs` and `hqask`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

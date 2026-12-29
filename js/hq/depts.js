@@ -111,6 +111,8 @@ export const DEPARTMENTS = [
 /** Pages outside the departments: reached from the rail's foot, the bell and the palette. */
 export const GLOBAL_PAGES = [
   { id: "actions", label: "Action Center", icon: "check" },
+  { id: "search", label: "Search", icon: "search" },
+  { id: "ask", label: "Ask Ash", icon: "spark" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
   { id: "automation", label: "Automation", icon: "bolt" },

@@ -592,6 +592,8 @@ export const DEFAULT_HQ = {
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
   actions: { snooze: {}, dismiss: {} },
+  // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs)
+  ai: { on: false, allow: {} },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {} },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
@@ -717,6 +719,7 @@ export function cleanHQ(raw) {
     briefing: { depts: briefDepts },
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
     mail: cleanMail(r.mail),
+    ai: { on: r.ai?.on === true, allow: Object.fromEntries(["time", "goals", "lifestyle", "travel", "finance", "mail"].filter((k) => r.ai?.allow?.[k] === true).map((k) => [k, true])), ...(["claude-opus-5-5", "claude-sonnet-5-5"].includes(r.ai?.model) ? { model: r.ai.model } : {}) },
     actions: (() => {
       const pick = (m) => { const out = {}; for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {}).slice(-400)) if (typeof k === "string" && k.length <= 200 && DATE_RE.test(v)) out[k] = v; return out; };
       return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss) };
