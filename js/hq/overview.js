@@ -12,7 +12,7 @@ import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
 import { eventsOn, taskBuckets, timeTotals, blocksOn, running, entryMinutes, completeTask } from "./time.js";
-import { choreSummary, renewalsSoon, shoppingList, tripsView, datesSoon, maintenanceDue } from "./lifestyle.js";
+import { choreSummary, renewalsSoon, shoppingList, tripsView, datesSoon, maintenanceDue, travelDays } from "./lifestyle.js";
 import { netWorth, cashFlow, monthStart, billsSoon } from "./wealth.js";
 import { journalOn, mindfulTotals, dueForReview, decisionsToReview } from "./mind.js";
 import { habitStatus, goalProgress } from "./goals.js";
@@ -44,7 +44,7 @@ export function agendaFor(ctx, k) {
     timed.push({ kind: "task", s, f: s + (t.scheduledMin || t.estimateMin || 30), title: t.title, sub: "Task block", rec: t });
   }
   const plan = byId(st, "plan", `d-${k}`) || byId(st, "plan", `demo_d-${k}`);
-  if (hq.calendar.show.blocks) for (const b of blocksOn(hq.time, k, plan)) timed.push({ kind: "block", s: b.s, f: b.f, title: b.label, sub: b.kind, block: b });
+  if (hq.calendar.show.blocks && !travelDays(list(st, "trip")).has(k)) for (const b of blocksOn(hq.time, k, plan)) timed.push({ kind: "block", s: b.s, f: b.f, title: b.label, sub: b.kind, block: b });
   const show = hq.calendar.show;
   if (show.trips) for (const t of list(st, "trip")) if (t.status !== "cancelled" && t.status !== "idea" && t.start && t.start <= k && (t.end || t.start) >= k) allDay.push({ kind: "trip", title: t.name, sub: t.destination || "Travel", rec: t });
   if (show.birthdays) for (const x of datesSoon(list(st, "person"), k, 0)) allDay.push({ kind: "date", title: `${x.p.name} — ${x.label.toLowerCase()}`, sub: x.years ? `${x.years} years` : "", rec: x.p });

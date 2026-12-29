@@ -6,7 +6,7 @@
 import { list, byId } from "./registry.js";
 import { hqOf } from "./records.js";
 import { eventsBetween, blocksOn } from "./time.js";
-import { renewalsSoon, datesSoon, routineState, occurrences } from "./lifestyle.js";
+import { renewalsSoon, datesSoon, routineState, occurrences, travelDays } from "./lifestyle.js";
 import { addDays, daysBetween, toMin, nowKey, isKey } from "./recur.js";
 import { timeText } from "./kit.js";
 
@@ -80,7 +80,9 @@ export function calendarItems(st, a, b, show = hqOf(st).calendar.show) {
     for (const m of g.milestones || []) if (m.due && m.due >= a && m.due <= b && !m.done) out.push({ key: `ms-${g.id}-${m.id || m.title}`, kind: "milestone", date: m.due, end: m.due, s: null, f: null, title: m.title, sub: g.title, color: KIND_COLOR.milestone, rk: "goal", id: g.id, rec: g, href: "#/goals" });
   }
   if (show.blocks) {
+    const away = travelDays(list(st, "trip")); // travel days set the template aside, like a day marked off
     for (let k = a; k <= b; k = addDays(k, 1)) {
+      if (away.has(k)) continue;
       const plan = byId(st, "plan", `d-${k}`) || byId(st, "plan", `demo_d-${k}`);
       for (const bk of blocksOn(hq.time, k, plan)) out.push({ key: `bk-${k}-${bk.start}`, kind: "block", date: k, end: k, s: bk.s, f: bk.f, title: bk.label, sub: bk.kind, color: KIND_COLOR.block, block: true });
     }

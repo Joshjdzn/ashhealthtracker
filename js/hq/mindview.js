@@ -251,7 +251,7 @@ R.pages.journal = {
     return `${header(ctx, { title: "Journal", sub: `${icon("lock")} Private. Never scored, never sent to any AI service, ${offsite ? "and included in the off-site backup link because you allowed it" : "and left out of the off-site backup link"}.`, actions: `<button type="button" class="btn ghost" data-act="journal-export">${icon("upload")}<span>Export</span></button>` })}
     <div class="jgrid">
       <div class="jmain">
-        ${open || newMode ? editor(ctx, open, newMode) : `<section class="card jstart"><h2>Write</h2><div class="jmodes">${Object.entries(MODES).map(([m, l]) => `<a class="jmode" href="#/journal?new=${m}">${icon(m === "morning" ? "sun" : m === "evening" ? "moon" : "edit")}<b>${l}</b><span>${m === "free" ? "A blank page" : esc(hq.mind.prompts[m].slice(0, 2).join(" · "))}</span></a>`).join("")}</div></section>`}
+        ${open || newMode ? editor(ctx, open, newMode) : `<section class="card jstart"><div class="jstart-h" role="heading" aria-level="2">Write</div><div class="jmodes">${Object.entries(MODES).map(([m, l]) => `<a class="jmode" href="#/journal?new=${m}">${icon(m === "morning" ? "sun" : m === "evening" ? "moon" : "edit")}<b>${l}</b><span>${m === "free" ? "A blank page" : esc(hq.mind.prompts[m].slice(0, 2).join(" · "))}</span></a>`).join("")}</div></section>`}
         ${promptsCard(hq)}
       </div>
       <aside class="jside">
