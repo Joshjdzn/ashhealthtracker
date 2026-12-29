@@ -204,3 +204,44 @@ export function readInvestmentFile(rows) {
 
 /** A stable key for an activity line, so importing the same file twice adds nothing. */
 export const tradeHash = (t) => `${t.date}|${t.action}|${String(t.symbol || "").toUpperCase()}|${Math.round((t.qty || 0) * 1e6)}|${Math.round((t.amount || 0) * 100)}`;
+
+/* ── a file Ash HQ doesn't recognise: its shape, safe to share ─────────────
+   To add support for a new bank or broker export, a developer needs the
+   file's layout, never its contents. fileShape() keeps the column names and
+   the pattern of each value (digits become 9, letters x or X, punctuation
+   and spacing stay), from a handful of rows. In heading lines above the
+   columns, every digit and whatever follows a colon (a name, an account)
+   is masked too. Nothing here
+   leaves the page: it's text you can read and copy yourself. */
+const maskValue = (v) => String(v ?? "").slice(0, 40).replace(/[0-9]/g, "9").replace(/[a-z]/g, "x").replace(/[A-Z]/g, "X").replace(/[^\x20-\x7e]/g, "x");
+/** What kind of value a column holds, from its pattern. */
+function kindOf(values) {
+  const v = values.filter((x) => String(x ?? "").trim());
+  if (!v.length) return "empty";
+  if (v.every((x) => /^\d{4}-\d{2}-\d{2}/.test(x))) return "date (year-month-day)";
+  if (v.every((x) => /^\d{1,2}\/\d{1,2}\/\d{2,4}/.test(x))) return "date (month/day/year or day/month/year)";
+  if (v.every((x) => /^[-+($]*\$?\s*[\d,]+(\.\d+)?\)?$/.test(String(x).trim()))) return "number";
+  if (v.every((x) => /^[A-Z.]{1,6}$/.test(String(x).trim()))) return "short code (a ticker?)";
+  return "text";
+}
+/**
+ * rows: the parsed file (arrays of cells). → { text, columns: [{ name, kind }], rows, headerAt }
+ * text: heading lines with long numbers masked, the header row as it is, and up to `keep` rows masked.
+ */
+export function fileShape(rows, { keep = 3 } = {}) {
+  const width = Math.max(...rows.slice(0, 50).map((r) => r.length));
+  // the header is the first row that is as wide as the data and has no long numbers
+  let headerAt = rows.findIndex((r) => r.length >= Math.max(2, width - 1) && r.filter((c) => String(c).trim()).length >= 2 && !r.some((c) => /\d{4,}/.test(c) || /^\s*-?[\d,.]+\s*$/.test(c)));
+  if (headerAt < 0) headerAt = 0;
+  const head = rows[headerAt] || [];
+  const body = rows.slice(headerAt + 1).filter((r) => r.some((c) => String(c).trim()));
+  const cell = (c) => (/[",\n]/.test(c) ? `"${String(c).replace(/"/g, '""')}"` : String(c));
+  // heading lines: the label before a colon stays, what follows it (a name, an account) is masked, and every digit
+  const preamble = rows.slice(0, headerAt).map((r) => r.map((c) => { const t = String(c).slice(0, 80); const i = t.indexOf(":"); return cell((i >= 0 ? t.slice(0, i + 1) + maskValue(t.slice(i + 1)) : t).replace(/[0-9]/g, "9")); }).join(","));
+  const lines = [...preamble, head.map((c) => cell(String(c).slice(0, 60))).join(","), ...body.slice(0, keep).map((r) => r.map((c) => cell(maskValue(c))).join(","))];
+  const columns = head.map((name, i) => ({ name: String(name || `Column ${i + 1}`).slice(0, 60), kind: kindOf(body.slice(0, 30).map((r) => r[i])) }));
+  return {
+    text: [`# Ash HQ file shape: ${body.length} data rows, ${head.length} columns. Values are masked: 9 = a digit, x/X = a letter.`, ...lines].join("\n"),
+    columns, rows: body.length, headerAt,
+  };
+}

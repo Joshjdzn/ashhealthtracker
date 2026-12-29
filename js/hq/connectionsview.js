@@ -78,18 +78,18 @@ function finRows(conn) {
   const opts = f.options || {}, map = opts.map || {};
   const mine = list(H.state(), "account").filter((a) => !String(a.extId || "").startsWith(`sf:${conn.id}|`) || map[String(a.extId).split("|")[1]] === a.id);
   const cur = (n) => (Number.isFinite(n) ? n.toLocaleString("en-US", { style: "currency", currency: "USD" }) : "—");
-  const waiting = f.found.filter((a) => !map[a.id]).length;
+  const waiting = f.found.filter((a) => !map[a.id] && !a.custom).length;
   const day = (k) => (k ? new Date(`${k}T12:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "");
   return `<form class="cn-fin" data-form="cn-fin" data-id="${conn.id}">
     ${f.found.length ? `<p class="hint small">${waiting ? `<b>${plural(waiting, "account")} waiting for your choice.</b> ` : ""}Nothing is imported from an account until you say where it goes. Balances are recorded as of the date the bank gives.</p>` : `<p class="hint small">No accounts yet: the first look runs when you connect, or press Sync now.</p>`}
     <ul class="cn-facc">${f.found.map((a) => `<li>
-      <span class="cn-cname"><b>${esc(a.name)}</b><em>${esc(a.org || "")}${a.date ? ` · ${esc(cur(a.balance))} on ${esc(day(a.date))}` : ""}</em></span>
-      <label class="field cn-fsel"><span class="sr-only">Where ${esc(a.name)} goes</span><span class="inp"><select name="m:${esc(a.id)}">
+      <span class="cn-cname"><b>${esc(a.name)}</b><em>${esc(a.org || "")}${a.custom ? ` · ${esc(Number(a.balance).toLocaleString())} points or miles` : a.date ? ` · ${esc(cur(a.balance))} on ${esc(day(a.date))}` : ""}</em></span>
+      ${a.custom ? `<span class="hint small cn-fcustom">Points or miles, not money: not imported</span>` : `<label class="field cn-fsel"><span class="sr-only">Where ${esc(a.name)} goes</span><span class="inp"><select name="m:${esc(a.id)}">
         <option value=""${!map[a.id] ? " selected" : ""}>Choose…</option>
         <option value="new"${map[a.id] === "new" ? " selected" : ""}>Add as a new account</option>
         ${mine.length ? `<optgroup label="Your accounts">${mine.map((m) => `<option value="${esc(m.id)}"${map[a.id] === m.id ? " selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>` : ""}
         <option value="skip"${map[a.id] === "skip" ? " selected" : ""}>Don't import</option>
-      </select></span></label>
+      </select></span></label>`}
     </li>`).join("")}</ul>
     ${f.found.length ? `<div class="cn-fin-foot">
       <label class="field"><span>Transactions from</span><span class="inp"><select name="since">${[[0, "Today on (no history)"], [30, "The last 30 days"], [60, "The last 60 days"], [90, "The last 90 days"]].map(([d, l]) => { const k = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10); return `<option value="${d}"${opts.since ? (Math.abs((Date.now() - Date.parse(opts.since)) / 86400000 - d) < 1 ? " selected" : "") : d === 0 ? " selected" : ""}>${l}</option>`; }).join("")}</select></span></label>

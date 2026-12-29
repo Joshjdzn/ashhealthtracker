@@ -325,3 +325,116 @@ test("the same Google calendar subscribed by its ICS address and connected throu
   assert.equal((await feeds.list())[0].dupes, 1, "the page can say why some events aren't repeated");
   await feeds.remove(f.id);
 });
+
+/* ── the financial connector's network guard ── */
+import { EventEmitter } from "node:events";
+import { isPrivateIp, checkPublicUrl, safeRequest } from "../server/netguard.mjs";
+import { claimUrlOf, createSimplefin } from "../server/simplefin.mjs";
+
+/** A stand-in DNS and HTTPS layer: the guard runs for real (its lookup decides), nothing reaches the network. */
+function fakeNet(dns, route) {
+  const seen = [];
+  return {
+    seen,
+    lookupImpl: (host, opts, cb) => { const ip = dns[host]; if (!ip) return cb(Object.assign(new Error("not found"), { code: "ENOTFOUND" })); cb(null, [{ address: ip, family: ip.includes(":") ? 6 : 4 }]); },
+    requestImpl: (target, opts, onRes) => {
+      const req = new EventEmitter();
+      req.write = () => {}; req.destroy = () => {};
+      req.end = () => opts.lookup(target.hostname, {}, (err) => {
+        if (err) return req.emit("error", err);
+        seen.push({ url: target.toString(), method: opts.method, auth: opts.headers?.authorization || null });
+        const r = route(target, opts);
+        const res = new EventEmitter();
+        res.statusCode = r.status; res.headers = r.headers || {}; res.resume = () => {};
+        onRes(res);
+        queueMicrotask(() => { res.emit("data", Buffer.from(r.body || "")); res.emit("end"); });
+      });
+      return req;
+    },
+  };
+}
+const tok = (url) => Buffer.from(url).toString("base64");
+
+test("private addresses are refused in every spelling, including IPv6 forms of IPv4", () => {
+  for (const ip of ["127.0.0.1", "10.0.0.1", "172.31.255.255", "192.168.0.1", "169.254.169.254", "100.100.100.200", "0.0.0.0", "198.18.0.1", "203.0.113.9", "::1", "::", "fd12::1", "fe80::1", "fec0::1", "ff02::1",
+    "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "::ffff:0:7f00:1", "::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::", "2001:0:4136:e378::1", "2001:db8::1"]) assert.equal(isPrivateIp(ip), true, ip);
+  for (const ip of ["8.8.8.8", "151.101.1.69", "2606:4700::1111", "2a00:1450:4001:80b::200e", "::ffff:8.8.8.8"]) assert.equal(isPrivateIp(ip), false, ip);
+  for (const u of ["http://bridge.simplefin.org/x", "https://bridge.simplefin.org:8443/x", "https://[::ffff:7f00:1]/x", "https://0x7f.1/x", "https://2130706433/x", "https://localhost/x", "https://db.internal/x", "https://printer.local/x", "https://intranet/x", "https://u:p@bridge.simplefin.org/x", "https://bridge.simplefin.org/a b"]) {
+    assert.ok(checkPublicUrl(u) instanceof Error, u);
+  }
+  assert.ok(!(checkPublicUrl("https://bridge.simplefin.org/simplefin") instanceof Error));
+  assert.ok(checkPublicUrl("https://bridge.simplefin.org.evil.example.com/x", { allowHosts: [".simplefin.org"] }) instanceof Error, "a lookalike domain isn't the Bridge");
+  assert.ok(checkPublicUrl("https://simplefin.org.attacker.net/x", { allowHosts: [".simplefin.org"] }) instanceof Error);
+});
+
+test("SimpleFIN setup tokens: only a /claim/ address at a SimpleFIN host, and malformed tokens are refused", () => {
+  assert.equal(claimUrlOf(tok("https://bridge.simplefin.org/simplefin/claim/abc123")).hostname, "bridge.simplefin.org");
+  assert.equal(claimUrlOf(tok("https://beta-bridge.simplefin.org/simplefin/claim/abc123")).hostname, "beta-bridge.simplefin.org");
+  const bad = {
+    "a host that isn't SimpleFIN": "https://claims.example.org/simplefin/claim/x",
+    "a lookalike": "https://bridge.simplefin.org.evil.net/simplefin/claim/x",
+    "an IP address": "https://203.0.114.10/simplefin/claim/x",
+    "a private IP": "https://10.0.0.2/simplefin/claim/x",
+    "another port": "https://bridge.simplefin.org:444/simplefin/claim/x",
+    "plain http": "http://bridge.simplefin.org/simplefin/claim/x",
+    "credentials": "https://a:b@bridge.simplefin.org/simplefin/claim/x",
+    "not a claim address": "https://bridge.simplefin.org/simplefin/accounts",
+    "a hidden newline": "https://bridge.simplefin.org/simplefin/claim/x\nHost: 10.0.0.1",
+  };
+  for (const [why, url] of Object.entries(bad)) assert.throws(() => claimUrlOf(tok(url)), /SimpleFIN|https|token|host name/, why);
+  assert.throws(() => claimUrlOf("%%%not-base64%%%"), /isn't a SimpleFIN setup token/);
+  assert.throws(() => claimUrlOf("A".repeat(5000)), /isn't a SimpleFIN setup token/);
+  process.env.SIMPLEFIN_HOSTS = "sfin.mybank.com";
+  assert.equal(claimUrlOf(tok("https://sfin.mybank.com/claim/x")).hostname, "sfin.mybank.com", "a bank's own SimpleFIN server, when you list it");
+  delete process.env.SIMPLEFIN_HOSTS;
+  assert.throws(() => claimUrlOf(tok("https://sfin.mybank.com/claim/x")), /SimpleFIN/);
+});
+
+test("the SimpleFIN client refuses DNS that points inside, redirects, and access addresses elsewhere; credentials never leak", async () => {
+  const claimTok = tok("https://bridge.simplefin.org/simplefin/claim/demo");
+  // DNS answers with a private address: nothing is requested
+  let net = fakeNet({ "bridge.simplefin.org": "10.0.0.8" }, () => ({ status: 200, body: "x" }));
+  await assert.rejects(createSimplefin({ guard: net }).claim(claimTok), /Couldn't reach the SimpleFIN server at bridge\.simplefin\.org/);
+  assert.equal(net.seen.length, 0, "the private address was never contacted");
+  // a redirect is refused, and its target never requested
+  net = fakeNet({ "bridge.simplefin.org": "151.101.1.69", "evil.example.org": "151.101.1.70" }, () => ({ status: 302, headers: { location: "https://evil.example.org/steal" } }));
+  await assert.rejects(createSimplefin({ guard: net }).claim(claimTok), /tried to redirect/);
+  assert.equal(net.seen.length, 1);
+  // the claim answers with an access address at another host, an IP, another port or without credentials
+  for (const access of ["https://u:p@evil.example.org/simplefin", "https://u:p@169.254.169.254/simplefin", "https://u:p@bridge.simplefin.org:8443/simplefin", "https://bridge.simplefin.org/simplefin", "http://u:p@bridge.simplefin.org/simplefin", "not a url"]) {
+    net = fakeNet({ "bridge.simplefin.org": "151.101.1.69" }, () => ({ status: 200, body: access }));
+    await assert.rejects(createSimplefin({ guard: net }).claim(claimTok), /won't use|another host|host name/, access);
+  }
+  // a proper claim, then /accounts: credentials go in a header, never in the URL or an error
+  const secret = "s3cr3t-pass-9931";
+  net = fakeNet({ "bridge.simplefin.org": "151.101.1.69" }, (u) => (u.pathname.endsWith("/claim/demo") ? { status: 200, body: `https://user-77:${secret}@bridge.simplefin.org/simplefin` } : { status: 403, body: "{}" }));
+  const client = createSimplefin({ guard: net });
+  const { access, host } = await client.claim(claimTok);
+  assert.equal(host, "bridge.simplefin.org");
+  const err = await client.accounts(access, { balancesOnly: true }).catch((e) => e);
+  assert.match(err.message, /refused the access/);
+  const call = net.seen.at(-1);
+  assert.ok(!call.url.includes(secret) && !call.url.includes("user-77"), "no credentials in the requested URL");
+  assert.equal(call.auth, `Basic ${Buffer.from(`user-77:${secret}`).toString("base64")}`);
+  assert.ok(!err.message.includes(secret));
+  // the network failing mid-way: the message names the host only
+  net = fakeNet({}, () => ({ status: 200 }));
+  const down = await createSimplefin({ guard: net }).accounts(access).catch((e) => e);
+  assert.match(down.message, /Couldn't reach the SimpleFIN server at bridge\.simplefin\.org/);
+  assert.ok(!down.message.includes(secret) && !down.message.includes("user-77"));
+  // safeRequest on its own: a redirect to a private address isn't followed even when redirects are allowed
+  net = fakeNet({ "calendar.example.com": "151.101.1.69" }, () => ({ status: 301, headers: { location: "https://127.0.0.1/admin" } }));
+  await assert.rejects(safeRequest("https://calendar.example.com/a.ics", { redirects: 3, lookupImpl: net.lookupImpl, requestImpl: net.requestImpl }), /private network/);
+});
+
+test("an unrecognised statement's shape keeps its layout and masks every value", async () => {
+  const { fileShape } = await import("../js/hq/institutions.js");
+  const rows = [["Account holder: Jordan Avery"], ["Account: Everyday Checking ...4417"], ["Posting Date", "Description", "Amount", "Running Bal."],
+    ["03/14/2026", "PAYROLL NORTHWIND 88231", "2450.00", "10,234.55"], ["03/15/2026", "Greenleaf Market #12", "-64.20", "10,170.35"], ["03/16/2026", "Rent to J. Smith", "-1650.00", "8,520.35"], ["03/17/2026", "Coffee", "-4.50", "8,515.85"]];
+  const s = fileShape(rows);
+  assert.equal(s.headerAt, 2);
+  assert.deepEqual(s.columns.map((c) => c.kind), ["date (month/day/year or day/month/year)", "text", "number", "number"]);
+  assert.match(s.text, /^Posting Date,Description,Amount,Running Bal\.$/m, "the column names are kept");
+  for (const secret of ["Jordan", "Avery", "4417", "NORTHWIND", "Greenleaf", "2450", "10,234.55", "Smith", "Coffee", "-4.50"]) assert.ok(!s.text.includes(secret), secret);
+  assert.equal(s.text.split("\n").length, 1 + 3 + 3, "a note, the heading lines, the column names and three masked rows");
+});

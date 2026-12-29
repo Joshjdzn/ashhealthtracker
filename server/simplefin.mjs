@@ -15,10 +15,21 @@
    start: a connection never quietly backfills history. Imported transactions
    are facts like a CSV import's: later syncs add new ones and never change
    ones you edited. The protocol has no holdings; investment accounts give
-   balances only (positions come from the brokers' own files). */
+   balances only (positions come from the brokers' own files).
+
+   Requests are guarded (netguard.mjs): the setup token and the access
+   address it returns must be https on port 443 at a SimpleFIN host
+   (*.simplefin.org, or hosts you list in SIMPLEFIN_HOSTS for a bank that
+   runs its own SimpleFIN server), never an IP address, and every address
+   the name resolves to must be public. Redirects aren't followed. The
+   access address's credentials are sent as a header, and no error message
+   or log line ever contains them. Custom currencies (points, miles) are
+   listed but never imported as money. */
 
 import { createHash } from "node:crypto";
+import { isIP } from "node:net";
 import { ApiError } from "./google.mjs";
+import { checkPublicUrl, guardedFetch } from "./netguard.mjs";
 import { cleanRecord } from "../js/hq/records.js";
 import { guessKind } from "../js/hq/csv.js";
 import { txnHash } from "../js/hq/wealth.js";
@@ -26,33 +37,58 @@ import { txnHash } from "../js/hq/wealth.js";
 const h = (s, n = 12) => createHash("sha256").update(String(s)).digest("hex").slice(0, n);
 const DAY = 86400;
 
-/** A setup token → the claim URL, refusing anything that isn't a public https address. */
-export function claimUrlOf(token, { allowHosts = null } = {}) {
-  let url;
-  try { url = new URL(Buffer.from(String(token || "").trim(), "base64").toString("utf8").trim()); } catch { throw new ApiError("permanent", "That isn't a SimpleFIN setup token: copy the whole token from the Bridge"); }
-  if (url.protocol !== "https:") throw new ApiError("permanent", "SimpleFIN tokens must point to an https address");
-  const host = url.hostname.toLowerCase();
-  if (allowHosts ? !allowHosts.includes(host) : (/^[\d.]+$/.test(host) || host.includes(":") || host === "localhost" || /\.(local|internal|localhost|invalid)$/.test(host) || !host.includes("."))) throw new ApiError("permanent", "That token points somewhere SimpleFIN servers don't live");
-  return url;
+/** The SimpleFIN hosts Ash HQ will talk to: the Bridge (*.simplefin.org), plus any listed in SIMPLEFIN_HOSTS. */
+export const simplefinHosts = () => [".simplefin.org", ...String(process.env.SIMPLEFIN_HOSTS || "").split(",").map((x) => x.trim().toLowerCase()).filter((x) => /^\.?[a-z0-9.-]+\.[a-z]{2,}$/.test(x))];
+
+/** A SimpleFIN address (claim or access) checked: https, port 443, an allowed host name (not an IP), nothing hidden. */
+function checkSfUrl(raw, { allowHosts, synthetic = false, credentials = false, what = "address" }) {
+  const str = String(raw || "").trim();
+  if (!str || str.length > 1000 || !/^https:\/\/[\x21-\x7e]+$/.test(str)) throw new ApiError("permanent", what === "token" ? "That isn't a SimpleFIN setup token: copy the whole token from the Bridge" : "The SimpleFIN server returned an address Ash HQ won't use");
+  let u;
+  if (synthetic) { // the invented Bridge: an exact host, never the network
+    try { u = new URL(str); } catch { throw new ApiError("permanent", "That isn't a SimpleFIN setup token"); }
+    if (u.protocol !== "https:" || !allowHosts.includes(u.hostname)) throw new ApiError("permanent", "That token points somewhere SimpleFIN servers don't live");
+  } else {
+    u = checkPublicUrl(str, { allowCredentials: credentials, allowHosts });
+    if (u instanceof Error) throw new ApiError("permanent", /isn't one Ash HQ|private network/.test(u.message) ? (what === "token" ? "That token points somewhere SimpleFIN servers don't live. Only the SimpleFIN Bridge (simplefin.org) is allowed unless SIMPLEFIN_HOSTS lists your bank's own SimpleFIN server." : "The SimpleFIN server returned an address at another host, so Ash HQ didn't use it.") : what === "token" ? `That isn't a usable SimpleFIN setup token (${u.message.toLowerCase().replace(/\.$/, "")})` : "The SimpleFIN server returned an address Ash HQ won't use (it must be https, with credentials)");
+    if (isIP(u.hostname.replace(/^\[|\]$/g, ""))) throw new ApiError("permanent", "SimpleFIN addresses use a host name, not an IP address");
+  }
+  if (u.hash || (what === "token" && u.search)) throw new ApiError("permanent", what === "token" ? "That isn't a SimpleFIN setup token" : "The SimpleFIN server returned an address Ash HQ won't use");
+  if (!credentials && (u.username || u.password)) throw new ApiError("permanent", "That isn't a SimpleFIN setup token");
+  if (credentials && !(u.username && u.password)) throw new ApiError("permanent", "The SimpleFIN server returned an address Ash HQ won't use (it must be https, with credentials)");
+  return u;
 }
 
-/** fetchImpl: the network (or the stand-in). */
-export function createSimplefin({ fetchImpl = fetch, allowHosts = null } = {}) {
+/** A setup token → the claim URL: base64 of an https address at a SimpleFIN host, ending in /claim/<token>. */
+export function claimUrlOf(token, { allowHosts = null, synthetic = false } = {}) {
+  const t = String(token || "").trim();
+  if (!t || t.length > 4096 || !/^[A-Za-z0-9+/_=-]+$/.test(t)) throw new ApiError("permanent", "That isn't a SimpleFIN setup token: copy the whole token from the Bridge");
+  const decoded = Buffer.from(t, "base64").toString("utf8").trim();
+  const u = checkSfUrl(decoded, { allowHosts: allowHosts || simplefinHosts(), synthetic, what: "token" });
+  if (!/\/claim\/[^/]+$/.test(u.pathname)) throw new ApiError("permanent", "That isn't a SimpleFIN setup token: it should point to a /claim/ address");
+  return u;
+}
+
+/** fetchImpl: the stand-in (synthetic, with allowHosts); otherwise every request goes through the guard. */
+export function createSimplefin({ fetchImpl = null, allowHosts = null, guard = {} } = {}) {
+  const synthetic = !!fetchImpl;
+  const hosts = allowHosts || simplefinHosts();
+  // guard: { lookupImpl, requestImpl } lets tests run the real guarded path against a stand-in DNS and HTTPS
+  const net = fetchImpl || guardedFetch({ check: { allowHosts: hosts }, redirects: 0, maxBytes: 25_000_000, timeoutMs: 60_000, ...guard });
+  const reach = (host, e) => new ApiError("transient", `Couldn't reach the SimpleFIN server at ${host}${e?.code === "EREDIRECT" ? " (it tried to redirect)" : e?.code === "ETIMEOUT" ? " (it took too long)" : ""}. Nothing was changed.`);
   async function claim(token) {
-    const url = claimUrlOf(token, { allowHosts });
+    const url = claimUrlOf(token, { allowHosts: hosts, synthetic });
     let res;
-    try { res = await fetchImpl(url.href, { method: "POST", headers: { "content-length": "0" } }); } catch (e) { throw new ApiError("transient", `Couldn't reach ${url.hostname}: ${e.message}`); }
+    try { res = await net(url.href, { method: "POST", headers: { "content-length": "0" } }); } catch (e) { throw reach(url.hostname, e); }
     if (res.status === 403) throw new ApiError("permanent", "This token was already claimed. If you didn't use it here before, disable it at the SimpleFIN Bridge now (someone else may have it) and make a new one.");
     if (!res.ok) throw new ApiError(res.status >= 500 ? "transient" : "permanent", `The SimpleFIN server answered ${res.status}`);
     const access = (await res.text()).trim();
-    let a;
-    try { a = new URL(access); } catch { throw new ApiError("permanent", "The SimpleFIN server didn't return an access address"); }
-    if (a.protocol !== "https:" || !a.username) throw new ApiError("permanent", "The SimpleFIN server returned an address Ash HQ won't use (it must be https, with credentials)");
-    return { access, host: a.hostname };
+    const a = checkSfUrl(access, { allowHosts: hosts, synthetic, credentials: true, what: "access" });
+    return { access: a.href, host: a.hostname };
   }
-  /** GET /accounts. q: { start (unix s), end, balancesOnly, pending } → the Account Set. */
+  /** GET /accounts. q: { start (unix s), end, balancesOnly } → the Account Set. */
   async function accounts(access, q = {}) {
-    const a = new URL(access);
+    const a = checkSfUrl(access, { allowHosts: hosts, synthetic, credentials: true, what: "access" });
     const auth = `Basic ${Buffer.from(`${decodeURIComponent(a.username)}:${decodeURIComponent(a.password)}`).toString("base64")}`;
     a.username = ""; a.password = "";
     const u = new URL(`${a.href.replace(/\/$/, "")}/accounts`);
@@ -61,12 +97,13 @@ export function createSimplefin({ fetchImpl = fetch, allowHosts = null } = {}) {
     if (q.end != null) u.searchParams.set("end-date", String(Math.floor(q.end)));
     if (q.balancesOnly) u.searchParams.set("balances-only", "1");
     let res;
-    try { res = await fetchImpl(u.href, { headers: { authorization: auth, accept: "application/json" } }); } catch (e) { throw new ApiError("transient", `Couldn't reach ${u.hostname}: ${e.message}`); }
+    try { res = await net(u.href, { headers: { authorization: auth, accept: "application/json" } }); } catch (e) { throw reach(u.hostname, e); }
     if (res.status === 403) throw new ApiError("auth", "SimpleFIN refused the access (it was revoked, or the subscription ended). Connect again with a new token.");
     if (res.status === 402) throw new ApiError("permission", "SimpleFIN says payment is required: check your Bridge subscription.");
     if (res.status === 429) throw new ApiError("rate", "SimpleFIN asked to slow down", { retryAfter: Number(res.headers.get("retry-after")) || 3600 });
     if (!res.ok) throw new ApiError(res.status >= 500 ? "transient" : "permanent", `SimpleFIN answered ${res.status}`);
-    const body = await res.json();
+    let body;
+    try { body = await res.json(); } catch { throw new ApiError("transient", "SimpleFIN's answer wasn't readable. Trying again later."); }
     return { accounts: Array.isArray(body?.accounts) ? body.accounts : [], connections: Array.isArray(body?.connections) ? body.connections : [], errlist: Array.isArray(body?.errlist) ? body.errlist : (body?.errors || []).map((m) => ({ code: "gen.", msg: String(m) })) };
   }
   return { claim, accounts };
@@ -103,7 +140,8 @@ export function createFinanceSync({ store, tz = async () => "UTC", categorize = 
     const start = !mapped.length || since == null ? null : Math.max(since, (cp.last || since) - 5 * DAY, nowS - 90 * DAY); // overlap a few days: late postings
     const set = await call(start == null ? { balancesOnly: true } : { start, pending: false });
     const orgs = new Map(set.connections.map((c) => [c.conn_id, c.name]));
-    cp.found = set.accounts.slice(0, 60).map((a) => ({ id: String(a.id).slice(0, 120), name: String(a.name || "Account").slice(0, 120), org: String(orgs.get(a.conn_id) || a.org?.name || "").slice(0, 120), currency: /^[A-Z]{3}$/.test(a.currency) ? a.currency : "USD", balance: Number(a.balance), date: a["balance-date"] ? dayOf(a["balance-date"], zone) : null }));
+    // a custom currency (points, miles: the protocol gives a URL instead of a code) is listed but never counted as money
+    cp.found = set.accounts.slice(0, 60).map((a) => ({ id: String(a.id).slice(0, 120), name: String(a.name || "Account").slice(0, 120), org: String(orgs.get(a.conn_id) || a.org?.name || "").slice(0, 120), currency: /^[A-Z]{3}$/.test(a.currency) ? a.currency : "custom", custom: !/^[A-Z]{3}$/.test(a.currency) || undefined, balance: Number(a.balance), date: a["balance-date"] ? dayOf(a["balance-date"], zone) : null }));
     cp.errors = set.errlist.slice(0, 10).map((e) => ({ code: String(e.code || "gen.").slice(0, 30), msg: cleanMsg(e.msg) }));
     let fetched = 0, changed = 0;
     const accounts = await store.listItems("account");
@@ -114,6 +152,7 @@ export function createFinanceSync({ store, tz = async () => "UTC", categorize = 
       const ext = `sf:${conn.id}|${a.id}`;
       const choice = map[a.id];
       if (!choice || choice === "skip") continue;
+      if (!/^[A-Z]{3}$/.test(a.currency || "")) continue; // points or miles: not money
       // where it goes: a new Ash HQ account (made once), or one of yours
       let acc = choice === "new" ? accounts.find((x) => x.extId === ext) : accounts.find((x) => x.id === choice);
       if (!acc && choice === "new") {
@@ -171,6 +210,7 @@ export function createFakeSimplefin({ now = Date.now() } = {}) {
     { id: "ACT-chk", name: "Everyday Checking ...0042", conn_id: "CON-nb", currency: "USD", balance: "3240.18", "balance-date": s(0), transactions: [tx("t1", 1, -64.2, "GREENLEAF MARKET"), tx("t2", 3, 2450, "PAYROLL NORTHWIND"), tx("t3", 5, -1650, "RENT PAYMENT ONLINE"), tx("t4", 8, -12.99, "STREAMBOX SUBSCRIPTION"), tx("t5", 40, -58.1, "GREENLEAF MARKET"), tx("t6", 70, -12.99, "STREAMBOX SUBSCRIPTION")] },
     { id: "ACT-card", name: "Rewards Card ...7781", conn_id: "CON-nb", currency: "USD", balance: "-412.55", "balance-date": s(0), transactions: [tx("c1", 2, -38.5, "CORNER BISTRO"), tx("c2", 6, -129, "SHOPWELL ONLINE"), tx("c3", 9, 500, "PAYMENT THANK YOU")] },
     { id: "ACT-brk", name: "Brokerage ...9910", conn_id: "CON-ib", currency: "USD", balance: "48210.77", "balance-date": s(1), transactions: [] },
+    { id: "ACT-miles", name: "SkyBridge Miles", conn_id: "CON-nb", currency: "https://fake-simplefin.invalid/currencies/miles", balance: "48200", "balance-date": s(2), transactions: [] },
     { id: "ACT-pending", name: "Savings ...3301", conn_id: "CON-nb", currency: "USD", balance: "12000.00", "balance-date": s(0), transactions: [{ ...tx("p1", 0, -20, "PENDING THING"), pending: true }] },
   ];
   const connections = [{ conn_id: "CON-nb", name: "North Bank (invented)", org_id: "ORG-nb", sfin_url: `https://${FAKE_SIMPLEFIN_HOST}` }, { conn_id: "CON-ib", name: "Index Brokerage (invented)", org_id: "ORG-ib", sfin_url: `https://${FAKE_SIMPLEFIN_HOST}` }];

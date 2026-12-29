@@ -12,20 +12,19 @@
      restore; the events themselves are backed up);
    - errors are reported without it, and it's never logged.
 
-   Fetching is guarded against reaching anything private (SSRF): https only
-   (webcal:// becomes https://), no user:password@, port 443, every address
-   the name resolves to must be public (checked again on the connection
-   itself, so DNS can't switch it), at most 3 redirects (each checked the
-   same way), 15 seconds, 5 MB.
+   Fetching is guarded against reaching anything private (SSRF), by the
+   shared guard in netguard.mjs: https only (webcal:// becomes https://), no
+   user:password@, port 443, every address the name resolves to must be
+   public (checked on the connection itself, so DNS can't switch it), every
+   IPv6 spelling of a private address refused, at most 3 redirects (each
+   checked the same way), 15 seconds, 5 MB.
 
    Events are stored as ordinary event records with a stable id per
    (subscription, event UID, occurrence), so refreshing never duplicates.
    Events that vanish from the feed are removed; a failed refresh keeps
    the last good copy and says so.
    ────────────────────────────────────────────────────────────────────────── */
-import { lookup as dnsLookup } from "node:dns";
-import { request as httpsRequest } from "node:https";
-import { isIP } from "node:net";
+import { isPrivateIp, guardedLookup, checkPublicUrl, safeRequest } from "./netguard.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { parseICS } from "../js/hq/ics.js";
 import { cleanRecord } from "../js/hq/records.js";
@@ -36,85 +35,36 @@ export const MAX_BYTES = 5_000_000;
 export const EVERY_HOURS = 3; // refreshed this often while the server runs (and on demand)
 const TIMEOUT_MS = 15_000;
 
-/* ── what's allowed to be fetched ──────────────────────────────────────── */
-
-/** True for any address that isn't on the public internet (loopback, private, link-local, CGNAT, multicast, reserved…). */
-export function isPrivateIp(ip) {
-  const v = isIP(ip);
-  if (v === 4) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
-  }
-  if (v === 6) {
-    const x = ip.toLowerCase();
-    if (x === "::" || x === "::1") return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x);
-    if (mapped) return isPrivateIp(mapped[1]);
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(x) || x.startsWith("64:ff9b:") || x.startsWith("2001:db8");
-  }
-  return true; // not an address at all: refuse
-}
+/* ── what's allowed to be fetched (the guards live in netguard.mjs) ────── */
+export { isPrivateIp, guardedLookup };
 
 /** A subscription address, checked: an https URL object, or an Error saying what's wrong (never repeating the address). */
 export function checkFeedUrl(raw) {
   let s = String(raw || "").trim();
   if (/^webcals?:\/\//i.test(s)) s = s.replace(/^webcals?:/i, "https:");
-  let u;
-  try { u = new URL(s); } catch { return new Error("That isn't a web address. Paste the calendar's ICS link (it usually ends in .ics)."); }
-  if (u.protocol !== "https:") return new Error("Only https addresses can be subscribed to.");
-  if (u.username || u.password) return new Error("Addresses with a username or password in them aren't accepted.");
-  if (u.port && u.port !== "443") return new Error("Only the standard https port is allowed.");
-  const host = u.hostname.replace(/^\[|\]$/g, "");
-  if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return new Error("That address points at a private network.");
-  if (isIP(host) && isPrivateIp(host)) return new Error("That address points at a private network.");
-  if (s.length > 2000) return new Error("That address is too long.");
+  if (s && !/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return new Error("That isn't a web address. Paste the calendar's ICS link (it usually ends in .ics).");
+  const u = checkPublicUrl(s);
+  if (u instanceof Error && /isn't a web address/.test(u.message)) return new Error("That isn't a web address. Paste the calendar's ICS link (it usually ends in .ics).");
+  if (u instanceof Error && /Only https/.test(u.message)) return new Error("Only https addresses can be subscribed to.");
   return u;
 }
 
-/** dns.lookup that refuses private answers: used for the connection itself, so what's checked is what's connected to. */
-export function guardedLookup(hostname, options, cb) {
-  const opts = typeof options === "function" ? {} : options || {};
-  const done = typeof options === "function" ? options : cb;
-  dnsLookup(hostname, { ...opts, all: true }, (err, addrs) => {
-    if (err) return done(err);
-    const list = Array.isArray(addrs) ? addrs : [{ address: addrs, family: isIP(addrs) }];
-    if (!list.length || list.some((a) => isPrivateIp(a.address))) return done(Object.assign(new Error("That address points at a private network."), { code: "EPRIVATE" }));
-    if (opts.all) return done(null, list);
-    return done(null, list[0].address, list[0].family);
-  });
-}
-
-/** GET an https URL as text, with the guards above. Rejects with a short, address-free message. */
-export function safeFetchText(url, { redirects = 3, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {}) {
-  return new Promise((resolve, reject) => {
-    const u = checkFeedUrl(url);
-    if (u instanceof Error) return reject(u);
-    const req = httpsRequest(u, { method: "GET", lookup: guardedLookup, headers: { accept: "text/calendar, text/plain;q=0.8, */*;q=0.1", "user-agent": "AshHQ-calendar/1 (read-only)" }, timeout: timeoutMs }, (res) => {
-      const code = res.statusCode || 0;
-      if (code >= 300 && code < 400 && res.headers.location) {
-        res.resume();
-        if (redirects <= 0) return reject(new Error("The calendar redirected too many times."));
-        let next;
-        try { next = new URL(res.headers.location, u).toString(); } catch { return reject(new Error("The calendar redirected somewhere unreadable.")); }
-        return safeFetchText(next, { redirects: redirects - 1, maxBytes, timeoutMs }).then(resolve, reject);
-      }
-      if (code === 401 || code === 403 || code === 404 || code === 410) { res.resume(); return reject(new Error(`The calendar refused (${code}). The link may have been reset or removed at its source.`)); }
-      if (code !== 200) { res.resume(); return reject(new Error(`The calendar answered ${code}.`)); }
-      let size = 0;
-      const chunks = [];
-      res.on("data", (c) => {
-        size += c.length;
-        if (size > maxBytes) { req.destroy(); reject(new Error("That calendar is over 5 MB.")); return; }
-        chunks.push(c);
-      });
-      res.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-      res.on("error", () => reject(new Error("The connection dropped while reading the calendar.")));
-    });
-    req.on("timeout", () => { req.destroy(); reject(new Error("The calendar took too long to answer.")); });
-    req.on("error", (e) => reject(new Error(e.code === "EPRIVATE" ? e.message : e.code === "ENOTFOUND" ? "That address couldn't be found." : "Couldn't reach the calendar.")));
-    req.end();
-  });
+/** GET an https URL as text, with the guards in netguard.mjs (at most 3 redirects, each checked). Rejects with a short, address-free message. */
+export async function safeFetchText(url, { redirects = 3, maxBytes = MAX_BYTES, timeoutMs = TIMEOUT_MS } = {}) {
+  const u = checkFeedUrl(url);
+  if (u instanceof Error) throw u;
+  let r;
+  try { r = await safeRequest(u.toString(), { headers: { accept: "text/calendar, text/plain;q=0.8, */*;q=0.1", "user-agent": "AshHQ-calendar/1 (read-only)" }, redirects, maxBytes, timeoutMs }); }
+  catch (e) {
+    if (e.code === "ETOOBIG") throw new Error("That calendar is over 5 MB.");
+    if (e.code === "ETIMEOUT") throw new Error("The calendar took too long to answer.");
+    if (e.code === "EREDIRECT") throw new Error("The calendar redirected too many times.");
+    if (e.code === "ENOTFOUND" || e.code === "EPRIVATE") throw e;
+    throw new Error(/private network|isn't a web|https|port|username/.test(e.message) ? e.message : "Couldn't reach the calendar.");
+  }
+  if ([401, 403, 404, 410].includes(r.status)) throw new Error(`The calendar refused (${r.status}). The link may have been reset or removed at its source.`);
+  if (r.status !== 200) throw new Error(`The calendar answered ${r.status}.`);
+  return r.body.toString("utf8");
 }
 
 /* ── the subscriptions ─────────────────────────────────────────────────── */

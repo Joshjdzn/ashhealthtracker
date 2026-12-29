@@ -31,7 +31,7 @@ const call = async (method, path, body) => {
 test("setup tokens: only public https addresses are claimed, once; a second claim warns the token may be compromised", async () => {
   assert.throws(() => claimUrlOf("not base64 at all!!"), /isn't a SimpleFIN setup token|must point/);
   for (const bad of ["http://bridge.example.com/claim/x", "https://127.0.0.1/claim/x", "https://localhost/claim/x", "https://bridge.internal/claim/x", "https://intranet/claim/x"]) {
-    assert.throws(() => claimUrlOf(Buffer.from(bad).toString("base64")), /https|don't live/, bad);
+    assert.throws(() => claimUrlOf(Buffer.from(bad).toString("base64")), /https|don.t live|isn.t a SimpleFIN/, bad);
   }
   assert.equal(claimUrlOf(Buffer.from("https://bridge.simplefin.org/simplefin/claim/demo").toString("base64")).hostname, "bridge.simplefin.org");
   const fake = createFakeSimplefin();
@@ -40,7 +40,7 @@ test("setup tokens: only public https addresses are claimed, once; a second clai
   assert.match(access, /^https:\/\/user-once:secret-once@/);
   await assert.rejects(client.claim(fakeSimplefinToken("once")), /already claimed.*disable it/);
   const set = await client.accounts(access, { balancesOnly: true });
-  assert.equal(set.accounts.length, 4);
+  assert.equal(set.accounts.length, 5);
   assert.equal(fake.calls.at(-1).query["balances-only"], "1");
   assert.equal(fake.calls.at(-1).query.version, "2");
   assert.match(fake.calls.at(-1).auth, /^Basic /, "credentials go in the header, not the address");
@@ -56,7 +56,8 @@ test("a bank connection imports nothing until you choose where each account goes
   let list = (await call("GET", "/api/connections")).body.connections;
   let c = list.find((x) => x.id === id);
   assert.equal(c.synthetic, true);
-  assert.equal(c.services.finance.found.length, 4, "the accounts it can see are listed");
+  assert.equal(c.services.finance.found.length, 5, "the accounts it can see are listed");
+  assert.equal(c.services.finance.found.find((a) => a.name === "SkyBridge Miles").custom, true, "points are listed as a custom currency, never as dollars");
   assert.equal((await store.listItems("txn")).length, 0, "no transactions before you choose");
   assert.equal((await store.listItems("account")).length, 0);
   // the access address is sealed, never in a response or in plain text in storage

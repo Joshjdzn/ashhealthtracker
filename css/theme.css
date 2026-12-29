@@ -1994,6 +1994,13 @@ aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: no
 .cp-check dt { color: var(--t3); }
 .cp-check dd { margin: 0; overflow-wrap: anywhere; }
 .cp-prev { max-height: 260px; overflow: auto; margin: 0 0 12px; padding: 12px; border-radius: 12px; background: var(--s2); white-space: pre-wrap; font: inherit; font-size: 13.5px; color: var(--t2); }
+/* an import file Ash HQ doesn't recognise: its shape, safe to share */
+.csv-shape { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: var(--s2); }
+.csv-shape summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--t2); list-style: none; }
+.csv-shape summary::-webkit-details-marker { display: none; }
+.csv-shape summary svg { width: 16px; height: 16px; flex: none; }
+.csv-shape[open] summary { margin-bottom: 8px; }
+.csv-shape-txt { max-height: 180px; overflow: auto; margin: 8px 0; padding: 10px; border-radius: 10px; background: var(--s1); font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; color: var(--t2); }
 /* drafts written here, and a send Gmail never confirmed */
 .ix-drafts { list-style: none; margin: 0 8px 6px; padding: 0; display: grid; gap: 2px; }
 .ix-draft { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }

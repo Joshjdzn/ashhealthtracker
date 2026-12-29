@@ -97,7 +97,7 @@ export function createConnections({ store, vault, google: gcfg = {}, adapters = 
   function apiFor(c) {
     if (c.provider === "simplefin" || c.provider === "synthfin") {
       const synth = c.provider === "synthfin";
-      const client = createSimplefin({ fetchImpl: synth ? fakeFinFor(c).fetch : fetch, allowHosts: synth ? [FAKE_SIMPLEFIN_HOST] : null });
+      const client = synth ? createSimplefin({ fetchImpl: fakeFinFor(c).fetch, allowHosts: [FAKE_SIMPLEFIN_HOST] }) : createSimplefin(); // the real one goes through the network guard
       return { call: async (q) => client.accounts(tokensOf(await get(c.id))?.access, q), endpoints: {} };
     }
     const g = c.provider === "synthetic" ? createGoogle({ clientId: "synthetic", clientSecret: "synthetic", redirectUri: "synthetic", endpoints: FAKE_ENDPOINTS, fetchImpl: fakeFor(c).fetch }) : google;

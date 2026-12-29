@@ -13,7 +13,7 @@ import { R, H, list, byId, saveRecord, patchRecord, deleteRecord, isDemo } from 
 import { hqOf, newId } from "./records.js";
 import { balanceOn, netWorth, netWorthSeries, cashFlow, flowOf, monthStart, monthEnd, prevMonth, budgetFor, budgetView, billsSoon, monthlyCommitments, goalProgress, projectPlan, LIABILITY, LIQUID_TYPES, txnHash, STALE_DAYS } from "./wealth.js";
 import { parseCSV, guessMapping, guessDateOrder, toTxns, markDuplicates } from "./csv.js";
-import { recognise, readInvestmentFile, cashMapping } from "./institutions.js";
+import { recognise, readInvestmentFile, cashMapping, fileShape } from "./institutions.js";
 import { openInvestmentImport } from "./portfolioview.js";
 import { categorize, matchTransfers, likelyRefund, merchantKey, merchantName, reconcile, detectRecurring, monthlyFlow, freshness } from "./wealthintel.js";
 import { addDays, daysBetween, isKey, nextAfter, ruleText } from "./recur.js";
@@ -527,10 +527,28 @@ R.panels.csv = (ctx, p) => {
     <div class="csv-prev"><table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Kind</th><th class="r">Amount</th></tr></thead><tbody>
       ${marked.slice(0, 40).map((t) => `<tr class="${t.duplicate ? "dup" : ""}${t.kind === "transfer" || t.kind === "payment" ? " nc" : ""}"><td>${shortDate(t.date)} ${t.date.slice(0, 4)}</td><td>${esc(t.merchant)}${t.duplicate ? ` <em>already recorded</em>` : ""}</td><td>${t.category ? `${esc(t.category)}${t.catBy && t.catBy !== "bank" ? ` <em>${t.catBy === "rule" ? "rule" : "history"}</em>` : ""}` : "—"}</td><td>${t.kind === "payment" ? "card payment" : t.kind}${t._refundOf ? ` <em>matches ${shortDate(t._refundOf)}</em>` : ""}</td><td class="r">${money(t.amount, c, { sign: true })}</td></tr>`).join("")}
     </tbody></table>${marked.length > 40 ? `<p class="hint small">…and ${marked.length - 40} more.</p>` : ""}</div>
+    ${p.shape ? shapeHelp(p.shape) : ""}
     ${errors.length ? `<p class="hint small warnline">${plural(errors.length, "row")} can't be read and will be left out: ${errors.slice(0, 3).map((e) => `row ${e.row} (${e.why})`).join(", ")}${errors.length > 3 ? "…" : ""}</p>` : ""}
     <p class="hint small">Transfers and card payments are suggested from the description and are never counted as spending. You can change any transaction after importing.</p>
     <div class="formfoot"><button type="button" class="btn ghost" data-act="csv-back">Choose another file</button><button type="button" class="btn primary" data-act="csv-import"${out.length ? "" : " disabled"}>Import ${plural(out.length, "transaction")}</button></div>
   </div>`;
+};
+
+/**
+ * A file Ash HQ doesn't recognise: set the columns above (they're remembered), or copy the file's
+ * shape (column names and masked values, never the contents) to ask for the format to be supported.
+ */
+function shapeHelp(text) {
+  return `<details class="csv-shape"><summary>${icon("help")}<span>Not recognised? Get this format supported without sharing the file</span></summary>
+    <p class="hint small">Pick the columns above and import as usual: Ash HQ remembers them for this bank's next file. To have the format recognised automatically, share its <b>shape</b> instead of the file: the column names and the pattern of each value, with every digit shown as 9 and every letter as x. No amounts, names or account numbers are in it. Read it before you share it.</p>
+    <pre class="csv-shape-txt">${esc(text)}</pre>
+    <button type="button" class="btn sm" data-act="csv-shape-copy">${icon("clip")}<span>Copy the shape</span></button>
+  </details>`;
+}
+R.acts["csv-shape-copy"] = () => {
+  const p = H.panel(); if (!p?.shape) return false;
+  navigator.clipboard?.writeText(p.shape).then(() => H.toast("Copied. It holds column names and masked values only."), () => H.toast("Couldn't copy: select the text and copy it instead."));
+  return false;
 };
 
 document.addEventListener("change", async (e) => {
@@ -541,7 +559,7 @@ document.addEventListener("change", async (e) => {
   if (t.matches("[data-csv-file]") && t.files?.[0]) {
     const file = t.files[0];
     if (file.size > 10e6) { H.toast("That file is over 10 MB: export a shorter date range."); return; }
-    const rows = parseCSV(await file.text());
+    let rows = parseCSV(await file.text());
     if (rows.length < 2) { H.toast("That file doesn't look like a CSV with transactions."); return; }
     // a file from an institution Ash HQ knows: a broker's goes to the investment import; a bank's gets its columns set
     const known = recognise(rows);
@@ -554,6 +572,9 @@ document.addEventListener("change", async (e) => {
       return;
     }
     p.recognised = null;
+    // lines above the column names ("Account: …", a title) are left out before anything is guessed
+    const shapeOf = fileShape(rows.slice(0, 60));
+    if (shapeOf.headerAt > 0) rows = rows.slice(shapeOf.headerAt);
     // the same bank exports the same columns: a mapping you used before is used again (and its account)
     const sig = csvSignature(rows[0]);
     const saved = hqOf(H.state()).wealth.mappings[sig];
@@ -569,7 +590,7 @@ document.addEventListener("change", async (e) => {
     map.order = guessDateOrder(rows.slice(headerRow ? 1 : 0, 60).map((r) => r[map.date]));
     map.outIsPositive = false;
     map.decimalComma = false;
-    Object.assign(p, { step: "map", rows: rows.slice(0, 5001), map, fileName: file.name, skipDup: true, sig, saved: null });
+    Object.assign(p, { step: "map", rows: rows.slice(0, 5001), map, fileName: file.name, skipDup: true, sig, saved: null, shape: shapeOf.text });
     H.refreshPanel();
     return;
   }
