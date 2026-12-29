@@ -23,6 +23,7 @@ import { readingDay } from "../reading.js";
 import { hydrationDay } from "../hydration.js";
 import { groomLeft } from "../groomview.js";
 import { demoBanner } from "../views.js";
+import { setupStrip } from "./setupview.js";
 
 /* ── the day's agenda (shared with Time) ───────────────────────────────── */
 
@@ -312,7 +313,7 @@ R.pages.overview = {
       else { flush(); out += w.render(ctx); }
     }
     flush();
-    return `${demoBanner(ctx)}${ctx.ui.ovEdit ? editor(ctx) : ""}<div class="overview">${out}</div>`;
+    return `${demoBanner(ctx)}${setupStrip(ctx)}${ctx.ui.ovEdit ? editor(ctx) : ""}<div class="overview">${out}</div>`;
   },
 };
 

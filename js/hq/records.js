@@ -503,7 +503,21 @@ export const DEFAULT_HQ = {
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true } },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
   briefing: { depts: {} },
+  // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
+  setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
 };
+
+const SETUP_ID = /^[a-z][\w:.-]{0,80}$/;
+/** { id: "YYYY-MM-DD" } maps, keeping only well-formed ids and dates (newest `max`). */
+function dateMap(v, max = 200) {
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, d]) => SETUP_ID.test(k) && DATE_RE.test(d)).sort((a, b) => a[1].localeCompare(b[1])).slice(-max));
+}
+/** Suggestions: snoozed until a date, or "never". */
+function hintMap(v) {
+  if (!v || typeof v !== "object") return {};
+  return Object.fromEntries(Object.entries(v).filter(([k, d]) => SETUP_ID.test(k) && (d === "never" || DATE_RE.test(d))).slice(-300));
+}
 
 const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
 
@@ -557,6 +571,7 @@ export function cleanHQ(raw) {
     calendar: { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])) },
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
+    setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
   };
 }
 

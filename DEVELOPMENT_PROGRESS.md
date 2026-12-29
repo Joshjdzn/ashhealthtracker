@@ -11,8 +11,8 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | # | Milestone | Status |
 |---|---|---|
 | M1 | Data integrity, reliability & privacy | Done (see below) |
-| M2 | Setup Center, optional templates, progressive suggestions | Next |
-| M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Pending |
+| M2 | Setup Center, optional templates, progressive suggestions | Done (see below) |
+| M3 | Time: calendar subscriptions, recurring exceptions, planning assistant, timers | Next |
 | M4 | Wealth: CSV rules, recurring detection, dashboard, connection architecture, scenarios | Pending |
 | M5 | Mind, Lifestyle, Goals refinement | Pending |
 | M6 | Intelligence engine, briefing, weekly and monthly reviews, recommendations, optional AI (left off) | Pending |
@@ -59,6 +59,25 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
   - Startup always redraws once loading finishes. Before, Settings could draw before the browser copy loaded.
 - **Tests:** `test/hqintegrity.test.js` (empty checks, legacy rollbacks, private filtering, department exports, an HQ-only server end to end, partial imports) and `test/hqmoney.test.js` (debt goals, currencies, stale balances, refunds and reimbursements, splits, budget history, count-down life goals).
 
+### M2 — what changed
+- **Setup Center** (`#/setup`; logic in `js/hq/setup.js`, page in `js/hq/setupview.js`). Seven groups (Basics, Health, Time, Mind, Wealth, Lifestyle, Goals) with 29 short steps.
+  - A step is done when your data shows it (an account exists, Apple Health has synced, a repeating task exists…) or when you mark it done. Every step can be skipped, and skipped steps leave the count.
+  - Switched-off departments have no setup.
+  - Small forms prefilled only from what's saved: name, working hours and days, focus target, meditation goal, main currency, spending and income categories, home areas. The last three had no editor before.
+  - It's reachable from Settings → Ash HQ, the ⌘K palette ("Setup Center") and a one-line strip on the overview, shown until 60% is done and hidden for good from its button.
+- **Templates** (`js/hq/templates.js`, pure): workday, weekend, focus blocks, weekly review, morning and evening routines, apartment cleaning, household maintenance, travel, detailed spending categories, monthly money review, reading and learning, quarterly goal planning.
+  - Each previews exactly what it adds. Applying one only adds: blocks and categories next to yours, nothing with the same title twice.
+  - Records are saved with `source: "template"`. Routine first-due dates are spread out so nothing lands all at once.
+  - Templates are blocked while exploring sample data.
+- **Contextual suggestions** (one at a time, under a page's header via `setPageHints`), shown only while true:
+  - default working hours, when planning;
+  - an account with no transactions, offering a CSV import;
+  - a task added three or more times in 90 days, offering to make it repeat, with a rhythm read from when it was added;
+  - a goal whose title names a number it could measure itself by, offering to link it.
+  - "Not now" waits three weeks; "Don't suggest this" is for good (`hq.setup.hints`). Nothing changes until you save the form a suggestion opens. There are no suggestions about sample data.
+- **Settings:** `hq.setup` (done, skipped, templates and hints as dated maps, plus hidden) is cleaned in `cleanHQ`.
+- **Tests:** `test/hqsetup.test.js`.
+
 ## Decisions so far
 - **Storage:** new data is stored as items, one kind per record type, through the existing `/api/items/:kind/:id` route. There are no new tables. Kinds:
   - Time: task, event, timeentry, plan, leverage.
@@ -74,10 +93,10 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Live calendar subscriptions** need the owner to paste a private ICS URL. The server-side fetch is built in M3 but stays off until a URL is added.
 
 ## Next action
-M2: Setup Center (per-department setup, skippable, prefilled only from established preferences), optional templates, progressive suggestions.
+M3: Time. Server-side read-only ICS subscriptions (SSRF-safe, URL kept on the server), editing one occurrence of a repeating event, the planning assistant, and timer improvements.
 
 ## Tests
-`npm test` passes 360/360 (the Sprint 01 suites, plus `hqintegrity` and `hqmoney`).
+`npm test` passes 367/367 (the Sprint 01 suites, plus `hqintegrity`, `hqmoney` and `hqsetup`).
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

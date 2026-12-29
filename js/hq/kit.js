@@ -85,6 +85,9 @@ export const pct = (f) => (f == null ? "—" : `${Math.round(f * 100)}%`);
 /** Notices every page shows under its header: recovery offers, storage warnings, sample data (set by app.js). */
 let pageNotices = () => "";
 export function setPageNotices(fn) { pageNotices = fn; }
+/** A contextual suggestion for the page, if one applies (set by app.js from setupview.js). */
+let pageHints = () => "";
+export function setPageHints(fn) { pageHints = fn; }
 
 export function header(ctx, o = {}) {
   const page = ctx.page;
@@ -98,7 +101,7 @@ export function header(ctx, o = {}) {
       ${o.sub ? `<p class="hh-sub">${o.sub}</p>` : ""}
     </div>
     ${o.actions ? `<div class="hh-act">${o.actions}</div>` : ""}
-  </header>${o.tabs === false ? "" : subnav(ctx)}${o.notices === false ? "" : pageNotices(ctx)}`;
+  </header>${o.tabs === false ? "" : subnav(ctx)}${o.notices === false ? "" : pageNotices(ctx) + pageHints(ctx)}`;
 }
 
 /** The department's pages as a strip (all sizes; on desktop the rail also lists them). */

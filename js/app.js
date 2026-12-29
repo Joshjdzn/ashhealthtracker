@@ -15,7 +15,8 @@ import { decorateHeads } from "./hud.js";
 import { R, initHQ } from "./hq/registry.js";
 import { rail, initShell } from "./hq/shell.js";
 import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
-import { soonPage, setPageNotices } from "./hq/kit.js";
+import { soonPage, setPageNotices, setPageHints } from "./hq/kit.js";
+import { pageHint } from "./hq/setupview.js";
 import { KIND_IDS, cleanHQ, stripPrivate, SENSITIVE_GROUPS } from "./hq/records.js";
 import { demoRecords } from "./hq/demo.js";
 import "./hq/index.js";
@@ -2849,6 +2850,7 @@ initHQ({
 });
 initShell();
 setPageNotices(demoBanner); // Ash HQ pages show the same recovery, storage and sample notices as Health's
+setPageHints(pageHint); // and, now and then, one suggestion about what you just did there (Setup Center)
 // After initShell, so the shell's own actions (palette, quick add) are included.
 Object.assign(PAGES, R.pages);
 for (const [k, fn] of Object.entries(R.acts)) if (!ACTS[k]) ACTS[k] = fn;

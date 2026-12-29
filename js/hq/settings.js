@@ -32,7 +32,7 @@ export function hqSettingsSection(ctx) {
   const hq = hqOf(ctx.state);
   const optional = DEPARTMENTS.filter((d) => d.id !== "overview" && d.id !== "health");
   return `<section class="card sc hqs" id="sec-hq">
-    <header class="sh"><span class="si" style="--c:#E8D5A8">${icon("hq")}</span><div><h2>Ash HQ</h2><p>Your name, departments, privacy, and what can leave the server.</p></div></header>
+    <header class="sh"><span class="si" style="--c:#E8D5A8">${icon("hq")}</span><div><h2>Ash HQ</h2><p>Your name, departments, privacy, and what can leave the server. For a guided setup of each department, open the <a href="#/setup">Setup Center</a>.</p></div></header>
     <form data-form="hq-settings">
       ${line("Your name", "Used in the greeting on the overview. Leave empty for none.", `<span class="inp"><input name="name" value="${esc(hq.profile.name)}" maxlength="40" placeholder="Optional" aria-label="Your name"></span>`)}
       <h3 class="sub-h">Departments</h3>
