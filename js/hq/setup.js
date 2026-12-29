@@ -39,7 +39,7 @@ export const STEPS = [
   { id: "time-blocks", group: "time", title: "Protect time with blocks", why: "A weekly shape for focus, breaks and personal time. It's a template, not a schedule.", how: "link", href: "#/planning", auto: (c) => c.hq.time.blocks.length > 0, templates: ["workday", "weekend", "focus"] },
   { id: "time-focus", group: "time", title: "A daily focus target", why: "Optional. The time log compares recorded focus with it.", how: "form", form: "focus", auto: (c) => c.hq.time.focusGoalMin > 0 },
   { id: "time-duties", group: "time", title: "Recurring duties", why: "Things you do on a rhythm become repeating tasks, so you never have to remember them.", how: "new", kind: "task", preset: { recur: { freq: "weekly", interval: 1 } }, auto: (c) => lib(c.st, "task").some((t) => t.recur), templates: ["weekly-review"] },
-  { id: "time-calendar", group: "time", title: "Calendar", why: "Choose what the calendar shows, and bring in other calendars (a file now; a live, read-only subscription in Settings → Automation).", how: "link", href: "#/calendar" },
+  { id: "time-calendar", group: "time", title: "Calendar", why: "Choose what the calendar shows, and bring in other calendars: a live, read-only subscription (Calendars on the calendar page) or a one-time .ics file. The Automation Center shows whether each one is refreshing.", how: "link", href: "#/calendar" },
   { id: "time-categories", group: "time", title: "Time categories", why: "How recorded time is grouped: work, growth, health and personal.", how: "link", href: "#/tracking" },
 
   { id: "mind-reading", group: "mind", title: "Reading target", why: "Minutes a day, and the books you're reading.", how: "link", href: "#/reading" },

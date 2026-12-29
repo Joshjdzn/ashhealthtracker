@@ -101,6 +101,7 @@ export const DEPARTMENTS = [
 export const GLOBAL_PAGES = [
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
+  { id: "automation", label: "Automation", icon: "bolt" },
   { id: "settings", label: "Settings", icon: "gear" },
 ];
 

@@ -41,7 +41,7 @@ export function rail(ctx) {
     <div class="r-foot">
       <button type="button" class="logbtn r-quick" data-act="quick"><span class="plus" aria-hidden="true">${icon("plus")}</span><span class="lb-t"><b>Quick add</b><em>log, capture, start</em></span></button>
       <a class="settings-link${page === "settings" ? " on" : ""}" href="#/settings" data-page="settings">${icon("gear")}Settings</a>
-      <div class="live stale" id="syncpill"><span class="pulse"></span><span>Apple Health</span></div>
+      <a class="live stale" id="syncpill" href="#/automation" title="Automation Center: what's connected and running"><span class="pulse"></span><span>Apple Health</span></a>
     </div>`;
 }
 

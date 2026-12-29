@@ -1817,3 +1817,42 @@ svg .hit { -webkit-tap-highlight-color: transparent; }
 .ove-list li.dragging { position: relative; z-index: 2; transition: none; cursor: grabbing; box-shadow: inset 0 0 0 1px var(--line3), 0 14px 30px -14px rgb(var(--shade) / calc(.8 * var(--sha))); }
 .ove-list li.dragging .ove-grip { cursor: grabbing; }
 @media (prefers-reduced-motion: reduce) { .ove-list li { transition: none; } }
+
+/* ── Automation Center (js/hq/automationview.js) ─────────────────────────── */
+.au-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; margin: 0 0 16px; padding: 16px 20px; border-radius: var(--r); background: var(--s1); box-shadow: var(--edge); }
+.au-sum > div { display: flex; align-items: baseline; gap: 7px; }
+.au-sum > div b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.au-sum > div span { color: var(--t3); font-size: 13px; }
+.au-sum > div.warn b { color: var(--warn); }
+.au-sum .hint { flex: 1 1 260px; margin: 0; }
+.au-group { margin-bottom: 14px; }
+.au-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 10px; }
+.au-row { display: flex; gap: 12px; padding: 14px; border-radius: 14px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+.au-row.st-error, .au-row.st-attention { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 40%, transparent); }
+.au-ico { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; color: color-mix(in oklab, var(--acc), #000 var(--dk, 0%)); background: color-mix(in srgb, var(--acc) 14%, transparent); }
+.au-ico .i { width: 18px; height: 18px; }
+.au-main { flex: 1; min-width: 0; }
+.au-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.au-top b { font-weight: 600; font-size: 14.5px; }
+.au-pill { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; background: var(--s3); color: var(--t3); }
+.au-pill.st-ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
+.au-pill.st-manual { background: color-mix(in srgb, var(--calm) 18%, transparent); color: var(--calm); }
+.au-pill.st-attention { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+.au-pill.st-error { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+.au-src { margin: 3px 0 0; font-size: 12.5px; color: var(--t3); }
+.au-note { margin: 8px 0 0; font-size: 13px; color: var(--t2); }
+.au-meta { margin: 6px 0 0; font-size: 12.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.au-err { margin: 8px 0 0; padding: 8px 10px; list-style: none; border-radius: 9px; font-size: 12.5px; color: var(--bad); background: color-mix(in srgb, var(--bad) 9%, transparent); }
+.au-dl { margin: 10px 0 0; display: grid; gap: 6px; font-size: 12.5px; }
+.au-dl div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
+.au-dl dt { color: var(--t4); }
+.au-dl dd { margin: 0; color: var(--t2); line-height: 1.45; }
+.au-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+@media (max-width: 720px) {
+  .au-sum { padding: 14px 16px; gap: 8px 18px; }
+  .au-sum > div b { font-size: 22px; }
+  .au-row { padding: 12px; }
+  .au-dl div { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+}
+aside a.live { display: flex; align-items: center; gap: 8px; text-decoration: none; }
+@media (hover: hover) and (pointer: fine) { aside a.live:hover { color: var(--t2); background: var(--s2); } }
