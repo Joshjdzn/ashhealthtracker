@@ -7,4 +7,8 @@
   try { pref = localStorage.getItem("ash-theme") || "system"; } catch (e) { /* storage blocked */ }
   var light = pref === "light" || (pref === "system" && window.matchMedia && matchMedia("(prefers-color-scheme: light)").matches);
   document.documentElement.setAttribute("data-theme", light ? "light" : "dark");
+  // animation intensity (Personalize → Motion): full (default), subtle or off; per device
+  var motion = "full";
+  try { motion = localStorage.getItem("ash-motion") || "full"; } catch (e) { /* storage blocked */ }
+  if (motion === "subtle" || motion === "off") document.documentElement.setAttribute("data-motion", motion);
 })();

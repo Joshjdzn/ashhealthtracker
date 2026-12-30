@@ -509,3 +509,38 @@ function balance(a) {
   if (dropoff.length) notes.push({ kind: "info", text: `Reps fall off 3+ between first and last set on ${dropoff.slice(0, 3).map((e) => e.name).join(", ")} — a sign the early sets go to (or near) failure. Resting 2–3 minutes, or stopping 1–2 reps short on early sets, keeps later sets productive (Schoenfeld 2016; Refalo 2023).` });
   return notes;
 }
+
+/**
+ * Personal records a session just set. Weighted: the top working weight beats every earlier
+ * session of that exercise (strictly). Bodyweight: more reps in a set than ever before. Only
+ * days before `key` count, so editing an old day can't "beat" what came after it, and a first
+ * session is never a record (there's nothing to beat). Sessions of the other kind (weighted vs
+ * bodyweight) aren't compared.
+ */
+export function newRecords(days, key, lifts) {
+  const out = [];
+  const norm = (n) => String(n || "").trim().toLowerCase();
+  for (const l of lifts || []) {
+    const name = norm(l.exercise);
+    const work = workingSets(l.sets);
+    if (!name || !work.length) continue;
+    const weighted = work.some((s) => s.weight > 0);
+    const valOf = (sets) => (weighted ? Math.max(...sets.map(lbOf)) : Math.max(...sets.map((s) => s.reps)));
+    const val = valOf(work);
+    let prior = null;
+    for (const [k, d] of Object.entries(days || {})) {
+      if (k >= key) continue;
+      for (const p of d?.lifts || []) {
+        if (norm(p.exercise) !== name) continue;
+        const pw = workingSets(p.sets);
+        if (!pw.length || pw.some((s) => s.weight > 0) !== weighted) continue;
+        const pv = valOf(pw);
+        prior = prior == null ? pv : Math.max(prior, pv);
+      }
+    }
+    if (prior == null || !(val > prior + 1e-9)) continue;
+    const top = weighted ? work.find((s) => lbOf(s) === val) : work.find((s) => s.reps === val);
+    out.push({ exercise: String(l.exercise).trim(), weighted, weight: top.weight, unit: top.unit || "lb", reps: top.reps });
+  }
+  return out;
+}

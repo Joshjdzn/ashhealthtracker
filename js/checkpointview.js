@@ -57,3 +57,26 @@ export function checkpointPanel(o) {
 
 /** A glass of water at a level (0–1): liquid with a slow wave on top. */
 export const vessel = (p) => `<div class="vessel" style="--p:${Math.max(0, Math.min(1, p)).toFixed(3)}" role="img" aria-label="${Math.round(Math.min(1, p) * 100)}% of the day's water"><div class="liquid"><svg class="wave" viewBox="0 0 120 8" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4 Q 7.5 0 15 4 T 30 4 T 45 4 T 60 4 T 75 4 T 90 4 T 105 4 T 120 4 V8 H0Z" fill="currentColor"/></svg></div></div>`;
+
+/**
+ * The reservoir: a glass column the day's water rises in. The water is a block translated
+ * down by what's missing (--p), so the motion engine raises it from its last level and the
+ * surface waves slide once (no idle loop). Other drinks sit on top as a band in their own
+ * colour; checkpoints are ticks on the side, lit once reached. size: "" | "tall" | "small".
+ */
+export function reservoir({ current, target, drinks = 0, points = [], label = "", size = "", drinkColor = "#C98A58" }) {
+  const p = target ? Math.min(1, current / target) : 0;
+  const share = current > 0 ? Math.min(1, drinks / current) : 0;
+  const marks = (points || []).filter((x) => x.amount < target).map((x) => `<i class="rv-mark${current >= x.amount ? " on" : ""}" style="bottom:${((x.amount / target) * 100).toFixed(1)}%"></i>`).join("");
+  return `<div class="reservoir${size ? ` ${size}` : ""}${share ? " has-drink" : ""}" data-level style="--p:${p.toFixed(3)};--k:${drinkColor}" role="img" aria-label="${esc(label || `${Math.round(p * 100)}% of the day's water`)}">
+    <div class="rv-glass">
+      <div class="liquid">
+        <svg class="rv-wave back" viewBox="0 0 240 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 8 Q 15 2 30 8 T 60 8 T 90 8 T 120 8 T 150 8 T 180 8 T 210 8 T 240 8 V16 H0Z"/></svg>
+        <svg class="rv-wave front" viewBox="0 0 240 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0 9 Q 20 4 40 9 T 80 9 T 120 9 T 160 9 T 200 9 T 240 9 V16 H0Z"/></svg>
+        ${share ? `<i class="rv-drink" style="height:${(share * p * 100).toFixed(1)}%"></i>` : ""}
+      </div>
+      ${marks}
+      <span class="rv-shine" aria-hidden="true"></span>
+    </div>
+  </div>`;
+}

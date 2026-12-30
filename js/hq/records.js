@@ -572,11 +572,31 @@ export const DEFAULT_AREAS = ["Kitchen", "Bathroom", "Bedroom", "Living room", "
 export const DEFAULT_SPEND_CATEGORIES = ["Housing", "Utilities", "Groceries", "Dining", "Transport", "Health", "Personal care", "Shopping", "Subscriptions", "Entertainment", "Travel", "Gifts", "Education", "Insurance", "Fees", "Other"];
 export const DEFAULT_INCOME_CATEGORIES = ["Salary", "Owner pay", "Business income", "Interest", "Refunds", "Gifts", "Other income"];
 export const OVERVIEW_WIDGETS = ["briefing", "quick", "departments", "agenda", "attention", "priorities", "progress", "accomplished"];
+/**
+ * The command center's widgets (js/hq/widgets.js draws them). A layout is an ordered list of
+ * { id, w } — w is the width in quarters of the grid (1–4) — kept separately for a desktop and a
+ * phone, so each can be arranged for its screen. Missing = the recommended layout.
+ */
+export const CC_WIDGETS = ["capture", "agenda", "priorities", "attention", "hydration", "steps", "sleep", "nutrition", "training", "habits", "goals", "focus",
+  "spending", "bills", "inbox", "insights", "travel", "reflection", "business", "lifemap", "departments", "accomplished", "progress", "quick"];
+function cleanLayout(v) {
+  if (!Array.isArray(v)) return null;
+  const seen = new Set();
+  const out = [];
+  for (const x of v.slice(0, 40)) {
+    const id = typeof x === "string" ? x : x?.id;
+    if (!CC_WIDGETS.includes(id) || seen.has(id)) continue;
+    seen.add(id);
+    const w = Math.round(Number(x?.w));
+    out.push({ id, w: w >= 1 && w <= 4 ? w : 1 });
+  }
+  return out;
+}
 
 export const DEFAULT_HQ = {
   profile: { name: "" },
   departments: Object.fromEntries(DEPT_IDS.map((d) => [d, true])),
-  overview: { order: OVERVIEW_WIDGETS, hidden: [] },
+  overview: { order: OVERVIEW_WIDGETS, hidden: [], layouts: { desktop: null, mobile: null } },
   time: {
     categories: DEFAULT_TIME_CATEGORIES,
     workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:30",
@@ -697,7 +717,10 @@ export function cleanHQ(raw) {
   return {
     profile: { name: str(r.profile?.name, 40) },
     departments: Object.fromEntries(DEPT_IDS.map((id) => [id, id === "overview" || id === "health" ? true : bool(r.departments?.[id], true)])),
-    overview: { order: order?.length ? [...order, ...OVERVIEW_WIDGETS.filter((x) => !order.includes(x))] : d.overview.order, hidden: (strList(ov.hidden, 30, 20) || []).filter((x) => OVERVIEW_WIDGETS.includes(x)) },
+    overview: {
+      order: order?.length ? [...order, ...OVERVIEW_WIDGETS.filter((x) => !order.includes(x))] : d.overview.order, hidden: (strList(ov.hidden, 30, 20) || []).filter((x) => OVERVIEW_WIDGETS.includes(x)),
+      layouts: { desktop: cleanLayout(ov.layouts?.desktop), mobile: cleanLayout(ov.layouts?.mobile) },
+    },
     time: {
       categories: cats?.length ? cats : d.time.categories,
       workDays: Array.isArray(time.workDays) ? [...new Set(time.workDays.map(Number).filter((x) => x >= 0 && x <= 6))].sort() : d.time.workDays,

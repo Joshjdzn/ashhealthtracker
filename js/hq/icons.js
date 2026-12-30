@@ -83,6 +83,11 @@ const P = {
   alert: '<path d="M10 3.2 17.4 16H2.6z"/><path d="M10 8v3.6M10 13.6v.1"/>',
   key: '<circle cx="7" cy="12.5" r="3.5"/><path d="M9.5 10 16 3.5M13.5 6l2 2M11.8 7.7l1.6 1.6"/>',
   pulse: '<path d="M2.5 10h3.2l2-4.5 3.2 9 2.1-4.5h4.5"/>',
+  briefcase: '<rect x="2.8" y="6" width="14.4" height="10" rx="2"/><path d="M7.2 6V4.6a1.3 1.3 0 0 1 1.3-1.3h3a1.3 1.3 0 0 1 1.3 1.3V6M2.8 10.5h14.4"/>',
+  map: '<circle cx="10" cy="10" r="2.4"/><circle cx="4" cy="4.5" r="1.6"/><circle cx="16" cy="5" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/><circle cx="4.5" cy="15" r="1.6"/><path d="M5.2 5.6 8.3 8.4M14.8 6.1l-3 2.4M14.3 14.3l-2.6-2.6M5.7 13.9l2.6-2.4"/>',
+  capture: '<path d="M10 3.2v7.6M6.4 7.4 10 11l3.6-3.6"/><path d="M3.2 12.4v2.4a2 2 0 0 0 2 2h9.6a2 2 0 0 0 2-2v-2.4"/>',
+  layout: '<rect x="3" y="3" width="6" height="8" rx="1.4"/><rect x="11" y="3" width="6" height="5" rx="1.4"/><rect x="11" y="10" width="6" height="7" rx="1.4"/><rect x="3" y="13" width="6" height="4" rx="1.4"/>',
+  brief: '<path d="M10 2.8v2M4.9 4.9l1.4 1.4M2.8 10h2M15.1 4.9l-1.4 1.4M17.2 10h-2"/><path d="M5.8 14a4.2 4.2 0 1 1 8.4 0"/><path d="M3 16.8h14"/>',
 };
 
 /** An icon as inline SVG. */

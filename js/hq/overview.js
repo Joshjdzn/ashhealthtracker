@@ -27,6 +27,8 @@ import { hydrationDay } from "../hydration.js";
 import { groomLeft } from "../groomview.js";
 import { demoBanner } from "../views.js";
 import { setupStrip } from "./setupview.js";
+import { WIDGET_DEFS, RECOMMENDED, frame } from "./widgets.js";
+import { flash } from "../motion.js";
 
 /* ── the day's agenda (shared with Time) ───────────────────────────────── */
 
@@ -173,7 +175,7 @@ function briefing(ctx) {
       ${briefMore(ctx, ag, att, b)}
     </div>
     <div class="ob-act">
-      <button type="button" class="btn ghost" data-act="ov-edit" title="Rearrange or hide sections">${icon("sliders")}<span>Customize</span></button>
+      <button type="button" class="btn ghost" data-act="ov-edit" title="Add, remove, resize and rearrange widgets">${icon("layout")}<span>Customize</span></button>
     </div>
   </section>`;
 }
@@ -300,75 +302,118 @@ function quickWidget(ctx) {
 
 const deptAccent = (id) => DEPARTMENTS.find((d) => d.id === id)?.accent || "overview";
 
-const WIDGETS = {
-  briefing: { label: "Daily briefing", render: briefing, fixed: true },
-  quick: { label: "Quick actions", render: quickWidget },
-  departments: { label: "Departments", render: departmentsWidget },
-  agenda: { label: "Today's agenda", render: agendaWidget, col: "main" },
-  attention: { label: "Needs attention", render: attentionWidget, col: "side" },
-  priorities: { label: "Today's priorities", render: prioritiesWidget, col: "side" },
-  progress: { label: "Progress", render: progressWidget, col: "main" },
-  accomplished: { label: "Done so far", render: accomplishedWidget, col: "main" },
-};
+/* ── the command center ────────────────────────────────────────────────── */
 
-function editor(ctx) {
-  const ov = hqOf(ctx.state).overview;
-  return `<section class="card ov-editor">
-    <div class="cardhead"><h2 data-ico="sliders">Customize the overview</h2><button type="button" class="btn primary" data-act="ov-edit">Done</button></div>
-    <ol class="ove-list">${ov.order.filter((id) => WIDGETS[id] && !WIDGETS[id].fixed).map((id, i, arr) => `<li class="${ov.hidden.includes(id) ? "off" : ""}" data-w="${id}">
-      <span class="ove-grip" aria-hidden="true" title="Drag to reorder">${icon("grip")}</span>
-      <span class="ove-n">${esc(WIDGETS[id].label)}</span>
-      <button type="button" class="nav" data-act="ov-move" data-w="${id}" data-v="-1"${i === 0 ? " disabled" : ""} aria-label="Move ${esc(WIDGETS[id].label)} up">↑</button>
-      <button type="button" class="nav" data-act="ov-move" data-w="${id}" data-v="1"${i === arr.length - 1 ? " disabled" : ""} aria-label="Move ${esc(WIDGETS[id].label)} down">↓</button>
-      <button type="button" class="switch${ov.hidden.includes(id) ? "" : " on"}" role="switch" aria-checked="${!ov.hidden.includes(id)}" data-act="ov-hide" data-w="${id}" aria-label="Show ${esc(WIDGETS[id].label)}"><i></i></button>
-    </li>`).join("")}</ol>
-    <p class="hint small">Drag the handles, or use the arrows. Departments you switch off in Settings → Departments leave the overview too.</p>
+function insightsWidget(ctx) {
+  const recs = visibleRecs(recommendations(ctx), hqOf(ctx.state).recs, ctx.today).slice(0, 3);
+  const body = recs.length
+    ? `<ul class="in-w">${recs.map((r) => `<li style="--acc:var(--a-${deptAccent(r.cat === "money" ? "wealth" : r.cat)})"><a href="${esc(r.href || "#/insights")}"><b>${esc(r.title)}</b><span>${esc(r.why)}</span></a></li>`).join("")}</ul>`
+    : `<p class="w-empty">${icon("spark")}<span>Nothing worth flagging right now. Suggestions come from what's recorded, each with its reason.</span></p>`;
+  return frame("insights", 2, { label: "Insights", ico: "bulb", href: "#/insights", body });
+}
+
+/** Every widget the overview can show: the department ones (widgets.js) and the day's own. */
+const WIDGETS = {
+  agenda: { label: "Today's agenda", dept: "time", ico: "calendar", sizes: [1, 2, 3, 4], render: agendaWidget },
+  priorities: { label: "Today's priorities", dept: "overview", ico: "target", sizes: [1, 2], render: prioritiesWidget },
+  attention: { label: "Needs attention", dept: "overview", ico: "bell", sizes: [1, 2, 3, 4], render: attentionWidget },
+  insights: { label: "Insights", dept: "overview", ico: "bulb", sizes: [2, 3, 4], render: insightsWidget },
+  progress: { label: "Goals & habits", dept: "goals", ico: "goals", sizes: [2, 3, 4], render: progressWidget },
+  accomplished: { label: "Done so far", dept: "overview", ico: "check", sizes: [1, 2], render: accomplishedWidget },
+  departments: { label: "Departments", dept: "overview", ico: "grid", sizes: [4], render: departmentsWidget },
+  quick: { label: "Quick actions", dept: "overview", ico: "bolt", sizes: [4], render: quickWidget },
+  ...WIDGET_DEFS,
+  ...R.widgets, // capture, Life Map and others register themselves
+};
+export { WIDGETS as OVERVIEW_WIDGET_DEFS };
+
+const PHONE = "(max-width: 760px)";
+const isPhone = () => typeof matchMedia === "function" && matchMedia(PHONE).matches;
+/** The layout in force on this screen: yours, else the recommended one; departments you switched off drop out. */
+export function layoutOf(hq, phone = isPhone()) {
+  const which = phone ? "mobile" : "desktop";
+  const mine = hq.overview.layouts?.[which];
+  const all = { ...WIDGETS, ...R.widgets };
+  const base = mine || RECOMMENDED[which];
+  return base.filter((x) => all[x.id] && hq.departments[all[x.id].dept || "overview"] !== false)
+    .map((x) => ({ id: x.id, w: phone ? 4 : (all[x.id].sizes.includes(x.w) ? x.w : all[x.id].sizes[0]) }));
+}
+function saveLayout(next, phone = isPhone()) {
+  const hq = hqOf(H.state());
+  saveHQ({ ...hq, overview: { ...hq.overview, layouts: { ...hq.overview.layouts, [phone ? "mobile" : "desktop"]: next } } });
+}
+
+/** A widget in its grid cell; while customizing, with a handle, sizes and a remove button. */
+function cell(ctx, x, i, n, editing) {
+  const all = { ...WIDGETS, ...R.widgets };
+  const def = all[x.id];
+  let html;
+  try { html = def.render(ctx, x.w); } catch (e) { html = frame(x.id, x.w, { label: def.label, ico: def.ico, body: `<p class="w-empty">${icon("alert")}<span>This widget couldn't be drawn: ${esc(e.message)}</span></p>` }); }
+  const sizes = def.sizes.length > 1 && !isPhone() ? `<span class="seg sm" role="group" aria-label="Width">${def.sizes.map((s) => `<button type="button" data-act="cc-size" data-w="${x.id}" data-v="${s}" aria-pressed="${s === x.w}" aria-label="${["", "Quarter", "Half", "Three quarters", "Full"][s]} width">${["", "S", "M", "L", "XL"][s]}</button>`).join("")}</span>` : "";
+  const tools = editing ? `<div class="cc-tools">
+      <span class="cc-grip" aria-hidden="true" title="Drag to move">${icon("grip")}</span>
+      <span class="cc-name">${esc(def.label)}</span>
+      ${sizes}
+      <button type="button" class="nav" data-act="cc-move" data-w="${x.id}" data-v="-1"${i === 0 ? " disabled" : ""} aria-label="Move ${esc(def.label)} earlier">←</button>
+      <button type="button" class="nav" data-act="cc-move" data-w="${x.id}" data-v="1"${i === n - 1 ? " disabled" : ""} aria-label="Move ${esc(def.label)} later">→</button>
+      <button type="button" class="nav cc-rm" data-act="cc-remove" data-w="${x.id}" aria-label="Remove ${esc(def.label)}">${icon("x")}</button>
+    </div>` : "";
+  return `<div class="cc-cell w-${x.w}${editing ? " editing" : ""}" data-w="${x.id}" style="--acc:var(--a-${deptAccent(def.dept)})">${tools}${html}</div>`;
+}
+
+/** While customizing: what's not on the overview yet, to add, and the reset. */
+function tray(ctx, layout) {
+  const hq = hqOf(ctx.state);
+  const all = { ...WIDGETS, ...R.widgets };
+  const on = new Set(layout.map((x) => x.id));
+  const off = Object.entries(all).filter(([id, d]) => !on.has(id) && hq.departments[d.dept || "overview"] !== false);
+  return `<section class="card cc-tray" aria-label="Customize the overview">
+    <div class="cardhead"><h2 data-ico="layout">Customize ${isPhone() ? "the phone layout" : "the desktop layout"}</h2><div class="cc-tray-a"><button type="button" class="btn ghost" data-act="cc-reset">Reset to recommended</button><button type="button" class="btn primary" data-act="ov-edit">Done</button></div></div>
+    <p class="hint small">Drag a widget by its handle, or use the arrows. ${isPhone() ? "The phone keeps its own order, separate from a desktop's." : "S, M, L and XL set the width. The phone keeps its own layout."} Departments you switch off in Personalize leave the overview too.</p>
+    ${off.length ? `<div class="cc-add">${off.map(([id, d]) => `<button type="button" class="cap-chip" data-act="cc-add" data-w="${id}" style="--acc:var(--a-${deptAccent(d.dept)})">${icon("plus")}<span>${esc(d.label)}</span></button>`).join("")}</div>` : `<p class="hint small">Every widget is on the overview.</p>`}
   </section>`;
 }
 
-/* Drag to reorder in the editor: the row follows the pointer (mouse or
-   finger), its neighbours make room, and the order saves on release. The
-   arrow buttons stay for keyboards and screen readers. */
-function mountEditor(view) {
-  const listEl = view.querySelector(".ove-list");
-  if (!listEl) return;
-  listEl.addEventListener("pointerdown", (e) => {
-    const grip = e.target.closest(".ove-grip");
+/* Drag to rearrange: the widget follows the pointer, the others make room as it
+   passes their centres, and the order saves on release. Arrows do the same
+   from a keyboard. */
+function mountGrid(view) {
+  const grid = view.querySelector(".cc-grid.editing");
+  if (!grid) return;
+  grid.addEventListener("pointerdown", (e) => {
+    const grip = e.target.closest(".cc-grip");
     if (!grip || e.button > 0) return;
-    const row = grip.closest("li");
-    const rows = [...listEl.children];
-    const from = rows.indexOf(row);
-    const tops = rows.map((r) => r.getBoundingClientRect());
-    const startY = e.clientY;
-    const h = tops[from].height + 6;
+    const cellEl = grip.closest(".cc-cell");
+    const cells = [...grid.querySelectorAll(":scope > .cc-cell")];
+    const from = cells.indexOf(cellEl);
+    const rects = cells.map((c) => c.getBoundingClientRect());
+    const sx = e.clientX, sy = e.clientY;
     let to = from;
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
-    row.classList.add("dragging");
+    cellEl.classList.add("dragging");
+    grid.classList.add("sorting");
     const move = (ev) => {
-      const dy = ev.clientY - startY;
-      row.style.transform = `translateY(${dy}px)`;
-      const mid = tops[from].top + tops[from].height / 2 + dy;
-      to = tops.filter((r) => r.top + r.height / 2 < mid).length - (tops[from].top + tops[from].height / 2 < mid ? 1 : 0);
-      to = Math.max(0, Math.min(rows.length - 1, to));
-      rows.forEach((r, i) => {
-        if (r === row) return;
-        const shift = from < to && i > from && i <= to ? -h : from > to && i >= to && i < from ? h : 0;
-        r.style.transform = shift ? `translateY(${shift}px)` : "";
-      });
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      cellEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      const cx = rects[from].left + rects[from].width / 2 + dx, cy = rects[from].top + rects[from].height / 2 + dy;
+      let best = from, bestD = Infinity;
+      rects.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < bestD) { bestD = d; best = i; } });
+      to = best;
+      cells.forEach((c, i) => c.classList.toggle("drop-target", i === to && i !== from));
     };
     const up = () => {
       grip.removeEventListener("pointermove", move);
       grip.removeEventListener("pointerup", up);
       grip.removeEventListener("pointercancel", up);
-      rows.forEach((r) => { r.style.transform = ""; });
-      row.classList.remove("dragging");
+      cellEl.style.transform = "";
+      cellEl.classList.remove("dragging");
+      grid.classList.remove("sorting");
+      cells.forEach((c) => c.classList.remove("drop-target"));
       if (to === from) return;
-      const ids = rows.map((r) => r.dataset.w);
-      ids.splice(to, 0, ids.splice(from, 1)[0]);
-      const hq = hqOf(H.state());
-      const fixed = hq.overview.order.filter((id) => !ids.includes(id));
-      saveHQ({ ...hq, overview: { ...hq.overview, order: [...fixed, ...ids] } });
+      const layout = layoutOf(hqOf(H.state()));
+      layout.splice(to, 0, layout.splice(from, 1)[0]);
+      saveLayout(layout);
     };
     grip.addEventListener("pointermove", move);
     grip.addEventListener("pointerup", up);
@@ -376,23 +421,76 @@ function mountEditor(view) {
   });
 }
 
+/* A live clock for a running timer, without redrawing the page. */
+let clockTimer = 0;
+function mountClocks(view) {
+  clearInterval(clockTimer);
+  const els = view.querySelectorAll(".fo-clock[data-since]");
+  if (!els.length) return;
+  const tick = () => els.forEach((el) => { const m = Math.max(0, Math.round((Date.now() - Date.parse(el.dataset.since)) / 60000)); el.textContent = dur(m); });
+  clockTimer = setInterval(tick, 30_000);
+}
+
+/* The layout follows the screen: crossing the phone width redraws with the other layout. */
+let phoneWas = null;
+function mountResize() {
+  if (phoneWas !== null) return;
+  phoneWas = isPhone();
+  matchMedia(PHONE).addEventListener?.("change", () => { phoneWas = isPhone(); if (H.ctx().page === "overview") H.render(); });
+}
+
 R.pages.overview = {
   title: "Overview",
   render: (ctx) => {
-    const ov = hqOf(ctx.state).overview;
-    const order = ov.order.filter((id) => WIDGETS[id] && !ov.hidden.includes(id));
-    // Full-width widgets keep their place; the two-column ones gather in a grid where they first appear.
-    let out = "", cols = null;
-    const flush = () => { if (cols) { out += `<div class="ov-grid"><div class="ov-main">${cols.main}</div><div class="ov-side">${cols.side}</div></div>`; cols = null; } };
-    for (const id of ["briefing", ...order.filter((x) => x !== "briefing")]) {
-      const w = WIDGETS[id];
-      if (w.col) { cols ||= { main: "", side: "" }; cols[w.col] += w.render(ctx); }
-      else { flush(); out += w.render(ctx); }
-    }
-    flush();
-    return `${demoBanner(ctx)}${setupStrip(ctx)}${ctx.ui.ovEdit ? editor(ctx) : ""}<div class="overview">${out}</div>`;
+    const hq = hqOf(ctx.state);
+    const editing = !!ctx.ui.ovEdit;
+    const layout = layoutOf(hq);
+    const cells = layout.map((x, i) => cell(ctx, x, i, layout.length, editing)).join("");
+    return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}
+      <div class="cc-grid${editing ? " editing" : ""}">${cells || `<section class="card">${empty({ ico: "layout", title: "The overview is empty", text: "Add the widgets you want to see first.", action: `<button type="button" class="btn" data-act="ov-edit">Customize</button>` })}</section>`}</div>`;
   },
-  mount: (view) => mountEditor(view),
+  mount: (view) => { mountGrid(view); mountClocks(view); mountResize(); },
+};
+
+R.acts["cc-size"] = (el) => { const l = layoutOf(hqOf(H.state())); const x = l.find((y) => y.id === el.dataset.w); if (x) { x.w = Number(el.dataset.v); saveLayout(l); } return false; };
+R.acts["cc-move"] = (el) => {
+  const l = layoutOf(hqOf(H.state()));
+  const i = l.findIndex((y) => y.id === el.dataset.w), j = i + Number(el.dataset.v);
+  if (i < 0 || j < 0 || j >= l.length) return false;
+  [l[i], l[j]] = [l[j], l[i]];
+  saveLayout(l);
+  return false;
+};
+R.acts["cc-remove"] = (el) => { saveLayout(layoutOf(hqOf(H.state())).filter((y) => y.id !== el.dataset.w)); return false; };
+R.acts["cc-add"] = (el) => {
+  const all = { ...WIDGETS, ...R.widgets };
+  const d = all[el.dataset.w];
+  if (!d) return false;
+  const l = layoutOf(hqOf(H.state()));
+  l.unshift({ id: el.dataset.w, w: isPhone() ? 4 : d.sizes.includes(2) ? 2 : d.sizes[0] });
+  saveLayout(l);
+  H.toast(`${d.label} added at the top`);
+  return false;
+};
+R.acts["cc-reset"] = () => {
+  if (!confirm(`Put the ${isPhone() ? "phone" : "desktop"} overview back to the recommended layout?`)) return false;
+  const hq = hqOf(H.state());
+  saveHQ({ ...hq, overview: { ...hq.overview, layouts: { ...hq.overview.layouts, [isPhone() ? "mobile" : "desktop"]: null } } });
+  return false;
+};
+
+/* the reflection widget: a private line in today's journal */
+R.forms["w-reflect"] = (f) => {
+  const a = f.elements.a.value.trim();
+  if (!a) return;
+  const k = H.ctx().today;
+  const prompt = f.elements.a.dataset.p || "Reflection";
+  const mode = f.dataset.mode === "evening" ? "evening" : "morning";
+  const existing = list(H.state(), "journal").find((j) => j.date === k && j.mode === mode && !isDemo(j));
+  if (existing) saveRecord("journal", { ...existing, answers: [...(existing.answers || []), { prompt, answer: a }] }, { silent: true });
+  else saveRecord("journal", { date: k, mode, answers: [{ prompt, answer: a }] }, { silent: true });
+  f.reset();
+  H.toast("Saved to today's journal");
 };
 
 /* ── actions ───────────────────────────────────────────────────────────── */
@@ -400,26 +498,6 @@ R.pages.overview = {
 export { saveHQ };
 
 R.acts["ov-edit"] = () => { H.ui.ovEdit = !H.ui.ovEdit; };
-R.acts["ov-move"] = (el) => {
-  const hq = hqOf(H.state());
-  const order = [...hq.overview.order];
-  const i = order.indexOf(el.dataset.w);
-  const movable = order.filter((id) => WIDGETS[id] && !WIDGETS[id].fixed);
-  const a = movable.indexOf(el.dataset.w), b = a + Number(el.dataset.v);
-  if (i < 0 || b < 0 || b >= movable.length) return false;
-  const target = movable[b];
-  const ti = order.indexOf(target);
-  [order[i], order[ti]] = [order[ti], order[i]];
-  saveHQ({ ...hq, overview: { ...hq.overview, order } });
-  return false;
-};
-R.acts["ov-hide"] = (el) => {
-  const hq = hqOf(H.state());
-  const hidden = new Set(hq.overview.hidden);
-  hidden.has(el.dataset.w) ? hidden.delete(el.dataset.w) : hidden.add(el.dataset.w);
-  saveHQ({ ...hq, overview: { ...hq.overview, hidden: [...hidden] } });
-  return false;
-};
 R.acts["quick-run"] = (el) => {
   const q = R.quick.find((x) => x.id === el.dataset.q);
   if (!q) return false;
@@ -476,7 +554,9 @@ R.acts["habit-tick"] = (el) => {
   if (!h || h.link) return false;
   const k = H.ctx().today;
   const log = { ...(h.log || {}) };
+  const on = !log[k];
   if (log[k]) delete log[k]; else log[k] = h.kind === "check" ? 1 : h.target || 1;
+  if (on) flash(`#hw-${CSS.escape(h.id)}`); // the check draws itself in after the redraw
   saveRecord("habit", { ...h, log });
   return false;
 };

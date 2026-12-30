@@ -10,7 +10,7 @@ import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, g
 import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } from "./views.js";
 import { esc } from "./charts.js";
-import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight } from "./motion.js";
+import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate } from "./motion.js";
 import { decorateHeads } from "./hud.js";
 import { R, initHQ, rememberStamps, putRecord } from "./hq/registry.js";
 import { rail, initShell } from "./hq/shell.js";
@@ -49,6 +49,7 @@ import { cleanReading, readingOf, cleanBook, timerMs, timerMinutes, timerText } 
 import { sessionForm, bookForm, readingPct, readDayOf, READ_BACK, loadTimer } from "./readingview.js";
 import { readWeeklyGoals } from "./weekgoalview.js";
 import { MEASURES } from "./sources.js";
+import { newRecords } from "./liftstats.js";
 import { DEFAULT_SUPPLEMENTS, cleanSupplements, currentSupps, pausedSupps, pauseSupp, resumeSupp, shownOn, dueOn, taken, checkoff, applyCheckoff, suppLabel, suppId } from "./supplements.js";
 
 /*
@@ -2450,6 +2451,7 @@ function saveLifts(lifts) {
   leaveDemo(); // first, so sample days never get mixed into yours
   const writes = liftWrites(state.raw, liftDraft, lifts);
   const { key } = liftDraft;
+  const records = newRecords(state.days, key, lifts); // checked against earlier days only
   for (const w of writes) {
     const manual = { ...(state.raw[w.key]?.manual || {}) };
     if (w.lifts.length) manual.lifts = w.lifts; else delete manual.lifts;
@@ -2458,6 +2460,11 @@ function saveLifts(lifts) {
   closePanel();
   if (writes.length > 1) toast(`Moved to ${fmtDay(key)}`);
   else if (key !== todayKey() && lifts.length) toast(`Saved on ${fmtDay(key)}`);
+  if (records.length) {
+    const r = records[0];
+    toast(`New personal record: ${r.exercise}, ${r.weighted ? `${r.weight} ${r.unit} × ${r.reps}` : `${r.reps} reps`}${records.length > 1 ? ` (and ${records.length - 1} more)` : ""}`);
+    celebrate(toastEl);
+  }
   commit(async () => {
     for (const w of writes) await api.patchDay(w.key, { lifts: w.lifts });
   });

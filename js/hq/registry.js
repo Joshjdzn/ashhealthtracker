@@ -23,6 +23,7 @@ export const R = {
   summaries: {}, // dept id → fn(ctx) → { value, label, detail, items… } for the Overview
   counts: {},  // nav count element id → fn(ctx) → number or "" (the small numbers in the rail)
   drafts: {},  // record kind → fn(rec) → the draft its form opens with (e.g. split an instant into date and time)
+  widgets: {}, // command-center widgets other modules add: id → { label, dept, ico, sizes, render(ctx, w) } (see widgets.js)
 };
 
 export let H = null;
