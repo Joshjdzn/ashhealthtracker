@@ -67,7 +67,7 @@ export function morningBriefing(d) {
   if (!d.mail) out.push(sec("mail", "Email", "unavailable", [], "Email isn't connected."));
   else {
     const c = d.mail.counts?.cats || {};
-    const top = (d.mail.needsReply || []).slice(0, 3).map((t) => item(`${String(t.from || "").replace(/\s*<.*$/, "") || "Someone"}: ${t.subject || "(no subject)"}`, { href: `#/inbox?open=${t.id}` }));
+    const top = (d.mail.needsReply || []).slice(0, 3).map((t) => item(`${senderName(t.from)}: ${t.subject || "(no subject)"}`, { href: threadHref(t.id) }));
     out.push(sec("mail", "Email", c.action || c.important ? "ok" : "empty", top, c.action ? `${plural(c.action, "conversation")} need a reply${c.important ? `, ${c.important} marked important` : ""}.` : "Nothing waiting on a reply."));
   }
   // health
@@ -192,4 +192,15 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function dayName(x, today) { if (x === today) return "Today"; if (x === addDays(today, 1)) return "Tomorrow"; return DAYS[weekdayOf(x)]; }
 const dayOfIso = (iso, dayOf) => (iso ? (dayOf ? dayOf(iso) : String(iso).slice(0, 10)) : null);
 const money = (v, d) => `${(d.hq?.wealth?.currency || "USD") === "USD" ? "$" : ""}${Math.round(v).toLocaleString("en-US")}${(d.hq?.wealth?.currency || "USD") === "USD" ? "" : ` ${d.hq.wealth.currency}`}`;
+/**
+ * Who a conversation is from, for a one-line summary. A thread's sender is { name, email } (js/hq/mail.js);
+ * an older or hand-made one may be a "Name <email>" string. The name wins, then the address, then "Someone".
+ */
+export function senderName(from) {
+  if (from && typeof from === "object") return String(from.name || "").trim() || String(from.email || "").trim() || "Someone";
+  const s = String(from || "").trim();
+  return s.replace(/\s*<[^>]*>\s*$/, "").replace(/^"(.*)"$/, "$1").trim() || s.replace(/^<|>$/g, "") || "Someone";
+}
+/** The Inbox address that opens one conversation (the Inbox reads `t`). */
+export const threadHref = (id) => `#/inbox?t=${encodeURIComponent(id)}`;
 export { toMin };

@@ -29,6 +29,7 @@ import { stepsNow } from "../stepsview.js";
 import { reservoir as glass } from "../checkpointview.js";
 import { sleepMinutes, nightOffset, foodStatus, workoutsIn, workoutStreak, fmtInt } from "../metrics.js";
 import { plannedFor } from "../training.js";
+import { senderName, threadHref } from "./briefing.js";
 
 /* ── pieces ────────────────────────────────────────────────────────────── */
 
@@ -286,7 +287,7 @@ function inboxWidget(ctx, w) {
   const needs = (s.needsReply || []).slice(0, w >= 2 ? 3 : 2);
   const body = `<div class="ib">
       <div class="ib-tiles">${tile(cats.action, "need a reply", "#/inbox?cat=action", cats.action ? "hot" : "")}${tile(cats.important, "important", "#/inbox?cat=important")}${tile(cats.awaiting, "waiting on others", "#/inbox?cat=awaiting")}${w >= 2 ? tile(s.counts?.unread, "unread", "#/inbox") : ""}</div>
-      ${needs.length ? `<ul class="ib-list">${needs.map((t) => `<li><a href="#/inbox?open=${esc(t.id)}"><b>${esc(String(t.from || "").replace(/\s*<.*$/, "") || "Someone")}</b><span>${esc(t.subject || "(no subject)")}</span></a></li>`).join("")}</ul>` : ""}
+      ${needs.length ? `<ul class="ib-list">${needs.map((t) => `<li><a href="${esc(threadHref(t.id))}"><b>${esc(senderName(t.from))}</b><span>${esc(t.subject || "(no subject)")}</span></a></li>`).join("")}</ul>` : ""}
     </div>${source(`${plural(s.accounts.length, "account")}${s.accounts.some((a) => a.synthetic) ? " · includes invented test data" : ""}`)}`;
   return frame("inbox", w, { label: "Inbox", ico: "mail", href: "#/inbox", body });
 }
