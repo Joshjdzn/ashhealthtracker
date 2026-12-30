@@ -1216,9 +1216,10 @@ const ACTS = {
     const key = el.dataset.key || todayKey();
     const ml = Math.round(Number(el.dataset.ml));
     if (!(ml > 0)) return false;
-    saveDrink(key, "water", drinkId(), { t: key === todayKey() ? nowHM() : "12:00", ml });
+    const tag = drinkTag(el.dataset.drink);
+    saveDrink(key, "water", drinkId(), { t: key === todayKey() ? nowHM() : "12:00", ml, ...tag });
     const unit = hydrationOf(state.goals).unit;
-    toast(`Added ${unit === "oz" ? `${Math.round(ml / 29.5735)} fl oz` : `${ml} ml`}`);
+    toast(`Added ${tag.name ? `${tag.name} · ` : ""}${unit === "oz" ? `${Math.round(ml / 29.5735)} fl oz` : `${ml} ml`}`);
     return false;
   },
   "water-edit": (el) => { hydDraft = { key: el.dataset.key, id: el.dataset.v }; openPanel({ kind: "water" }); return false; },
@@ -2125,6 +2126,17 @@ function setStepTarget(bucket, value, key) {
   saveStepPlan(withTargets(state.goals, entry, today));
 }
 const drinkId = () => `w${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+/**
+ * What a water entry stores about the drink: nothing for plain water, else the drink's id and
+ * its name then (so the entry still reads right if the drink later leaves your settings).
+ * `prev` is the entry being changed: it keeps its drink when that drink is no longer in settings.
+ */
+function drinkTag(id, prev) {
+  if (!id) return {};
+  const t = hydrationOf(state.goals).drinks.find((x) => x.id === id);
+  if (t) return { drink: t.id, name: t.name };
+  return prev?.drink === id ? { drink: id, ...(prev.name ? { name: prev.name } : {}) } : {};
+}
 
 /* ── grooming ──────────────────────────────────────────────────────────── */
 
@@ -2674,16 +2686,19 @@ const FORMS = {
     if (!a) return;
     ui.hydUnit = a.unit; // the next box starts in the unit you just used
     const t = f.elements.t?.value || (key === todayKey() ? nowHM() : "12:00");
-    saveDrink(key, "water", drinkId(), { t, ml: a.ml });
+    const tag = drinkTag(f.elements.drink?.value);
+    saveDrink(key, "water", drinkId(), { t, ml: a.ml, ...tag });
     f.reset();
     const shown = hydrationOf(state.goals).unit === "oz" ? "oz" : "ml";
-    toast(a.unit === shown ? `Added ${volText(a.ml, shown)}` : `Added ${a.value} ${VOL_UNITS[a.unit].label} · ${volText(a.ml, shown)}`);
+    const what = tag.name ? `${tag.name} · ` : "";
+    toast(a.unit === shown ? `Added ${what}${volText(a.ml, shown)}` : `Added ${what}${a.value} ${VOL_UNITS[a.unit].label} · ${volText(a.ml, shown)}`);
   },
   wateredit(f) {
     const a = readAmount(f, "amount");
     const ml = a?.ml;
     if (!(ml > 0) || !f.elements.t.value) return;
-    saveDrink(f.dataset.key, "water", f.dataset.id, { t: f.elements.t.value, ml });
+    const prev = state.raw[f.dataset.key]?.manual?.water?.[f.dataset.id];
+    saveDrink(f.dataset.key, "water", f.dataset.id, { t: f.elements.t.value, ml, ...drinkTag(f.elements.drink?.value, prev) });
     closePanel();
   },
   lytes(f) {

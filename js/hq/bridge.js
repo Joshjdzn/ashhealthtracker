@@ -30,7 +30,7 @@ export function sourcesFor(ctx) {
     readingMinutes: (k) => { const r = readingDay(days[k], ctx.g, k); return r.min || null; },
     groomComplete: (k) => { const d = groom().days?.[k]; return d && d.logged && d.required ? (d.done >= d.required ? 1 : 0) : null; },
     focusMinutes: (k) => focusByDay[k] || null,
-    waterMl: (k) => intakeOf(days[k]),
+    waterMl: (k) => intakeOf(days[k], ctx.g),
     sleepHours: (k) => { const m = sleepMinutes(days[k]); return m == null ? null : Math.round((m / 60) * 10) / 10; },
     linked: (link, g) => {
       switch (link) {

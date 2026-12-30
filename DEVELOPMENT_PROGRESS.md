@@ -18,6 +18,9 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 | M6 | Visual and usability refinement | Done |
 | M7 | Verification, docs, review archive | Done |
 
+### After Sprint 04
+- **Other drinks in hydration** (the owner asked for Coke Zero and Diet Coke): logged like water with a drink tag, counted at a share set per drink (default 100%, never above 100%), shown as a second colour in the same bar on Today, the Hydration page and the week/month bars, with estimated caffeine. Settings → Other drinks edits the list. Logic in `js/hydration.js` (`fluidOf`, `drinkTypeOf`, `DRINK_PCT`), page in `js/hydrationview.js`, the split bar in `js/checkpointview.js` (`parts`). Tests in `test/hydration.test.js`.
+
 **Next action waits on the owner:** set `TOKEN_KEY`, create the Google OAuth client, and connect real accounts (`OWNER_SETUP.md`). Nothing has been verified against a real Google, SimpleFIN or Anthropic account.
 
 ### Sprint 04: where things are
@@ -460,7 +463,7 @@ Sprint 03 is complete; `ASH_HQ_SPRINT_03_REVIEW.zip` is the review archive. Next
 - Review the archive's findings.
 
 ## Tests
-`npm test` passes 451/451 (Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules`, `hqdocs` and `hqask`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
+`npm test` passes 478/478 (Sprint 04 adds `hqready` and `hqprivacy`, and other drinks add to `hydration`; Sprint 03 adds `hqconnect`, `hqcalendar`, `hqinvest`, `hqfinance`, `hqrules`, `hqdocs` and `hqask`; the Sprint 01 suites, plus `hqintegrity`, `hqmoney`, `hqsetup`, `hqfeeds`, `hqwealthintel`, `hqinsights`, `hqautomation`, `lighttheme` and `syntax`). `npm run smoke` (and `npm run smoke -- --large`) passes every page in four width/theme passes.
 
 ## Known issues
 - A save queued while offline is resent as it was. A newer edit to the same record is queued after it, so the last one wins.

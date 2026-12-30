@@ -564,6 +564,11 @@ button.ag-b { cursor: pointer; }
 .cp-bar, .gtop-bar, .gs-bar, .gbar, .gc-bar, .cons .cb { background: var(--s3) !important; border-radius: 4px; }
 .cp-fill, .gtop-bar > span, .gs-bar > span, .gbar > span, .gc-bar > span, .cons .cb > span { -webkit-mask: none; mask: none; border-radius: 4px !important; box-shadow: none; }
 .cp-fill { background: var(--c, var(--acc)) !important; filter: none; }
+/* a bar split into parts (hydration: water, then other drinks), with a thin gap between them */
+.cp-fill.cp-seg { background: var(--k) !important; }
+.cp-fill.cp-seg.before { border-radius: 4px 0 0 4px !important; }
+.cp-fill.cp-seg.after { border-radius: 0 4px 4px 0 !important; box-shadow: -2px 0 0 var(--card); }
+.cp-fill.cp-seg.before.after { border-radius: 0 !important; }
 .gtop-bar > span, .gs-bar > span, .gbar > span { background: var(--acc) !important; filter: none; }
 .cons .cb > span { background: var(--acc) !important; }
 .cp-tick { background: color-mix(in srgb, var(--t1) 22%, transparent); }

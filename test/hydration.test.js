@@ -9,7 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_GOALS } from "../js/metrics.js";
 import {
-  DEFAULT_HYDRATION, checkpointAmounts, hydrationOf, cleanHydration, cleanWaterDay, cleanLytesDay, dayTypeOf, hydrationDay, hydrationStats, intakeOf, volText, toMl, MAX_ML_PER_HOUR,
+  DEFAULT_HYDRATION, checkpointAmounts, hydrationOf, cleanHydration, cleanWaterDay, cleanLytesDay, dayTypeOf, hydrationDay, hydrationStats, intakeOf, volText, toMl, MAX_ML_PER_HOUR, fluidOf, DRINK_PCT,
 } from "../js/hydration.js";
 import { expectedAt, sortPoints, toMin, nowMinutes, standing } from "../js/checkpoints.js";
 import { resolveDay, cleanManual } from "../js/sources.js";
@@ -225,4 +225,90 @@ test("checkpoints follow the target: lower it and every checkpoint comes down wi
   assert.deepEqual(checkpointAmounts(shown, 3500).map((p) => p.amount), [500, 1000, 1500, 2500, 3000, 3500]);
   const shownRest = DEFAULT_HYDRATION.checkpoints.rest.map((p) => ({ at: p.at, pct: Math.round(p.pct * 10) / 10 }));
   assert.deepEqual(checkpointAmounts(shownRest, 2750).map((p) => p.amount), [500, 1000, 1250, 1750, 2250, 2750]);
+});
+
+// ── other drinks (Coke Zero, Diet Coke…) ─────────────────────────────────
+
+const sodaDay = { water: {
+  a: { t: "09:00", ml: 1000 },
+  b: { t: "13:00", ml: 355, drink: "cokezero", name: "Coke Zero" },
+  c: { t: "16:00", ml: 355, drink: "dietcoke", name: "Diet Coke" },
+} };
+
+test("other drinks: their own line in the day, counted at their share, with estimated caffeine", () => {
+  const h = hydrationOf(DEFAULT_GOALS);
+  assert.deepEqual(h.drinks.map((x) => [x.id, x.ml, x.pct, x.caffeine]), [["cokezero", 355, 100, 34], ["dietcoke", 355, 100, 46]]);
+  assert.equal(DRINK_PCT, 100);
+  const d = hydrationDay(sodaDay, DEFAULT_GOALS, TUE);
+  assert.deepEqual([d.current, d.plain, d.drinks.ml, d.drinks.counted, d.drinks.caffeine], [1710, 1000, 710, 710, 80]);
+  assert.deepEqual(d.drinks.list.map((x) => [x.name, x.ml, x.n]), [["Coke Zero", 355, 1], ["Diet Coke", 355, 1]]);
+  assert.equal(intakeOf(sodaDay), 1710); // without settings: the default shares
+  // water alone: nothing about drinks, and the old total
+  const plain = hydrationDay(water(["09:00", 500]), DEFAULT_GOALS, TUE);
+  assert.deepEqual([plain.current, plain.plain, plain.drinks.ml, plain.drinks.caffeine], [500, 500, 0, null]);
+  assert.equal(fluidOf({}, DEFAULT_GOALS).logged, false);
+  assert.equal(intakeOf({}, DEFAULT_GOALS), null); // missing is not zero
+});
+
+test("other drinks: a lower share counts less without touching the entries; a removed drink keeps its name", () => {
+  const half = { ...DEFAULT_GOALS, hydration: { ...DEFAULT_HYDRATION, drinks: [{ id: "cokezero", name: "Coke Zero", ml: 355, pct: 50, caffeine: 34 }] } };
+  const d = hydrationDay(sodaDay, half, TUE);
+  // Diet Coke is no longer in settings: it reads by the name it was logged with and counts at the default share
+  assert.deepEqual(d.drinks.list.map((x) => [x.name, x.pct, x.counted]), [["Coke Zero", 50, 177.5], ["Diet Coke", 100, 355]]);
+  assert.deepEqual([d.drinks.ml, d.drinks.counted, d.current, d.drinks.caffeine], [710, 533, 1533, 34]);
+  assert.deepEqual(sodaDay.water.b, { t: "13:00", ml: 355, drink: "cokezero", name: "Coke Zero" }); // the fact stays as logged
+  // 0% tracks a drink without counting it
+  const none = { ...DEFAULT_GOALS, hydration: { ...DEFAULT_HYDRATION, drinks: [{ id: "cokezero", name: "Coke Zero", ml: 355, pct: 0 }, { id: "dietcoke", name: "Diet Coke", ml: 355, pct: 0 }] } };
+  assert.deepEqual([hydrationDay(sodaDay, none, TUE).current, hydrationDay(sodaDay, none, TUE).drinks.ml], [1000, 710]);
+});
+
+test("other drinks: settings and entries are checked; a share never goes above 100%", () => {
+  const c = cleanHydration({ drinks: [
+    { id: "x", name: " Diet Pepsi ", ml: "355.4", pct: 150, caffeine: "35" },
+    { id: "y", name: "Seltzer", ml: 355, pct: -10 },
+    { id: "z", name: "Tea", ml: 250, pct: "" },
+    { id: "x", name: "Duplicate", ml: 355 },
+    { id: "bad id", name: "Nope", ml: 355 }, { id: "q", name: "", ml: 355 }, { id: "r", name: "Tiny", ml: 5 },
+  ] });
+  assert.deepEqual(c.drinks, [
+    { id: "x", name: "Diet Pepsi", ml: 355, pct: 100, caffeine: 35 },
+    { id: "y", name: "Seltzer", ml: 355, pct: 0 },
+    { id: "z", name: "Tea", ml: 250, pct: 100 },
+  ]);
+  assert.deepEqual(cleanHydration({ drinks: [] }).drinks, []); // you removed them all: none come back
+  assert.deepEqual(cleanHydration({}).drinks.map((x) => x.id), ["cokezero", "dietcoke"]); // older settings: the defaults
+  assert.deepEqual(cleanWaterDay({
+    a: { t: "09:00", ml: 355, drink: "cokezero", name: " Coke Zero " },
+    b: { t: "10:00", ml: 250, drink: "not ok!", name: "x" },
+    c: { t: "11:00", ml: 250, name: "no drink, no name" },
+  }), { a: { t: "09:00", ml: 355, drink: "cokezero", name: "Coke Zero" }, b: { t: "10:00", ml: 250 }, c: { t: "11:00", ml: 250 } });
+});
+
+test("other drinks: week stats count them at their share and add up what was drunk, today included", () => {
+  const days = {
+    [MON]: { water: { a: { t: "09:00", ml: 3500 }, b: { t: "12:00", ml: 355, drink: "dietcoke", name: "Diet Coke" } } },
+    [TUE]: water(["09:00", 2750]),
+    "2026-12-23": { water: { c: { t: "09:00", ml: 591, drink: "cokezero", name: "Coke Zero" } } }, // today, still going
+  };
+  const s = hydrationStats(days, g, MON, "2026-12-23", "2026-12-23");
+  // the average leaves out today until it reaches its target; the drink totals don't (they're sums)
+  assert.equal(s.logged, 2);
+  assert.equal(s.avg, (3855 + 2750) / 2);
+  assert.deepEqual([s.drinksMl, s.drinksCounted, s.drinksDays, s.caffeine], [946, 946, 2, 103]);
+  const s2 = hydrationStats({ [TUE]: water(["09:00", 2750]) }, g, MON, TUE, "2026-12-23");
+  assert.deepEqual([s2.drinksMl, s2.drinksDays, s2.caffeine], [0, 0, null]);
+});
+
+test("other drinks go through the server like water: one by one, kept by the day dialog", async () => {
+  const k = "2026-12-24";
+  await call("PATCH", `/api/days/${k}`, { water: { s1: { t: "13:00", ml: 355, drink: "cokezero", name: "Coke Zero" } } });
+  await call("PATCH", `/api/days/${k}`, { water: { w1: { t: "09:00", ml: 500 } } });
+  await call("PUT", `/api/days/${k}`, { weight: 171 });
+  const m = (await call("GET", "/api/state")).days[k].manual;
+  assert.deepEqual(m.water, { s1: { t: "13:00", ml: 355, drink: "cokezero", name: "Coke Zero" }, w1: { t: "09:00", ml: 500 } });
+  // changed back to water: the drink goes with it
+  await call("PATCH", `/api/days/${k}`, { water: { s1: { t: "13:00", ml: 355 } } });
+  assert.deepEqual((await call("GET", "/api/state")).days[k].manual.water.s1, { t: "13:00", ml: 355 });
+  const goals = (await call("PUT", "/api/goals", { ...DEFAULT_GOALS, hydration: { ...DEFAULT_HYDRATION, drinks: [{ id: "cokezero", name: "Coke Zero", ml: 355, pct: 80, caffeine: 34 }] } })).goals;
+  assert.deepEqual(goals.hydration.drinks, [{ id: "cokezero", name: "Coke Zero", ml: 355, pct: 80, caffeine: 34 }]);
 });

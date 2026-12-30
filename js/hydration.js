@@ -4,11 +4,16 @@
 
    Where things live
      settings  goals.hydration (see DEFAULT_HYDRATION; null = the defaults)
-     a day     manual.water: { [id]: { t: "HH:MM", ml } }
+     a day     manual.water: { [id]: { t: "HH:MM", ml, drink?, name? } } — drink is one of your
+               other drinks (settings → drinks, e.g. Coke Zero); none means plain water
                manual.lytes: { [id]: { t, n (servings), name?, mg? (sodium), ml? } }
                manual.dayType: "training" | "rest" | "recovery" — your override for the day,
                shared with step tracking
    Everything is stored in millilitres; fl oz is only how it's shown.
+
+   Other drinks: an entry stores what you drank and how much (the facts). How much
+   of it counts toward the day is calculated from the drink's share in your
+   settings (never above 100%), so changing a share never rewrites an entry.
 
    Training or rest: your override, else a workout logged that day, else
    the training plan (Settings → Training), else rest.
@@ -26,6 +31,13 @@ export const QUICK_OZ = [8, 16, 24, 32];
 export const DAY_TYPES = ["training", "rest", "recovery"]; // recovery: a rest day you mark yourself (rest hydration, its own step target)
 /** The fastest pace any suggestion will ever ask for. Well under what the body handles comfortably. */
 export const MAX_ML_PER_HOUR = 500;
+/**
+ * How much of an other drink counts toward the day when it has no setting of its own.
+ * Diet colas hydrate about as well as water: in a randomised trial of 13 drinks
+ * (Maughan et al., Am J Clin Nutr 2016) urine output after diet cola didn't differ
+ * from water's. You can count less in Settings if you prefer.
+ */
+export const DRINK_PCT = 100;
 
 /*
  * Checkpoints are shares of the day's target (like steps), so they always lead to
@@ -42,6 +54,12 @@ export const DEFAULT_HYDRATION = {
     rest: cp([["10:30", 18.18], ["12:00", 36.36], ["14:00", 45.45], ["16:35", 63.64], ["19:00", 81.82], ["22:00", 100]]),
   },
   bottles: [{ id: "bottle", name: "Water bottle", ml: 750 }],
+  // other drinks: each gets a quick-add button and its own colour in the bar. ml = one can;
+  // pct = how much of it counts toward the day; caffeine = mg per can (Coca-Cola's US figures)
+  drinks: [
+    { id: "cokezero", name: "Coke Zero", ml: 355, pct: 100, caffeine: 34 },
+    { id: "dietcoke", name: "Diet Coke", ml: 355, pct: 100, caffeine: 46 },
+  ],
   lytesTarget: 0, // servings a day; 0 = just track them
   reminders: false,
 };
@@ -102,9 +120,24 @@ export function cleanHydration(raw) {
     bottles: (Array.isArray(raw.bottles) ? raw.bottles : d.bottles)
       .filter((b) => b && ID_RE.test(b.id || "") && str(b.name, 40) && num(b.ml, 30, 5000) != null).slice(0, 8)
       .map((b) => ({ id: b.id, name: str(b.name, 40), ml: Math.round(Number(b.ml)) })),
+    drinks: (Array.isArray(raw.drinks) ? raw.drinks : d.drinks).map(cleanDrinkType).filter(Boolean)
+      .filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i).slice(0, 8),
     lytesTarget: Math.round(num(raw.lytesTarget, 0, 20) ?? 0),
     reminders: raw.reminders === true,
   };
+  return out;
+}
+
+/** One other drink, checked: { id, name, ml (one serving), pct (0–100 counts), caffeine? (mg a serving) }. */
+export function cleanDrinkType(x) {
+  if (!x || !ID_RE.test(x.id || "") || !str(x.name, 40)) return null;
+  const ml = num(x.ml, 30, 5000);
+  if (ml == null) return null;
+  const pv = x.pct === "" || x.pct == null ? NaN : Number(x.pct);
+  const pct = Number.isFinite(pv) ? Math.min(100, Math.max(0, pv)) : DRINK_PCT; // never counts for more than water
+  const out = { id: x.id, name: str(x.name, 40), ml: Math.round(ml), pct: Math.round(pct) };
+  const mg = num(x.caffeine, 0, 1000);
+  if (mg != null && x.caffeine !== "") out.caffeine = Math.round(mg * 10) / 10;
   return out;
 }
 
@@ -127,7 +160,14 @@ export function cleanWaterDay(raw) {
   for (const [id, e] of Object.entries(raw).slice(0, 200)) {
     if (!ID_RE.test(id) || !e || typeof e !== "object" || !TIME_RE.test(e.t || "")) continue;
     const ml = num(e.ml, 1, 5000);
-    if (ml != null) out[id] = { t: e.t, ml: Math.round(ml) };
+    if (ml == null) continue;
+    const x = { t: e.t, ml: Math.round(ml) };
+    if (ID_RE.test(e.drink || "")) {
+      x.drink = e.drink;
+      const name = str(e.name, 40);
+      if (name) x.name = name;
+    }
+    out[id] = x;
   }
   return Object.keys(out).length ? out : null;
 }
@@ -157,11 +197,43 @@ export const cleanDayType = (v) => (DAY_TYPES.includes(v) ? v : null);
 /** Entries as lists, by time. */
 export const entriesOf = (map) => Object.entries(map || {}).map(([id, e]) => ({ id, ...e })).sort((a, b) => a.t.localeCompare(b.t) || a.id.localeCompare(b.id));
 
-/** Fluid drunk in a day (water plus whatever electrolytes came in). Null when nothing's logged. */
-export function intakeOf(day) {
+/** An other drink's setting, or a stand-in from the entry when it's no longer in your settings. */
+export function drinkTypeOf(e, g) {
+  if (!e?.drink) return null;
+  return hydrationOf(g).drinks.find((x) => x.id === e.drink) || { id: e.drink, name: e.name || "Other drink", pct: DRINK_PCT };
+}
+
+/**
+ * A day's fluid, split: plain water (with whatever electrolytes came in) and other drinks.
+ * Other drinks: `ml` drunk, `counted` toward the day (ml × its share), estimated `caffeine`
+ * (null when no drink logged has a caffeine figure) and one line per drink.
+ */
+export function fluidOf(day, g) {
   const w = entriesOf(day?.water), l = entriesOf(day?.lytes);
-  if (!w.length && !l.length) return null;
-  return w.reduce((s, e) => s + e.ml, 0) + l.reduce((s, e) => s + (e.ml || 0), 0);
+  const water = w.filter((e) => !e.drink).reduce((s, e) => s + e.ml, 0) + l.reduce((s, e) => s + (e.ml || 0), 0);
+  const by = new Map();
+  let ml = 0, counted = 0, caffeine = null;
+  for (const e of w) {
+    const t = drinkTypeOf(e, g);
+    if (!t) continue;
+    const c = (e.ml * t.pct) / 100;
+    ml += e.ml; counted += c;
+    const mg = t.caffeine != null && t.ml ? (e.ml / t.ml) * t.caffeine : null;
+    if (mg != null) caffeine = (caffeine || 0) + mg;
+    const row = by.get(t.id) || { id: t.id, name: t.name, pct: t.pct, ml: 0, counted: 0, n: 0 };
+    row.ml += e.ml; row.counted += c; row.n += 1;
+    by.set(t.id, row);
+  }
+  return { logged: w.length + l.length > 0, water, drinks: { ml, counted: Math.round(counted), caffeine: caffeine == null ? null : Math.round(caffeine), list: [...by.values()] } };
+}
+
+/**
+ * Fluid counted for a day: water, electrolytes' fluid, and your other drinks at their
+ * share (`g` = your settings; without it, the default shares). Null when nothing's logged.
+ */
+export function intakeOf(day, g) {
+  const f = fluidOf(day, g);
+  return f.logged ? f.water + f.drinks.counted : null;
 }
 export const lytesOf = (day) => entriesOf(day?.lytes).reduce((s, e) => s + e.n, 0);
 
@@ -186,12 +258,13 @@ export function hydrationDay(day, g, k, { isToday = false, min = 0 } = {}) {
   const kind = dt.type === "training" ? "training" : "rest"; // a recovery day drinks like a rest day
   const target = h.targets[kind];
   const points = sortPoints(checkpointAmounts(h.checkpoints[kind], target));
-  const logged = intakeOf(day);
-  const current = logged ?? 0;
+  const fluid = fluidOf(day, g);
+  const current = fluid.logged ? fluid.water + fluid.drinks.counted : 0;
   const out = {
-    key: k, type: dt.type, why: dt.why, target, points, current, logged: logged != null,
+    key: k, type: dt.type, why: dt.why, target, points, current, logged: fluid.logged,
     pct: target ? current / target : 0, met: current >= target, lytes: lytesOf(day),
     water: entriesOf(day?.water), lytesList: entriesOf(day?.lytes),
+    plain: fluid.water, drinks: fluid.drinks, // the split behind `current`: plain water, and other drinks
   };
   if (!isToday) return out;
   const start = toMin(g?.wakeTarget || "07:00");
@@ -220,6 +293,17 @@ export function hydrationStats(days, g, a, b, today) {
     met: counted.filter((d) => d.met).length,
     rate: n ? counted.filter((d) => d.met).length / n : null,
     lytesAvg: n ? counted.reduce((s, d) => s + d.lytes, 0) / n : null,
+    // other drinks: totals over every day shown with something logged, today included (sums, not
+    // averages, so a day still going counts as far as it's got): drunk, counted, and estimated caffeine
+    ...(() => {
+      const on = rows.filter((d) => d.drinks.ml > 0);
+      return {
+        drinksMl: on.reduce((s, d) => s + d.drinks.ml, 0),
+        drinksCounted: on.reduce((s, d) => s + d.drinks.counted, 0),
+        drinksDays: on.length,
+        caffeine: on.some((d) => d.drinks.caffeine != null) ? on.reduce((s, d) => s + (d.drinks.caffeine || 0), 0) : null,
+      };
+    })(),
   };
 }
 
