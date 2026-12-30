@@ -147,3 +147,35 @@ export function quietGoals(goals, today, days = 21) {
     return last && daysBetween(last, today) >= days;
   });
 }
+
+/** What a linked number reads, in words. */
+export const LINK_TEXT = { weight: "your weight log (7-day average)", "reading-total": "your reading log", "books-done": "books you've finished", savings: "your savings goal's balance", networth: "your recorded balances (net worth)", debt: "your card and loan balances", "focus-week": "your time log (focus hours this week)" };
+
+/**
+ * How a goal's progress is worked out, in one plain sentence, so a percentage is never a
+ * mystery. Calculated values say what they're calculated from; a qualitative goal says it
+ * has no percentage rather than pretending to one.
+ */
+export function explainProgress(g, src = {}) {
+  const p = goalProgress(g, src);
+  const u = g.unit ? ` ${g.unit}` : "";
+  if (g.status === "completed") return `Marked complete${g.completedOn ? ` on ${g.completedOn}` : ""}.`;
+  switch (g.measure) {
+    case "milestones": {
+      const ms = g.milestones || [];
+      return ms.length ? `Calculated from milestones: ${ms.filter((m) => m.done).length} of ${ms.length} ticked off (${Math.round((p.frac || 0) * 100)}%).` : "Measured by milestones; add some and progress becomes the share ticked off.";
+    }
+    case "number": {
+      const last = g.log?.length ? g.log[g.log.length - 1] : null;
+      if (!last) return `Measured by a number you log${g.targetValue != null ? `, aiming for ${g.targetValue}${u}` : ""}. Nothing logged yet.`;
+      return p.frac == null ? `From the numbers you log: the latest is ${last.value}${u} (${last.date}). Add a starting value to see a percentage.`
+        : `Calculated from the numbers you log: ${last.value}${u} on ${last.date}, from ${p.start}${u} toward ${p.target}${u}.`;
+    }
+    case "linked": {
+      const what = LINK_TEXT[g.link] || "a number another department keeps";
+      if (p.current == null) return `Read from ${what}, which has nothing recorded yet. Nothing to enter here.`;
+      return p.frac == null ? `Read from ${what}: ${p.label}. Add a starting value or a target for a percentage.` : `Calculated from ${what}: ${p.label}. Nothing to enter here; it updates as that does.`;
+    }
+    case "done": default: return "A qualitative goal: done or not, marked by you. It has no percentage, on purpose.";
+  }
+}

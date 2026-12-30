@@ -247,7 +247,7 @@ function glideNav() {
   if (!placed) { void glow.offsetWidth; glow.style.transition = ""; placed = true; }
   else if (reduced()) { void glow.offsetWidth; glow.style.transition = ""; }
 }
-addEventListener("resize", () => { placed = false; glideNav(); });
+if (typeof addEventListener === "function") addEventListener("resize", () => { placed = false; glideNav(); }); // (also loaded by Node tests)
 
 /* ── the glass catches the cursor (mouse only) ─────────────────────────── */
 

@@ -25,6 +25,8 @@ import "./searchview.js";
 import "./askview.js";
 import "./securityview.js";
 import "./activateview.js";
+import "./lifemapview.js";
+import "./planview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

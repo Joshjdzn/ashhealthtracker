@@ -133,6 +133,17 @@ const ta = (max = 20000) => ({ type: "textarea", max });
 const ch = (options, def) => ({ type: "choice", options, default: def ?? options[0] });
 const money = (extra = {}) => ({ type: "money", min: -1e12, max: 1e12, ...extra });
 const pos = (max = 1e9, extra = {}) => ({ type: "num", min: 0, max, ...extra });
+/** The areas of a life (goals, the Life Map, the year plan). dept: whose accent colour; page: where it lives in Ash HQ. */
+export const GOAL_AREAS = [
+  { id: "health", name: "Health", dept: "health", page: "today" }, { id: "fitness", name: "Fitness", dept: "health", page: "fitness" },
+  { id: "appearance", name: "Appearance", dept: "appearance", page: "grooming" }, { id: "mind", name: "Personal development", dept: "mind", page: "journal" },
+  { id: "learning", name: "Learning", dept: "mind", page: "reading" }, { id: "relationships", name: "Relationships", dept: "lifestyle", page: "people" },
+  { id: "family", name: "Family", dept: "lifestyle", page: "people" }, { id: "wealth", name: "Wealth", dept: "wealth", page: "wealth" },
+  { id: "business", name: "Business", dept: "wealth", page: "business" }, { id: "time", name: "Time & work", dept: "time", page: "tasks" },
+  { id: "travel", name: "Travel", dept: "lifestyle", page: "travel" }, { id: "lifestyle", name: "Home & lifestyle", dept: "lifestyle", page: "home" },
+  { id: "recreation", name: "Recreation", dept: "lifestyle", page: "lifestyle" }, { id: "personal", name: "Personal", dept: "goals", page: "goals" },
+  { id: "professional", name: "Professional", dept: "goals", page: "goals" },
+];
 const D = { type: "date" }, T = { type: "time" }, DT = { type: "datetime" }, B = { type: "bool" }, REF = { type: "ref" };
 
 export const PRIORITIES = ["none", "low", "medium", "high", "urgent"];
@@ -429,8 +440,10 @@ export const KINDS = {
     label: "Goal", dept: "goals",
     fields: {
       title: t(300, { required: true }), description: ta(8000), motivation: ta(4000),
-      area: ch(["health", "appearance", "time", "mind", "wealth", "lifestyle", "personal", "professional"], "personal"),
-      horizon: ch(["month", "quarter", "year", "multi-year", "open"], "quarter"),
+      area: ch(GOAL_AREAS.map((a) => a.id), "personal"),
+      horizon: ch(["week", "month", "quarter", "year", "multi-year", "open"], "quarter"),
+      parent: REF, // a subgoal of another goal (its id)
+      related: { type: "strings", max: 60, maxItems: 12 }, // goals this one connects to on the Life Map (ids), either way
       status: ch(["planned", "active", "paused", "completed", "archived"], "active"), priority: ch(["low", "medium", "high"], "medium"),
       start: D, target: D,
       measure: ch(["milestones", "number", "linked", "done"], "milestones"),
@@ -609,6 +622,9 @@ export const DEFAULT_HQ = {
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
   briefing: { depts: {} },
+  // Life Map: areas you've hidden; year plans: { "2027": { theme, words, focus: [area ids], objectives: { area: text }, why, review } }
+  lifemap: { hidden: [] },
+  plans: {},
   // Setup Center: steps you confirmed or skipped (dates), templates added, suggestions snoozed or turned off
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
@@ -621,6 +637,24 @@ export const DEFAULT_HQ = {
   // important, domains that mean business, categories of your own, and optional AI (off).
   mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true },
 };
+
+/** Year plans: a theme, up to three words, up to six focus areas with an objective each, why, and a closing review. */
+function cleanPlans(v) {
+  if (!v || typeof v !== "object") return {};
+  const out = {};
+  for (const [y, p] of Object.entries(v).filter(([y]) => /^20\d\d$/.test(y)).sort().slice(-6)) {
+    if (!p || typeof p !== "object") continue;
+    const areas = GOAL_AREAS.map((a) => a.id);
+    const objectives = {};
+    if (p.objectives && typeof p.objectives === "object") for (const [a, t] of Object.entries(p.objectives)) if (areas.includes(a) && str(t, 300)) objectives[a] = str(t, 300);
+    out[y] = {
+      theme: str(p.theme, 120), words: strList(p.words, 30, 3) || [],
+      focus: [...new Set((Array.isArray(p.focus) ? p.focus : []).filter((a) => areas.includes(a)))].slice(0, 6),
+      objectives, why: str(p.why, 1000), review: str(p.review, 2000),
+    };
+  }
+  return out;
+}
 
 const SETUP_ID = /^[a-z][\w:.-]{0,80}$/;
 /** { id: "YYYY-MM-DD" } maps, keeping only well-formed ids and dates (newest `max`). */
@@ -751,6 +785,8 @@ export function cleanHQ(raw) {
     })(),
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts },
+    lifemap: { hidden: (strList(r.lifemap?.hidden, 30, 20) || []).filter((x) => GOAL_AREAS.some((a) => a.id === x)) },
+    plans: cleanPlans(r.plans),
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
     mail: cleanMail(r.mail),
     ai: {
@@ -812,4 +848,12 @@ export function cleanMail(m) {
 }
 
 /** The HQ settings in force. */
-export const hqOf = (state) => (state?.hq ? state.hq : DEFAULT_HQ);
+/** HQ settings in force. Keys a newer version added (and an older server hasn't stored yet) come from the defaults. */
+const filled = new WeakMap();
+export const hqOf = (state) => {
+  const hq = state?.hq;
+  if (!hq) return DEFAULT_HQ;
+  let f = filled.get(hq);
+  if (!f) { f = Object.keys(DEFAULT_HQ).every((k) => k in hq) ? hq : { ...DEFAULT_HQ, ...hq }; filled.set(hq, f); }
+  return f;
+};

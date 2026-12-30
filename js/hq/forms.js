@@ -4,7 +4,7 @@
    values. Layouts are functions of the context, so lists (your categories,
    areas, accounts) come from your settings, never from code.
    ────────────────────────────────────────────────────────────────────────── */
-import { hqOf, PRIORITIES } from "./records.js";
+import { hqOf, PRIORITIES, GOAL_AREAS } from "./records.js";
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const opts = (list) => list.map((x) => [x, cap(x)]);
@@ -228,8 +228,9 @@ export const LAYOUTS = {
   ],
   goal: (ctx) => [
     { f: "title", label: "Goal", focus: true, wide: true },
-    { f: "area", label: "Area", opts: opts(["health", "appearance", "time", "mind", "wealth", "lifestyle", "personal", "professional"]) },
-    { f: "horizon", label: "Horizon", opts: [["month", "This month"], ["quarter", "This quarter"], ["year", "This year"], ["multi-year", "Multi-year"], ["open", "Open-ended"]] },
+    { f: "area", label: "Area", opts: GOAL_AREAS.map((a) => [a.id, a.name]) },
+    { f: "horizon", label: "Horizon", opts: [["week", "This week"], ["month", "This month"], ["quarter", "This quarter"], ["year", "This year"], ["multi-year", "Multi-year"], ["open", "Open-ended"]] },
+    { f: "parent", label: "Part of a bigger goal", opts: [["", "—"], ...lib(ctx, "goal").filter((g) => g.id !== ctx._editing && g.parent !== ctx._editing).map((g) => [g.id, g.title])] },
     { f: "status", label: "Status", opts: opts(["planned", "active", "paused", "completed", "archived"]) },
     { f: "priority", label: "Priority", opts: opts(["low", "medium", "high"]) },
     { f: "start", label: "Started" }, { f: "target", label: "Target date (optional)" },
@@ -238,6 +239,7 @@ export const LAYOUTS = {
     { f: "startValue", label: "Starting value" }, { f: "targetValue", label: "Target value" }, { f: "unit", label: "Unit" },
     { f: "milestones", label: "Milestones", type: "lines", key: "title", rows: 4 },
     { f: "dependsOn", label: "Waits on (other goals)", type: "multi", opts: lib(ctx, "goal").filter((g) => g.id !== ctx._editing).map((g) => [g.id, g.title]) },
+    { f: "related", label: "Related goals (Life Map links)", type: "multi", opts: lib(ctx, "goal").filter((g) => g.id !== ctx._editing).map((g) => [g.id, g.title]) },
     { f: "motivation", label: "Why it matters", rows: 2 },
     { f: "reviewOn", label: "Review on" },
     { f: "description", label: "Notes", rows: 2 },
