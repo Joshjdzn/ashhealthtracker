@@ -120,7 +120,22 @@ export function parseWorkout(w, timeZone = null) {
   };
 }
 
-export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
+/**
+ * One night from Health Auto Export's sleep_analysis (the aggregated form: a night per entry) →
+ * { key: the date you woke, sleepBed, sleepWake, asleepMin }. Bedtime and wake are when sleep
+ * started and ended (in bed, when that's all there is), in your time zone; asleepMin is the
+ * Watch's estimate of time actually asleep, kept apart. Per-stage samples (no start and end) → null.
+ */
+export function parseNight(e, timeZone = null, units = "hr") {
+  const st = localize(parseStamp(e?.sleepStart ?? e?.inBedStart), timeZone);
+  const en = localize(parseStamp(e?.sleepEnd ?? e?.inBedEnd), timeZone);
+  if (!st || !en || (st.ms != null && en.ms != null && (en.ms <= st.ms || en.ms - st.ms > 20 * 3600_000))) return null;
+  const hrs = num(e.totalSleep ?? e.asleep ?? e.qty);
+  const asleepMin = hrs === undefined ? undefined : Math.round(/^min/i.test(units || "") ? hrs : hrs * 60);
+  return { key: en.date, sleepBed: st.time, sleepWake: en.time, asleepMin: asleepMin > 0 && asleepMin <= 1440 ? asleepMin : undefined, span: st.ms != null && en.ms != null ? en.ms - st.ms : 0 };
+}
+
+export function fromHealthAutoExport(payload, { timeZone = null, sleep = false } = {}) {
   const root = payload?.data ?? payload;
   // what came in, for Settings → Apple Health: date ranges, daily or hourly, raw timestamps, offsets
   const report = { accepted: {}, ignored: {}, workoutFields: {}, workouts: 0, samples: {}, rawWorkouts: [], offsets: {}, converted: 0, timeZone };
@@ -140,6 +155,7 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
   const latest = {}; // key → field → { t, v }
   const early = {}; // key → field → [hour 0..5 amounts], for the day-start boundary
   const readings = {}; // key → [{ time, v }] every weigh-in, with its time
+  const nights = {}; // key (the date you woke) → the longest night that ended that day (only when sleep is on)
 
   for (const metric of root?.metrics || []) {
     const name = String(metric?.name || "").toLowerCase();
@@ -166,6 +182,19 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
           if (!slot[lastField] || t >= slot[lastField].t) slot[lastField] = { t, v };
         }
       }
+      continue;
+    }
+    // Sleep is yours to log; Apple's nights come in only when you've switched that on (Settings → Apple Health).
+    if (name === "sleep_analysis" && sleep) {
+      let used = 0;
+      for (const e of metric.data || []) {
+        const n = parseNight(e, timeZone, metric.units);
+        seen(name, parseStamp(e?.sleepEnd ?? e?.inBedEnd ?? e?.date), 1);
+        if (!n || !KEY_RE.test(n.key)) continue;
+        used += 1;
+        if (!nights[n.key] || n.span > nights[n.key].span) nights[n.key] = n; // a nap doesn't replace the night
+      }
+      report[used ? "accepted" : "ignored"][name] = ((report[used ? "accepted" : "ignored"][name]) || 0) + count;
       continue;
     }
     if (!field && !isWeight) {
@@ -222,7 +251,7 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
   }
 
   const days = {};
-  const keys = new Set([...Object.keys(sums), ...Object.keys(weights), ...Object.keys(workouts), ...Object.keys(avgs), ...Object.keys(latest)]);
+  const keys = new Set([...Object.keys(sums), ...Object.keys(weights), ...Object.keys(workouts), ...Object.keys(avgs), ...Object.keys(latest), ...Object.keys(nights)]);
   for (const key of keys) {
     if (!KEY_RE.test(key)) continue;
     const d = cleanApple({
@@ -233,6 +262,7 @@ export function fromHealthAutoExport(payload, { timeZone = null } = {}) {
       ...(readings[key] ? { weightReadings: readings[key].sort((a, b) => a.time.localeCompare(b.time)) } : {}),
       ...(early[key] ? { earlyHours: early[key] } : {}),
       ...(workouts[key] ? { workouts: dedupe(workouts[key]) } : {}),
+      ...(nights[key] ? { sleepBed: nights[key].sleepBed, sleepWake: nights[key].sleepWake, asleepMin: nights[key].asleepMin } : {}),
     });
     if (Object.keys(d).length) days[key] = d;
   }
@@ -286,11 +316,11 @@ const GENERIC_ALIASES = { kcalActive: "activeKcal", active: "activeKcal", exerci
  * Any accepted payload → { days: { key: appleFields }, report }.
  * Throws on a shape it doesn't know.
  */
-export function parseIngest(body, { timeZone = null } = {}) {
+export function parseIngest(body, { timeZone = null, sleep = false } = {}) {
   if (!body || typeof body !== "object") throw new Error("Expected a JSON object");
 
   const hae = body.data && (Array.isArray(body.data.metrics) || Array.isArray(body.data.workouts));
-  if (hae || Array.isArray(body.metrics)) return fromHealthAutoExport(body, { timeZone });
+  if (hae || Array.isArray(body.metrics)) return fromHealthAutoExport(body, { timeZone, sleep });
 
   const days = {};
   const report = { accepted: {}, ignored: {}, workoutFields: {}, workouts: 0 };

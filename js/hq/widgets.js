@@ -124,7 +124,7 @@ const clock = (off) => { if (off == null) return "—"; const m = (((Math.round(
 function sleepWidget(ctx, w) {
   const nights = Array.from({ length: 7 }, (_, i) => addDays(ctx.today, i - 6)).map((k) => {
     const d = ctx.days[k];
-    return { k, min: d ? sleepMinutes(d) : null, bed: d?.bed ? nightOffset(d.bed) : null, wake: d?.wake || null };
+    return { k, min: d ? sleepMinutes(d) : null, bed: d?.bed ? nightOffset(d.bed) : null, wake: d?.wake || null, src: d?.src?.bed || null };
   });
   const have = nights.filter((n) => n.min != null);
   const last = [...nights].reverse().find((n) => n.min != null);
@@ -142,7 +142,7 @@ function sleepWidget(ctx, w) {
       </div>
       <ol class="sl-bars" style="--goal:${((goal / max) * 100).toFixed(1)}%" aria-label="Sleep, last 7 nights">${bars}</ol>
       <p class="w-line">${avg != null ? `Average ${esc(dur(Math.round(avg)))} over ${plural(have.length, "night")}` : ""}${spread != null ? ` · bedtimes within ±${esc(dur(spread))}` : ""}</p>
-    </div>${source("Logged by you (sleep isn't taken from Apple Health)")}`
+    </div>${source(nights.some((n) => n.src === "apple") ? "Your logs; Apple Health filled the nights you didn't log" : "Logged by you")}`
     : empty({ ico: "moon", title: "No sleep logged this week", text: "Add last night's bedtime and wake time.", action: `<button type="button" class="btn" data-act="log" data-key="${ctx.today}">${icon("plus")}<span>Log last night</span></button>` });
   return frame("sleep", w, { label: "Sleep", ico: "moon", href: "#/sleep", body });
 }

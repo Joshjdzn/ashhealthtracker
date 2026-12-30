@@ -58,6 +58,16 @@ export const RULES = {
 };
 
 export const MANUAL_ONLY = Object.keys(RULES).filter((k) => !RULES[k].includes("apple"));
+
+/*
+ * Sleep from Apple Health (Settings → Apple Health, off unless you switch it on). Off: Apple's nights
+ * never reach a day, exactly as before. On: a night Apple recorded fills a day you haven't logged sleep
+ * for, labelled as Apple's (src.bed = "apple"); a night you log always wins, so a day never has two.
+ * Achievements never count Apple's nights.
+ */
+let appleSleep = false;
+export const setAppleSleep = (on) => { appleSleep = on === true; };
+export const appleSleepOn = () => appleSleep;
 export const APPLE_ALLOWED = Object.keys(RULES).filter((k) => RULES[k].includes("apple"));
 export const FOOD_FIELDS = ["kcal", "protein", "carbs", "fat", "fiber"];
 /** Legacy fields that stay out of every calculation until reviewed. */
@@ -92,6 +102,11 @@ export function resolveDay(raw, key) {
         break;
       }
     }
+  }
+  if (appleSleep && d.bed === undefined && d.wake === undefined && has(bucket.apple.sleepBed) && has(bucket.apple.sleepWake)) {
+    d.bed = bucket.apple.sleepBed; d.wake = bucket.apple.sleepWake;
+    d.src.bed = d.src.wake = "apple";
+    if (has(bucket.apple.asleepMin)) d.asleepMin = bucket.apple.asleepMin; // the Watch's estimate, shown as one
   }
   // Workouts: Apple's list and the ones you logged (one Apple also has is shown once, as Apple's);
   // a manual tick counts too; legacy only as a yes/no.
@@ -157,6 +172,8 @@ const MANUAL_FIELDS = {
 const APPLE_FIELDS = {
   weight: round1, steps: int, activeKcal: int, exerciseMin: int, workoutFlag: bool, bodyFat: pct, restingHR: between(25, 140), hrv: between(5, 300),
   earlyHours: cleanEarlyHours, weightReadings: cleanWeightReadings,
+  // a night from Apple Health, stored only when you've switched that on; read only where you haven't logged one
+  sleepBed: clock, sleepWake: clock, asleepMin: between(1, 1440, (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v)) : undefined)),
   syncedAt: (v) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : undefined),
 };
 

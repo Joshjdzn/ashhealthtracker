@@ -288,7 +288,11 @@ const fill = (tpl, n, unit, decimals) => tpl
  * Everything the site shows about achievements, computed once:
  *   { groups, tiers (flat), unlockedCount, total, next (ranked), byId }
  */
-export function evaluate({ days, g, today, catalog = DEFAULT_CATALOG, rewards = [] }) {
+export function evaluate({ days: all, g, today, catalog = DEFAULT_CATALOG, rewards = [] }) {
+  // Apple Health's nights (when you've let them fill gaps) never unlock anything: only sleep you logged counts here
+  const days = Object.values(all).some((d) => d?.src?.bed === "apple")
+    ? Object.fromEntries(Object.entries(all).map(([k, d]) => [k, d?.src?.bed === "apple" ? { ...d, bed: undefined, wake: undefined, asleepMin: undefined } : d]))
+    : all;
   const keys = Object.keys(days).filter((k) => k <= today && days[k]).sort();
   let liftsMemo = null;
   const ctx = {

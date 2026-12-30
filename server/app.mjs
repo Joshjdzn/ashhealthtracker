@@ -72,7 +72,7 @@ import { randomUUID, randomBytes } from "node:crypto";
 import { COOKIE, TTL_SECONDS, sessions, sameSecret, hashPassword, checkHash, newToken, readCookies, limiter } from "./auth.mjs";
 import { parseIngest, earlyFromTotals } from "./apple.mjs";
 import { DEFAULT_GOALS, GOAL_IDS } from "../js/metrics.js";
-import { cleanManual, cleanStored, migrateDay, reviewItems, applyReview } from "../js/sources.js";
+import { cleanManual, cleanStored, migrateDay, reviewItems, applyReview, setAppleSleep } from "../js/sources.js";
 import { CLEAN, matchFoods } from "../js/library.js";
 import { EXAMPLE_RECIPES, cleanRecipe } from "../js/recipes.js";
 import { cleanPlan } from "../js/training.js";
@@ -148,8 +148,9 @@ const PREFS = {
   showSample: [true, false],
   dayStart: [0, 1, 2, 3, 4, 5], // the hour your day ends: until then, it's still yesterday
   weekStart: [1, 0], // the day your week starts: 1 Monday, 0 Sunday
+  appleSleep: [false, true], // Apple Health's nights fill the ones you haven't logged (js/sources.js); off unless you switch it on
 };
-export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3, weekStart: 1 };
+export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "calories", sleepN: 7, showSample: true, dayStart: 3, weekStart: 1, appleSleep: false };
 
 // Library kinds (food, meal, reward, recipe, combo, product, book) plus every Ash HQ record kind
 // (task, event, journal, txn… — js/hq/records.js). All share the items table and its route.
@@ -185,6 +186,7 @@ export async function createApp({
   };
   // Weekly numbers on the server (the weekly notifications and digest) start on your week's first day.
   setWeekStart(cfg.prefs.weekStart);
+  setAppleSleep(cfg.prefs.appleSleep === true);
   /** Lookup keys: Settings first, then Railway variables. */
   const foodKeys = () => {
     const out = { anthropicModel: cfg.food.anthropicModel || DEFAULT_MODEL, offEnabled: cfg.food.offEnabled !== false };
@@ -342,6 +344,7 @@ export async function createApp({
     if (body.prefs && typeof body.prefs === "object") {
       cfg.prefs = cleanPrefs(body.prefs, cfg.prefs);
       setWeekStart(cfg.prefs.weekStart);
+      setAppleSleep(cfg.prefs.appleSleep === true);
       await store.setMeta("prefs", cfg.prefs);
     }
     return { days: Object.keys(days).length, items, partial: body.partial === true };
@@ -419,7 +422,8 @@ export async function createApp({
       // your time zone (set from your browser), so timestamps sent in UTC land on the right day and hour
       const timeZone = (await notifier.settings())?.timeZone || "America/New_York";
       try {
-        ({ days, report } = parseIngest(await readJson(req), { timeZone }));
+        // sleep comes in only when you've switched "Sleep from Apple Health" on (Settings → Apple Health)
+        ({ days, report } = parseIngest(await readJson(req), { timeZone, sleep: cfg.prefs?.appleSleep === true }));
       } catch (e) {
         notifier.event("ingest-failed", { message: e.message });
         return json(res, e.status || 400, { error: e.message });
@@ -873,6 +877,7 @@ export async function createApp({
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
       setWeekStart(cfg.prefs.weekStart);
+      setAppleSleep(cfg.prefs.appleSleep === true);
       return json(res, 200, { ok: true, ...r });
     }
     if (bm && bm[2] === "download" && method === "GET") {
@@ -1022,6 +1027,7 @@ export async function createApp({
       const next = cleanPrefs(await readJson(req), cfg.prefs);
       cfg.prefs = next;
       setWeekStart(next.weekStart);
+      setAppleSleep(next.appleSleep === true);
       await store.setMeta("prefs", next);
       return json(res, 200, { ok: true, prefs: next });
     }

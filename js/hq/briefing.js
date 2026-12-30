@@ -74,7 +74,8 @@ export function morningBriefing(d) {
   const yday = addDays(k, -1);
   const health = [];
   const slept = d.sleepOf?.(d.days?.[k]) ?? d.sleepOf?.(d.days?.[yday]) ?? null;
-  if (slept != null) health.push(item(`Slept ${fmtDur(slept)}${d.g?.sleepHours ? ` (your target is ${d.g.sleepHours}h)` : ""}`, { basis: "logged by you" }));
+  const night = d.sleepOf?.(d.days?.[k]) != null ? d.days?.[k] : d.days?.[yday];
+  if (slept != null) health.push(item(`Slept ${fmtDur(slept)}${d.g?.sleepHours ? ` (your target is ${d.g.sleepHours}h)` : ""}`, { basis: night?.src?.bed === "apple" ? "Apple Health (not logged by you)" : "logged by you" }));
   const ySteps = d.days?.[yday]?.steps;
   if (ySteps != null) health.push(item(`${fmtInt(ySteps)} steps yesterday`, { basis: d.days[yday].src?.steps === "apple" ? "Apple Health" : "your count" }));
   if (d.trainingToday) health.push(item(d.trainingToday === "rest" ? "A rest day in your plan" : `Planned today: ${d.trainingToday}`));

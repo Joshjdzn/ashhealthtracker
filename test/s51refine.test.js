@@ -77,3 +77,56 @@ test("an opened, crowded branch leaves every label readable and the areas where 
   assert.deepEqual(hits, []);
   assert.ok(open.nodes.length > 30, `the whole map is laid out (${open.nodes.length} nodes)`);
 });
+
+/* ── Sleep from Apple Health: off unless switched on; a night you log always wins ── */
+import { parseIngest, parseNight } from "../server/apple.mjs";
+import { resolveDay, setAppleSleep, cleanApple } from "../js/sources.js";
+import { sleepMinutes } from "../js/metrics.js";
+import { evaluate } from "../js/achievements.js";
+
+const SLEEP_EXPORT = { data: { metrics: [
+  { name: "sleep_analysis", units: "hr", data: [
+    { date: "2026-09-27 00:00:00 -0700", totalSleep: 7.2, sleepStart: "2026-09-26 22:58:00 -0700", sleepEnd: "2026-09-27 07:00:00 -0700" },
+    { date: "2026-09-27 00:00:00 -0700", totalSleep: 0.4, sleepStart: "2026-09-27 14:00:00 -0700", sleepEnd: "2026-09-27 14:30:00 -0700" }, // a nap
+    { date: "2026-09-28 00:00:00 -0700", core: 3.1, inBed: 8 }, // per-stage totals with no start or end: not a night
+  ] },
+  { name: "step_count", units: "count", data: [{ date: "2026-09-27 00:00:00 -0700", qty: 9000 }] },
+] } };
+
+test("by default Apple's sleep is dropped at the door, exactly as before", () => {
+  const { days, report } = parseIngest(SLEEP_EXPORT, { timeZone: "America/Los_Angeles" });
+  assert.deepEqual(days, { "2026-09-27": { steps: 9000 } });
+  assert.ok("sleep_analysis" in report.ignored);
+});
+
+test("switched on, a night is filed on the day you woke; a nap never replaces it", () => {
+  const { days, report } = parseIngest(SLEEP_EXPORT, { timeZone: "America/Los_Angeles", sleep: true });
+  assert.deepEqual(days["2026-09-27"], { steps: 9000, sleepBed: "22:58", sleepWake: "07:00", asleepMin: 432 });
+  assert.equal(days["2026-09-28"], undefined, "stage totals without start and end aren't guessed into a night");
+  assert.ok("sleep_analysis" in report.accepted);
+  assert.equal(parseNight({ sleepStart: "2026-09-27 07:00:00 -0700", sleepEnd: "2026-09-26 22:00:00 -0700" }), null, "an end before its start is refused");
+  assert.equal(parseNight({ sleepStart: "2026-09-26 22:00:00 +0000", sleepEnd: "2026-09-27 06:30:00 +0000", totalSleep: 7.5 }, "America/New_York").key, "2026-09-27", "UTC stamps land in your zone");
+  assert.deepEqual(cleanApple({ sleepBed: "25:00", sleepWake: "7:00", asleepMin: 9999 }), { sleepWake: "07:00" }, "only real clock times and minutes are stored");
+});
+
+test("a night you log always wins; Apple only fills gaps, labelled, and only while switched on", () => {
+  const stored = (manual) => ({ manual, apple: { sleepBed: "23:30", sleepWake: "06:00", asleepMin: 350 }, legacy: {} });
+  try {
+    setAppleSleep(false);
+    assert.equal(resolveDay(stored({}), "2026-09-27").bed, undefined, "off: Apple's night never reaches the day");
+    setAppleSleep(true);
+    const filled = resolveDay(stored({}), "2026-09-27");
+    assert.deepEqual([filled.bed, filled.wake, filled.src.bed, filled.asleepMin, sleepMinutes(filled)], ["23:30", "06:00", "apple", 350, 390]);
+    const mine = resolveDay(stored({ bed: "22:45", wake: "07:15" }), "2026-09-27");
+    assert.deepEqual([mine.bed, mine.wake, mine.src.bed, mine.asleepMin], ["22:45", "07:15", "manual", undefined], "yours wins; one night a day");
+    // achievements still count only the nights you logged: a sleep-goal achievement, one night each way
+    const g = { sleepHours: 6 };
+    const catalog = [{ id: "rest", name: "Rested", theme: "sleep", metric: "goalDays", params: { goal: "sleep" }, unit: "", decimals: 0, tiers: [1], requirement: "{n} night" }];
+    const prev = "2026-09-26";
+    const byApple = evaluate({ days: { [prev]: filled }, g, today: "2026-09-27", catalog });
+    const byYou = evaluate({ days: { [prev]: mine }, g, today: "2026-09-27", catalog });
+    assert.equal(byYou.groups[0].tiers[0].unlocked, true, "a night you logged counts");
+    assert.equal(byApple.groups[0].tiers[0].unlocked, false, "an Apple night never unlocks anything");
+    assert.equal(filled.bed, "23:30", "the page's own day is left as it was");
+  } finally { setAppleSleep(false); }
+});

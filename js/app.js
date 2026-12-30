@@ -20,7 +20,7 @@ import { pageHint } from "./hq/setupview.js";
 import { KIND_IDS, cleanHQ, stripPrivate, SENSITIVE_GROUPS } from "./hq/records.js";
 import { demoRecords } from "./hq/demo.js";
 import "./hq/index.js";
-import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout } from "./sources.js";
+import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout, setAppleSleep } from "./sources.js";
 import { workoutForm, manualStamp, newWorkoutId, workoutLine } from "./workoutlog.js";
 import { evaluate, buildCatalog, unseenUnlocks, DEFAULT_CATALOG } from "./achievements.js";
 import { badgeDetail, nextPanel, rewardForm, celebration } from "./trophies.js";
@@ -76,6 +76,7 @@ async function refresh() {
   ]);
   setDayStart(s.prefs?.dayStart ?? DEFAULT_DAY_START);
   setWeekStart(s.prefs?.weekStart ?? DEFAULT_WEEK_START);
+  setAppleSleep(s.prefs?.appleSleep === true);
   const lib = s.library || { foods: [], meals: [], rewards: [] };
   // Real use has begun once anything of yours is stored: Health days or any record (examples aside),
   // in any department. From then on samples never come back on their own, even if everything is deleted.
@@ -732,11 +733,12 @@ const ACTS = {
     const k = el.dataset.k;
     let v = el.dataset.v;
     if (k === "trendRange" || k === "sleepN" || k === "dayStart" || k === "weekStart") v = Number(v);
-    if (k === "showSample") v = v === "true";
+    if (k === "showSample" || k === "appleSleep") v = v === "true";
     state.prefs = { ...state.prefs, [k]: v };
     if (PREF_KEYS.includes(k)) { ui[k] = v; keepUi(); }
     if (k === "dayStart") { setDayStart(v); state.days = resolveAll(state.raw); }
     if (k === "weekStart") setWeekStart(v);
+    if (k === "appleSleep") { setAppleSleep(v); state.days = resolveAll(state.raw); }
     render();
     try {
       await api.putPrefs({ [k]: v });

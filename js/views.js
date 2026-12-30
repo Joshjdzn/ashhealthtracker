@@ -1244,9 +1244,10 @@ function appleSection(ctx) {
   }).join("");
 
   return `<section class="card sc" id="sec-apple">
-    ${secHead("apple", "Your Apple Watch saves to Apple Health on your iPhone; an app there sends it here. Steps, active calories, exercise minutes, workouts and weight fill in on their own. Food and sleep never come from Apple.")}
+    ${secHead("apple", "Your Apple Watch saves to Apple Health on your iPhone; an app there sends it here. Steps, active calories, exercise minutes, workouts and weight fill in on their own. Food never comes from Apple, and sleep only if you let it fill the nights you haven't logged (below).")}
     ${status}
     ${appleHealthCheck(ctx)}
+    ${row("Sleep from Apple Health", "Off (the default): sleep is only what you log. <b>Fill gaps</b>: a night Apple Health recorded fills a day you haven't logged sleep for, marked as Apple's; a night you log always wins, so a day never has two, and achievements still count only yours. Bedtime and wake are when the Watch saw sleep start and end; its \u201casleep\u201d estimate is shown apart and isn't used for goals. Nights arrive with the next sync after you switch this on; switching it off hides them again.", seg("appleSleep", [[false, "Off"], [true, "Fill gaps"]], ctx.state.prefs?.appleSleep === true))}
     ${row("Upload URL", "Paste this into Health Auto Export or your Shortcut.",
       `<div class="urlrow"><code>${esc(url)}</code><button type="button" class="btn" data-act="copy-text" data-v="${esc(url)}">Copy</button></div>`)}
     <h3>Upload tokens</h3>
