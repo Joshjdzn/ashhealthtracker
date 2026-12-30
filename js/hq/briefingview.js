@@ -39,7 +39,10 @@ export function sections(list, { compact = false } = {}) {
 }
 
 const KINDS = { morning: ["Morning briefing", morningBriefing, "sun"], evening: ["Evening review", eveningReview, "moon"], week: ["The week", weeklyReview, "review"] };
-const timeKind = () => (dayMinutes() >= 16 * 60 ? "evening" : "morning");
+const timeKind = () => (dayMinutes() >= (hqOf(H.state()).briefing?.evening ?? 16) * 60 ? "evening" : "morning");
+/** Which department each section comes from: a department you switched off, or left out of briefings, isn't shown. */
+const SEC_DEPT = { schedule: "time", conflicts: "time", soon: "time", priorities: "time", reminders: "time", done: "time", left: "time", tomorrow: "time", time: "time", next: "time", health: "health", activity: "health", money: "wealth", habits: "goals", goals: "goals" };
+const shownSecs = (ctx, secs) => { const hq = hqOf(ctx.state); return secs.filter((s) => { const d = SEC_DEPT[s.id]; return !d || (hq.departments?.[d] !== false && hq.briefing?.depts?.[d] !== false); }); };
 
 R.pages.briefing = {
   title: "Briefing",
@@ -47,7 +50,7 @@ R.pages.briefing = {
     const kind = KINDS[ctx.params?.k] ? ctx.params.k : timeKind();
     const [title, fn] = KINDS[kind];
     const data = briefData(ctx);
-    const secs = fn(data);
+    const secs = shownSecs(ctx, fn(data));
     const off = Object.entries(hqOf(ctx.state).briefing?.depts || {}).filter(([, v]) => v === false).map(([k]) => k);
     return `${header(ctx, { title, sub: "Built from what's recorded here. Sections that aren't connected say so; nothing missing is shown as zero, and each observation says what it's based on." })}
       <div class="seg bf-tabs" role="tablist">${Object.entries(KINDS).map(([k, [l]]) => `<button type="button" role="tab" data-act="bf-kind" data-v="${k}" aria-pressed="${k === kind}">${esc(l)}</button>`).join("")}</div>
@@ -63,7 +66,7 @@ R.widgets.brief = {
   render: (ctx, w) => {
     const kind = timeKind();
     const [title, fn] = KINDS[kind];
-    const secs = fn(briefData(ctx)).filter((s) => s.status === "ok");
+    const secs = shownSecs(ctx, fn(briefData(ctx))).filter((s) => s.status === "ok");
     const body = secs.length ? `<div class="bf-grid compact${w >= 3 ? " cols" : ""}">${sections(secs.slice(0, w >= 3 ? 6 : 3), { compact: true })}</div>`
       : `<p class="w-empty">${icon("brief")}<span>Nothing to brief yet. As your calendar, tasks and health data fill in, this summarises the ${kind === "morning" ? "day ahead" : "day behind you"}.</span></p>`;
     return frame("brief", w, { label: title, ico: KINDS[kind][2], href: `#/briefing?k=${kind}`, body });

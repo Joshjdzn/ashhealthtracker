@@ -17,7 +17,7 @@
 
    Planned only: what actually happened lives in the time log.
    ────────────────────────────────────────────────────────────────────────── */
-import { esc, icon, header, empty, timeText, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays } from "./kit.js";
+import { esc, icon, header, empty, timeText, clock24, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf } from "./records.js";
 import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText, keyOf, dayMinutes } from "./recur.js";
@@ -37,7 +37,8 @@ const weekStart = (k) => addDays(k, -((weekdayOf(k) + 6) % 7));
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
 
 function viewOf(ctx) {
-  const v = ["day", "week", "month", "agenda"].includes(ctx.params?.v) ? ctx.params.v : isPhone() ? "agenda" : "week";
+  const pick = hqOf(ctx.state).calendar?.view || {};
+  const v = ["day", "week", "month", "agenda"].includes(ctx.params?.v) ? ctx.params.v : isPhone() ? pick.phone || "agenda" : pick.desktop || "week";
   const d = isKey(ctx.params?.d) ? ctx.params.d : ctx.today;
   return { v, d };
 }
@@ -91,7 +92,7 @@ function gridView(ctx, days, items) {
   const dayClash = (k) => [...clashes.keys()].filter((x) => x.endsWith(`@${k}`)).length;
   const head = days.map((k) => { const p = parseKey(k); const n = dayClash(k); return `<button type="button" class="cw-dh${k === today ? " today" : ""}" data-act="cal-go" data-v="day" data-d="${k}"><span>${WD[p.getDay()]}</span><b>${p.getDate()}</b>${n ? `<i class="cw-hclash" title="${n} events overlap">${n}</i>` : ""}</button>`; }).join("");
   const ad = days.map((k) => `<div class="cw-ad">${allDay.filter((i) => i.date <= k && i.end >= k).map(chipEl).join("")}</div>`).join("");
-  const hours = Array.from({ length: (to - from) / 60 }, (_, i) => { const h = from / 60 + i; return `<span style="top:${i * HOUR}px">${i ? timeText(fromMin(h * 60)).replace(":00", "") : ""}</span>`; }).join("");
+  const hours = Array.from({ length: (to - from) / 60 }, (_, i) => { const h = from / 60 + i; return `<span style="top:${i * HOUR}px">${i ? (clock24() ? timeText(fromMin(h * 60)) : timeText(fromMin(h * 60)).replace(":00", "")) : ""}</span>`; }).join("");
   const cols = days.map((k) => {
     const mine = lanes(timed.filter((i) => i.date === k));
     const evs = mine.map((it) => {

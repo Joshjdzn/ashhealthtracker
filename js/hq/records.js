@@ -628,9 +628,11 @@ export const DEFAULT_HQ = {
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0, templates: [], reminder: { journal: "", meditate: "" } },
   lifestyle: { areas: DEFAULT_AREAS },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
-  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false },
+  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" } },
+  // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
+  display: { clock: "12" },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
-  briefing: { depts: {} },
+  briefing: { depts: {}, evening: 16 }, // evening: the hour the briefing turns into the evening review
   // Life Map: areas you've hidden; year plans: { "2027": { theme, words, focus: [area ids], objectives: { area: text }, why, review } }
   lifemap: { hidden: [] },
   plans: {},
@@ -790,10 +792,13 @@ export function cleanHQ(raw) {
     calendar: (() => {
       const from = Math.max(0, Math.min(20, Math.round(Number(r.calendar?.from)) || 0));
       const to = Math.max(from + 4, Math.min(24, Math.round(Number(r.calendar?.to)) || 24));
-      return { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(r.calendar?.workweek, false) };
+      const V = ["day", "week", "month", "agenda"];
+      const view = { desktop: V.includes(r.calendar?.view?.desktop) ? r.calendar.view.desktop : "week", phone: V.includes(r.calendar?.view?.phone) ? r.calendar.view.phone : "agenda" };
+      return { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(r.calendar?.workweek, false), view };
     })(),
+    display: { clock: r.display?.clock === "24" ? "24" : "12" },
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
-    briefing: { depts: briefDepts },
+    briefing: { depts: briefDepts, evening: Math.max(12, Math.min(23, Math.round(Number(r.briefing?.evening)) || 16)) },
     lifemap: { hidden: (strList(r.lifemap?.hidden, 30, 20) || []).filter((x) => GOAL_AREAS.some((a) => a.id === x)) },
     plans: cleanPlans(r.plans),
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },

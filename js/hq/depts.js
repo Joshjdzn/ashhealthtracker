@@ -119,6 +119,7 @@ export const GLOBAL_PAGES = [
   { id: "search", label: "Search", icon: "search" },
   { id: "ask", label: "Ask Ash", icon: "spark" },
   { id: "notifications", label: "Notifications", icon: "bell" },
+  { id: "personalize", label: "Personalize", icon: "layout" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
   { id: "automation", label: "Automation", icon: "bolt" },
   { id: "rules", label: "Rules", icon: "bolt" },

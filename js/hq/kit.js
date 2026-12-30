@@ -48,10 +48,15 @@ export function dur(min) {
   return `${Math.floor(m / 60)}h${m % 60 ? ` ${String(m % 60).padStart(2, "0")}m` : ""}`;
 }
 export const hours = (min) => (min == null ? "—" : `${(Math.round(min / 6) / 10).toLocaleString("en-US")}h`);
-/** "14:30" → "2:30 PM" */
+/* The clock (Personalize): where the setting comes from is set once by the page code; tests get 12-hour. */
+let clockOf = () => "12";
+export const setClockSource = (fn) => { clockOf = fn; };
+export const clock24 = () => { try { return clockOf() === "24"; } catch { return false; } };
+/** "14:30" → "2:30 PM", or "14:30" on a 24-hour clock */
 export function timeText(hhmm) {
   if (!hhmm) return "";
   const [h, m] = hhmm.split(":").map(Number);
+  if (clock24()) return `${String(h).padStart(2, "0")}:${String(m || 0).padStart(2, "0")}`;
   return `${((h + 11) % 12) + 1}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`;
 }
 /** "Today", "Tomorrow", "Yesterday", "Thu", "Mon, Jan 5", "Jan 5, 2025". */

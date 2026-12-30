@@ -30,6 +30,7 @@ import "./planview.js";
 import "./captureview.js";
 import "./briefingview.js";
 import "./cashflowview.js";
+import "./personalizeview.js";
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

@@ -155,7 +155,7 @@ export function suggestionFor(page, c, today) {
       const id = "hours";
       const def = hq.time.workStart === "09:00" && hq.time.workEnd === "17:30";
       if (!def || hq.setup.done["time-hours"] || hq.setup.skipped["time-hours"] || hintOff(hq, id, today)) continue;
-      return { id, text: "Planning assumes working hours of 9:00 to 17:30, Monday to Friday, which is just the default. Set your own so free time and gaps fit your day.", actions: [{ label: "Set my hours", href: "#/setup?g=time" }] };
+      return { id, text: `Planning assumes working hours of ${hq.display?.clock === "24" ? "09:00 to 17:30" : "9 AM to 5:30 PM"}, Monday to Friday, which is just the default. Set your own so free time and gaps fit your day.`, actions: [{ label: "Set my hours", href: "#/setup?g=time" }] };
     }
     if (kind === "import") {
       const txns = lib(c.st, "txn");

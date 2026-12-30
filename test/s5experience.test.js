@@ -206,3 +206,25 @@ test("cash flow months with nothing recorded are gaps, and this month is partial
   const rows = monthlyFlow(txns, BD, 3, { base: "USD" });
   assert.deepEqual(rows.map((r) => [r.m, r.n, r.income, r.spending, r.partial]), [["2026-11", 1, 2000, 0, false], ["2026-12", 0, 0, 0, false], ["2027-01", 2, 0, 30, true]]);
 });
+
+/* ── Personalize: new settings clean up after themselves, and the clock follows them ── */
+import { timeText, setClockSource } from "../js/hq/kit.js";
+
+test("personalization settings are cleaned: clock, calendar views, evening hour", () => {
+  const d = cleanHQ({});
+  assert.deepEqual([d.display.clock, d.calendar.view, d.briefing.evening], ["12", { desktop: "week", phone: "agenda" }, 16]);
+  const c = cleanHQ({ display: { clock: "24" }, calendar: { view: { desktop: "month", phone: "nonsense" } }, briefing: { evening: 30, depts: { health: false, made: false } } });
+  assert.equal(c.display.clock, "24");
+  assert.deepEqual(c.calendar.view, { desktop: "month", phone: "agenda" });
+  assert.equal(c.briefing.evening, 23, "hours outside the day are clamped");
+  assert.deepEqual(c.briefing.depts, { health: false }, "only real departments can be left out");
+});
+
+test("times read on a 12- or 24-hour clock", () => {
+  assert.deepEqual([timeText("14:30"), timeText("09:00"), timeText("00:05")], ["2:30 PM", "9 AM", "12:05 AM"]);
+  setClockSource(() => "24");
+  try { assert.deepEqual([timeText("14:30"), timeText("09:00"), timeText("00:05")], ["14:30", "09:00", "00:05"]); }
+  finally { setClockSource(() => "12"); }
+  const m = morningBriefing({ today: BD, nowMin: 0, hq: { display: { clock: "24" } }, days: {}, events: [{ id: "a", title: "Run", start: BD, startTime: "07:15" }] });
+  assert.equal(m[0].items[0].text, "07:15 Run");
+});

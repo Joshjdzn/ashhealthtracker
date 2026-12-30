@@ -18,7 +18,7 @@ import { cashFlow, billsSoon } from "./wealth.js";
 import { renewalsSoon } from "./lifestyle.js";
 import { addDays, weekdayOf, toMin } from "./recur.js";
 
-const t12 = (hhmm) => { if (!hhmm) return ""; const [h, m] = hhmm.split(":").map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
+const t12 = (hhmm, clock) => { if (!hhmm) return ""; const [h, m] = hhmm.split(":").map(Number); if (clock === "24") return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
 const fmtDur = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`; };
 const plural = (n, w, p = `${w}s`) => `${n} ${n === 1 ? w : p}`;
 const sec = (id, title, status, items = [], note = "") => ({ id, title, status, items, note });
@@ -41,7 +41,7 @@ export function morningBriefing(d) {
   else {
     const busy = timed.reduce((s, o) => s + Math.max(0, (o.finish ?? o.start + 60) - o.start), 0);
     out.push(sec("schedule", "Today's schedule", "ok", [
-      ...timed.slice(0, 5).map((o) => item(`${t12(hhmmOf(o.start))} ${o.ev.title}`, { href: "#/calendar?v=day" })),
+      ...timed.slice(0, 5).map((o) => item(`${t12(hhmmOf(o.start), d.hq?.display?.clock)} ${o.ev.title}`, { href: "#/calendar?v=day" })),
       ...allDay.slice(0, 2).map((o) => item(`All day: ${o.ev.title}`)),
     ], `${plural(timed.length, "timed event")}, about ${fmtDur(busy)} booked.`));
   }
@@ -50,7 +50,7 @@ export function morningBriefing(d) {
   if (clashes.length) out.push(sec("conflicts", "Possible conflicts", "ok", clashes.slice(0, 3).map((c) => item(`${c.a.ev.title} overlaps ${c.b.ev.title}`, { href: "#/calendar?v=day" })), "Worked out from event times."));
   // coming up (next 3 days)
   const soon = eventsBetween(d.events, addDays(k, 1), addDays(k, 3)).filter((o) => o.date > k).slice(0, 4);
-  if (soon.length) out.push(sec("soon", "Coming up", "ok", soon.map((o) => item(`${dayName(o.date, k)}${o.start != null && !o.allDay ? ` ${t12(hhmmOf(o.start))}` : ""}: ${o.ev.title}`))));
+  if (soon.length) out.push(sec("soon", "Coming up", "ok", soon.map((o) => item(`${dayName(o.date, k)}${o.start != null && !o.allDay ? ` ${t12(hhmmOf(o.start), d.hq?.display?.clock)}` : ""}: ${o.ev.title}`))));
   // priorities and reminders
   const b = taskBuckets(d.tasks, k);
   const pr = (d.plan?.priorities || []).filter((p) => !p.done);
@@ -118,7 +118,7 @@ export function eveningReview(d) {
   const dueT = b.upcoming.filter((x) => x.due === t);
   const billsT = billsSoon(d.bills, k, 1).filter((x) => x.inDays === 1);
   out.push(sec("tomorrow", "Ready for tomorrow", tom.length || dueT.length || billsT.length ? "ok" : "empty", [
-    tom[0] ? item(`First up: ${t12(hhmmOf(tom[0].start))} ${tom[0].ev.title}${tom.length > 1 ? ` (+${tom.length - 1} more)` : ""}`, { href: "#/calendar?v=day" }) : null,
+    tom[0] ? item(`First up: ${t12(hhmmOf(tom[0].start), d.hq?.display?.clock)} ${tom[0].ev.title}${tom.length > 1 ? ` (+${tom.length - 1} more)` : ""}`, { href: "#/calendar?v=day" }) : null,
     ...dueT.slice(0, 3).map((x) => item(`Due: ${x.title}`)),
     ...billsT.map((x) => item(`Bill due: ${x.b.name}`)),
   ].filter(Boolean), tom.length || dueT.length ? "" : "A clear start tomorrow."));
