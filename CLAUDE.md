@@ -62,7 +62,7 @@ There are no pull requests or review gates.
 - Bespoke and premium, not a dashboard template.
 - Each department has an accent (`--a-<dept>` tokens in `css/theme.css`).
 - Motion is purposeful and interruptible, and respects reduced motion. It goes through `js/motion.js` (animate only what changed; opt in with `data-count`, `data-fill`, `.oring .arc`, `data-level`) and the tokens in `css/os.css`; Personalize sets Full, Subtle or Off per device. See `docs/DESIGN_SYSTEM.md`.
-- New styles go in `css/os.css`, written in tokens so both themes follow. Don't hand-edit `css/light-app.css` (it's generated).
+- New styles go in `css/os.css`, written in tokens so both themes follow. Don't hand-edit `css/light-app.css` (it's generated). Before naming a class, grep `css/app.css` and `css/theme.css` for it: short names like `.cf`, `.gw` and `.rf` were already taken by Health styles and broke new widgets.
 - Times go through `timeText` in `kit.js`, which follows the 12/24-hour clock in Personalize.
 - Phone layouts are designed for phones: bottom tab bar, sheets, 16px inputs, safe areas.
 

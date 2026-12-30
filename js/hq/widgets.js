@@ -219,7 +219,7 @@ function goalsWidget(ctx, w) {
   if (!goals.length) return frame("goals", w, { label: "Goals", ico: "goals", href: "#/goals", body: empty({ ico: "goals", title: "No active goals", text: "Define what you're working toward, or start from the 2027 plan.", action: `<a class="btn" href="#/plan">${icon("plus")}<span>Plan 2027</span></a>` }) });
   const rows = goals.map((g) => {
     const p = goalProgress(g, src);
-    return `<li class="gw"><a href="#/goals?open=${esc(g.id)}">${ring(p.frac, { size: 46, stroke: 5, color: `var(--a-${["health", "appearance", "time", "mind", "wealth", "lifestyle"].includes(g.area) ? g.area : "goals"})`, mid: p.frac == null ? "" : `<b>${Math.round(p.frac * 100)}</b>`, label: p.label })}<span><b>${esc(g.title)}</b><em>${esc(p.label)}${g.target ? ` · by ${esc(shortDate(g.target))}` : ""}</em></span></a></li>`;
+    return `<li class="gwi"><a href="#/goals?open=${esc(g.id)}">${ring(p.frac, { size: 46, stroke: 5, color: `var(--a-${["health", "appearance", "time", "mind", "wealth", "lifestyle"].includes(g.area) ? g.area : "goals"})`, mid: p.frac == null ? "" : `<b>${Math.round(p.frac * 100)}</b>`, label: p.label })}<span><b>${esc(g.title)}</b><em>${esc(p.label)}${g.target ? ` · by ${esc(shortDate(g.target))}` : ""}</em></span></a></li>`;
   }).join("");
   return frame("goals", w, { label: "Goals", ico: "goals", href: "#/goals", body: `<ul class="gw-list${w >= 3 ? " cols" : ""}">${rows}</ul>` });
 }
@@ -313,7 +313,7 @@ function reflectionWidget(ctx, w) {
   const prompts = hq.mind.promptsOn ? hq.mind.prompts[mode] : [];
   const prompt = prompts.length ? prompts[(parseKey(ctx.today).getDate()) % prompts.length] : evening ? "How did today go?" : "What matters most today?";
   const done = list(ctx.state, "journal").some((j) => j.date === ctx.today && !j.draft && (j.mode === mode || j.mode === "free"));
-  const body = `<form class="rf" data-form="w-reflect" data-mode="${mode}">
+  const body = `<form class="rfw" data-form="w-reflect" data-mode="${mode}">
       <label class="rf-q" for="rf-a">${esc(prompt)}</label>
       <textarea id="rf-a" name="a" rows="${w >= 2 ? 3 : 2}" maxlength="4000" placeholder="A line or two…" data-p="${esc(prompt)}"></textarea>
       <div class="rf-f"><span class="hint small">${icon("lock")} Private · never scored, never sent to AI</span><button type="submit" class="btn">${done ? "Add to today" : "Save"}</button></div>

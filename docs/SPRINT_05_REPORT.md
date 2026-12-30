@@ -126,6 +126,7 @@ One page for how Ash HQ looks, moves and reads: theme and motion (per device, wi
 - The working-hours hint follows the clock setting.
 - HQ settings saved by an older version fill missing keys from the defaults, so tomorrow's activation can't trip over a newer page.
 - A long-standing import cycle exposed by the capture wiring was removed.
+- Class names that collided with older Health styles were renamed (cash flow, the goals widget, the reflection widget), and the Life Map's labels no longer overlap when several goals sit on one branch.
 
 ## Not done, or limited
 

@@ -214,14 +214,15 @@
 .ck.auto { cursor: default; opacity: .8; }
 .w-habits .ck.on { background: var(--a-goals); }
 
-/* goals */
+/* goals (not .gw: the grooming chart owns that) */
 .gw-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .gw-list.cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.gw a { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-decoration: none; background: var(--s2); }
-.gw a > span:last-child { display: flex; flex-direction: column; min-width: 0; }
-.gw b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gw em { font-style: normal; font-size: 12px; color: var(--t3); }
-@media (hover: hover) and (pointer: fine) { .gw a:hover { background: var(--s3); } }
+@media (max-width: 760px) { .gw-list.cols { grid-template-columns: minmax(0, 1fr); } }
+.gwi a { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-decoration: none; background: var(--s2); }
+.gwi a > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.gwi b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gwi em { font-style: normal; font-size: 12px; color: var(--t3); }
+@media (hover: hover) and (pointer: fine) { .gwi a:hover { background: var(--s3); } }
 
 /* focus */
 .fo { display: flex; gap: var(--sp-4); align-items: center; }
@@ -262,10 +263,10 @@
 .tv-n b { font-family: var(--serif); font-weight: 400; font-size: 46px; line-height: .9; color: var(--a-lifestyle); font-variant-numeric: tabular-nums; }
 .tv-n span { color: var(--t3); font-size: 13px; }
 .tv-t { margin: 0; display: flex; flex-direction: column; } .tv-t b { font-size: 15px; } .tv-t em { font-style: normal; font-size: 12.5px; color: var(--t3); }
-.rf { display: flex; flex-direction: column; gap: var(--sp-2); }
+.rfw { display: flex; flex-direction: column; gap: var(--sp-2); }
 .rf-q { font-family: var(--serif); font-size: 20px; line-height: 1.25; color: var(--t1); }
-.rf textarea { width: 100%; resize: vertical; min-height: 64px; border: 0; border-radius: 12px; padding: 10px 12px; font: 15px/1.5 var(--font); color: var(--t1); background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
-.rf textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--a-mind); }
+.rfw textarea { width: 100%; resize: vertical; min-height: 64px; border: 0; border-radius: 12px; padding: 10px 12px; font: 15px/1.5 var(--font); color: var(--t1); background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+.rfw textarea:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--a-mind); }
 .rf-f { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
 .rf-f .i { width: 12px; height: 12px; vertical-align: -1px; }
 .bz { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -282,8 +283,8 @@
   .cc-tools { gap: 4px; }
   .cc-tools .nav { width: 34px; height: 34px; }
 }
-.gw a > .oring + span { flex: 1; min-width: 0; }
-.gw .oring .mid b { font-size: 12.5px; }
+.gwi a > .oring + span { flex: 1; min-width: 0; }
+.gwi .oring .mid b { font-size: 12.5px; }
 .oring .mid small { font-size: 10px; }
 .reservoir.small { width: 54px; height: 92px; }
 .reservoir.small .rv-glass { border-radius: 12px 12px 17px 17px; }
