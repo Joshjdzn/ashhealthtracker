@@ -682,7 +682,11 @@ document.addEventListener("focusin", (e) => {
   if (t) { const r = t.getBoundingClientRect(); showTip(t, r.left + r.width / 2, r.top); markTip(t); }
 });
 document.addEventListener("focusout", hideTip);
-addEventListener("scroll", hideTip, { passive: true });
+// Scrolling hides the tooltip, except one held by keyboard focus (focusing a chart point scrolls it into view): that one follows it.
+addEventListener("scroll", () => {
+  if (tipOn && document.activeElement === tipOn) { const r = tipOn.getBoundingClientRect(); showTip(tipOn, r.left + r.width / 2, r.top); }
+  else hideTip();
+}, { passive: true });
 
 /* ── actions ───────────────────────────────────────────────────────────── */
 

@@ -15,7 +15,7 @@
    Motion follows Personalize → Motion and the device's reduce-motion setting:
    with either off, everything lands at once. Nothing here runs in Node.
    ────────────────────────────────────────────────────────────────────────── */
-import { motionLevel } from "../motion.js";
+import { motionLevel, flash } from "../motion.js";
 
 const ROW = 4; // px: the grid's row unit while packed
 const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -180,4 +180,20 @@ export function drag(grid, onDrop) {
     addEventListener("pointerup", up);
     addEventListener("pointercancel", up);
   });
+}
+
+/* ── confirm ───────────────────────────────────────────────────────────── */
+
+/**
+ * A quick action in a widget (add water, log food, start focus…) redraws the page; the button you
+ * pressed confirms once in the new draw, so the eye lands on what just happened.
+ */
+export function confirmTaps(grid) {
+  grid.addEventListener("click", (e) => {
+    const b = e.target.closest(".w-act, .w button[data-act], .w a.cap-chip");
+    const card = b?.closest(".w[id]");
+    if (!b || !card || b.dataset.act === "cc-open") return;
+    const attrs = Object.entries(b.dataset).map(([k, v]) => `[data-${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}="${CSS.escape(v)}"]`).join("");
+    if (attrs) flash(`#${card.id} ${b.tagName.toLowerCase()}${attrs}`);
+  }, true);
 }

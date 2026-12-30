@@ -644,3 +644,23 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
   .w-src { font-size: 10.5px; }
   .w-act, .w .btn.sm { padding-inline: 10px; }
 }
+
+/* ── Sprint 05.1: depth, feedback and chart interactions ─────────────────
+   Cards deepen a little under a mouse; mini-charts answer hover, touch and
+   keyboard focus (the app's tooltip shows the numbers) and dim the rest; a
+   quick action's button confirms once after it saves. */
+@media (hover: hover) and (pointer: fine) {
+  .cc-grid:not(.editing) .w { transition: box-shadow var(--dur-2) ease; }
+  .cc-grid:not(.editing) .w:hover { box-shadow: var(--el-2); }
+}
+.spark i, .sl-bars li, .tr-week li, .sp-cats li { outline: none; transition: opacity var(--dur-1) ease; cursor: default; }
+.spark:has(i.on, i:focus-visible) i:not(.on, :focus-visible),
+.sl-bars:has(li.on, li:focus-visible) li:not(.on, :focus-visible),
+.tr-week:has(li.on, li:focus-visible) li:not(.on, :focus-visible),
+.sp-cats:has(li.on) li:not(.on) { opacity: .45; }
+.spark i:focus-visible, .sl-bars li:focus-visible i, .tr-week li:focus-visible i { box-shadow: 0 0 0 2px var(--t1); }
+.w .just:is(.w-act, button, .cap-chip) { animation: tap-ok var(--dur-4) var(--ease-out); }
+@keyframes tap-ok { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc) 55%, transparent); } 100% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--acc) 0%, transparent); } }
+/* numbers read as instruments: tabular, tight, one weight */
+.w-num b, .cfl-sum b, .ib-t b, .ps-dv b { font-feature-settings: "tnum", "ss01"; }
+.w-h h2 { letter-spacing: -0.005em; }

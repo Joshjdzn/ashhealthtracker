@@ -8,7 +8,7 @@
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
-import { pack, clamp, snapshot, play, leave, drag } from "./ccgrid.js";
+import { pack, clamp, snapshot, play, leave, drag, confirmTaps } from "./ccgrid.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
@@ -390,7 +390,7 @@ function mountGrid(view) {
   if (isPhone()) clamp(grid, new Set(H.ui.ccOpen || []));
   pack(grid);
   play(grid);
-  if (!grid.classList.contains("editing")) return;
+  if (!grid.classList.contains("editing")) { confirmTaps(grid); return; }
   drag(grid, (ids, dropped) => {
     snapshot(grid, dropped);
     const byId = new Map(layoutOf(hqOf(H.state())).map((x) => [x.id, x]));

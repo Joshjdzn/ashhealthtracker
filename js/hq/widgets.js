@@ -30,6 +30,7 @@ import { reservoir as glass } from "../checkpointview.js";
 import { sleepMinutes, nightOffset, foodStatus, workoutsIn, workoutStreak, fmtInt } from "../metrics.js";
 import { plannedFor } from "../training.js";
 import { senderName, threadHref } from "./briefing.js";
+import { tip } from "../charts.js";
 
 /* ── pieces ────────────────────────────────────────────────────────────── */
 
@@ -102,7 +103,7 @@ function stepsWidget(ctx, w) {
   const synced = raw?.apple?.syncedAt;
   const week = Array.from({ length: 7 }, (_, i) => addDays(ctx.today, i - 6)).map((k) => ({ k, v: ctx.days[k]?.steps ?? null }));
   const max = Math.max(d.target, ...week.map((x) => x.v || 0));
-  const bars = week.map((x) => `<i class="${x.v == null ? "none" : x.v >= d.target ? "met" : ""}${x.k === ctx.today ? " today" : ""}" style="height:${x.v == null ? 4 : Math.max(6, (x.v / max) * 100)}%" title="${esc(`${shortDate(x.k)}: ${x.v == null ? "no count" : fmtInt(x.v)}`)}"></i>`).join("");
+  const bars = week.map((x) => `<i class="${x.v == null ? "none" : x.v >= d.target ? "met" : ""}${x.k === ctx.today ? " today" : ""}" style="height:${x.v == null ? 4 : Math.max(6, (x.v / max) * 100)}%" tabindex="0" ${tip(shortDate(x.k), x.v == null ? "No count" : `${fmtInt(x.v)} steps${x.v >= d.target ? " · target met" : ""}`)} aria-label="${esc(`${shortDate(x.k)}: ${x.v == null ? "no count" : `${fmtInt(x.v)} steps`}`)}"></i>`).join("");
   const body = `<div class="st">
       ${ring(d.logged ? d.pct : null, { size: w >= 2 ? 92 : 76, stroke: 8, color: "var(--a-health)", mid: d.logged ? `<b><span data-count>${Math.round(Math.min(1, d.pct) * 100)}</span>%</b>` : `<small>no count</small>`, label: "Steps toward today's target" })}
       <div class="st-r">
@@ -133,7 +134,7 @@ function sleepWidget(ctx, w) {
   const beds = have.map((n) => n.bed).filter((b) => b != null);
   const spread = beds.length >= 3 ? Math.round(Math.sqrt(beds.reduce((s, b) => s + (b - beds.reduce((a, x) => a + x, 0) / beds.length) ** 2, 0) / beds.length)) : null;
   const max = Math.max(goal * 1.25, ...have.map((n) => n.min));
-  const bars = nights.map((n) => `<li class="${n.min == null ? "none" : n.min >= goal ? "met" : ""}" title="${esc(`${shortDate(n.k)}: ${n.min == null ? "not logged" : dur(n.min)}`)}"><i style="height:${n.min == null ? 4 : Math.max(8, (n.min / max) * 100)}%"></i><em>${"SMTWTFS"[parseKey(n.k).getDay()]}</em></li>`).join("");
+  const bars = nights.map((n) => `<li class="${n.min == null ? "none" : n.min >= goal ? "met" : ""}" tabindex="0" ${tip(shortDate(n.k), n.min == null ? "Not logged" : `${dur(n.min)} asleep${n.min >= goal ? " · target met" : ""}`)} aria-label="${esc(`${shortDate(n.k)}: ${n.min == null ? "not logged" : dur(n.min)}`)}"><i style="height:${n.min == null ? 4 : Math.max(8, (n.min / max) * 100)}%"></i><em>${"SMTWTFS"[parseKey(n.k).getDay()]}</em></li>`).join("");
   const body = last ? `<div class="sl">
       <div class="sl-top">
         <p class="w-num"><b data-count>${(last.min / 60).toFixed(1)}</b><span>h ${last.k === ctx.today ? "last night" : `on ${esc(shortDate(last.k))}`}</span></p>
@@ -174,7 +175,7 @@ function trainingWidget(ctx, w) {
   const dots = week.map((x) => {
     const done = !!days[x]?.workout, planned = plannedFor(plan, x);
     const cls = done ? "done" : x > k ? (planned && planned !== "rest" ? "plan" : "rest") : planned === "rest" ? "rest" : planned ? "miss" : "";
-    return `<li class="${cls}${x === k ? " today" : ""}" title="${esc(`${shortDate(x)}: ${done ? "trained" : planned ? (planned === "rest" ? "rest day" : `planned: ${planned}`) : "nothing planned"}`)}"><i></i><em>${"MTWTFSS"[(parseKey(x).getDay() + 6) % 7]}</em></li>`;
+    return `<li class="${cls}${x === k ? " today" : ""}" tabindex="0" ${tip(shortDate(x), done ? "Trained" : planned ? (planned === "rest" ? "Rest day" : `Planned: ${planned}`) : "Nothing planned")} aria-label="${esc(`${shortDate(x)}: ${done ? "trained" : planned ? (planned === "rest" ? "rest day" : `planned: ${planned}`) : "nothing planned"}`)}"><i></i><em>${"MTWTFSS"[(parseKey(x).getDay() + 6) % 7]}</em></li>`;
   }).join("");
   const n = workoutsIn(days, ws, k).length;
   const streak = workoutStreak(days, k);
@@ -263,7 +264,7 @@ function spendingWidget(ctx, w) {
   const body = `<div class="sp">
       <p class="w-num"><b data-count>${esc(money(now.spending, cur, { cents: false }).replace(/^[^\d−-]+/, ""))}</b><span>spent this month</span></p>
       <p class="w-line${diff != null && diff > 0 ? " warn" : diff != null ? " ok" : ""}">${diff == null ? "No transactions in the same days of last month" : `${money(Math.abs(diff), cur, { cents: false })} ${diff > 0 ? "more" : "less"} than by this day last month`}</p>
-      <ul class="sp-cats">${cats.map(([c, v]) => `<li><span>${esc(c)}</span><b>${esc(money(v, cur, { cents: false }))}</b>${meter(v / top, c, "var(--a-wealth)")}</li>`).join("")}</ul>
+      <ul class="sp-cats">${cats.map(([c, v]) => `<li ${tip(c, `${money(v, cur, { cents: false })} this month`, `${Math.round((v / Math.max(1, cats.reduce((s2, x) => s2 + x[1], 0))) * 100)}% of the top categories`)}><span>${esc(c)}</span><b>${esc(money(v, cur, { cents: false }))}</b>${meter(v / top, c, "var(--a-wealth)")}</li>`).join("")}</ul>
     </div>${source(`Recorded transactions${now.unconverted.length ? ` · ${now.unconverted.length} in another currency not counted` : ""}`)}`;
   return frame("spending", w, { label: "Spending", ico: "wallet", href: "#/cashflow", body });
 }
