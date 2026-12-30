@@ -353,12 +353,12 @@ export const WIDGET_DEFS = {
 /** The recommended layouts: the day first, then health, then the rest. Hidden widgets are the ones left out. */
 export const RECOMMENDED = {
   desktop: [
-    { id: "agenda", w: 2 }, { id: "hydration", w: 2 }, { id: "priorities", w: 1 }, { id: "habits", w: 1 }, { id: "steps", w: 1 }, { id: "sleep", w: 1 },
+    { id: "brief", w: 4 }, { id: "agenda", w: 2 }, { id: "hydration", w: 2 }, { id: "priorities", w: 1 }, { id: "habits", w: 1 }, { id: "steps", w: 1 }, { id: "sleep", w: 1 },
     { id: "goals", w: 2 }, { id: "nutrition", w: 1 }, { id: "training", w: 1 }, { id: "inbox", w: 2 }, { id: "focus", w: 1 }, { id: "bills", w: 1 },
     { id: "insights", w: 2 }, { id: "spending", w: 1 }, { id: "travel", w: 1 }, { id: "attention", w: 2 }, { id: "reflection", w: 2 },
   ],
   mobile: [
-    { id: "agenda", w: 4 }, { id: "hydration", w: 4 }, { id: "habits", w: 4 }, { id: "priorities", w: 4 }, { id: "steps", w: 4 }, { id: "sleep", w: 4 },
+    { id: "brief", w: 4 }, { id: "agenda", w: 4 }, { id: "hydration", w: 4 }, { id: "habits", w: 4 }, { id: "priorities", w: 4 }, { id: "steps", w: 4 }, { id: "sleep", w: 4 },
     { id: "nutrition", w: 4 }, { id: "training", w: 4 }, { id: "goals", w: 4 }, { id: "inbox", w: 4 }, { id: "focus", w: 4 }, { id: "bills", w: 4 },
     { id: "insights", w: 4 }, { id: "attention", w: 4 }, { id: "reflection", w: 4 },
   ],

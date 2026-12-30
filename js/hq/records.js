@@ -599,7 +599,7 @@ export const OVERVIEW_WIDGETS = ["briefing", "quick", "departments", "agenda", "
  * { id, w } — w is the width in quarters of the grid (1–4) — kept separately for a desktop and a
  * phone, so each can be arranged for its screen. Missing = the recommended layout.
  */
-export const CC_WIDGETS = ["capture", "agenda", "priorities", "attention", "hydration", "steps", "sleep", "nutrition", "training", "habits", "goals", "focus",
+export const CC_WIDGETS = ["brief", "capture", "agenda", "priorities", "attention", "hydration", "steps", "sleep", "nutrition", "training", "habits", "goals", "focus",
   "spending", "bills", "inbox", "insights", "travel", "reflection", "business", "lifemap", "departments", "accomplished", "progress", "quick"];
 function cleanLayout(v) {
   if (!Array.isArray(v)) return null;

@@ -137,3 +137,72 @@ test("a capture is suggested a home, with the reason; a prefix always wins", () 
   assert.equal(k("s: dinner friday 7pm"), "shopping", "the prefix beats the time in it");
   assert.match(classifyCapture("buy oat milk", WED).why, /shopping/);
 });
+
+/* ── briefings: unavailable is never zero, and every observation has a basis ── */
+import { morningBriefing, eveningReview, weeklyReview } from "../js/hq/briefing.js";
+import { monthlyFlow } from "../js/hq/wealthintel.js";
+
+const BD = "2027-01-06"; // a Wednesday
+const byId = (secs) => Object.fromEntries(secs.map((s) => [s.id, s]));
+
+test("an empty briefing says what isn't connected instead of showing zeros", () => {
+  const m = byId(morningBriefing({ today: BD, nowMin: 8 * 60, hq: {}, days: {}, mail: null }));
+  for (const id of ["schedule", "priorities", "mail", "health", "money"]) assert.equal(m[id].status, "unavailable", id);
+  assert.ok(!JSON.stringify(m).match(/\b0 steps|\$0\b/), "no invented zeros");
+  const e = byId(eveningReview({ today: BD, hq: {}, days: {} }));
+  assert.equal(e.activity.status, "unavailable");
+  assert.equal(e.done.status, "empty", "nothing done is said gently, not as a failure");
+  const w = byId(weeklyReview({ today: BD, hq: {}, days: {} }));
+  assert.deepEqual(["time", "habits", "goals", "health", "money"].map((id) => w[id].status), Array(5).fill("unavailable"));
+});
+
+test("the morning briefing reads the day's schedule, clashes, priorities and bills", () => {
+  const events = [
+    { id: "a", title: "Standup", start: BD, startTime: "09:00", endTime: "09:30" },
+    { id: "b", title: "Dentist", start: BD, startTime: "09:15", endTime: "10:00" },
+    { id: "c", title: "Gone", start: BD, startTime: "11:00", endTime: "12:00", status: "cancelled" },
+    { id: "d", title: "Dinner", start: "2027-01-07", startTime: "19:00" },
+  ];
+  const tasks = [{ id: "t1", title: "Send invoice", status: "open", due: "2027-01-04" }, { id: "t2", title: "Later", status: "open", due: "2027-02-01" }];
+  const bills = [{ id: "b1", name: "Rent", status: "active", due: "2027-01-08", amount: 1000 }];
+  const m = byId(morningBriefing({ today: BD, nowMin: 7 * 60, events, tasks, bills, hq: {}, days: { "2027-01-05": { steps: 8123, src: { steps: "apple" } } }, mail: null, sleepOf: () => null }));
+  assert.deepEqual(m.schedule.items.map((i) => i.text), ["9 AM Standup", "9:15 AM Dentist"], "cancelled events are left out");
+  assert.match(m.conflicts.items[0].text, /Standup overlaps Dentist/);
+  assert.match(m.soon.items[0].text, /Tomorrow 7 PM: Dinner/);
+  assert.equal(m.priorities.items[0].text, "Send invoice");
+  assert.equal(m.priorities.items[0].tag, "overdue");
+  assert.match(m.priorities.note, /Basis:/);
+  assert.equal(m.health.items[0].basis, "Apple Health");
+  assert.match(m.money.items[0].text, /Rent: due in 2 days/);
+});
+
+test("the weekly review only compares weeks with three days of data on each side", () => {
+  const days = {};
+  // this week: Mon–Wed counted; last week only two days counted
+  for (const [k, s] of [["2027-01-04", 9000], ["2027-01-05", 10000], ["2027-01-06", 11000], ["2026-12-28", 5000], ["2026-12-29", 6000]]) days[k] = { steps: s };
+  let w = byId(weeklyReview({ today: BD, hq: {}, days }));
+  assert.equal(w.health.status, "unavailable", "two days last week isn't enough to compare");
+  days["2026-12-30"] = { steps: 7000 };
+  w = byId(weeklyReview({ today: BD, hq: {}, days }));
+  assert.match(w.health.items[0].text, /Steps averaged 10,000 a day, 4,000 more than the week before/);
+  assert.equal(w.health.items[0].basis, "3 and 3 days with a count");
+  assert.doesNotMatch(JSON.stringify(w), /because|caused/i, "patterns are never called causes");
+});
+
+test("weekly spending leaves transfers out and needs two earlier weeks to compare", () => {
+  const tx = (id, date, amount, kind = "expense", category = "Food") => ({ id, date, amount, kind, category, accountId: "x" });
+  const txns = [tx("1", "2027-01-05", -40), tx("2", "2027-01-05", -500, "transfer"), tx("3", "2026-12-29", -20)];
+  let w = byId(weeklyReview({ today: BD, hq: {}, days: {}, txns }));
+  assert.match(w.money.items[0].text, /^\$40 spent so far this week$/, "one earlier week isn't a baseline");
+  assert.equal(w.money.items[0].basis, "recorded transactions");
+  txns.push(tx("4", "2026-12-22", -60));
+  w = byId(weeklyReview({ today: BD, hq: {}, days: {}, txns }));
+  assert.match(w.money.items[0].text, /\$40 spent so far this week, 0% above the same days of recent weeks/);
+  assert.equal(w.money.items[0].basis, "2 earlier weeks with transactions");
+});
+
+test("cash flow months with nothing recorded are gaps, and this month is partial", () => {
+  const txns = [{ id: "1", date: "2026-11-03", amount: 2000, kind: "income" }, { id: "2", date: "2027-01-02", amount: -30, kind: "expense" }, { id: "3", date: "2027-01-03", amount: -900, kind: "transfer" }];
+  const rows = monthlyFlow(txns, BD, 3, { base: "USD" });
+  assert.deepEqual(rows.map((r) => [r.m, r.n, r.income, r.spending, r.partial]), [["2026-11", 1, 2000, 0, false], ["2026-12", 0, 0, 0, false], ["2027-01", 2, 0, 30, true]]);
+});

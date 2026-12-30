@@ -118,13 +118,16 @@ function roll(el, from, to, ms, delay = 0) {
 
 /* ── meters, rings, water ──────────────────────────────────────────────── */
 
-const readWidth = (el) => { const w = parseFloat(el.style.width); return Number.isFinite(w) ? w : null; };
+// a fill is a width, or a height for a column (data-fill="up" grows from the bottom, "down" from the top)
+const readWidth = (el) => { const w = parseFloat(el.dataset.fill === "up" || el.dataset.fill === "down" ? el.style.height : el.style.width); return Number.isFinite(w) ? w : null; };
 const readOffset = (el) => Number(el.getAttribute("stroke-dashoffset"));
 const readLevel = (el) => Number(el.style.getPropertyValue("--p")) || 0;
 
 function morphFill(el, from, to) {
   if (from == null || to == null || from === to || to <= 0) return;
-  el.animate([{ transform: `scaleX(${Math.max(0, from / to)})`, transformOrigin: "left center" }, { transform: "scaleX(1)", transformOrigin: "left center" }],
+  const v = el.dataset.fill === "up" || el.dataset.fill === "down";
+  const axis = v ? "scaleY" : "scaleX", origin = v ? (el.dataset.fill === "up" ? "center bottom" : "center top") : "left center";
+  el.animate([{ transform: `${axis}(${Math.max(0, from / to)})`, transformOrigin: origin }, { transform: `${axis}(1)`, transformOrigin: origin }],
     { duration: dur(520), easing: EASE_OUT });
   if (to > from) changed(el);
 }

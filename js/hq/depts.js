@@ -14,6 +14,7 @@ export const DEPARTMENTS = [
     blurb: "Your day at a glance",
     pages: [
       { id: "overview", label: "Today at HQ", icon: "hq" },
+      { id: "briefing", label: "Briefing", icon: "brief" },
       { id: "review", label: "Weekly review", icon: "review" },
       { id: "month", label: "Monthly review", icon: "calendar" },
       { id: "insights", label: "Insights", icon: "spark" },
@@ -76,6 +77,7 @@ export const DEPARTMENTS = [
     pages: [
       { id: "wealth", label: "Dashboard", icon: "wealth" },
       { id: "accounts", label: "Accounts", icon: "wallet" },
+      { id: "cashflow", label: "Cash flow", icon: "trend" },
       { id: "transactions", label: "Transactions", icon: "receipt" },
       { id: "portfolio", label: "Portfolio", icon: "trend" },
       { id: "budget", label: "Budget & bills", icon: "pie" },
