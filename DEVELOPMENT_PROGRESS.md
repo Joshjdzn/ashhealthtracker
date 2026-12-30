@@ -2,9 +2,34 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 05, "Experience transformation" (M1–M15 below). Sprint 04 is done; its notes follow.
+- **Sprint:** 05.1, "Visual refinement and activation readiness" (below). Sprint 05 is done; its notes follow.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 05.1 status
+
+All ten items done; full write-up in `docs/SPRINT_05_1_REPORT.md`, archive `ASH_HQ_SPRINT_05_1_REVIEW.zip`. Tests: 506.
+
+- **Briefing sender:** `senderName()` and `threadHref()` in `js/hq/briefing.js` (also used by the inbox widget). The Inbox opens a conversation from `?t=`, never `?open=`.
+- **Command center grid:** `js/hq/ccgrid.js`:
+  - `pack` (4px rows, a measured span per card, ResizeObserver);
+  - `clamp` (phones: long lists fold, `H.ui.ccOpen`);
+  - `snapshot`/`play`/`leave` (FLIP layout transitions);
+  - `drag` (lift, live reflow, `.cc-slot`, edge scroll; listens on window because moving the card in the page drops pointer capture);
+  - `confirmTaps` (the pressed quick action rings once after the save).
+  - `overview.js` calls these from `mountGrid`; `saveLayout` snapshots first.
+  - Phones: layouts keep `w: 1` (half tile) or 4.
+- **Class collisions:** a test in `test/s51refine.test.js` fails when the newer pages use a class that only `app.css`/`theme.css` define (allowlist `SHARED`).
+- **Mini-charts:** `data-tip` via `tip()` with `tabindex`; `app.js` keeps a focused tooltip through scrolling.
+- **Life Map:**
+  - `separate()` and `labelBox()` in `lifemap.js` (label relaxation; areas fixed; `LABEL_GROW` 1.3 matches the CSS clamp);
+  - `.far` level of detail;
+  - `.lm-e.on` / `.kid` path highlighting;
+  - `M.reveal` with `revealView()`;
+  - Focus on every node.
+- **Sleep from Apple Health:** pref `appleSleep` (default false), `setAppleSleep()` in `js/sources.js` (server sets it wherever prefs load or change; the app on load and on change), `parseNight()` and `parseIngest(…, { sleep })` in `server/apple.mjs`, Apple fields `sleepBed`/`sleepWake`/`asleepMin`. `resolveDay` falls back to them only when no night is logged (`src.bed = "apple"`); `achievements.evaluate` strips them.
+
+**Next action waits on the owner:** activation (`OWNER_SETUP.md`). Optional: try "Sleep from Apple Health → Fill gaps" once Health Auto Export is sending.
 
 ## Sprint 05 status
 

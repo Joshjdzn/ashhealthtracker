@@ -89,6 +89,14 @@ Pages are HTML strings redrawn on every change, so motion wraps each draw:
 
 Opting in takes an attribute: `data-count` (a number), `data-fill` (a bar; `up`/`down` for columns), `.oring .arc` or `data-ring` (a ring), `data-level` with a `.liquid` inside (a level).
 
+### Layout changes (`js/hq/ccgrid.js`, Sprint 05.1)
+
+The command center packs its cards (each takes the height it needs), and every layout change is animated with FLIP: the grid remembers where each card was (`snapshot`) before the change redraws the page, then each card glides from there (`play`, 340ms, ease-in-out). A card that grows opens out with a clip-path instead of stretching its content; a removed card fades and settles first (`leave`, 170ms); a new one settles in. Dragging lifts the card (shadow `--el-4`, scale 1.015) under the pointer, the others glide out of its way as it passes, and a dashed slot marks where it will land. Off or reduced motion: everything lands at once.
+
+### Feedback and charts
+
+A widget's quick action confirms once after it saves (the pressed button rings, `tap-ok`). Mini-charts answer hover, touch and keyboard focus through the app's tooltip and dim everything but the point you're on. The Life Map uses level of detail: zoomed out, second lines and milestone names step back and return on zoom, hover, focus or selection; the path from you to what's open is drawn brighter.
+
 ### Where it shows
 
 | Moment | What moves |
@@ -96,7 +104,7 @@ Opting in takes an attribute: `data-count` (a number), `data-fill` (a bar; `up`/
 | Adding water | The reservoir's level rises with a single ripple; the number rolls; the card glows |
 | Ticking a habit | The check pops and draws; the week meter grows |
 | Changing a filter (cash flow, goals) | Columns and meters grow or shrink from where they were |
-| Rearranging widgets | The dragged widget follows the pointer; the others make room |
+| Rearranging widgets | The card lifts and follows the pointer, the others glide out of its way, a dashed slot shows where it lands; moves, resizes, additions and removals glide too |
 | Completing a goal or milestone | One ring of light |
 | A personal record | The toast and one ring, only when it beats an earlier session |
 | Opening the Life Map | Connections draw outward; zoom and pan glide to a node |

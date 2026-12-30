@@ -56,6 +56,7 @@ js/hq/securityview.js      Privacy & security: the key, what protects what, docu
 js/hq/chart.js             the shared chart (gaps for missing data, scrub, compare, drill-down)
 js/hq/automation*.js       the Automation Center: statuses from real facts, and its page
 js/hq/overview.js, widgets.js   the command center: widgets on real records, layouts per device
+js/hq/ccgrid.js            the command center grid in the browser: packing, phone folding, layout transitions, drag
 js/hq/lifemap*.js          the Life Map: goals, habits and milestones around you (pure layout + page)
 js/hq/planview.js          the optional year plan
 js/hq/nlparse.js           plain-words scheduling and capture classification (deterministic)
@@ -69,7 +70,7 @@ css/theme.css              identity: colour (dark and light), type, the shell, d
 css/os.css                 the system: spacing, elevation and motion tokens, and the newer pieces
 scripts/light-theme.mjs    regenerates css/light-app.css (npm run light-theme)
 scripts/smoke.mjs          browser smoke test of every page at 1440, 1280, 390, 360 and 430 wide (npm run smoke [-- --large | --connected])
-test/*.test.js             node:test suites (499 tests)
+test/*.test.js             node:test suites (506 tests)
 ```
 
 ## Data model
@@ -123,7 +124,7 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - Ask Ash limits and a record of what was sent;
   - the guided **Get connected** page with connection health;
   - first-use and phone refinements.
-- **Sprint 05** (experience transformation, this archive) is done:
+- **Sprint 05** (experience transformation) is done:
   - a design system and a motion engine that animates only what changed (Full, Subtle or Off per device);
   - the Overview as a command center of widgets that act on real records, with desktop and phone layouts;
   - the Life Map, goal horizons and subgoals, and an optional year plan;
@@ -132,5 +133,6 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - the Cash flow page;
   - inbox personal/business switch, compact list, sync status and shortcuts;
   - Personalize, and a phone pass at 360, 390 and 430 wide.
-- **Verification:** 499 tests pass, and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
-- **More detail:** `docs/SPRINT_05_REPORT.md` (this sprint), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
+- **Sprint 05.1** (refinement, this archive) fixed the briefing's email sender, made the command center denser on desktop and phones with smoother rearranging, refined chart interactions and feedback, made the Life Map's labels collision-free, and added an optional, off-by-default sleep sync from Apple Health.
+- **Verification:** 506 tests pass, and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
+- **More detail:** `docs/SPRINT_05_1_REPORT.md` (this refinement), `docs/SPRINT_05_REPORT.md` (Sprint 05), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).

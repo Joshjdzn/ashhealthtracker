@@ -6,7 +6,7 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 
 **Never paste a secret into a chat**, including this one. That means a password, client secret, token, API key or SimpleFIN setup token. Secrets go only into Railway → Variables, into Google's own pages, or into Ash HQ's own form for that purpose.
 
-**Sprint 05 changed nothing in these steps.** The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
+**Sprints 05 and 05.1 changed nothing in these steps.** One optional extra, off by default: once Health Auto Export is sending, Settings → Apple Health → Sleep from Apple Health → **Fill gaps** lets Apple's nights fill the days you haven't logged sleep for (yours always win; achievements still count only yours). It hasn't been tried against a real export yet, so leave it off unless you want to test it. The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
 
 ## At a glance
 
