@@ -6,6 +6,8 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 
 **Never paste a secret into a chat**, including this one. That means a password, client secret, token, API key or SimpleFIN setup token. Secrets go only into Railway → Variables, into Google's own pages, or into Ash HQ's own form for that purpose.
 
+**Sprint 05 changed nothing in these steps.** The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
+
 ## At a glance
 
 | # | What | Where | Time | Payment | Verified with a real account? |
@@ -189,7 +191,7 @@ Ash HQ uses **your own** Google Cloud client, so no one else's app holds access 
   - SimpleFIN Bridge.
   - Ask Ash.
 - **Implemented, tested against invented files only:** imports from Chase, Fidelity, Vanguard, Robinhood and Coinbase.
-- **Fully implemented, no outside service involved:** synthetic test accounts, calendar subscriptions (ICS), document storage and the documents archive, the encryption key migration.
+- **Fully implemented, no outside service involved:** synthetic test accounts, calendar subscriptions (ICS), document storage and the documents archive, the encryption key migration, and everything added in Sprint 05 (plain-words scheduling and capture classification run locally, without AI).
 - **Not implemented:** Plaid, Teller, SnapTrade, Coinbase's own API (Sprint 03's research is in `docs/SPRINT_03_REPORT.md`).
 
 ## Sources

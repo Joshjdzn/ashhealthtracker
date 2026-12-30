@@ -14,16 +14,16 @@ npm test         # node:test: calculations, parsing, the server's auth, API, bac
 
 | Department | Pages |
 |---|---|
-| **Overview** | Greeting and briefing, quick actions, a map of every department, today's agenda, needs attention, priorities, goal and habit progress, done so far (reorder or hide sections) · **Weekly review** |
+| **Overview** | A command center of widgets that act on your records (water, habits, steps, sleep, focus, spending, inbox, capture and more); add, remove, resize and rearrange, with separate desktop and phone layouts · **Briefing** (morning, evening, the week) · **Weekly review** |
 | **Health** | Today, Weight, On track?, Nutrition, Fitness, Sleep, Steps, Hydration, History (details below) |
 | **Appearance** | Grooming routine |
-| **Time** | Dashboard with insights · Calendar (day/week/month/agenda, drag and resize, .ics import) · Tasks · Time log with a live timer · Plan & review · Leverage |
+| **Time** | Dashboard with insights · Calendar (day/week/month/agenda, drag and resize or Alt+arrows, add in plain words, .ics import) · Tasks · Time log with a live timer · Plan & review · Leverage |
 | **Mind** | Dashboard with a meditation timer · Reading · private Journal · Learning with spaced review · Decisions |
-| **Wealth** | Dashboard (net worth, cash flow) · Accounts · Transactions with CSV import · Budget & bills · Savings goals · Scenarios |
+| **Wealth** | Dashboard (net worth, cash flow) · Accounts · **Cash flow** (months, accounts, categories against your usual month) · Transactions with CSV import · Budget & bills · Savings goals · Scenarios |
 | **Lifestyle** | Dashboard · Home care and maintenance · Supplies and checklists · Admin and renewals · Travel · People and experiences |
-| **Goals** | Goals with milestones and revisions · Habits linked to existing data · Achievements |
+| **Goals** | Goals with horizons, subgoals, milestones and revisions · Habits linked to existing data · **Life Map** · **Year plan** · Achievements |
 
-Across the app: a ⌘K / Ctrl+K command palette, quick add (Q), department jumps (G then a letter), notifications for every department (private ones discreet), and Settings → Ash HQ for your name, departments, privacy and what may leave the server.
+Across the app: a ⌘K / Ctrl+K command palette, quick add (Q) with quick capture (type anything, file it later), department jumps (G then a letter), notifications for every department (private ones discreet), **Personalize** (theme, motion, clock, your day, layouts, departments, calendar and briefing preferences), and Settings → Ash HQ for your name, departments, privacy and what may leave the server. Look and motion are described in `docs/DESIGN_SYSTEM.md`.
 
 Working notes for contributors are in `CLAUDE.md`; sprint status is in `DEVELOPMENT_PROGRESS.md`.
 

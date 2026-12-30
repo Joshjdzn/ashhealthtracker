@@ -2,9 +2,55 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 04, "Production readiness and real-world activation" (M1–M7 below). Sprint 03 is done; its notes follow.
+- **Sprint:** 05, "Experience transformation" (M1–M15 below). Sprint 04 is done; its notes follow.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 05 status
+
+| # | Milestone | Status |
+|---|---|---|
+| M1 | Design system (`css/os.css`, `docs/DESIGN_SYSTEM.md`) | Done |
+| M2 | Animation engine (`js/motion.js`) | Done |
+| M3 | Command center (`js/hq/overview.js`, `js/hq/widgets.js`) | Done |
+| M4 | Health: reservoir, personal records, health widgets | Done (Health pages kept stable) |
+| M5 | Life Map (`#/lifemap`) | Done |
+| M6 | Goal horizons, subgoals, year plan (`#/plan`) | Done |
+| M7 | Plain-words scheduling, keyboard moves | Done (no touch drag) |
+| M8 | Quick capture (`#/capture`) | Done (deterministic) |
+| M9 | Briefings (`#/briefing`) | Done |
+| M10 | Cash flow (`#/cashflow`) | Done |
+| M11 | Inbox: personal/business, compact, sync status, shortcuts | Done |
+| M12 | Personalize (`#/personalize`) | Done |
+| M13 | Phones: 360/390/430 in smoke, touch targets | Done |
+| M14 | QA: 499 tests, smoke (standard, connected, large) at six widths | Done |
+| M15 | Extras | Done |
+
+Full write-up: `docs/SPRINT_05_REPORT.md`. Review archive: `ASH_HQ_SPRINT_05_REVIEW.zip`.
+
+**Next action waits on the owner:** the activation in `OWNER_SETUP.md` (encryption key, Google OAuth client, accounts). Nothing has been verified against a real Google, SimpleFIN or Anthropic account.
+
+### Sprint 05: where things are
+- **Tokens and pieces:** `css/os.css` (loaded after `theme.css`). New styles go there, in tokens. `css/light-app.css` is still generated from `app.css`.
+- **Motion:** `js/motion.js`. `beforeDraw`/`afterDraw` animate what changed; opt in with `data-count`, `data-fill` (`up`/`down` for columns), `.oring .arc`, `data-level`. `flash(sel)`, `celebrate(el)`, `motionLevel()`, `setMotion()`. `js/theme-boot.js` applies `ash-motion` before paint.
+- **Command center:** `js/hq/overview.js` (grid, editing, drag, `layoutOf`, `allWidgets()` built lazily to avoid an import cycle), `js/hq/widgets.js` (`frame`, `ring`, `meter`, `reservoir`, `WIDGET_DEFS`, `RECOMMENDED`). Pages can add widgets through `R.widgets`. Settings: `overview.layouts {desktop, mobile}` (null = recommended), cleaned by `cleanLayout`; ids in `CC_WIDGETS` (`records.js`).
+- **Health:** `reservoir()` in `js/checkpointview.js`; `newRecords()` in `js/liftstats.js` (toast and ring in `saveLifts`).
+- **Life Map:** pure `js/hq/lifemap.js` (`buildMap`, `layoutMap`, `pathTo`, `searchMap`); page `js/hq/lifemapview.js`. Settings `lifemap.hidden`. Goals carry `parent`, `related`, `dependsOn`; areas in `GOAL_AREAS`.
+- **Year plan:** `js/hq/planview.js`, settings `plans` (`cleanPlans`).
+- **Plain words:** pure `js/hq/nlparse.js` (`parseEvent`, `eventFromParse`, `classifyCapture`, `t12`). Calendar bar `cal-nl` and Alt+arrow moves in `js/hq/calendar.js`.
+- **Capture:** `js/hq/captureview.js` (`captureBox`, `mountCapture`, `fileAs`); kind `capture` (journal group).
+- **Briefings:** pure `js/hq/briefing.js` (`morningBriefing`, `eveningReview`, `weeklyReview`; sections `{id, title, status ok|empty|unavailable, items[{text, href, tag, basis}], note}`); page and widget `js/hq/briefingview.js` (`SEC_DEPT` maps sections to departments). Settings `briefing.depts`, `briefing.evening`.
+- **Cash flow:** `js/hq/cashflowview.js` (params `r` range, `a` accounts, `m` month); uses `monthlyFlow`, `cashFlow`, `detectRecurring`.
+- **Inbox:** `side` param (personal/business) through `/api/mail/threads?side=` to `mailstore.list`; `mail.compact`; `syncLine()`; `R.panels.mailkeys`.
+- **Personalize:** `js/hq/personalizeview.js`. Clock: `setClockSource`/`clock24` in `js/hq/kit.js` (every `timeText`); settings `display.clock`, `calendar.view {desktop, phone}`. Theme and motion stay per device in localStorage.
+- **Tests:** `test/s5experience.test.js`; smoke widths in `scripts/smoke.mjs`.
+
+### Known limits (Sprint 05)
+- No live external tests (waits on activation).
+- Calendar drag is pointer and keyboard only; phones use the plain-words bar and the form.
+- Capture classification has no AI option.
+- Health pages unchanged apart from the reservoir and personal-record indication; sleep stays manual by design.
+- The recipe batch picker keeps a small font on phones.
 
 ## Sprint 04 status
 

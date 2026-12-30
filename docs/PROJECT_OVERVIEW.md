@@ -55,11 +55,21 @@ js/hq/activateview.js      Get connected: the ten setup steps with real states, 
 js/hq/securityview.js      Privacy & security: the key, what protects what, document backup and restore
 js/hq/chart.js             the shared chart (gaps for missing data, scrub, compare, drill-down)
 js/hq/automation*.js       the Automation Center: statuses from real facts, and its page
+js/hq/overview.js, widgets.js   the command center: widgets on real records, layouts per device
+js/hq/lifemap*.js          the Life Map: goals, habits and milestones around you (pure layout + page)
+js/hq/planview.js          the optional year plan
+js/hq/nlparse.js           plain-words scheduling and capture classification (deterministic)
+js/hq/captureview.js       quick capture and the Captures page
+js/hq/briefing*.js         morning briefing, evening review, the week (pure + page and widget)
+js/hq/cashflowview.js      cash flow: months, accounts, categories against your usual month
+js/hq/personalizeview.js   Personalize: look, motion, clock, day, layouts, departments, calendar
+js/motion.js               the motion engine: animate only what changed, intensity per device
 js/theme.js, theme-boot.js System / Dark / Light, applied before first paint
-css/theme.css              tokens (dark and light), components, departments, motion, phone layout
+css/theme.css              identity: colour (dark and light), type, the shell, departments
+css/os.css                 the system: spacing, elevation and motion tokens, and the newer pieces
 scripts/light-theme.mjs    regenerates css/light-app.css (npm run light-theme)
-scripts/smoke.mjs          browser smoke test of every page (npm run smoke [-- --large | --connected])
-test/*.test.js             node:test suites (473 tests)
+scripts/smoke.mjs          browser smoke test of every page at 1440, 1280, 390, 360 and 430 wide (npm run smoke [-- --large | --connected])
+test/*.test.js             node:test suites (499 tests)
 ```
 
 ## Data model
@@ -104,7 +114,7 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - the Action Center and automation rules;
   - documents, purchases and travel from email;
   - server-side search and Ask Ash.
-- **Sprint 04** (production readiness, this archive) is done:
+- **Sprint 04** (production readiness) is done:
   - integration correctness: Google identity, Gmail recovery, sending once, one date of a calendar series;
   - a network guard for supplied addresses and a hardened SimpleFIN client;
   - encryption at rest for email, drafts and logs, with keyed search;
@@ -113,5 +123,14 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - Ask Ash limits and a record of what was sent;
   - the guided **Get connected** page with connection health;
   - first-use and phone refinements.
-- **Verification:** 473 tests pass. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
-- **More detail:** `docs/SPRINT_04_REPORT.md` (the sprint), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
+- **Sprint 05** (experience transformation, this archive) is done:
+  - a design system and a motion engine that animates only what changed (Full, Subtle or Off per device);
+  - the Overview as a command center of widgets that act on real records, with desktop and phone layouts;
+  - the Life Map, goal horizons and subgoals, and an optional year plan;
+  - plain-words scheduling, keyboard moves on the calendar, and quick capture;
+  - morning, evening and weekly briefings built only from what's recorded;
+  - the Cash flow page;
+  - inbox personal/business switch, compact list, sync status and shortcuts;
+  - Personalize, and a phone pass at 360, 390 and 430 wide.
+- **Verification:** 499 tests pass, and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
+- **More detail:** `docs/SPRINT_05_REPORT.md` (this sprint), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
