@@ -16,6 +16,7 @@ import { icon } from "./icons.js";
 import { DEPARTMENTS, GLOBAL_PAGES, deptOf, visibleDepts } from "./depts.js";
 import { R, H, list } from "./registry.js";
 import { hqOf, KINDS, SENSITIVE_GROUPS } from "./records.js";
+import { captureBox, mountCapture } from "./captureview.js";
 
 /* ── the rail ──────────────────────────────────────────────────────────── */
 
@@ -58,9 +59,14 @@ export function openQuick() {
   const dlg = quickDlg();
   dlg.innerHTML = `<div class="qk">
     <header><div><div class="eyebrow">Quick add</div><h2>What would you like to do?</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    ${captureBox(ctx, { id: "cap-q", compact: true })}
     <div class="qk-grid">${items.map((q) => `<button type="button" class="qk-item" style="--acc:var(--a-${deptAccent(q.dept)})" data-quick="${q.id}">${icon(q.icon)}<span>${esc(q.label)}</span></button>`).join("")}</div>
   </div>`;
   if (!dlg.open) dlg.showModal();
+  mountCapture(dlg);
+  const f = dlg.querySelector("form[data-form='cap-add']");
+  f.addEventListener("submit", (e) => { e.preventDefault(); if (!f.elements.t.value.trim()) return; R.forms["cap-add"](f); dlg.close(); });
+  f.querySelector("input").focus();
 }
 const deptAccent = (id) => DEPARTMENTS.find((d) => d.id === id)?.accent || "overview";
 
@@ -217,6 +223,8 @@ export function initShell() {
     else if (e.target === pal) pal.close();
   });
   qk.addEventListener("click", (e) => {
+    const now = e.target.closest("[data-act='cap-now']");
+    if (now) { R.acts["cap-now"](now); return; }
     const b = e.target.closest("[data-quick]");
     if (b) runQuick(b.dataset.quick);
     else if (e.target === qk || e.target.closest("[data-close]")) qk.close();

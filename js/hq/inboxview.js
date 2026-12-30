@@ -20,7 +20,7 @@ import { R, H, list, byId } from "./registry.js";
 import { eventFromMail, mailToEvent } from "./gcalview.js";
 import { hqOf } from "./records.js";
 import { MAIL_CATS, catName, parseAddressList } from "./mail.js";
-import { saveHQ } from "./overview.js";
+import { saveHQ } from "./registry.js";
 
 const BOXES = [
   ["inbox", "Inbox", "inbox"], ["action", "Needs a reply", "reply", "cat"], ["awaiting", "Waiting on them", "timer", "cat"],

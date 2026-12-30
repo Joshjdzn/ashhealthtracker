@@ -29,6 +29,7 @@ import { demoBanner } from "../views.js";
 import { setupStrip } from "./setupview.js";
 import { WIDGET_DEFS, RECOMMENDED, frame } from "./widgets.js";
 import { flash } from "../motion.js";
+import { captureBox, mountCapture } from "./captureview.js";
 
 /* ── the day's agenda (shared with Time) ───────────────────────────────── */
 
@@ -173,6 +174,7 @@ function briefing(ctx) {
       <h1 class="ob-hi">Good ${part === "night" ? "evening" : part}${name ? `, ${esc(name)}` : ""}.</h1>
       <p class="ob-line">${bits.join(" <span>·</span> ")}</p>
       ${briefMore(ctx, ag, att, b)}
+      ${captureBox(ctx, { id: "cap-hero" })}
     </div>
     <div class="ob-act">
       <button type="button" class="btn ghost" data-act="ov-edit" title="Add, remove, resize and rearrange widgets">${icon("layout")}<span>Customize</span></button>
@@ -312,7 +314,7 @@ function insightsWidget(ctx) {
   return frame("insights", 2, { label: "Insights", ico: "bulb", href: "#/insights", body });
 }
 
-/** Every widget the overview can show: the department ones (widgets.js) and the day's own. */
+/** The day's own widgets; with the department ones (widgets.js) and any registered later, allWidgets() is everything. */
 const WIDGETS = {
   agenda: { label: "Today's agenda", dept: "time", ico: "calendar", sizes: [1, 2, 3, 4], render: agendaWidget },
   priorities: { label: "Today's priorities", dept: "overview", ico: "target", sizes: [1, 2], render: prioritiesWidget },
@@ -322,10 +324,9 @@ const WIDGETS = {
   accomplished: { label: "Done so far", dept: "overview", ico: "check", sizes: [1, 2], render: accomplishedWidget },
   departments: { label: "Departments", dept: "overview", ico: "grid", sizes: [4], render: departmentsWidget },
   quick: { label: "Quick actions", dept: "overview", ico: "bolt", sizes: [4], render: quickWidget },
-  ...WIDGET_DEFS,
-  ...R.widgets, // capture, Life Map and others register themselves
 };
-export { WIDGETS as OVERVIEW_WIDGET_DEFS };
+/** Built when drawn, not at load: widgets.js and the modules that register widgets may load after this one. */
+export const allWidgets = () => ({ ...WIDGETS, ...WIDGET_DEFS, ...R.widgets });
 
 const PHONE = "(max-width: 760px)";
 const isPhone = () => typeof matchMedia === "function" && matchMedia(PHONE).matches;
@@ -333,7 +334,7 @@ const isPhone = () => typeof matchMedia === "function" && matchMedia(PHONE).matc
 export function layoutOf(hq, phone = isPhone()) {
   const which = phone ? "mobile" : "desktop";
   const mine = hq.overview.layouts?.[which];
-  const all = { ...WIDGETS, ...R.widgets };
+  const all = allWidgets();
   const base = mine || RECOMMENDED[which];
   return base.filter((x) => all[x.id] && hq.departments[all[x.id].dept || "overview"] !== false)
     .map((x) => ({ id: x.id, w: phone ? 4 : (all[x.id].sizes.includes(x.w) ? x.w : all[x.id].sizes[0]) }));
@@ -345,7 +346,7 @@ function saveLayout(next, phone = isPhone()) {
 
 /** A widget in its grid cell; while customizing, with a handle, sizes and a remove button. */
 function cell(ctx, x, i, n, editing) {
-  const all = { ...WIDGETS, ...R.widgets };
+  const all = allWidgets();
   const def = all[x.id];
   let html;
   try { html = def.render(ctx, x.w); } catch (e) { html = frame(x.id, x.w, { label: def.label, ico: def.ico, body: `<p class="w-empty">${icon("alert")}<span>This widget couldn't be drawn: ${esc(e.message)}</span></p>` }); }
@@ -364,7 +365,7 @@ function cell(ctx, x, i, n, editing) {
 /** While customizing: what's not on the overview yet, to add, and the reset. */
 function tray(ctx, layout) {
   const hq = hqOf(ctx.state);
-  const all = { ...WIDGETS, ...R.widgets };
+  const all = allWidgets();
   const on = new Set(layout.map((x) => x.id));
   const off = Object.entries(all).filter(([id, d]) => !on.has(id) && hq.departments[d.dept || "overview"] !== false);
   return `<section class="card cc-tray" aria-label="Customize the overview">
@@ -449,7 +450,7 @@ R.pages.overview = {
     return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}
       <div class="cc-grid${editing ? " editing" : ""}">${cells || `<section class="card">${empty({ ico: "layout", title: "The overview is empty", text: "Add the widgets you want to see first.", action: `<button type="button" class="btn" data-act="ov-edit">Customize</button>` })}</section>`}</div>`;
   },
-  mount: (view) => { mountGrid(view); mountClocks(view); mountResize(); },
+  mount: (view) => { mountGrid(view); mountClocks(view); mountResize(); mountCapture(view); },
 };
 
 R.acts["cc-size"] = (el) => { const l = layoutOf(hqOf(H.state())); const x = l.find((y) => y.id === el.dataset.w); if (x) { x.w = Number(el.dataset.v); saveLayout(l); } return false; };
@@ -463,7 +464,7 @@ R.acts["cc-move"] = (el) => {
 };
 R.acts["cc-remove"] = (el) => { saveLayout(layoutOf(hqOf(H.state())).filter((y) => y.id !== el.dataset.w)); return false; };
 R.acts["cc-add"] = (el) => {
-  const all = { ...WIDGETS, ...R.widgets };
+  const all = allWidgets();
   const d = all[el.dataset.w];
   if (!d) return false;
   const l = layoutOf(hqOf(H.state()));

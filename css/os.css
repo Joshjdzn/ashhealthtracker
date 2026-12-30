@@ -419,3 +419,40 @@ li[aria-expanded="true"] > .lm-lr > .lm-tg .i { transform: rotate(90deg); }
 .lm-s { font-size: max(10.5px, calc(9.5px / var(--lmk, 1))); }
 .yp textarea { width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font: 15px/1.5 var(--font); outline: 0; }
 .yp textarea:focus { box-shadow: inset 0 0 0 1.5px var(--a-goals); }
+
+/* ═════════════════════════════════════════════════════════════════════════
+   Quick capture and plain-words entry
+   ═════════════════════════════════════════════════════════════════════════ */
+.cap, .cal-nl { position: relative; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.cap input, .cal-nl input { flex: 1 1 220px; min-width: 0; height: 46px; border: 0; border-radius: var(--r-pill); padding: 0 16px 0 44px; font: 15.5px var(--font); color: var(--t1);
+  background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2); transition: box-shadow var(--dur-2) ease, background var(--dur-2) ease; }
+.cap input:focus, .cal-nl input:focus { outline: none; background: var(--s1); box-shadow: inset 0 0 0 1.5px var(--acc), 0 10px 30px -18px color-mix(in srgb, var(--acc) 60%, transparent); }
+.cap-ico { position: absolute; left: 15px; top: 14px; color: var(--acc); pointer-events: none; } .cap-ico .i { width: 18px; height: 18px; }
+.cap.compact input { height: 42px; } .cap.compact .cap-ico { top: 12px; }
+.cap-pre, .cal-nl-pre { flex-basis: 100%; display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 8px 4px 0; animation: cap-in var(--dur-3) var(--ease-out); }
+@keyframes cap-in { from { opacity: 0; transform: translateY(-4px); } }
+.cap-k { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: var(--r-pill); font-size: 12.5px; background: color-mix(in srgb, var(--acc) 15%, var(--s2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 30%, transparent); }
+.cap-k .i { width: 14px; height: 14px; color: var(--acc); } .cap-k b { font-weight: 650; } .cap-k span { color: var(--t2); }
+.cap-why { font-size: 12px; color: var(--t3); }
+.cap-amb, .nl-ok { display: inline-flex; align-items: center; gap: 5px; font-style: normal; font-size: 12px; color: color-mix(in srgb, var(--warn) 85%, var(--t1)); }
+.nl-ok { color: var(--ok); } .cap-amb .i, .nl-ok .i { width: 13px; height: 13px; }
+.cap-pre .btn { margin-left: auto; }
+.nl-read { display: inline-flex; gap: 8px; align-items: baseline; font-size: 13.5px; } .nl-read span { color: var(--t2); }
+.ov-brief .cap { margin-top: var(--sp-4); max-width: 720px; }
+.cal-nl { margin: 0 0 var(--sp-3); max-width: 760px; }
+.cal-nl .cap-ico { color: var(--a-time); }
+.qk .cap { margin: 0 0 var(--sp-4); }
+.cap-hero { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cap-list { list-style: none; margin: var(--sp-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.cap-row { display: flex; flex-direction: column; gap: var(--sp-2); padding: 16px 18px; }
+.cap-t { margin: 0; font-size: 15.5px; line-height: 1.45; color: var(--t1); }
+.cap-s { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.cap-a { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cap-other select { height: 34px; border: 0; border-radius: var(--r-pill); padding: 0 12px; font: 600 12.5px var(--font); color: var(--t2); background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+.cap-when { margin-left: auto; font-size: 11.5px; color: var(--t4); }
+.cap-done { margin-top: var(--sp-3); } .cap-done summary { cursor: pointer; font-size: 13.5px; color: var(--t2); }
+.cap-done ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cap-done li { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--line); }
+.cap-done li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cap-done em { font-style: normal; color: var(--t3); font-size: 12px; }
+.cw-ev:focus-visible { outline: 2px solid var(--t1); outline-offset: 1px; z-index: 5; }
+@media (max-width: 760px) { .cap input, .cal-nl input { font-size: 16px; } .cap-pre .btn { margin-left: 0; } }

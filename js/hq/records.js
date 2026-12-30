@@ -455,6 +455,15 @@ export const KINDS = {
       dependsOn: { type: "strings", max: 60, maxItems: 10 }, // other goals this one waits on (their ids)
     },
   },
+  /* ── Captures: a line typed without deciding where it goes; filed later (captureview.js) ── */
+  capture: {
+    label: "Capture", dept: "overview", sensitive: "journal", // could be anything personal: kept out of off-site copies unless allowed
+    fields: {
+      text: t(2000, { required: true }), status: ch(["inbox", "filed", "dismissed"], "inbox"),
+      suggested: ch(["event", "task", "shopping", "note", "idea", "goal", "journal", "trip", "admin"], "note"),
+      filedKind: t(20), filedId: t(80), filedAt: D,
+    },
+  },
   habit: {
     label: "Habit", dept: "goals",
     fields: {

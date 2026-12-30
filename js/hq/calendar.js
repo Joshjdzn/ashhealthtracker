@@ -17,10 +17,11 @@
 
    Planned only: what actually happened lives in the time log.
    ────────────────────────────────────────────────────────────────────────── */
-import { esc, icon, header, empty, timeText, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural } from "./kit.js";
+import { esc, icon, header, empty, timeText, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf } from "./records.js";
-import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText, keyOf } from "./recur.js";
+import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText, keyOf, dayMinutes } from "./recur.js";
+import { parseEvent, eventFromParse } from "./nlparse.js";
 import { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetween } from "./time.js";
 import { calendarItems, lanes, eventColor, SOURCES } from "./calitems.js";
 import { saveHQ } from "./overview.js";
@@ -193,6 +194,12 @@ R.pages.calendar = {
         <button type="button" class="btn primary" data-act="hq-new" data-kind="event" data-preset='${esc(preset)}'>${icon("plus")}<span>New event</span></button>`,
     })}
     ${fl?.some((f) => f.lastError && f.enabled) ? `<div class="banner soft"><span><b>A subscribed calendar couldn't be read.</b> ${esc(fl.find((f) => f.lastError).name)}: ${esc(fl.find((f) => f.lastError).lastError)} Its last good copy is still shown.</span><button type="button" class="btn" data-act="cf-open">Calendars</button></div>` : ""}
+    <form class="cal-nl" data-form="cal-nl" autocomplete="off">
+      <span class="cap-ico">${icon("plus")}</span>
+      <input name="t" maxlength="300" placeholder="Add in plain words: “Gym tomorrow at 2 PM”, “Call every Sunday at 11 AM”" aria-label="Add an event in plain words" data-nl-input enterkeyhint="done">
+      <button type="submit" class="btn">Add</button>
+      <div class="cal-nl-pre" data-nl-preview aria-live="polite" hidden></div>
+    </form>
     <div class="cal-bar">
       <div class="cal-nav">
         <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, -1)}" aria-label="Previous">‹</button>
@@ -212,7 +219,7 @@ R.pages.calendar = {
     ${v === "day" ? `<div class="cal-dayw">${body}${dayAside(ctx, d)}</div>` : body}
     ${imported ? `<p class="hint small cal-foot">${plural(imported, "event")} imported from .ics files: copies, edited at their source and imported again.</p>` : ""}`;
   },
-  mount: (view) => { mountGrid(view); if (calFeeds() == null) loadFeeds().then(() => { if (H.ctx().page === "calendar") H.render(); }); },
+  mount: (view) => { mountGrid(view); mountNl(view); if (calFeeds() == null) loadFeeds().then(() => { if (H.ctx().page === "calendar") H.render(); }); },
 };
 
 /** Events matching a search, a year either side of today, soonest first. */
@@ -422,6 +429,7 @@ R.acts["cal-src"] = (el) => {
 
 const SNAP = 15;
 let mountedScroll = null;
+let refocus = null; // the event moved from the keyboard, focused again after the redraw
 function mountGrid(view) {
   const sc = view.querySelector("[data-cal-scroll]");
   if (!sc) return;
@@ -441,6 +449,28 @@ function mountGrid(view) {
     const m = Math.max(0, Math.min(1410, from + Math.floor(((e.clientY - r.top) / HOUR) * 2) * 30));
     H.runAct("hq-new", { kind: "event", preset: JSON.stringify({ start: col.dataset.day, startTime: fromMin(m), endTime: fromMin(Math.min(1439, m + 60)) }) });
   });
+  // the keyboard way to drag: Alt+↑/↓ moves a focused event 15 minutes, Alt+←/→ a day, Alt+Shift+↑/↓ changes its length
+  sc.addEventListener("keydown", (e) => {
+    const ev = e.target.closest?.(".cw-ev[data-drag]");
+    if (!ev || !e.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    const rec = byId(H.state(), "event", ev.dataset.drag);
+    if (!rec) return;
+    const s0 = Number(ev.dataset.s), f0 = Number(ev.dataset.f);
+    const dd = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    const dm = e.key === "ArrowUp" ? -SNAP : e.key === "ArrowDown" ? SNAP : 0;
+    const resize = e.shiftKey && !!dm;
+    if (!resize && (s0 + dm < 0 || f0 + dm > 1440)) return;
+    const occ = ev.dataset.date;
+    const startTime = fromMin(resize ? s0 : s0 + dm), endTime = fromMin(resize ? Math.max(s0 + SNAP, Math.min(1439, f0 + dm)) : Math.min(1439, f0 + dm));
+    if (rec.recur) { H.openPanel({ kind: "evmove", id: rec.id, title: rec.title, from: occ, date: addDays(occ, dd), startTime, endTime }); H.render(); return; }
+    const span = rec.end && rec.end > rec.start ? daysBetween(rec.start, rec.end) : 0;
+    const start = addDays(rec.start, dd);
+    refocus = { id: rec.id, date: addDays(occ, dd) };
+    saveRecord("event", resize ? { ...rec, endTime } : { ...rec, start, end: span ? addDays(start, span) : rec.end, startTime, endTime });
+    H.toast(resize ? `Ends at ${timeText(endTime)}` : `Moved to ${shortDate(start)} at ${timeText(startTime)}`);
+  });
+  if (refocus) { sc.querySelector(`.cw-ev[data-drag="${CSS.escape(refocus.id)}"][data-date="${refocus.date}"]`)?.focus(); refocus = null; }
   if (!fine) return;
   sc.addEventListener("pointerdown", (e) => {
     const ev = e.target.closest(".cw-ev[data-drag]");
@@ -523,3 +553,33 @@ document.addEventListener("change", async (e) => {
   }
   H.toast(`${plural(added, "event")} imported${updated ? `, ${updated} updated` : ""}`);
 });
+
+/* ── adding in plain words (nlparse.js; no AI) ─────────────────────────── */
+
+function nlPreview(form) {
+  const input = form.querySelector("[data-nl-input]"), out = form.querySelector("[data-nl-preview]");
+  const text = input.value.trim();
+  if (!text) { out.hidden = true; return null; }
+  const p = parseEvent(text, H.ctx().today, { nowMin: dayMinutes() });
+  out.hidden = false;
+  const when = [relDays(p.date, H.ctx().today), shortDate(p.date), p.allDay ? "all day" : `${timeText(p.startTime)}–${timeText(p.endTime)}`, p.recur ? ruleText(p.recur) : ""].filter(Boolean).join(" · ");
+  out.innerHTML = `<span class="nl-read"><b>${esc(p.title)}</b><span>${esc(when)}</span></span>${p.ambiguous.length ? `<em class="cap-amb">${icon("alert")}${esc(p.ambiguous.join("; "))}. Add opens the form to check.</em>` : `<em class="nl-ok">${icon("check")}Ready to add</em>`}`;
+  return p;
+}
+function mountNl(view) {
+  const form = view.querySelector("form.cal-nl");
+  if (!form) return;
+  form.querySelector("[data-nl-input]").addEventListener("input", () => nlPreview(form));
+}
+R.forms["cal-nl"] = (f) => {
+  const text = f.elements.t.value.trim();
+  if (!text) return;
+  const p = parseEvent(text, H.ctx().today, { nowMin: dayMinutes() });
+  const rec = eventFromParse(p);
+  f.reset();
+  f.querySelector("[data-nl-preview]").hidden = true;
+  // anything unsure: show the reading in the event form first; nothing is saved until you do
+  if (p.ambiguous.length) { H.runAct("hq-new", { kind: "event", preset: JSON.stringify(rec) }); return; }
+  saveRecord("event", rec, { silent: true });
+  H.toast(`Added: ${rec.title}, ${relDays(rec.start, H.ctx().today)}${rec.startTime ? ` at ${timeText(rec.startTime)}` : ""}${rec.recur ? ` (${ruleText(rec.recur).toLowerCase()})` : ""}`);
+};

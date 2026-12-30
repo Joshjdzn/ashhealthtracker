@@ -95,3 +95,45 @@ test("derived progress explains itself", () => {
   assert.match(explainProgress(goals[2]), /Calculated from the numbers you log: 2500 USD on 2026-12-01, from 0 USD toward 10000 USD/);
   assert.match(explainProgress({ measure: "linked", link: "weight", status: "active" }, { linked: () => null }), /nothing recorded yet/);
 });
+
+// ── plain words → events, captures → where they belong ────────────────────
+import { parseEvent, classifyCapture, eventFromParse, readTime } from "../js/hq/nlparse.js";
+const WED = "2026-12-30"; // a Wednesday
+
+test("the four scheduling phrases read exactly, with nothing flagged", () => {
+  const r = (t) => { const p = parseEvent(t, WED); return [p.title, p.date, p.startTime, p.endTime, JSON.stringify(p.recur), p.ambiguous.length]; };
+  assert.deepEqual(r("Gym tomorrow at 2 PM"), ["Gym", "2026-12-31", "14:00", "15:00", "null", 0]);
+  assert.deepEqual(r("Dinner Friday at 7 PM"), ["Dinner", "2027-01-01", "19:00", "20:00", "null", 0]);
+  assert.deepEqual(r("Call every Sunday at 11 AM"), ["Call", "2027-01-03", "11:00", "12:00", JSON.stringify({ freq: "weekly", days: [0] }), 0]);
+  assert.deepEqual(r("Focus time Wednesday from 10 AM to noon"), ["Focus time", WED, "10:00", "12:00", "null", 0]);
+  assert.equal(eventFromParse(parseEvent("Focus time Wednesday from 10 AM to noon", WED)).category, "strategic", "focus time is deep work");
+});
+
+test("anything unsure is said, so the page shows its reading before saving", () => {
+  assert.match(parseEvent("Lunch with Sam at 1", WED).ambiguous.join(" "), /1 PM assumed: AM or PM\?.*no day given/);
+  assert.match(parseEvent("Party tonight", WED).ambiguous.join(" "), /7 PM assumed/);
+  assert.equal(parseEvent("Dentist Jan 12 at 9:30am", WED).date, "2027-01-12", "a date that's passed this year means next year");
+  assert.equal(parseEvent("Review Wednesday at 9am", WED, { nowMin: 15 * 60 }).date, "2027-01-06", "today's weekday with its time gone is next week");
+  assert.deepEqual([parseEvent("Run for 45 min tomorrow at 6am", WED).endTime, parseEvent("Late show Friday 10pm to 1am", WED).endTime], ["06:45", "01:00"]);
+  assert.deepEqual(eventFromParse(parseEvent("Late show Friday 10pm to 1am", WED)).end, "2027-01-02", "past midnight: it ends the next day");
+  assert.equal(parseEvent("Offsite on 3/14", WED).date, "2027-03-14");
+  assert.equal(parseEvent("Holiday party", WED).allDay, true);
+  assert.deepEqual([readTime("noon").min, readTime("12am").min, readTime("14:30").meridiem, readTime("25:00")], [720, 0, true, null]);
+});
+
+test("a capture is suggested a home, with the reason; a prefix always wins", () => {
+  const k = (t) => classifyCapture(t, WED).kind;
+  assert.equal(k("buy oat milk"), "shopping");
+  assert.deepEqual(classifyCapture("remind me to call mom tomorrow", WED).fields, { title: "Call mom", due: "2026-12-31" });
+  assert.equal(k("renew passport"), "admin");
+  assert.equal(k("trip to Lisbon in spring"), "trip");
+  assert.equal(k("Dinner with Alex Friday 7pm"), "event");
+  assert.equal(k("I want to run a half marathon"), "goal");
+  assert.equal(k("grateful for a quiet morning"), "journal");
+  assert.equal(k("what if we moved the gym days"), "idea");
+  assert.equal(k("call the plumber"), "task");
+  assert.equal(k("the blue notebook on the shelf"), "note", "no signal: a note");
+  assert.equal(k("e: something"), "event");
+  assert.equal(k("s: dinner friday 7pm"), "shopping", "the prefix beats the time in it");
+  assert.match(classifyCapture("buy oat milk", WED).why, /shopping/);
+});
