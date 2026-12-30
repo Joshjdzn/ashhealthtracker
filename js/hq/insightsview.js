@@ -21,8 +21,8 @@ import { freshness, detectRecurring } from "./wealthintel.js";
 import { cashFlow, monthStart, monthEnd, prevMonth } from "./wealth.js";
 import { dueForReview, decisionsToReview, mindfulTotals } from "./mind.js";
 import { choreSummary } from "./lifestyle.js";
-import { timeTotals, localKey } from "./time.js";
-import { addDays, daysBetween, addMonths } from "./recur.js";
+import { timeTotals } from "./time.js";
+import { addDays, daysBetween, addMonths, dayKey, dayMinutes } from "./recur.js";
 import { dayAt, dayScore } from "../metrics.js";
 
 /** The engine's inputs, from the page's state. Journals are never passed in. */
@@ -59,7 +59,7 @@ export function recommendations(ctx) {
   const od = overdue(list(st, "task"), k);
   if (od.length >= 3) add({ id: "overdue", cat: "time", weight: 3, title: `${plural(od.length, "task")} past their date`, why: `The oldest was due ${shortDate(od.sort((a, b) => a.due.localeCompare(b.due))[0].due)}. Re-date, drop or do them, so today's list stays honest.`, href: "#/tasks?l=today", sig: String(od.length) });
   const now = new Date();
-  const p = planDay({ events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hq.time, day: k, today: k, nowMin: now.getHours() * 60 + now.getMinutes() });
+  const p = planDay({ events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hq.time, day: k, today: k, nowMin: dayMinutes(now) });
   if (p.workday && p.estimated > p.available && p.available >= 0 && p.estimated) add({ id: "overload", cat: "time", weight: 4, title: "Today's estimates don't fit", why: `${dur(p.estimated)} of estimated tasks against ${dur(p.available)} still open in work hours. The planning assistant shows what could fit.`, href: "#/planning", sig: `${Math.round(p.estimated / 15)}|${Math.round(p.available / 15)}` });
   const fr = freshness(list(st, "account"), k);
   if (fr.stale.length) add({ id: "stale-balances", cat: "wealth", weight: 2, title: `${plural(fr.stale.length, "balance")} over 45 days old`, why: `${fr.stale.map((x) => x.a.name).slice(0, 3).join(", ")}: net worth uses them as of their date, so it may be out of date.`, href: "#/accounts", sig: fr.stale.map((x) => x.a.id).join(",") });
@@ -161,7 +161,7 @@ R.pages.month = {
     const hit = logged.reduce((n, s) => n + s.hit, 0), of = logged.reduce((n, s) => n + s.judged, 0);
     // Time
     const tt = timeTotals(list(st, "timeentry"), hq.time.categories, a, z);
-    const done = list(st, "task").filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= z).length;
+    const done = list(st, "task").filter((t) => t.status === "done" && t.completedAt && dayKey(t.completedAt) >= a && dayKey(t.completedAt) <= z).length;
     // Mind
     const mt = mindfulTotals(list(st, "mindful"), a, z);
     const jd = new Set(list(st, "journal").filter((j) => !j.draft && j.date >= a && j.date <= z).map((j) => j.date)).size;

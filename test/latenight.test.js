@@ -76,3 +76,55 @@ test("whole-day totals send no split; an hourly export with only its 12 AM hour 
   const early = parseIngest({ data: { metrics: [{ name: "step_count", units: "count", data: hourly.filter((s) => s.date < "2026-12-08 01") }] } }, { timeZone: "America/New_York" });
   assert.deepEqual(early.days["2026-12-08"].earlyHours.steps, [2500, 0, 0, 0, 0, 0]);
 });
+
+// ── whole-day totals only (Health Auto Export grouped by day) ──────────────
+// Apple's day ends at midnight; yours at 3 AM. A day-grouped sync can't say when steps
+// happened, except one that arrives before 3 AM: today's total so far is all after midnight.
+import { earlyFromTotals } from "../server/apple.mjs";
+
+test("a whole-day total sent before your day-start hour is all after midnight; after it, or for another day, nothing is split", () => {
+  assert.deepEqual(earlyFromTotals({ steps: 2500 }, null, { hour: 0, dayStart: 3 }).steps, [2500, 0, 0, 0, 0, 0]);
+  assert.deepEqual(earlyFromTotals({ steps: 6000 }, { steps: [2500, 0, 0, 0, 0, 0] }, { hour: 2, dayStart: 3 }).steps, [2500, 0, 3500, 0, 0, 0], "only what's new since the last one, at the hour it came");
+  assert.equal(earlyFromTotals({ steps: 9000 }, null, { hour: 3, dayStart: 3 }), null, "3 AM is already your new day");
+  assert.equal(earlyFromTotals({ steps: 900 }, null, { hour: 0, dayStart: 0 }), null, "a day that ends at midnight has nothing to move");
+  assert.equal(earlyFromTotals({ steps: 900, earlyHours: { steps: [900, 0, 0, 0, 0, 0] } }, null, { hour: 0, dayStart: 3 }), null, "an hourly export already split it");
+  assert.deepEqual(earlyFromTotals({ steps: 100 }, { steps: [400, 0, 0, 0, 0, 0] }, { hour: 1, dayStart: 3 }).steps, [400, 0, 0, 0, 0, 0], "a smaller total never makes a negative hour");
+  assert.equal(earlyFromTotals({ weight: 170 }, null, { hour: 1, dayStart: 3 }), null, "only steps, active calories and exercise minutes are split");
+});
+
+test("day-grouped syncs through the night: Monday keeps the steps walked before 3 AM, Tuesday the rest, and nothing is counted twice", async () => {
+  const d2 = await mkdtemp(join(tmpdir(), "ashd-"));
+  const st = await openStore({ databaseUrl: process.env.TEST_DATABASE_URL, file: join(d2, "db.json") });
+  await st.replaceDays({});
+  for (const k of ["auth", "tokens", "prefs", "lastSync", "fieldsSeen", "goals", "notifySettings"]) await st.setMeta(k, null);
+  let t = 0;
+  const srv = await createApp({ store: st, root: join(dirname(fileURLToPath(import.meta.url)), ".."), password: "hunter2", secret: "s".repeat(32), ingestToken: "tok123", requireAuth: true,
+    now: () => t, backupSchedule: false, notifySchedule: false, feedSchedule: false, connSchedule: false });
+  await new Promise((r) => srv.listen(0, r));
+  const b = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    // New York in December is UTC−5; with no time zone saved, the server reads New York
+    const send = async (utc, mon, tue) => {
+      t = Date.parse(utc);
+      const data = [{ date: "2026-12-07 00:00:00 -0500", qty: mon }, ...(tue == null ? [] : [{ date: "2026-12-08 00:00:00 -0500", qty: tue }])];
+      const res = await fetch(`${b}/api/ingest`, { method: "POST", headers: { authorization: "Bearer tok123", "content-type": "application/json" }, body: JSON.stringify({ data: { metrics: [{ name: "step_count", units: "count", data }] } }) });
+      assert.equal(res.status, 200);
+      const moved = applyDayBoundary((await st.dump()).days, (await st.getMeta("prefs"))?.dayStart ?? 3);
+      return [resolveDay(moved["2026-12-07"], "2026-12-07")?.steps, resolveDay(moved["2026-12-08"], "2026-12-08")?.steps ?? null];
+    };
+    assert.deepEqual(await send("2026-12-08T04:30:00Z", 5000), [5000, null], "11:30 PM Monday");
+    assert.deepEqual(await send("2026-12-08T05:40:00Z", 5000, 2500), [7500, 0], "12:40 AM: Tuesday's 2,500 so far are Monday night's");
+    assert.deepEqual(await send("2026-12-08T07:50:00Z", 5000, 6000), [11000, 0], "2:50 AM: 6,000 since midnight, all Monday's");
+    assert.deepEqual(await send("2026-12-09T01:00:00Z", 5000, 15000), [11000, 9000], "8 PM Tuesday: Apple says 15,000, of which 6,000 were before 3 AM");
+    assert.deepEqual(await send("2026-12-14T15:00:00Z", 5000, 15000), [11000, 9000], "re-sent the next week: the split stays, nothing counted twice");
+    // 20,000 steps in all, each on one day. With your day ending at midnight instead, nothing moves:
+    await st.replaceDays({});
+    const c = await (await fetch(`${b}/login`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "password=hunter2", redirect: "manual" })).headers.get("set-cookie");
+    await fetch(`${b}/api/prefs`, { method: "PUT", headers: { cookie: c.split(";")[0], "content-type": "application/json" }, body: JSON.stringify({ dayStart: 0 }) });
+    assert.deepEqual(await send("2026-12-08T05:40:00Z", 5000, 2500), [5000, 2500], "midnight: Tuesday's steps stay Tuesday's");
+  } finally {
+    srv.close();
+    await st.close();
+    await rm(d2, { recursive: true, force: true });
+  }
+});

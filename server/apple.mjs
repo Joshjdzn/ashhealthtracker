@@ -17,7 +17,7 @@
    ignored — along with the fields each workout carried, so Settings can
    show exactly what your phone is sending.
    ────────────────────────────────────────────────────────────────────────── */
-import { cleanApple, num } from "../js/sources.js";
+import { cleanApple, num, EARLY_SUMS } from "../js/sources.js";
 
 const KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -245,6 +245,37 @@ function dedupe(list) {
   const seen = new Map();
   for (const w of list) seen.set(`${w.start}|${w.type}`, w);
   return [...seen.values()].sort((a, b) => (a.start < b.start ? -1 : 1));
+}
+
+/* ── whole-day totals and your day-start hour ──────────────────────────── */
+
+/**
+ * Apple's day ends at midnight; yours ends at your day-start hour (3 AM by default). An
+ * hourly export says how much of each day came after midnight. A whole-day total can't —
+ * except when it arrives before your day-start hour: then everything in today's total so
+ * far happened after midnight and before the boundary. That amount is recorded as
+ * after-midnight hours (up to the hour it arrived), so applyDayBoundary moves it to the
+ * day before and takes it off this one: counted once, on the day you were living.
+ *
+ * `day`: today's apple fields as this sync sent them; `stored`: the earlyHours already
+ * kept for today; `hour`: the local hour now; `dayStart`: your day-start hour.
+ * Returns earlyHours fields to keep, or null. A field this sync already split by hour is
+ * left alone. Steps between the last sync before the boundary and the boundary itself stay
+ * on the new day: late by a few minutes at worst, never counted twice.
+ */
+export function earlyFromTotals(day, stored, { hour, dayStart }) {
+  if (!(dayStart > 0) || !(hour >= 0) || hour >= dayStart || hour > 5) return null;
+  const out = {};
+  for (const f of EARLY_SUMS) {
+    const total = day?.[f];
+    if (typeof total !== "number" || day.earlyHours?.[f]) continue;
+    const hours = Array.from({ length: 6 }, (_, i) => Number(stored?.[f]?.[i]) || 0);
+    const before = hours.slice(0, hour).reduce((s, v) => s + v, 0);
+    hours[hour] = Math.max(0, Math.round((total - before) * 10) / 10);
+    for (let i = hour + 1; i < 6; i++) hours[i] = 0; // a total so far can't have anything later in it
+    out[f] = hours;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 /* ── entry point ───────────────────────────────────────────────────────── */

@@ -22,6 +22,7 @@ import { DEFAULT_SUPPLEMENTS, suppStatus } from "./supplements.js";
 import { PROFILE_DEFAULTS } from "./profile.js";
 import { weekStartOf } from "./week.js";
 import { stepTarget } from "./steps.js";
+import { setTrackingDayStart } from "./hq/recur.js"; // Ash HQ's own dates follow the same day start
 
 /** One colour per metric. Protein/Carbs/Fat are validated as a set (they
     share the composition bar); the rest only ever sit beside a label. */
@@ -97,7 +98,7 @@ export function parseKey(key) {
 export const DAY_START_HOURS = [0, 1, 2, 3, 4, 5];
 export const DEFAULT_DAY_START = 3;
 let dayStartHour = DEFAULT_DAY_START;
-export function setDayStart(h) { if (DAY_START_HOURS.includes(Number(h))) dayStartHour = Number(h); }
+export function setDayStart(h) { if (DAY_START_HOURS.includes(Number(h))) { dayStartHour = Number(h); setTrackingDayStart(dayStartHour); } }
 export const getDayStart = () => dayStartHour;
 /** Today's date key on this device: the calendar date, until the day-start hour, still counts as the day before. */
 export const todayKey = (now = new Date()) => keyOf(new Date(now.getTime() - dayStartHour * 3600_000));

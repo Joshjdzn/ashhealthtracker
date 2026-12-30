@@ -110,6 +110,17 @@ export function localNow(timeZone, at = Date.now(), dayStart = 0) {
   return { key, minutes: Number(p.hour) * 60 + Number(p.minute), weekday: new Date(`${key}T12:00:00Z`).getUTCDay() };
 }
 
+/**
+ * Your day right now, as the site shows it: in your time zone (saved from your browser;
+ * New York until it is) and with your day-start hour (3 AM by default). The server's own
+ * clock runs on UTC, whose date turns over in the evening in the Americas.
+ */
+export async function ownerDay(store, at = Date.now()) {
+  const timeZone = (await store.getMeta("notifySettings"))?.timeZone || "America/New_York";
+  const dayStart = (await store.getMeta("prefs"))?.dayStart ?? 3;
+  return localNow(timeZone, at, dayStart);
+}
+
 export function inQuiet(s, minutes) {
   if (!s.quiet?.on) return false;
   const a = hm(s.quiet.from), b = hm(s.quiet.to);

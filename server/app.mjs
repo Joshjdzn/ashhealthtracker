@@ -70,7 +70,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
 import { randomUUID, randomBytes } from "node:crypto";
 import { COOKIE, TTL_SECONDS, sessions, sameSecret, hashPassword, checkHash, newToken, readCookies, limiter } from "./auth.mjs";
-import { parseIngest } from "./apple.mjs";
+import { parseIngest, earlyFromTotals } from "./apple.mjs";
 import { DEFAULT_GOALS, GOAL_IDS } from "../js/metrics.js";
 import { cleanManual, cleanStored, migrateDay, reviewItems, applyReview } from "../js/sources.js";
 import { CLEAN, matchFoods } from "../js/library.js";
@@ -92,7 +92,7 @@ import { createLiftReader } from "./liftread.mjs";
 import { setWeekStart } from "../js/week.js";
 import { createBackups, toExport, summarize, isEmpty as isEmptyLog } from "./backup.mjs";
 import { sheetTables } from "./sheet.mjs";
-import { createNotifier, CATEGORIES } from "./notify.mjs";
+import { createNotifier, CATEGORIES, localNow, ownerDay } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
 import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
 import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
@@ -431,10 +431,16 @@ export async function createApp({
       if (keys.length) {
         // One sync at a time: each keeps the after-midnight split it didn't send (a day-grouped
         // export, or a metric it doesn't carry) from what's stored, field by field.
+        // A whole-day total sent before your day-start hour is all after midnight: it's recorded as
+        // such for today's calendar date, so those steps count toward the day before, once.
+        const here = localNow(timeZone, now ? now() : Date.now());
+        const dayStart = cfg.prefs?.dayStart ?? 3;
         await withLock("apple-ingest", async () => {
           for (const k of keys) {
             const stored = (await store.getDay(k))?.apple?.earlyHours;
+            const snap = k === here.key ? earlyFromTotals(days[k], stored, { hour: Math.floor(here.minutes / 60), dayStart }) : null;
             if (stored && typeof stored === "object") days[k].earlyHours = { ...stored, ...(days[k].earlyHours || {}) };
+            if (snap) days[k].earlyHours = { ...(days[k].earlyHours || {}), ...snap };
           }
           await store.mergeApple(days);
         });
@@ -728,7 +734,7 @@ export async function createApp({
     }
     if (path === "/api/lifts/read" && method === "POST") {
       const body = await readJson(req);
-      const today = typeof body?.today === "string" && KEY_RE.test(body.today) ? body.today : new Date().toISOString().slice(0, 10);
+      const today = typeof body?.today === "string" && KEY_RE.test(body.today) ? body.today : (await ownerDay(store, now ? now() : Date.now())).key;
       const known = (Array.isArray(body?.known) ? body.known : []).filter((n) => typeof n === "string").slice(0, 80);
       try {
         return json(res, 200, { ok: true, ...(await liftReader.read(body?.photos, { today, known, unit: body?.unit === "kg" ? "kg" : "lb" })) });

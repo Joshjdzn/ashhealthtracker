@@ -20,6 +20,8 @@
 import { randomBytes } from "node:crypto";
 import { cleanRule, viewOf, ruleMatches, fill, ACTIONS, TRIGGERS } from "../js/hq/rules.js";
 import { cleanRecord } from "../js/hq/records.js";
+import { addDays } from "../js/hq/recur.js";
+import { ownerDay } from "./notify.mjs";
 
 export const MAX_PER_HOUR = 60;
 const GMAIL = { "mail.read": { remove: ["UNREAD"] }, "mail.star": { add: ["STARRED"] }, "mail.archive": { remove: ["INBOX"] } };
@@ -74,7 +76,7 @@ export function createRules({ store, putItem, mail, gmail, conns, notifier, now 
           if (cur.category) { step.note = "Kept its existing category"; continue; }
           await putItem("event", cur.id, cleanRecord("event", { ...cur, category: a.value }));
         } else if (a.type === "task.create") {
-          const due = new Date(now() + (a.days || 0) * 86400000).toISOString().slice(0, 10);
+          const due = addDays((await ownerDay(store, now())).key, a.days || 0); // counted from your day, not the UTC date
           const t = cleanRecord("task", { id: nid("t"), title: fill(a.value, view) || "From a rule", status: "open", due, notes: `Made by your rule “${r.name}” from ${TRIGGERS[kind].item} “${view._label}”.`, fromMail: kind === "mail" ? item.id : undefined, private: item.private || undefined });
           await putItem("task", t.id, t);
           step.note = `Task “${t.title}”`;

@@ -20,7 +20,7 @@ import { planDay } from "./planner.js";
 import { visibleRecs } from "./insights.js";
 import { recommendations } from "./insightsview.js";
 import { sourcesFor } from "./bridge.js";
-import { addDays, parseKey, weekdayOf, toMin, fromMin, daysBetween } from "./recur.js";
+import { addDays, parseKey, weekdayOf, toMin, fromMin, daysBetween, dayMinutes } from "./recur.js";
 import { dayAt, dayScore, goalProgress as weightGoal, fmt1 } from "../metrics.js";
 import { readingDay } from "../reading.js";
 import { hydrationDay } from "../hydration.js";
@@ -154,7 +154,7 @@ function briefing(ctx) {
   const name = hqOf(ctx.state).profile.name;
   const d = parseKey(ctx.today);
   const ag = agendaFor(ctx, ctx.today);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = dayMinutes(now); // after midnight, today's agenda is already behind you
   const next = ag.timed.find((x) => x.f > nowMin && x.kind !== "block");
   const att = attentionItems(ctx);
   const b = taskBuckets(list(ctx.state, "task"), ctx.today);
@@ -185,7 +185,7 @@ function briefMore(ctx, ag, att, b) {
   const plan = byId(st, "plan", `d-${k}`);
   const pr = (plan?.priorities || []).filter((p) => !p.done);
   const now = new Date();
-  const p = planDay({ events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hqOf(st).time, day: k, today: k, nowMin: now.getHours() * 60 + now.getMinutes() });
+  const p = planDay({ events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hqOf(st).time, day: k, today: k, nowMin: dayMinutes(now) });
   const habitsDue = list(st, "habit").filter((h) => !h.paused && !h.archived && habitScheduled(h, k)).length;
   const top = visibleRecs(recommendations(ctx), hqOf(st).recs, k)[0];
   const lines = [
@@ -202,7 +202,7 @@ function briefMore(ctx, ag, att, b) {
 function agendaWidget(ctx) {
   const ag = agendaFor(ctx, ctx.today);
   const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = dayMinutes(now); // after midnight, today's agenda is already behind you
   const rows = ag.timed.filter((x) => x.kind !== "block" || x.f > nowMin).map((x) => {
     const past = x.f <= nowMin, live = x.s <= nowMin && x.f > nowMin;
     const open = x.kind === "event" ? ` data-act="hq-edit" data-kind="event" data-id="${esc(x.rec.id)}"` : x.kind === "task" ? ` data-act="hq-edit" data-kind="task" data-id="${esc(x.rec.id)}"` : "";

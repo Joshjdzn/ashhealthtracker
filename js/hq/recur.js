@@ -30,8 +30,21 @@ export function addMonths(k, n, day) {
   return keyOf(new Date(ty, tm, Math.min(day ?? d.getDate(), monthDays(ty, tm)), 12));
 }
 export const isKey = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
-/** Local "now" as a key, minutes into the day, and "HH:MM". */
-export const nowKey = (d = new Date()) => keyOf(d);
+/*
+   Your day doesn't end at midnight: until your day-start hour (3 AM by default,
+   Settings → Dashboard → Your day ends at) it's still the day before, exactly as
+   on the Health pages. metrics.setDayStart keeps this in step. Calendar dates
+   (where an event or a time block sits on the calendar) stay real dates; this is
+   for what you track: today's list, totals, journal and meditation dates.
+*/
+let dayStartHour = 3;
+export const setTrackingDayStart = (h) => { if ([0, 1, 2, 3, 4, 5].includes(Number(h))) dayStartHour = Number(h); };
+/** The day an instant counts toward (a Date, an ISO string or ms): 1 AM is still the day before. */
+export const dayKey = (t = new Date()) => keyOf(new Date(new Date(t).getTime() - dayStartHour * 3600_000));
+/** Minutes into that day, counted from its midnight: 1 AM after it is 1,500 (25:00). */
+export const dayMinutes = (d = new Date()) => d.getHours() * 60 + d.getMinutes() + (d.getHours() < dayStartHour ? 1440 : 0);
+/** Today as you live it (see dayKey). */
+export const nowKey = (d = new Date()) => dayKey(d);
 export const toMin = (hhmm) => (hhmm ? Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5)) : null);
 export const fromMin = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m % 60)).padStart(2, "0")}`;
 

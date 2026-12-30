@@ -15,8 +15,8 @@
    (an effect size of at least MIN_EFFECT); weaker ones are counted as
    "checked, nothing clear" and not shown. Journals are never read here.
    ────────────────────────────────────────────────────────────────────────── */
-import { addDays, daysBetween, weekdayOf } from "./recur.js";
-import { localKey, entryMinutes, eventsOn, isAction } from "./time.js";
+import { addDays, daysBetween, weekdayOf, dayKey } from "./recur.js";
+import { entryMinutes, eventsOn, isAction } from "./time.js";
 import { flowOf } from "./wealth.js";
 
 export const MIN_DAYS = 5;
@@ -63,7 +63,7 @@ export function buildInsights(data, span = 90) {
   let checked = 0;
   const cats = Object.fromEntries((data.cats || []).map((c) => [c.id, c]));
   const entries = (data.entries || []).filter((e) => !e.archived && !e.isBreak);
-  const byDay = (pred) => { const m = {}; for (const e of entries) { if (!pred(e)) continue; const k = localKey(e.start); m[k] = (m[k] || 0) + entryMinutes(e); } return m; };
+  const byDay = (pred) => { const m = {}; for (const e of entries) { if (!pred(e)) continue; const k = dayKey(e.start); m[k] = (m[k] || 0) + entryMinutes(e); } return m; };
   const focus = byDay((e) => e.focus);
   const work = byDay((e) => cats[e.category]?.group === "work");
   const personal = byDay((e) => ["personal", "health", "growth"].includes(cats[e.category]?.group));

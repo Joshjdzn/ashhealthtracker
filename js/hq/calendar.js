@@ -20,7 +20,7 @@
 import { esc, icon, header, empty, timeText, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf } from "./records.js";
-import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText } from "./recur.js";
+import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText, keyOf } from "./recur.js";
 import { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetween } from "./time.js";
 import { calendarItems, lanes, eventColor, SOURCES } from "./calitems.js";
 import { saveHQ } from "./overview.js";
@@ -84,7 +84,7 @@ function gridView(ctx, days, items) {
   const inRange = (i) => i.s != null && i.f > from && i.s < to;
   const timed = items.filter(inRange);
   const allDay = items.filter((i) => !inRange(i) && !i.block);
-  const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+  const nowD = new Date(), nowMin = nowD.getHours() * 60 + nowD.getMinutes(), calNow = keyOf(nowD); // the now line follows the clock, on the real date
   const clashes = new Map();
   for (const k of days) for (const c of conflictsOn(list(ctx.state, "event"), k)) for (const [x, y] of [[c.a, c.b], [c.b, c.a]]) clashes.set(`${x.ev.id}@${k}`, y.ev.title);
   const dayClash = (k) => [...clashes.keys()].filter((x) => x.endsWith(`@${k}`)).length;
@@ -104,7 +104,7 @@ function gridView(ctx, days, items) {
         <b>${esc(it.title)}</b><span>${timeText(fromMin(it.s))}–${timeText(fromMin(Math.min(it.f, 1439)))}${it.sub && h >= 52 ? ` · ${esc(it.sub)}` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}${clash ? `<span class="sr-only">Overlaps another event.</span>` : ""}${it.drag ? `<i class="cw-rs" aria-hidden="true"></i>` : ""}
       </${tag.split(" ")[0]}>`;
     }).join("");
-    const now = k === today && nowMin >= from && nowMin < to ? `<i class="cw-now" style="top:${((nowMin - from) / 60) * HOUR}px" aria-hidden="true"></i>` : "";
+    const now = k === calNow && nowMin >= from && nowMin < to ? `<i class="cw-now" style="top:${((nowMin - from) / 60) * HOUR}px" aria-hidden="true"></i>` : "";
     return `<div class="cw-col${k === today ? " today" : ""}" data-day="${k}">${evs}${now}</div>`;
   }).join("");
   return `<div class="cal-wk" style="--days:${days.length};--hour:${HOUR}px;--hours:${(to - from) / 60}" data-from="${from}">

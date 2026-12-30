@@ -11,7 +11,7 @@ import { esc, icon, timeText, shortDate, dur, plural, WD_LONG, MO_LONG, WD, MO }
 import { R, H, list, byId, stamps } from "./registry.js";
 import { LAYOUTS } from "./forms.js";
 import { hqOf } from "./records.js";
-import { addDays, parseKey, fromMin, toMin, weekdayOf } from "./recur.js";
+import { addDays, parseKey, fromMin, toMin, weekdayOf, dayMinutes } from "./recur.js";
 import { eventsBetween, eventsOn, detachOccurrence } from "./time.js";
 import { gcalRef } from "./gcalmap.js";
 import { parseAddressList } from "./mail.js";
@@ -407,7 +407,7 @@ R.panels.findtime = (ctx, p) => {
   const plans = Object.fromEntries(list(st, "plan").filter((x) => x.scope === "day").map((x) => [String(x.date).slice(0, 10), x]));
   const ws = toMin(hq.time.workStart), we = toMin(hq.time.workEnd);
   const days = Array.from({ length: p.span }, (_, i) => addDays(p.from, i));
-  const nowD = new Date(), nowMin = nowD.getHours() * 60 + nowD.getMinutes();
+  const nowMin = dayMinutes(); // with today = the day you're living, so after midnight its slots are past
   const win = (k) => (!p.weekends && !hq.time.workDays.includes(weekdayOf(k)) ? null : { s: ws, f: we });
   const avail = (k) => dayAvailability(events, k, { s: ws, f: we }, { hqTime: hq.time, plan: plans[k], away: away.has(k), buffer: p.buffer });
   const slots = findSlots({ days, duration: p.len, win, avail, people: p.people || [], allowFocus: p.focus, today: ctx.today, nowMin, perDay: 3, limit: 15 });

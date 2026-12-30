@@ -6,7 +6,7 @@
    Scheduled time and recorded time are never mixed up: an event or a time
    block says what was planned; only time entries say what happened.
    ────────────────────────────────────────────────────────────────────────── */
-import { occurrences, addDays, daysBetween, weekdayOf, toMin, fromMin, isKey, nextAfter } from "./recur.js";
+import { occurrences, addDays, daysBetween, weekdayOf, toMin, fromMin, isKey, nextAfter, dayKey } from "./recur.js";
 
 /* ── events ────────────────────────────────────────────────────────────── */
 
@@ -141,7 +141,7 @@ export function entryMinutes(e, now = Date.now()) {
   const s = Date.parse(e.start), f = e.end ? Date.parse(e.end) : now;
   return Number.isFinite(s) && Number.isFinite(f) && f > s ? (f - s) / 60000 : 0;
 }
-/** The local date key an instant falls on. */
+/** The calendar date an instant falls on (where it sits on the calendar). Totals use dayKey: the day you lived, which runs to your day-start hour. */
 export const localKey = (isoStr) => { const d = new Date(isoStr); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 export const running = (entries) => (entries || []).find((e) => !e.end && !e.archived) || null;
 
@@ -155,7 +155,7 @@ export function timeTotals(entries, cats, a, b, now = Date.now()) {
   const out = { total: 0, byCat: {}, byGroup: {}, byDay: {}, focus: 0, breaks: 0, unclassified: 0, n: 0 };
   for (const e of entries || []) {
     if (e.archived) continue;
-    const k = localKey(e.start);
+    const k = dayKey(e.start);
     if (k < a || k > b) continue;
     const m = entryMinutes(e, now);
     if (e.isBreak) { out.breaks += m; continue; }
@@ -194,7 +194,7 @@ export function unrecordedEvents(events, entries, k, nowMin = null, today = k) {
 export function estimateVsRecorded(tasks, entries, a, b) {
   const byTask = {};
   for (const e of entries || []) if (!e.archived && e.taskId) byTask[e.taskId] = (byTask[e.taskId] || 0) + entryMinutes(e);
-  return (tasks || []).filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= b && t.estimateMin && byTask[t.id])
+  return (tasks || []).filter((t) => t.status === "done" && t.completedAt && dayKey(t.completedAt) >= a && dayKey(t.completedAt) <= b && t.estimateMin && byTask[t.id])
     .map((t) => ({ task: t, estimate: t.estimateMin, recorded: Math.round(byTask[t.id]) }));
 }
 
@@ -278,7 +278,7 @@ export function hoursByClass(entries, cats, today, weeks = 8) {
     const w = { a, byClass: {}, total: 0, unclassed: 0 };
     for (const e of entries || []) {
       if (e.archived || e.isBreak) continue;
-      const k = localKey(e.start);
+      const k = dayKey(e.start);
       if (k < a || k > b) continue;
       const m = entryMinutes(e);
       w.total += m;
@@ -304,7 +304,7 @@ export function weeklyHours(entries, today, weeks = 12, now = Date.now()) {
     let total = 0, focus = 0, n = 0;
     for (const e of entries || []) {
       if (e.archived || e.isBreak) continue;
-      const k = localKey(e.start);
+      const k = dayKey(e.start);
       if (k < a || k > b) continue;
       const m = entryMinutes(e, now);
       n += 1; total += m;

@@ -1200,7 +1200,7 @@ function appleHealthCheck(ctx) {
     <details class="howto"${stale.length ? " open" : ""}><summary>Health Auto Export settings that keep days complete</summary>
       <ol>
         <li><b>Send more than today.</b> In the automation (REST API) for this site, set the date range to cover <b>yesterday and today</b> — e.g. the last 2 or 7 days. Each sync then re-sends the day before with its final totals, and this site replaces the old numbers (nothing is counted twice).</li>
-        <li><b>Group by hour</b> (not by day), so steps and calories from after midnight can be moved to the day you were living (your day ends at ${(ctx.state.prefs?.dayStart ?? 3) === 0 ? "midnight" : `${ctx.state.prefs?.dayStart ?? 3} AM`}).</li>
+        <li><b>Group by hour</b> (not by day), so steps and calories from after midnight can be moved to the day you were living (your day ends at ${(ctx.state.prefs?.dayStart ?? 3) === 0 ? "midnight" : `${ctx.state.prefs?.dayStart ?? 3} AM`}). Grouped by day, only what had synced before then can be moved.</li>
         <li><b>Sync often</b> — every hour or so — and let the app refresh in the background.</li>
         <li>To fill in a day that's already short, run the automation manually for that date range, or type the day's steps, active calories and exercise in <b>Edit log</b> — what you type wins over Apple's.</li>
       </ol>

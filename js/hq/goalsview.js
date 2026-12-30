@@ -13,8 +13,8 @@ import { R, H, list, byId, saveRecord, patchRecord } from "./registry.js";
 import { hqOf } from "./records.js";
 import { habitStatus, habitMet, habitScheduled, habitValue, goalProgress, timeElapsed, quietGoals } from "./goals.js";
 import { sourcesFor } from "./bridge.js";
-import { addDays, parseKey, daysBetween, isKey, weekdayOf } from "./recur.js";
-import { taskBuckets, timeTotals, localKey, eventsBetween } from "./time.js";
+import { addDays, parseKey, daysBetween, isKey, weekdayOf, dayKey } from "./recur.js";
+import { taskBuckets, timeTotals, eventsBetween } from "./time.js";
 import { mindfulTotals, journalDays } from "./mind.js";
 import { cashFlow, billsSoon } from "./wealth.js";
 import { renewalsSoon } from "./lifestyle.js";
@@ -126,7 +126,7 @@ R.hooks.goal = (rec, prev) => {
   if (prev.measure && rec.measure && prev.measure !== rec.measure) notes.push(`Now measured by ${rec.measure} (was ${prev.measure})`);
   if (prev.status && rec.status && prev.status !== rec.status) notes.push(`Status: ${prev.status} → ${rec.status}`);
   if (!notes.length) return rec;
-  const date = new Date().toISOString().slice(0, 10);
+  const date = dayKey(); // your day, not the UTC date (which turns over in the evening in the Americas)
   return { ...rec, revisions: [...(rec.revisions || []), ...notes.map((note) => ({ date, note }))] };
 };
 
@@ -202,7 +202,7 @@ R.pages.review = {
     const reading = days.reduce((n, d) => n + (readingDay(ctx.days[d], ctx.g, d).min || 0), 0);
     const mind = mindfulTotals(list(st, "mindful"), a, end);
     const jDays = new Set(list(st, "journal").filter((j) => !j.draft && j.date >= a && j.date <= end).map((j) => j.date)).size;
-    const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= z).length;
+    const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && dayKey(t.completedAt) >= a && dayKey(t.completedAt) <= z).length;
     const tt = timeTotals(list(st, "timeentry"), hq.time.categories, a, end);
     const chores = list(st, "chore").reduce((n, ch) => n + (ch.done || []).filter((d) => d >= a && d <= end).length, 0);
     const mo = { accounts: list(st, "account"), base: hqOf(st).wealth.currency, fx: hqOf(st).wealth.fx };

@@ -10,9 +10,9 @@ import { sleepMinutes, goalProgress as weightProgress } from "../metrics.js";
 import { groomWalk } from "../groomview.js";
 import { list } from "./registry.js";
 import { hqOf } from "./records.js";
-import { timeTotals, localKey } from "./time.js";
+import { timeTotals } from "./time.js";
 import { goalProgress as savingsProgress, netWorth, LIABILITY } from "./wealth.js";
-import { addDays, weekdayOf } from "./recur.js";
+import { addDays, weekdayOf, dayKey } from "./recur.js";
 
 export function sourcesFor(ctx) {
   if (ctx._src) return ctx._src;
@@ -24,7 +24,7 @@ export function sourcesFor(ctx) {
   const groom = () => (walk ||= groomWalk(ctx));
   const entries = list(st, "timeentry");
   const focusByDay = {};
-  for (const e of entries) if (e.focus && e.end) { const k = localKey(e.start); focusByDay[k] = (focusByDay[k] || 0) + (Date.parse(e.end) - Date.parse(e.start)) / 60000; }
+  for (const e of entries) if (e.focus && e.end) { const k = dayKey(e.start); focusByDay[k] = (focusByDay[k] || 0) + (Date.parse(e.end) - Date.parse(e.start)) / 60000; }
   const src = {
     days, library: lib,
     readingMinutes: (k) => { const r = readingDay(days[k], ctx.g, k); return r.min || null; },

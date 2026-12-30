@@ -10,7 +10,7 @@ import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js
 import { hqOf, TIME_CLASSES } from "./records.js";
 import { repeatedTasks } from "./setup.js";
 import { taskBuckets, timeTotals, entryMinutes, localKey, running, blocksOn, plannedMinutes, freeWindows, leverageMath, leverageTotals, eventsBetween, eventsOn, entryOverlaps, unrecordedEvents, weeklyHours, estimateVsRecorded, hoursByClass } from "./time.js";
-import { addDays, parseKey, weekdayOf, toMin, fromMin, isKey, daysBetween } from "./recur.js";
+import { addDays, parseKey, weekdayOf, toMin, fromMin, isKey, daysBetween, dayKey, dayMinutes } from "./recur.js";
 import { agendaFor, saveHQ } from "./overview.js";
 import { planDay, deadlineRisk, workLifeBalance } from "./planner.js";
 import { eventColor } from "./calitems.js";
@@ -44,7 +44,7 @@ function timerCard(ctx, { compact = false } = {}) {
   const recent = [...new Set(entries.map((e) => e.category).filter(Boolean))];
   const order = [...recent, ...cats.map((c) => c.id)].filter((id, i, a) => a.indexOf(id) === i && catOf(hq, id)).slice(0, compact ? 6 : 12);
   // context: an event happening now, today's tasks, and what you were doing lately (category + project)
-  const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  const now = new Date(), nowMin = dayMinutes(now);
   const live = eventsOn(list(ctx.state, "event"), ctx.today).filter((o) => !o.allDay && o.date === ctx.today && o.start <= nowMin + 5 && o.finish > nowMin)[0];
   const todays = taskBuckets(list(ctx.state, "task"), ctx.today);
   const doing = [...todays.overdue, ...todays.today.filter((t) => !todays.overdue.includes(t))].slice(0, 4);
@@ -178,7 +178,7 @@ R.pages.time = {
   render: (ctx) => {
     const hq = hqOf(ctx.state), k = ctx.today;
     const ag = agendaFor(ctx, k);
-    const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+    const nowMin = dayMinutes();
     const next = ag.timed.find((x) => x.kind !== "block" && x.f > nowMin);
     const wd = weekdayOf(k);
     const workday = hq.time.workDays.includes(wd) && !ag.plan?.off;
@@ -230,11 +230,11 @@ R.pages.tracking = {
     const hq = hqOf(ctx.state);
     const d = isKey(ctx.params?.d) && ctx.params.d <= ctx.today ? ctx.params.d : ctx.today;
     const entries = list(ctx.state, "timeentry");
-    const dayEntries = entries.filter((e) => localKey(e.start) === d).sort((a, b) => a.start.localeCompare(b.start));
+    const dayEntries = entries.filter((e) => dayKey(e.start) === d).sort((a, b) => a.start.localeCompare(b.start));
     const day = timeTotals(entries, hq.time.categories, d, d);
     const overlaps = entryOverlaps(dayEntries);
     const nowD = new Date();
-    const toConfirm = unrecordedEvents(list(ctx.state, "event"), entries, d, d === ctx.today ? nowD.getHours() * 60 + nowD.getMinutes() : null, ctx.today).slice(0, 5);
+    const toConfirm = unrecordedEvents(list(ctx.state, "event"), entries, d, d === ctx.today ? dayMinutes(nowD) : null, ctx.today).slice(0, 5);
     const unclassified = dayEntries.filter((e) => !e.isBreak && (!e.category || !catOf(hq, e.category)));
     const evr = estimateVsRecorded(list(ctx.state, "task"), entries, weekStart(d), addDays(weekStart(d), 6));
     const a = weekStart(d), z = addDays(a, 6);
@@ -378,7 +378,7 @@ R.pages.planning = {
     const wd = weekdayOf(d);
     const workday = hq.time.workDays.includes(wd) && !dp.off;
     // the week, as it happened
-    const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && localKey(t.completedAt) >= a && localKey(t.completedAt) <= z).length;
+    const tasksDone = list(st, "task").filter((t) => t.status === "done" && t.completedAt && dayKey(t.completedAt) >= a && dayKey(t.completedAt) <= z).length;
     const wk = timeTotals(list(st, "timeentry"), hq.time.categories, a, z);
     const evN = eventsBetween(list(st, "event"), a, z).length;
     const pd = parseKey(d);
@@ -438,8 +438,7 @@ const NOTE_ICO = { conflict: "x", buffer: "pause", over: "flame", estimate: "tim
 function assistantCard(ctx, d) {
   const st = ctx.state, hq = hqOf(st);
   const plans = Object.fromEntries(list(st, "plan").filter((p) => p.scope === "day").map((p) => [p.date.slice(0, 10), p]));
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = dayMinutes();
   const base = { events: list(st, "event"), tasks: list(st, "task"), entries: list(st, "timeentry"), hqTime: hq.time, categories: hq.time.categories, plans, today: ctx.today, nowMin };
   const p = planDay({ ...base, day: d });
   const past = d < ctx.today;

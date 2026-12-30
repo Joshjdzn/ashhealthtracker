@@ -29,6 +29,7 @@ import { randomBytes } from "node:crypto";
 import { taskBuckets, eventsBetween } from "../js/hq/time.js";
 import { cashFlow, monthStart, monthEnd } from "../js/hq/wealth.js";
 import { addDays, fromMin } from "../js/hq/recur.js";
+import { ownerDay } from "./notify.mjs";
 
 export const AI_CATS = {
   time: { label: "Tasks and calendar", detail: "Task titles, due dates and status; event titles, times and places." },
@@ -72,18 +73,17 @@ function toolsFor(allow) {
   return t;
 }
 
-const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export function createAssistant({ store, keyFor, clientFactory = null, now = () => Date.now() }) {
   /** Questions and tokens per day and month (meta "aiusage": counts only, no content). */
   async function usage() {
     const u = (await store.getMeta("aiusage")) || { days: {}, months: {} };
-    const k = dayKey(now());
+    const k = (await ownerDay(store, now())).key; // your day: it turns over at your day-start hour
     return { raw: u, today: u.days?.[k] || { requests: 0, tokens: 0 }, month: u.months?.[k.slice(0, 7)] || { requests: 0, tokens: 0 } };
   }
   async function count(tokens) {
     const u = (await store.getMeta("aiusage")) || { days: {}, months: {} };
-    const k = dayKey(now()), m = k.slice(0, 7);
+    const k = (await ownerDay(store, now())).key, m = k.slice(0, 7);
     u.days ||= {}; u.months ||= {};
     u.days[k] = { requests: (u.days[k]?.requests || 0) + 1, tokens: (u.days[k]?.tokens || 0) + tokens };
     u.months[m] = { requests: (u.months[m]?.requests || 0) + 1, tokens: (u.months[m]?.tokens || 0) + tokens };
@@ -180,11 +180,10 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     const allow = Object.fromEntries(Object.keys(AI_CATS).map((k) => [k, ai.allow?.[k] === true]));
     const lim = ai.limits || { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 };
     const u = await usage();
-    if (u.today.requests >= lim.daily) throw Object.assign(new Error(`Today's limit of ${lim.daily} questions is reached. It resets at midnight, or raise it in Ask Ash → Limits.`), { status: 429 });
+    if (u.today.requests >= lim.daily) throw Object.assign(new Error(`Today's limit of ${lim.daily} questions is reached. It resets when your day does (3 AM unless you changed it), or raise it in Ask Ash → Limits.`), { status: 429 });
     if (u.month.tokens >= lim.monthlyTokens) throw Object.assign(new Error(`This month's limit of ${lim.monthlyTokens.toLocaleString("en-US")} tokens is reached. Raise it in Ask Ash → Limits.`), { status: 429 });
     const model = ASK_MODELS.some((m) => m.id === ai.model) || ai.model === "claude-sonnet-5-5" ? ai.model : ASK_MODELS[0].id;
-    const d = new Date(now());
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const today = (await ownerDay(store, now())).key;
     const history = (Array.isArray(messages) ? messages : []).slice(-12).map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: clip(m.text, 4000) })).filter((m) => m.content);
     if (!history.length || history.at(-1).role !== "user") throw Object.assign(new Error("Ask a question"), { status: 400 });
     let client, sdk = null;
