@@ -339,7 +339,7 @@
 .lm-rs { font: 500 9.5px var(--font); fill: var(--t3); text-anchor: middle; }
 .lm-b circle { fill: var(--s1); stroke: color-mix(in srgb, var(--nc) 70%, transparent); stroke-width: 1.2; }
 .lm-b text { font: 700 10px var(--font); fill: var(--t1); text-anchor: middle; }
-.lm-hint { position: absolute; left: 14px; bottom: 10px; margin: 0; font-size: 11.5px; color: var(--t4); pointer-events: none; }
+.lm-hint { position: absolute; left: 10px; bottom: 8px; margin: 0; padding: 3px 9px; border-radius: var(--r-pill); background: color-mix(in oklab, var(--s1) 82%, transparent); font-size: 11.5px; color: var(--t4); pointer-events: none; }
 .lm-unfocus { position: absolute; right: 12px; top: 12px; }
 .lm-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding: 20px; }
 .lm-d { display: flex; flex-direction: column; gap: var(--sp-3); }

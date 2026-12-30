@@ -84,25 +84,26 @@ export function layoutMap(map, expanded = new Set()) {
   const out = [], edges = [];
   const areas = map.root.children;
   const R1 = Math.max(250, areas.length * 30);
-  const ring = (d) => (d <= 1 ? R1 * d : R1 + 210 * (d - 1));
   map.root.x = 0; map.root.y = 0;
   out.push({ ...map.root, x: 0, y: 0, r: RADIUS.root, depth: 0, angle: 0 });
   const slice = (2 * Math.PI) / Math.max(1, areas.length);
-  const place = (id, angle, depth, span) => {
+  // Children sit one ring (210px) beyond their parent. A crowded branch goes further out, so neighbours
+  // keep ~96px of arc between them inside the parent's share of the circle; and every other sibling
+  // steps out by STAGGER, so neighbours side by side (top or bottom of the map) don't share a label line.
+  const STAGGER = 80;
+  const place = (id, angle, depth, span, rad) => {
     const n = map.nodes.get(id);
-    const rad = ring(depth);
     const x = Math.cos(angle) * rad, y = Math.sin(angle) * rad;
     out.push({ ...n, x, y, r: RADIUS[n.kind] || 14, depth, angle });
     edges.push({ from: n.parent, to: id });
     if (!expanded.has(id) || !n.children.length) return;
     const kids = n.children;
-    const next = ring(depth + 1);
-    // at least ~96px of arc between neighbours, within the parent's share of the circle
-    const step = Math.min(span / Math.max(1, kids.length), Math.max(96 / next, 0.08));
+    const base = Math.max(rad + 210, (96 * kids.length) / Math.max(span, 0.05));
+    const step = Math.min(span / kids.length, Math.max(96 / base, 0.08));
     const start = angle - (step * (kids.length - 1)) / 2;
-    kids.forEach((k, i) => place(k, start + i * step, depth + 1, step * 0.95));
+    kids.forEach((k, i) => place(k, start + i * step, depth + 1, step * 0.95, base + (kids.length > 1 && i % 2 ? STAGGER : 0)));
   };
-  areas.forEach((id, i) => place(id, -Math.PI / 2 + i * slice, 1, slice * 0.92));
+  areas.forEach((id, i) => place(id, -Math.PI / 2 + i * slice, 1, slice * 0.92, R1));
   const shown = new Set(out.map((n) => n.id));
   return { nodes: out, edges, links: map.links.filter((l) => shown.has(l.a) && shown.has(l.b)) };
 }

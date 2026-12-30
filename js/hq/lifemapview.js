@@ -180,7 +180,7 @@ function fitView(stage, ids = null) {
   const r = stage.getBoundingClientRect();
   const ns = (M.layout?.nodes || []).filter((n) => !ids || ids.has(n.id));
   if (!ns.length || !r.width) return { x: r.width / 2, y: r.height / 2, k: 1 };
-  const xs = ns.flatMap((n) => [n.x - n.r - 70, n.x + n.r + 70]), ys = ns.flatMap((n) => [n.y - n.r - 20, n.y + n.r + 44]);
+  const xs = ns.flatMap((n) => [n.x - n.r - 96, n.x + n.r + 96]), ys = ns.flatMap((n) => [n.y - n.r - 20, n.y + n.r + 96]); // room below for the label and the hint line
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const k = Math.max(0.25, Math.min(1.25, r.width / (x1 - x0), r.height / (y1 - y0)));
   return { k, x: r.width / 2 - ((x0 + x1) / 2) * k, y: r.height / 2 - ((y0 + y1) / 2) * k };
