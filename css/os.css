@@ -586,3 +586,18 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
   .ps-demo { grid-template-columns: 56px minmax(0, 1fr); }
   .ps-demo .btn { grid-column: 1 / -1; }
 }
+
+/* ── Touch screens: bigger targets, same look ─────────────────────────────
+   A finger needs about 40px. Small round controls get an invisible hit area
+   around them; segmented controls and chips get a little taller; inputs stay
+   at 16px so iPhones don't zoom in when one is focused. */
+@media (pointer: coarse) {
+  .rcheck, .pri-chk, .pri-x, .w-open, .ix-sel, .ps-day { position: relative; }
+  .rcheck::after, .pri-chk::after, .pri-x::after, .w-open::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+  .seg button, .seg a { min-height: 36px; }
+  .srcchip, .ix-chip { min-height: 34px; }
+  .ps-day { width: 38px; height: 38px; }
+  .inp.sm input { font-size: 16px !important; }
+  input[type="checkbox"]:not(.sr-only), input[type="radio"]:not(.sr-only) { min-width: 18px; min-height: 18px; }
+  .ix-sel::after { content: ""; position: absolute; inset: -6px; }
+}

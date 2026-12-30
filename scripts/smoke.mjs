@@ -9,7 +9,7 @@
      node scripts/smoke.mjs --shots DIR     save a screenshot of every page
 
    It starts its own server on a temporary data file (never your data), opens
-   every page at desktop (1440), laptop (1280) and phone (390) widths in the
+   every page at desktop (1440), laptop (1280) and phone (360, 390, 430) widths in the
    dark and light themes, and fails if a page throws, logs an error, scrolls
    sideways, or draws no heading. It also runs a few interactions (quick add,
    the ⌘K palette, a record form, the theme switch) and reports how long
@@ -205,7 +205,8 @@ try {
     if (n("txn") < 5000) fail("large dataset", "didn't load");
   }
   const browser = await chromium.launch();
-  const passes = [{ width: 1440, theme: "dark" }, { width: 1280, theme: "light" }, { width: 390, theme: "dark" }, { width: 390, theme: "light" }];
+  // phones: the small (360), common (390) and large (430) widths
+  const passes = [{ width: 1440, theme: "dark" }, { width: 1280, theme: "light" }, { width: 390, theme: "dark" }, { width: 390, theme: "light" }, { width: 360, theme: "light" }, { width: 430, theme: "dark" }];
   for (const p of passes) {
     const t0 = Date.now();
     const times = await pass(browser, p);
