@@ -130,7 +130,15 @@ test("first sync reads the mailbox once; threads are classified with reasons", a
   assert.equal(again.body.results.mail.fetched, 0, "nothing re-downloaded");
   const summary = await call("GET", "/api/mail/summary");
   assert.ok(summary.body.counts.cats.finance >= 3);
-  assert.ok(summary.body.needsReply.length >= 1);
+  assert.ok(summary.body.needsReply.length >= 1);  // personal or business, on top of whatever box or category is open
+  // personal or business, on top of whatever box or category is open (this mailbox has no business mail)
+  const per = (await call("GET", "/api/mail/threads?box=all&cat=action&side=personal&limit=100")).body.threads;
+  const perInbox = (await call("GET", "/api/mail/threads?box=inbox&side=personal&limit=100")).body.threads;
+  assert.ok(per.length && per.every((t) => t.cats.includes("personal") && t.cats.includes("action")));
+  assert.ok(perInbox.length && perInbox.length < inbox.body.threads.length && perInbox.every((t) => t.cats.includes("personal")));
+  assert.equal((await call("GET", "/api/mail/threads?box=inbox&side=business&limit=100")).body.threads.length, 0);
+  const odd = (await call("GET", "/api/mail/threads?box=inbox&side=nonsense&limit=100")).body.threads;
+  assert.equal(odd.length, inbox.body.threads.length, "an unknown side is ignored");
 });
 
 test("incremental sync: new mail, label changes and deletions; no duplicates; expired history re-reads safely", async () => {

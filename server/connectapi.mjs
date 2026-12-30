@@ -10,7 +10,7 @@
      POST /api/connections/:id/sync           { service } sync now
      DELETE /api/connections/:id              revoke (where the provider allows), forget tokens, remove synced copies
 
-     GET  /api/mail/threads?box&cat&acct&kind&unread&starred&attach&q&cursor&limit   one page of threads
+     GET  /api/mail/threads?box&cat&side&acct&kind&unread&starred&attach&q&cursor&limit   one page of threads
      GET  /api/mail/summary?acct&kind         counts, accounts, and what needs a reply or is waiting
      GET  /api/mail/thread/:id                a thread with its messages (HTML made safe)
      POST /api/mail/thread/:id/cats           { add, rm } your correction (Ash HQ categories only)
@@ -238,7 +238,7 @@ export function createConnectApi({ store, conns, mail, gmail, gcal, json, readJs
       if (!path.startsWith("/api/mail/")) return false;
       const q = (k) => url.searchParams.get(k) || undefined;
       if (path === "/api/mail/threads" && method === "GET") {
-        return json(res, 200, await mail.list({ box: q("box") || "inbox", cat: q("cat"), acct: q("acct"), kind: q("kind"), unread: q("unread") === "1", starred: q("starred") === "1", attach: q("attach") === "1", q: q("q"), cursor: q("cursor"), limit: Number(q("limit")) || 40 }));
+        return json(res, 200, await mail.list({ box: q("box") || "inbox", cat: q("cat"), side: q("side"), acct: q("acct"), kind: q("kind"), unread: q("unread") === "1", starred: q("starred") === "1", attach: q("attach") === "1", q: q("q"), cursor: q("cursor"), limit: Number(q("limit")) || 40 }));
       }
       if (path === "/api/mail/summary" && method === "GET") {
         const list = (await conns.list()).filter((c) => c.services.mail?.allowed);

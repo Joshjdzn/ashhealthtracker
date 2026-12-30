@@ -528,3 +528,23 @@ li[aria-expanded="true"] > .lm-lr > .lm-tg .i { transform: rotate(90deg); }
   .cfl-sum b { font-size: 17px; }
   .cfl-accts { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
 }
+
+/* ── Inbox additions: sync status, personal/business, compact list, shortcuts ── */
+.ix-syncs { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; font-size: 12.5px; }
+.ix-sync { display: inline-flex; align-items: center; gap: 5px; color: var(--t3); text-decoration: none; }
+.ix-sync .i { width: 13px; height: 13px; }
+.ix-sync.ok .i { color: var(--ok); }
+.ix-sync.run .i { color: var(--acc); }
+.ix-sync.bad { color: var(--bad); }
+@media (hover: hover) and (pointer: fine) { a.ix-sync:hover { color: var(--t1); } a.ix-sync.bad:hover { color: var(--bad); text-decoration: underline; } }
+button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 12px; cursor: pointer; }
+.ix-side { margin: 8px 14px 2px; align-self: flex-start; }
+.ix.compact .ix-snip, .ix.compact .ix-tags:not(:has(.need, .wait, .due)) { display: none; }
+.ix.compact .ix-open { padding-top: 7px; padding-bottom: 7px; gap: 1px; }
+.ix-keys { display: grid; gap: var(--sp-4); padding: 4px 2px 8px; }
+.ix-keys h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--t2); }
+.ix-keys dl { margin: 0; display: grid; gap: 4px; }
+.ix-keys dl > div { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: center; font-size: 13.5px; }
+.ix-keys dt { color: var(--t3); font-size: 12px; }
+.ix-keys dd { margin: 0; }
+.ix-keys kbd { display: inline-block; min-width: 22px; padding: 2px 6px; border-radius: 6px; background: var(--s2); box-shadow: inset 0 -1px 0 var(--line3), inset 0 0 0 1px var(--line2); font: 600 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; color: var(--t1); }

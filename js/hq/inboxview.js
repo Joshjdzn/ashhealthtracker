@@ -35,16 +35,18 @@ const c = { key: null, threads: [], next: null, loading: false, error: null, sum
 const params = (ctx) => {
   const p = ctx.params || {};
   const cat = p.cat || null;
-  return { box: p.box || (cat ? "all" : "inbox"), cat, acct: p.acct || null, q: p.q || "", unread: p.u === "1", attach: p.at === "1", t: p.t || null };
+  return { box: p.box || (cat ? "all" : "inbox"), cat, side: ["personal", "business"].includes(p.side) ? p.side : null, acct: p.acct || null, q: p.q || "", unread: p.u === "1", attach: p.at === "1", t: p.t || null };
 };
-const listKey = (p) => JSON.stringify([p.box, p.cat, p.acct, p.q, p.unread, p.attach]);
+const listKey = (p) => JSON.stringify([p.box, p.cat, p.side, p.acct, p.q, p.unread, p.attach]);
+/** The list's address with some parameters changed (null removes one). */
+const listHref = (p, patch) => `#/inbox?${new URLSearchParams(Object.entries({ box: p.box !== "inbox" ? p.box : null, cat: p.cat, side: p.side, acct: p.acct, q: p.q, u: p.unread ? "1" : null, at: p.attach ? "1" : null, ...patch }).filter(([, v]) => v))}`;
 
 async function loadList(p, more = false) {
   if (c.loading) return;
   c.loading = true; c.error = null;
   try {
     const box = p.box === "starred" ? "all" : p.box;
-    const r = await H.api.mailThreads({ box, cat: p.cat, acct: p.acct, q: p.q, unread: p.unread ? 1 : null, attach: p.attach ? 1 : null, starred: p.box === "starred" ? 1 : null, cursor: more ? c.next : null, limit: 40 });
+    const r = await H.api.mailThreads({ box, cat: p.cat, side: p.side, acct: p.acct, q: p.q, unread: p.unread ? 1 : null, attach: p.attach ? 1 : null, starred: p.box === "starred" ? 1 : null, cursor: more ? c.next : null, limit: 40 });
     c.threads = more ? [...c.threads, ...r.threads] : r.threads;
     c.next = r.next;
     c.key = listKey(p);
@@ -87,7 +89,29 @@ function when(iso) {
   if (days < 6) return d.toLocaleDateString([], { weekday: "short" });
   return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 }
+function ago(iso) {
+  const m = (Date.now() - new Date(iso)) / 60000;
+  if (m < 1) return "just now";
+  if (m < 60) return `${Math.round(m)} min ago`;
+  return new Date(iso).toDateString() === new Date().toDateString() ? `at ${when(iso)}` : when(iso);
+}
 const who = (a) => esc(a?.name || a?.email || "Unknown");
+const compact = () => hqOf(H.state()).mail.compact === true;
+/** When each account was last checked, and any that couldn't be: shown plainly, never hidden. */
+function syncLine(accts) {
+  if (!accts.length) return "";
+  const st = accts.map((a) => ({ a, s: a.status || {} }));
+  const bad = st.filter((x) => x.s.lastError && (!x.s.lastOk || x.s.lastError.at > x.s.lastOk));
+  const running = st.some((x) => x.s.running);
+  const last = st.map((x) => x.s.lastOk).filter(Boolean).sort().at(-1);
+  const off = st.filter((x) => x.s.on === false);
+  const parts = [
+    running ? `<span class="ix-sync run">${icon("repeat")}Checking now…</span>` : last ? `<span class="ix-sync ok">${icon("check")}Checked ${esc(ago(last))}</span>` : `<span class="ix-sync">${icon("clock")}Not checked yet</span>`,
+    ...bad.map((x) => `<a class="ix-sync bad" href="#/connections" title="${esc(x.s.lastError.message || "")}">${icon("alert")}Couldn't check ${esc(x.a.name)}${x.s.lastOk ? ` since ${esc(ago(x.s.lastOk))}` : ""}: ${esc(String(x.s.lastError.message || "see Connections").slice(0, 90))}</a>`),
+    ...off.map((x) => `<a class="ix-sync" href="#/connections">${icon("pause")}${esc(x.a.name)}: syncing paused</a>`),
+  ];
+  return `<div class="ix-syncs" role="status">${parts.join("")}</div>`;
+}
 const acctOf = (id) => c.summary?.accounts?.find((a) => a.id === id) || null;
 const acctDot = (id) => { const a = acctOf(id); if (!a) return ""; const i = c.summary.accounts.indexOf(a); return `<i class="ix-acct a${i % 6}" title="${esc(a.name)}${a.synthetic ? " (synthetic)" : ""}"></i>`; };
 const customCats = () => hqOf(H.state()).mail.categories || [];
@@ -98,14 +122,14 @@ function navLink(p, label, ico, set, count, on) {
 }
 function boxesHtml(p) {
   const cnt = c.summary?.counts || { cats: {} };
-  const keep = { acct: p.acct };
+  const keep = { acct: p.acct, side: p.side }; // the account and the personal/business choice carry across boxes
   const boxes = BOXES.map(([id, label, ico, kind]) => {
     const on = kind === "cat" ? p.cat === id : !p.cat && p.box === id;
     const n = kind === "cat" ? cnt.cats?.[id] : id === "inbox" ? cnt.unread : 0;
     return navLink(p, label, ico, kind === "cat" ? { ...keep, cat: id } : { ...keep, box: id === "inbox" ? null : id }, n || "", on);
   }).join("");
   const sorted = [...SORTED.map((id) => [id, catName(id)]), ...customCats().map((x) => [x.id, x.name])]
-    .map(([id, name]) => navLink(p, name, CAT_ICON[id] || "grid", { ...keep, cat: id }, cnt.cats?.[id] || "", p.cat === id)).join("");
+    .map(([id, name]) => navLink(p, name, CAT_ICON[id] || "grid", { ...keep, ...(id === "personal" || id === "business" ? { side: null } : {}), cat: id }, cnt.cats?.[id] || "", p.cat === id)).join("");
   const accts = c.summary?.accounts || [];
   return `<nav class="ix-boxes" aria-label="Mailboxes and categories">
     ${boxes}
@@ -120,7 +144,7 @@ function rowHtml(t, i, p) {
   const dl = t.deadlines?.find((d) => d.date);
   return `<li class="ix-row${t.unread ? " unread" : ""}${p.t === t.id ? " on" : ""}${c.focus === i ? " focus" : ""}" data-tid="${esc(t.id)}">
     <label class="ix-sel" title="Select"><input type="checkbox" data-ix-sel="${esc(t.id)}"${c.sel.has(t.id) ? " checked" : ""} aria-label="Select ${esc(t.subject)}"></label>
-    <a class="ix-open" href="#/inbox?${new URLSearchParams({ ...Object.fromEntries(Object.entries({ box: p.box !== "inbox" ? p.box : null, cat: p.cat, acct: p.acct, q: p.q, u: p.unread ? "1" : null, at: p.attach ? "1" : null }).filter(([, v]) => v)), t: t.id })}">
+    <a class="ix-open" href="${listHref(p, { t: t.id })}">
       <span class="ix-l1">${acctDot(t.acct)}<span class="ix-from">${who(t.from)}${t.count > 1 ? ` <em>${t.count}</em>` : ""}</span>${t.starred ? `<span class="ix-star" title="Starred">${icon("star")}</span>` : ""}${t.attach ? `<span class="ix-clip" title="Attachment">${icon("clip")}</span>` : ""}<time datetime="${esc(t.date)}">${esc(when(t.date))}</time></span>
       <span class="ix-subj">${esc(t.subject)}</span>
       <span class="ix-snip">${esc(t.snippet)}</span>
@@ -137,9 +161,11 @@ function listHtml(p) {
     <form class="ix-search" data-form="mail-search" role="search"><span>${icon("search")}</span><input name="q" type="search" value="${esc(p.q)}" placeholder="Search mail: people, words, attachments" aria-label="Search mail" autocomplete="off"></form>
     <div class="ix-bar">
       <h2>${esc(title)}</h2>
-      <a class="ix-chip${p.unread ? " on" : ""}" href="#/inbox?${new URLSearchParams(Object.entries({ box: p.box !== "inbox" ? p.box : null, cat: p.cat, acct: p.acct, q: p.q, u: p.unread ? null : "1", at: p.attach ? "1" : null }).filter(([, v]) => v))}">Unread</a>
-      <a class="ix-chip${p.attach ? " on" : ""}" href="#/inbox?${new URLSearchParams(Object.entries({ box: p.box !== "inbox" ? p.box : null, cat: p.cat, acct: p.acct, q: p.q, u: p.unread ? "1" : null, at: p.attach ? null : "1" }).filter(([, v]) => v))}">${icon("clip")}Files</a>
+      <a class="ix-chip${p.unread ? " on" : ""}" href="${listHref(p, { u: p.unread ? null : "1" })}">Unread</a>
+      <a class="ix-chip${p.attach ? " on" : ""}" href="${listHref(p, { at: p.attach ? null : "1" })}">${icon("clip")}Files</a>
+      <button type="button" class="ix-chip ix-dens${compact() ? " on" : ""}" data-act="mail-density" aria-pressed="${compact()}" title="Compact list: one line per conversation">Compact</button>
     </div>
+    ${p.cat === "personal" || p.cat === "business" ? "" : `<div class="ix-side seg sm" role="group" aria-label="Personal or business mail">${[[null, "All"], ["personal", "Personal"], ["business", "Business"]].map(([v, l]) => `<a href="${listHref(p, { side: v })}" class="${p.side === v ? "on" : ""}" aria-current="${p.side === v ? "true" : "false"}">${l}</a>`).join("")}</div>`}
     ${sel.length ? `<div class="ix-bulk" role="toolbar" aria-label="Selected conversations"><b>${sel.length} selected</b>
       <button type="button" class="btn sm" data-act="mail-bulk-cats">Categories…</button>
       <button type="button" class="btn sm" data-act="mail-bulk" data-v="handled">No reply needed</button>
@@ -260,11 +286,11 @@ R.pages.inbox = {
     const noAccounts = c.summary && !accts.length;
     const synth = accts.length && accts.every((a) => a.synthetic);
     const sub = !c.summary ? "Loading your mail…" : noAccounts ? "Connect an email account to start." : `${plural(accts.length, "account")}${synth ? " · synthetic test data, not a real mailbox" : ""} · ${c.summary.counts.unread || 0} unread in the inbox${c.summary.counts.cats?.action ? ` · ${c.summary.counts.cats.action} need a reply` : ""}`;
-    const head = header(ctx, { title: "Inbox", sub: esc(sub), actions: noAccounts ? "" : `<button type="button" class="btn" data-act="mail-sync" title="Check for new mail">${icon("repeat")}<span>Check mail</span></button><button type="button" class="btn primary" data-act="mail-compose">${icon("edit")}<span>Write</span></button>` });
+    const head = header(ctx, { title: "Inbox", sub: `${esc(sub)}${noAccounts ? "" : syncLine(accts)}`, actions: noAccounts ? "" : `<button type="button" class="btn" data-act="mail-sync" title="Check for new mail">${icon("repeat")}<span>Check mail</span></button><button type="button" class="btn primary" data-act="mail-compose">${icon("edit")}<span>Write</span></button>` });
     if (noAccounts) {
       return `${head}<section class="card">${empty({ ico: "mail", title: "No mailbox connected yet", text: "Connect a Gmail account (read-only to start; you choose each permission) to see all your mail in one place, sorted by what it needs from you. Or try it first with a synthetic test account made of invented messages.", action: `<a class="btn primary" href="#/connections">${icon("link")}<span>Connect an account</span></a>` })}</section>`;
     }
-    return `${head}<div class="ix${p.t ? " reading" : ""}">${boxesHtml(p)}${listHtml(p)}${readHtml(p)}</div>`;
+    return `${head}<div class="ix${p.t ? " reading" : ""}${compact() ? " compact" : ""}">${boxesHtml(p)}${listHtml(p)}${readHtml(p)}</div>`;
   },
   mount: (view, ctx) => {
     const p = params(ctx);
@@ -630,7 +656,7 @@ if (globalThis.document) {
       else if (k === "s" && c.open.account?.canModify) act("mail-do", c.open.thread.starred ? "unstar" : "star");
       else if (k === "#" && c.open.account?.canModify) act("mail-do", "trash");
     }
-    if (k === "?") { e.preventDefault(); e.stopPropagation(); H.toast("j/k move · o open · u back · r reply · a reply all · f forward · e archive · s star · # trash · x select · c write · / search"); }
+    if (k === "?") { e.preventDefault(); e.stopPropagation(); H.openPanel({ kind: "mailkeys" }); }
   });
   document.addEventListener("change", (e) => {
     const id = e.target.dataset?.ixSel;
@@ -762,3 +788,14 @@ R.counts = R.counts || {};
 R.counts.inboxnav = () => (c.summary?.counts?.unread ? String(c.summary.counts.unread) : "");
 R.counts.tabinbox = () => (c.summary?.counts?.unread ? "•" : ""); // the phone tab bar: a dot, not a number
 export function inboxSummary() { loadSummary(); return c.summary; }
+
+/* ── compact list and the shortcut sheet ── */
+R.acts["mail-density"] = () => { const hq = hqOf(H.state()); saveHQ({ ...hq, mail: { ...hq.mail, compact: !hq.mail.compact } }); return false; };
+const KEYS = [
+  ["Move", [["j", "Next conversation"], ["k", "Previous conversation"], ["o or Enter", "Open"], ["u", "Back to the list"], ["x", "Select"], ["/", "Search"]]],
+  ["In a conversation", [["r", "Reply"], ["a", "Reply all"], ["f", "Forward"], ["e", "Archive (or back to the inbox)"], ["s", "Star"], ["#", "Move to trash"]]],
+  ["Anywhere", [["c", "Write"], ["?", "This list"]]],
+];
+R.panels.mailkeys = () => `<header class="ph"><div><div class="eyebrow">Inbox</div><h2>Keyboard shortcuts</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+  <div class="ix-keys">${KEYS.map(([g, ks]) => `<section><h3>${esc(g)}</h3><dl>${ks.map(([k, d]) => `<div><dt>${k.split(" or ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" or ")}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></section>`).join("")}
+  <p class="hint small">Archive, star and trash need the account's permission to change mail; Ash HQ asks before anything is sent.</p></div>`;

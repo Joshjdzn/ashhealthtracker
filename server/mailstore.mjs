@@ -99,12 +99,13 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
     return rows.map((r) => ({ id: r.id, gid: r.id.slice(acct.length + 1), date: r.sort, labels: r.tags.filter((t) => t.startsWith("l:")).map((t) => t.slice(2)) }));
   }
 
-  /** One page of threads. box: inbox|all|archived|sent|drafts|spam|trash; cat; acct; kind; unread; q. */
-  async function list({ acct, kind, cat, box = "inbox", unread, starred, attach, q, cursor, limit = 40 } = {}) {
+  /** One page of threads. box: inbox|all|archived|sent|drafts|spam|trash; cat; side (personal|business, on top of cat); acct; kind; unread; q. */
+  async function list({ acct, kind, cat, side, box = "inbox", unread, starred, attach, q, cursor, limit = 40 } = {}) {
     const tags = [], notTags = [];
     if (acct) tags.push(`acct:${acct}`);
     if (kind) tags.push(`kind:${kind}`);
     if (cat) tags.push(`cat:${cat}`);
+    if ((side === "personal" || side === "business") && side !== cat) tags.push(`cat:${side}`);
     if (unread) tags.push("unread");
     if (starred) tags.push("starred");
     if (attach) tags.push("attach");
