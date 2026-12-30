@@ -329,6 +329,10 @@
 .lm-svg { width: 100%; height: 100%; display: block; cursor: grab; }
 .lm-e { fill: none; stroke: color-mix(in srgb, var(--nc) 45%, transparent); stroke-width: 1.6; }
 .lm-e.dim, .lm-node.dim { opacity: .18; }
+/* the way from you to what's open, and its own branches, read first */
+.lm-e.on { stroke: color-mix(in srgb, var(--nc) 90%, transparent); stroke-width: 2.6; }
+.lm-e.kid { stroke: color-mix(in srgb, var(--nc) 70%, transparent); stroke-width: 2; }
+.lm-e { transition: stroke var(--dur-2) ease, stroke-width var(--dur-2) ease, opacity var(--dur-2) ease; }
 .lm-l { fill: none; stroke: var(--t3); stroke-width: 1.3; stroke-dasharray: 5 5; opacity: .7; }
 .lm-l.depends { stroke: var(--warn); }
 #lm-arrow path { fill: var(--warn); }
@@ -429,9 +433,13 @@ li[aria-expanded="true"] > .lm-lr > .lm-tg .i { transform: rotate(90deg); }
 .yp-goals li { display: flex; align-items: center; gap: 8px; } .yp-goals button { display: flex; flex-direction: column; text-align: left; font-size: 13px; } .yp-goals em { font-style: normal; font-size: 11.5px; color: var(--t3); }
 .yp-save { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 @media (max-width: 760px) { .yp-words { grid-template-columns: minmax(0, 1fr); } }
-.lm-t { font-size: max(12.5px, calc(11px / var(--lmk, 1))); stroke-width: max(4px, calc(3.5px / var(--lmk, 1))); }
-.k-area .lm-t { font-size: max(13.5px, calc(12px / var(--lmk, 1))); }
-.lm-s { font-size: max(10.5px, calc(9.5px / var(--lmk, 1))); }
+/* labels grow as you zoom out so they stay readable, up to 1.3× (lifemap.js spaces them for that size) */
+.lm-t { font-size: clamp(12.5px, calc(11px / var(--lmk, 1)), 16.25px); stroke-width: clamp(4px, calc(3.5px / var(--lmk, 1)), 5px); }
+.k-area .lm-t { font-size: clamp(13.5px, calc(12px / var(--lmk, 1)), 17.5px); }
+.lm-s { font-size: clamp(10.5px, calc(9.5px / var(--lmk, 1)), 13.5px); }
+.lm-svg .lm-s, .lm-svg .k-milestone .lm-t { transition: opacity var(--dur-2) ease; }
+.lm-svg.far .lm-s, .lm-svg.far .k-milestone .lm-t { opacity: 0; }
+.lm-svg.far .lm-node:is(:hover, :focus-visible, .sel) :is(.lm-s, .lm-t) { opacity: 1; }
 .yp textarea { width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font: 15px/1.5 var(--font); outline: 0; }
 .yp textarea:focus { box-shadow: inset 0 0 0 1.5px var(--a-goals); }
 

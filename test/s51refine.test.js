@@ -52,3 +52,28 @@ test("newer pages don't borrow class names that older stylesheets define for som
   }
   assert.deepEqual([...new Set(bad)], [], "rename these, or add them to SHARED if the older style is meant");
 });
+
+/* ── Life Map: labels don't sit on each other ── */
+import { buildMap, layoutMap, labelBox } from "../js/hq/lifemap.js";
+test("an opened, crowded branch leaves every label readable and the areas where they were", () => {
+  const goals = [];
+  for (let i = 0; i < 7; i++) goals.push({ id: `g${i}`, title: `A rather long goal title number ${i}`, area: i < 5 ? "health" : "mind", status: "active", horizon: "year", measure: "milestones",
+    milestones: [{ id: "a", title: "First step of this goal" }, { id: "b", title: "Second, longer milestone name", done: true }, { id: "c", title: "Third" }] });
+  const habits = [{ id: "h1", title: "Walk after dinner", area: "health", kind: "check" }, { id: "h2", title: "Evening journal", area: "mind", kind: "check" }];
+  const map = buildMap({ goals, habits, name: "You", today: "2027-01-06" });
+  const closed = layoutMap(map, new Set());
+  const all = new Set([...map.nodes.keys()].filter((id) => id !== "root"));
+  const open = layoutMap(map, all);
+  const at = (l, id) => l.nodes.find((n) => n.id === id);
+  for (const a of map.root.children) assert.deepEqual([at(open, a).x, at(open, a).y], [at(closed, a).x, at(closed, a).y], `${a} stays put`);
+  const hits = [];
+  const ns = open.nodes.filter((n) => n.kind !== "root");
+  for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length; j++) {
+    const a = ns[i], b = ns[j];
+    if (a.parent === b.id || b.parent === a.id) continue;
+    const A = labelBox(a), B = labelBox(b);
+    if (Math.min(A.x1, B.x1) - Math.max(A.x0, B.x0) > 0 && Math.min(A.y1, B.y1) - Math.max(A.y0, B.y0) > 0) hits.push(`${a.label} / ${b.label}`);
+  }
+  assert.deepEqual(hits, []);
+  assert.ok(open.nodes.length > 30, `the whole map is laid out (${open.nodes.length} nodes)`);
+});

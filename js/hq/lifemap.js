@@ -104,8 +104,57 @@ export function layoutMap(map, expanded = new Set()) {
     kids.forEach((k, i) => place(k, start + i * step, depth + 1, step * 0.95, base + (kids.length > 1 && i % 2 ? STAGGER : 0)));
   };
   areas.forEach((id, i) => place(id, -Math.PI / 2 + i * slice, 1, slice * 0.92, R1));
+  separate(out);
   const shown = new Set(out.map((n) => n.id));
   return { nodes: out, edges, links: map.links.filter((l) => shown.has(l.a) && shown.has(l.b)) };
+}
+
+/* ── labels that don't collide ─────────────────────────────────────────── */
+
+/** How long a label may get on the map (lifemapview.js cuts them to these). */
+export const LABEL_MAX = { area: 22, other: 26, sub: 30 };
+/**
+ * The box a node and its label take on the map: the circle, then the name (and the line under it)
+ * centred below. Text widths are estimates (about 7px a character at the map's 12.5px).
+ */
+export const LABEL_GROW = 1.3; // labels grow up to this much as you zoom out (css/os.css, .lm-t)
+export function labelBox(n) {
+  if (n.kind === "root") return { x0: n.x - n.r, x1: n.x + n.r, y0: n.y - n.r, y1: n.y + n.r };
+  const name = Math.min(String(n.label || "").length, n.kind === "area" ? LABEL_MAX.area : LABEL_MAX.other) * (n.kind === "area" ? 7.4 : 6.9) * LABEL_GROW;
+  const sub = n.kind !== "area" && n.sub ? Math.min(String(n.sub).length, LABEL_MAX.sub) * 5.9 * LABEL_GROW : 0;
+  const half = Math.max(n.r, name / 2, sub / 2) + 4;
+  return { x0: n.x - half, x1: n.x + half, y0: n.y - n.r - 2, y1: n.y + n.r + (sub ? 40 : 25) };
+}
+const overlap = (a, b) => Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0 && Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) > 0;
+
+/**
+ * After placing, nudge apart anything whose label would sit on another's: the deeper (or later) of
+ * the two moves outward along its radius, taking its own branch with it, a little at a time. The
+ * areas never move, so the map keeps its shape and opening one branch doesn't shift another.
+ */
+export function separate(nodes, { step = 14, rounds = 60 } = {}) {
+  const kids = new Map();
+  for (const n of nodes) if (n.parent) (kids.get(n.parent) || kids.set(n.parent, []).get(n.parent)).push(n);
+  const branch = (n) => { const out = [n]; for (let i = 0; i < out.length; i++) out.push(...(kids.get(out[i].id) || [])); return out; };
+  const order = new Map(nodes.map((n, i) => [n.id, i]));
+  const movable = nodes.filter((n) => n.depth >= 2);
+  for (let r = 0; r < rounds; r++) {
+    let moved = false;
+    const boxes = new Map(nodes.map((n) => [n.id, labelBox(n)]));
+    for (const a of movable) {
+      for (const b of nodes) {
+        if (a === b || b.id === a.parent || a.id === b.parent) continue;
+        // a moves when it's the deeper one, or the later of two at the same depth
+        if (b.depth > a.depth || (b.depth === a.depth && order.get(b.id) > order.get(a.id))) continue;
+        if (!overlap(boxes.get(a.id), boxes.get(b.id))) continue;
+        const d = Math.hypot(a.x, a.y) || 1, ux = a.x / d, uy = a.y / d;
+        for (const m of branch(a)) { m.x += ux * step; m.y += uy * step; boxes.set(m.id, labelBox(m)); }
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  return nodes;
 }
 
 /** The ids on the way from the root to a node (to expand them so it shows). */

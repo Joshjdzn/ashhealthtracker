@@ -14,7 +14,7 @@ import { esc, icon, header, empty, plural, shortDate } from "./kit.js";
 import { R, H, list, byId, patchRecord, saveHQ } from "./registry.js";
 import { hqOf, GOAL_AREAS } from "./records.js";
 import { DEPARTMENTS } from "./depts.js";
-import { buildMap, layoutMap, pathTo, searchMap, HORIZONS } from "./lifemap.js";
+import { buildMap, layoutMap, pathTo, searchMap, HORIZONS, LABEL_MAX } from "./lifemap.js";
 import { explainProgress, habitStatus } from "./goals.js";
 import { sourcesFor } from "./bridge.js";
 import { frame, ring } from "./widgets.js";
@@ -42,7 +42,7 @@ function nodeSvg(n, map) {
   const focusSet = M.focus ? descendants(map, M.focus) : null;
   const dim = focusSet && !focusSet.has(n.id) && n.id !== "root";
   const cls = `lm-node k-${n.kind}${M.sel === n.id ? " sel" : ""}${dim ? " dim" : ""}${n.done || n.status === "completed" ? " done" : ""}${n.frac == null && n.kind === "area" && !kids ? " empty" : ""}`;
-  const label = n.kind === "root" ? "" : `<text class="lm-t" y="${n.r + 17}">${esc(trunc(n.label, n.kind === "area" ? 22 : 26))}</text>${n.kind !== "area" && n.sub ? `<text class="lm-s" y="${n.r + 31}">${esc(trunc(n.sub, 30))}</text>` : ""}`;
+  const label = n.kind === "root" ? "" : `<text class="lm-t" y="${n.r + 17}">${esc(trunc(n.label, n.kind === "area" ? LABEL_MAX.area : LABEL_MAX.other))}</text>${n.kind !== "area" && n.sub ? `<text class="lm-s" y="${n.r + 31}">${esc(trunc(n.sub, LABEL_MAX.sub))}</text>` : ""}`;
   const inner = n.kind === "root"
     ? `<text class="lm-rt" y="-2">${esc(trunc(n.label, 12))}</text><text class="lm-rs" y="17">${n.frac == null ? "Your life" : `${Math.round(n.frac * 100)}% on measured goals`}</text>`
     : n.kind === "area" ? `<svg class="lm-ico" x="-11" y="-11" width="22" height="22" viewBox="0 0 20 20" aria-hidden="true">${icon(deptIcon(n.dept)).replace(/^<svg[^>]*>|<\/svg>$/g, "")}</svg>`
@@ -65,7 +65,9 @@ function mapSvg(map) {
   const L = layoutMap(map, M.expanded);
   const at = new Map(L.nodes.map((n) => [n.id, n]));
   const focusSet = M.focus ? descendants(map, M.focus) : null;
-  const edges = L.edges.map((e) => { const a = at.get(e.from), b = at.get(e.to); return a && b ? `<path class="lm-e${focusSet && !focusSet.has(e.to) ? " dim" : ""}" data-to="${esc(e.to)}" d="${edgePath(a, b)}" style="--nc:var(--a-${b.dept || "goals"})" pathLength="1"/>` : ""; }).join("");
+  // the way from you to what's open is drawn brighter, and so are the open node's own branches
+  const onPath = new Set([...pathTo(map, M.sel), M.sel]);
+  const edges = L.edges.map((e) => { const a = at.get(e.from), b = at.get(e.to); return a && b ? `<path class="lm-e${focusSet && !focusSet.has(e.to) ? " dim" : ""}${onPath.has(e.to) ? " on" : e.from === M.sel && M.sel !== "root" ? " kid" : ""}" data-to="${esc(e.to)}" d="${edgePath(a, b)}" style="--nc:var(--a-${b.dept || "goals"})" pathLength="1"/>` : ""; }).join("");
   const links = L.links.map((l) => { const a = at.get(l.a), b = at.get(l.b); return `<path class="lm-l ${l.kind}" d="M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q 0 0 ${b.x.toFixed(1)} ${b.y.toFixed(1)}"${l.kind === "depends" ? ` marker-end="url(#lm-arrow)"` : ""}/>`; }).join("");
   const nodes = [...L.nodes].sort((a, b) => a.depth - b.depth).map((n) => nodeSvg(n, map)).join("");
   M.layout = L;
@@ -93,7 +95,9 @@ function details(ctx, map) {
   const n = map.nodes.get(M.sel) || map.root;
   const hq = hqOf(ctx.state);
   const src = sourcesFor(ctx);
-  const focusBtn = n.children.length && n.kind !== "root" ? `<button type="button" class="btn sm ghost" data-act="lm-focus" data-n="${esc(n.id)}">${M.focus === n.id ? "Leave focus" : "Focus on this"}</button>` : "";
+  // focus on this node's branch; a leaf (nothing under it) focuses on the branch it belongs to
+  const fid = n.children.length || !n.parent || n.parent === "root" ? n.id : n.parent;
+  const focusBtn = n.kind !== "root" ? `<button type="button" class="btn sm ghost" data-act="lm-focus" data-n="${esc(fid)}">${M.focus === fid ? "Leave focus" : fid === n.id ? "Focus on this" : "Focus on its branch"}</button>` : "";
   const kidsOf = (kind) => n.children.map((c) => map.nodes.get(c)).filter((c) => c.kind === kind);
   if (n.kind === "root") {
     const areas = n.children.map((c) => map.nodes.get(c));
@@ -175,6 +179,8 @@ function applyView(world) {
   if (!world || !M.view) return;
   world.setAttribute("transform", `translate(${M.view.x.toFixed(1)} ${M.view.y.toFixed(1)}) scale(${M.view.k.toFixed(3)})`);
   world.style.setProperty("--lmk", M.view.k.toFixed(3)); // labels grow as you zoom out, so they stay readable
+  // level of detail: zoomed out, the second lines and milestone names step back (they return on zoom, hover, focus or selection)
+  world.ownerSVGElement?.classList.toggle("far", M.view.k < 0.72);
 }
 function fitView(stage, ids = null) {
   const r = stage.getBoundingClientRect();
@@ -184,6 +190,21 @@ function fitView(stage, ids = null) {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const k = Math.max(0.25, Math.min(1.25, r.width / (x1 - x0), r.height / (y1 - y0)));
   return { k, x: r.width / 2 - ((x0 + x1) / 2) * k, y: r.height / 2 - ((y0 + y1) / 2) * k };
+}
+/** The view that shows these nodes with the least change: pan if they fit at this zoom, else zoom out to fit. Null when they're already in view. */
+function revealView(stage, ids) {
+  const r = stage.getBoundingClientRect(), v = M.view;
+  const ns = (M.layout?.nodes || []).filter((n) => ids.has(n.id));
+  if (!ns.length || !r.width || !v) return null;
+  const pad = 28;
+  const bx0 = Math.min(...ns.map((n) => n.x - n.r - 96)), bx1 = Math.max(...ns.map((n) => n.x + n.r + 96));
+  const by0 = Math.min(...ns.map((n) => n.y - n.r - 20)), by1 = Math.max(...ns.map((n) => n.y + n.r + 70));
+  const k = Math.max(0.25, Math.min(v.k, (r.width - 2 * pad) / (bx1 - bx0), (r.height - 2 * pad) / (by1 - by0)));
+  if (k < v.k - 1e-6) return { k, x: r.width / 2 - ((bx0 + bx1) / 2) * k, y: r.height / 2 - ((by0 + by1) / 2) * k };
+  const sx0 = bx0 * k + v.x, sx1 = bx1 * k + v.x, sy0 = by0 * k + v.y, sy1 = by1 * k + v.y;
+  const dx = sx0 < pad ? pad - sx0 : sx1 > r.width - pad ? r.width - pad - sx1 : 0;
+  const dy = sy0 < pad ? pad - sy0 : sy1 > r.height - pad ? r.height - pad - sy1 : 0;
+  return dx || dy ? { k, x: v.x + dx, y: v.y + dy } : null;
 }
 let viewAnim = 0;
 function animateTo(world, target) {
@@ -223,6 +244,13 @@ function mountMap(view) {
   }
   M.shown = now;
   if (M.pendingFocus) { const ids = M.pendingFocus === "all" ? null : descendants(mapFor(H.ctx()), M.pendingFocus); animateTo(world, fitView(stage, ids)); M.pendingFocus = null; }
+  else if (M.reveal) {
+    // a branch just opened (or something was picked from a list): if any of it is off screen, glide just enough to show it
+    const n = mapFor(H.ctx()).nodes.get(M.reveal);
+    const target = n && revealView(stage, new Set([n.id, ...(M.expanded.has(n.id) ? n.children : [])]));
+    if (target) animateTo(world, target);
+  }
+  M.reveal = null;
   // zoom buttons
   view.querySelectorAll("[data-lm-zoom]").forEach((b) => b.addEventListener("click", () => {
     const d = Number(b.dataset.lmZoom), r = stage.getBoundingClientRect();
@@ -294,6 +322,7 @@ function openNode(id, el, keyboard = false) {
     if (M.expanded.has(id) && M.sel === id) M.expanded.delete(id); else M.expanded.add(id);
   }
   M.sel = id;
+  M.reveal = id;
   H.render();
   if (keyboard) requestAnimationFrame(() => document.querySelector(`.lm-node[data-n="${CSS.escape(id)}"]`)?.focus());
 }
@@ -321,8 +350,8 @@ function mountSearch(view) {
 
 /* ── actions ───────────────────────────────────────────────────────────── */
 
-R.acts["lm-select"] = (el) => { const map = mapFor(H.ctx()); for (const p of pathTo(map, el.dataset.n)) if (p !== "root") M.expanded.add(p); M.sel = el.dataset.n; };
-R.acts["lm-toggle"] = (el) => { const id = el.dataset.n; if (M.expanded.has(id)) M.expanded.delete(id); else M.expanded.add(id); };
+R.acts["lm-select"] = (el) => { const map = mapFor(H.ctx()); for (const p of pathTo(map, el.dataset.n)) if (p !== "root") M.expanded.add(p); M.sel = el.dataset.n; M.reveal = el.dataset.n; };
+R.acts["lm-toggle"] = (el) => { const id = el.dataset.n; if (M.expanded.has(id)) M.expanded.delete(id); else { M.expanded.add(id); M.reveal = id; } };
 R.acts["lm-horizon"] = (el) => { M.horizon = HORIZONS.includes(el.dataset.v) ? el.dataset.v : "all"; M.pendingFocus = "all"; };
 R.acts["lm-mode"] = (el) => { M.mode = el.dataset.v === "list" ? "list" : "map"; M.view = null; };
 R.acts["lm-focus"] = (el) => {
