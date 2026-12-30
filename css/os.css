@@ -85,12 +85,21 @@
    tablet, one on a phone. Widgets are cards with one job; the numbers are
    large and tabular, the words small and quiet.
    ═════════════════════════════════════════════════════════════════════════ */
-.cc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-4); grid-auto-flow: row dense; align-items: stretch; margin-top: var(--sp-4); }
+.cc-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; grid-auto-flow: row dense; align-items: stretch; margin-top: var(--sp-3); }
 .cc-cell { position: relative; min-width: 0; display: flex; flex-direction: column; }
 .cc-cell.w-1 { grid-column: span 1; } .cc-cell.w-2 { grid-column: span 2; } .cc-cell.w-3 { grid-column: span 3; } .cc-cell.w-4 { grid-column: span 4; }
 .cc-cell > .card, .cc-cell > section { flex: 1; margin: 0 !important; }
 @media (max-width: 1180px) { .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-cell.w-3, .cc-cell.w-4 { grid-column: span 2; } }
-@media (max-width: 760px) { .cc-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); } .cc-cell.w-1, .cc-cell.w-2, .cc-cell.w-3, .cc-cell.w-4 { grid-column: span 1; } }
+/* phones: two columns; a half-width tile (w-1) sits beside another, everything else is full width */
+@media (max-width: 760px) { .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); } .cc-cell.w-1 { grid-column: span 1; } .cc-cell.w-2, .cc-cell.w-3, .cc-cell.w-4 { grid-column: span 2; } }
+/* packed (ccgrid.js): 4px rows and a span per card, so each card is as tall as it needs to be */
+.cc-grid.packed { grid-auto-rows: 4px; row-gap: 0; align-items: start; }
+.cc-grid.packed .cc-cell { align-self: start; }
+.cc-grid.packed .cc-cell > .card, .cc-grid.packed .cc-cell > section { flex: none; }
+/* phones: a long list folds to its first few items */
+.cc-hid { display: none !important; }
+.w-more { align-self: flex-start; margin: -2px 0 0; padding: 6px 0; border: 0; background: none; color: var(--acc); font: 600 13px var(--font); cursor: pointer; }
+.w-more::after { content: " ↓"; } .w-more[aria-expanded="true"]::after { content: " ↑"; }
 
 /* customizing */
 .cc-grid.editing .cc-cell { padding-top: 42px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--acc) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 24%, var(--line)); }
@@ -102,9 +111,13 @@
 .cc-tools .nav { width: 28px; height: 28px; padding: 0; display: grid; place-items: center; }
 .cc-tools .cc-rm:hover { color: var(--bad); }
 .seg.sm { padding: 2px; } .seg.sm button { padding: 4px 8px; font-size: 11.5px; }
-.cc-cell.dragging { z-index: 20; transition: none; box-shadow: var(--el-4); }
-.cc-grid.sorting .cc-cell:not(.dragging) { transition: transform var(--dur-3) var(--ease-out); }
-.cc-cell.drop-target { box-shadow: inset 0 0 0 2px var(--acc); }
+/* dragging (ccgrid.js): the card lifts and follows the pointer; a dashed slot shows where it lands */
+.cc-grid { position: relative; }
+.cc-cell.dragging { z-index: 30; box-shadow: var(--el-4); cursor: grabbing; will-change: transform; }
+.cc-cell.dragging > .card { opacity: 1; }
+.cc-grid.sorting { user-select: none; -webkit-user-select: none; }
+.cc-slot { position: absolute; z-index: 0; border-radius: var(--r-lg); pointer-events: none;
+  border: 1.5px dashed color-mix(in srgb, var(--acc) 60%, var(--line2)); background: color-mix(in srgb, var(--acc) 7%, transparent); }
 .cc-tray .cardhead { flex-wrap: wrap; gap: var(--sp-2); }
 .cc-tray-a { display: flex; gap: var(--sp-2); }
 .cc-add { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
@@ -114,7 +127,7 @@
 @media (hover: hover) and (pointer: fine) { .cap-chip:hover { background: color-mix(in srgb, var(--acc) 20%, var(--s2)); } }
 
 /* the widget card */
-.w { display: flex; flex-direction: column; gap: var(--sp-3); padding: 18px 20px 18px; }
+.w { display: flex; flex-direction: column; gap: 10px; padding: 15px 18px 16px; container-type: inline-size; }
 .w-h { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .w-h h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--t2); letter-spacing: 0; }
 .w-open { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px; color: var(--t3); flex: none; }
@@ -247,6 +260,7 @@
 .bl-a { font-variant-numeric: tabular-nums; font-size: 13px; }
 
 /* inbox */
+.ibw { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
 .ib-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; }
 .ib-t { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: var(--s2); text-decoration: none; }
 .ib-t b { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -277,7 +291,7 @@
 .in-w b { font-size: 13.5px; } .in-w span { font-size: 12.5px; color: var(--t3); line-height: 1.4; }
 
 @media (max-width: 760px) {
-  .w { padding: 16px; }
+  .w { padding: 13px 14px 14px; }
   .w-act { min-height: 42px; padding: 10px 14px; font-size: 13.5px; }
   .ck { width: 34px; height: 34px; }
   .cc-tools { gap: 4px; }
@@ -601,4 +615,32 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
   .inp.sm input { font-size: 16px !important; }
   input[type="checkbox"]:not(.sr-only), input[type="radio"]:not(.sr-only) { min-width: 18px; min-height: 18px; }
   .ix-sel::after { content: ""; position: absolute; inset: -6px; }
+}
+
+/* ── Sprint 05.1: a denser command center ────────────────────────────────
+   The hero is shorter, and a widget in a narrow cell (a quarter on desktop,
+   a half tile on a phone) rearranges itself rather than squeezing. */
+.ov-brief { padding: 10px 4px 2px; min-height: 0; gap: 16px; }
+.ob-hi { font-size: clamp(36px, 4vw, 54px); }
+.ob-date { margin-bottom: 4px; }
+.ob-line { margin-top: 8px; }
+.ov-brief .cap { margin-top: 12px; }
+@media (max-width: 760px) {
+  .ov-brief { flex-direction: column; align-items: stretch; gap: 8px; padding-top: 0; }
+  .ob-hi { font-size: 34px; }
+  .ob-line { font-size: 14px; }
+  .ob-act { justify-content: flex-end; margin-top: -4px; }
+  .ob-act .btn { padding: 6px 12px; min-height: 0; }
+}
+@container (max-width: 230px) {
+  .w-h h2 { font-size: 13px; }
+  .w-num b { font-size: var(--num-m); }
+  .st, .fo { flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+  .st .oring, .fo .oring { width: 52px !important; height: 52px !important; }
+  .st .oring svg, .fo .oring svg { width: 52px; height: 52px; }
+  .sl-bars { gap: 3px; }
+  .sl-bars em { font-size: 9px; }
+  .tr-week { gap: 3px; }
+  .w-src { font-size: 10.5px; }
+  .w-act, .w .btn.sm { padding-inline: 10px; }
 }

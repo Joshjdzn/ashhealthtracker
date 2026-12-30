@@ -285,7 +285,7 @@ function inboxWidget(ctx, w) {
   const cats = s.counts?.cats || {};
   const tile = (n, label, href, cls = "") => `<a class="ib-t ${cls}" href="${href}"><b data-count>${n ?? 0}</b><span>${label}</span></a>`;
   const needs = (s.needsReply || []).slice(0, w >= 2 ? 3 : 2);
-  const body = `<div class="ib">
+  const body = `<div class="ibw">
       <div class="ib-tiles">${tile(cats.action, "need a reply", "#/inbox?cat=action", cats.action ? "hot" : "")}${tile(cats.important, "important", "#/inbox?cat=important")}${tile(cats.awaiting, "waiting on others", "#/inbox?cat=awaiting")}${w >= 2 ? tile(s.counts?.unread, "unread", "#/inbox") : ""}</div>
       ${needs.length ? `<ul class="ib-list">${needs.map((t) => `<li><a href="${esc(threadHref(t.id))}"><b>${esc(senderName(t.from))}</b><span>${esc(t.subject || "(no subject)")}</span></a></li>`).join("")}</ul>` : ""}
     </div>${source(`${plural(s.accounts.length, "account")}${s.accounts.some((a) => a.synthetic) ? " · includes invented test data" : ""}`)}`;
@@ -358,9 +358,10 @@ export const RECOMMENDED = {
     { id: "goals", w: 2 }, { id: "nutrition", w: 1 }, { id: "training", w: 1 }, { id: "inbox", w: 2 }, { id: "focus", w: 1 }, { id: "bills", w: 1 },
     { id: "insights", w: 2 }, { id: "spending", w: 1 }, { id: "travel", w: 1 }, { id: "attention", w: 2 }, { id: "reflection", w: 2 },
   ],
+  // phones: the things you tap most come first; quick numbers sit side by side as half-width tiles (w: 1)
   mobile: [
-    { id: "brief", w: 4 }, { id: "agenda", w: 4 }, { id: "hydration", w: 4 }, { id: "habits", w: 4 }, { id: "priorities", w: 4 }, { id: "steps", w: 4 }, { id: "sleep", w: 4 },
-    { id: "nutrition", w: 4 }, { id: "training", w: 4 }, { id: "goals", w: 4 }, { id: "inbox", w: 4 }, { id: "focus", w: 4 }, { id: "bills", w: 4 },
-    { id: "insights", w: 4 }, { id: "attention", w: 4 }, { id: "reflection", w: 4 },
+    { id: "brief", w: 4 }, { id: "hydration", w: 4 }, { id: "steps", w: 1 }, { id: "sleep", w: 1 }, { id: "habits", w: 4 }, { id: "agenda", w: 4 },
+    { id: "priorities", w: 4 }, { id: "focus", w: 1 }, { id: "training", w: 1 }, { id: "nutrition", w: 4 }, { id: "inbox", w: 4 }, { id: "goals", w: 4 },
+    { id: "bills", w: 4 }, { id: "attention", w: 4 }, { id: "insights", w: 4 }, { id: "reflection", w: 4 },
   ],
 };

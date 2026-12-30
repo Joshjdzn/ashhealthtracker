@@ -8,6 +8,7 @@
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
+import { pack, clamp, snapshot, play, leave, drag } from "./ccgrid.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
@@ -337,9 +338,12 @@ export function layoutOf(hq, phone = isPhone()) {
   const all = allWidgets();
   const base = mine || RECOMMENDED[which];
   return base.filter((x) => all[x.id] && hq.departments[all[x.id].dept || "overview"] !== false)
-    .map((x) => ({ id: x.id, w: phone ? 4 : (all[x.id].sizes.includes(x.w) ? x.w : all[x.id].sizes[0]) }));
+    // phones: a widget is full width, or a half-width tile when it can be one
+    .map((x) => ({ id: x.id, w: phone ? (x.w === 1 && all[x.id].sizes.includes(1) ? 1 : 4) : (all[x.id].sizes.includes(x.w) ? x.w : all[x.id].sizes[0]) }));
 }
-function saveLayout(next, phone = isPhone()) {
+const gridEl = () => document.querySelector("#view .cc-grid");
+function saveLayout(next, phone = isPhone(), { snapped = false } = {}) {
+  if (!snapped) snapshot(gridEl()); // the cards glide to their new places after the redraw (ccgrid.js)
   const hq = hqOf(H.state());
   saveHQ({ ...hq, overview: { ...hq.overview, layouts: { ...hq.overview.layouts, [phone ? "mobile" : "desktop"]: next } } });
 }
@@ -350,7 +354,9 @@ function cell(ctx, x, i, n, editing) {
   const def = all[x.id];
   let html;
   try { html = def.render(ctx, x.w); } catch (e) { html = frame(x.id, x.w, { label: def.label, ico: def.ico, body: `<p class="w-empty">${icon("alert")}<span>This widget couldn't be drawn: ${esc(e.message)}</span></p>` }); }
-  const sizes = def.sizes.length > 1 && !isPhone() ? `<span class="seg sm" role="group" aria-label="Width">${def.sizes.map((s) => `<button type="button" data-act="cc-size" data-w="${x.id}" data-v="${s}" aria-pressed="${s === x.w}" aria-label="${["", "Quarter", "Half", "Three quarters", "Full"][s]} width">${["", "S", "M", "L", "XL"][s]}</button>`).join("")}</span>` : "";
+  const phone = isPhone();
+  const opts = phone ? (def.sizes.includes(1) ? [[1, "½", "Half width"], [4, "Full", "Full width"]] : []) : def.sizes.length > 1 ? def.sizes.map((s) => [s, ["", "S", "M", "L", "XL"][s], `${["", "Quarter", "Half", "Three quarters", "Full"][s]} width`]) : [];
+  const sizes = opts.length ? `<span class="seg sm" role="group" aria-label="Width">${opts.map(([s, l, a]) => `<button type="button" data-act="cc-size" data-w="${x.id}" data-v="${s}" aria-pressed="${s === x.w}" aria-label="${a}">${l}</button>`).join("")}</span>` : "";
   const tools = editing ? `<div class="cc-tools">
       <span class="cc-grip" aria-hidden="true" title="Drag to move">${icon("grip")}</span>
       <span class="cc-name">${esc(def.label)}</span>
@@ -375,53 +381,22 @@ function tray(ctx, layout) {
   </section>`;
 }
 
-/* Drag to rearrange: the widget follows the pointer, the others make room as it
-   passes their centres, and the order saves on release. Arrows do the same
-   from a keyboard. */
+/* Drag to rearrange (ccgrid.js): the widget lifts and follows the pointer, the
+   others make room as it passes, and the order saves on release. Arrows do the
+   same from a keyboard. */
 function mountGrid(view) {
-  const grid = view.querySelector(".cc-grid.editing");
+  const grid = view.querySelector(".cc-grid");
   if (!grid) return;
-  grid.addEventListener("pointerdown", (e) => {
-    const grip = e.target.closest(".cc-grip");
-    if (!grip || e.button > 0) return;
-    const cellEl = grip.closest(".cc-cell");
-    const cells = [...grid.querySelectorAll(":scope > .cc-cell")];
-    const from = cells.indexOf(cellEl);
-    const rects = cells.map((c) => c.getBoundingClientRect());
-    const sx = e.clientX, sy = e.clientY;
-    let to = from;
-    e.preventDefault();
-    grip.setPointerCapture(e.pointerId);
-    cellEl.classList.add("dragging");
-    grid.classList.add("sorting");
-    const move = (ev) => {
-      const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      cellEl.style.transform = `translate(${dx}px, ${dy}px)`;
-      const cx = rects[from].left + rects[from].width / 2 + dx, cy = rects[from].top + rects[from].height / 2 + dy;
-      let best = from, bestD = Infinity;
-      rects.forEach((r, i) => { const d = Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy); if (d < bestD) { bestD = d; best = i; } });
-      to = best;
-      cells.forEach((c, i) => c.classList.toggle("drop-target", i === to && i !== from));
-    };
-    const up = () => {
-      grip.removeEventListener("pointermove", move);
-      grip.removeEventListener("pointerup", up);
-      grip.removeEventListener("pointercancel", up);
-      cellEl.style.transform = "";
-      cellEl.classList.remove("dragging");
-      grid.classList.remove("sorting");
-      cells.forEach((c) => c.classList.remove("drop-target"));
-      if (to === from) return;
-      const layout = layoutOf(hqOf(H.state()));
-      layout.splice(to, 0, layout.splice(from, 1)[0]);
-      saveLayout(layout);
-    };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up);
-    grip.addEventListener("pointercancel", up);
+  if (isPhone()) clamp(grid, new Set(H.ui.ccOpen || []));
+  pack(grid);
+  play(grid);
+  if (!grid.classList.contains("editing")) return;
+  drag(grid, (ids, dropped) => {
+    snapshot(grid, dropped);
+    const byId = new Map(layoutOf(hqOf(H.state())).map((x) => [x.id, x]));
+    saveLayout(ids.map((id) => byId.get(id)).filter(Boolean), isPhone(), { snapped: true });
   });
 }
-
 /* A live clock for a running timer, without redrawing the page. */
 let clockTimer = 0;
 function mountClocks(view) {
@@ -462,19 +437,34 @@ R.acts["cc-move"] = (el) => {
   saveLayout(l);
   return false;
 };
-R.acts["cc-remove"] = (el) => { saveLayout(layoutOf(hqOf(H.state())).filter((y) => y.id !== el.dataset.w)); return false; };
+R.acts["cc-remove"] = (el) => {
+  const id = el.dataset.w;
+  const grid = gridEl();
+  snapshot(grid);
+  leave(el.closest(".cc-cell")).then(() => saveLayout(layoutOf(hqOf(H.state())).filter((y) => y.id !== id), isPhone(), { snapped: true }));
+  return false;
+};
+/* phones: a long list folds to its first few items; this opens or folds it again */
+R.acts["cc-open"] = (el) => {
+  const open = new Set(H.ui.ccOpen || []);
+  if (open.has(el.dataset.w)) open.delete(el.dataset.w); else open.add(el.dataset.w);
+  H.ui.ccOpen = [...open];
+  snapshot(gridEl());
+  H.keepUi?.();
+};
 R.acts["cc-add"] = (el) => {
   const all = allWidgets();
   const d = all[el.dataset.w];
   if (!d) return false;
   const l = layoutOf(hqOf(H.state()));
-  l.unshift({ id: el.dataset.w, w: isPhone() ? 4 : d.sizes.includes(2) ? 2 : d.sizes[0] });
+  l.unshift({ id: el.dataset.w, w: isPhone() ? (d.sizes.includes(1) && ["steps", "sleep", "focus", "training", "spending", "travel"].includes(el.dataset.w) ? 1 : 4) : d.sizes.includes(2) ? 2 : d.sizes[0] });
   saveLayout(l);
   H.toast(`${d.label} added at the top`);
   return false;
 };
 R.acts["cc-reset"] = () => {
   if (!confirm(`Put the ${isPhone() ? "phone" : "desktop"} overview back to the recommended layout?`)) return false;
+  snapshot(gridEl());
   const hq = hqOf(H.state());
   saveHQ({ ...hq, overview: { ...hq.overview, layouts: { ...hq.overview.layouts, [isPhone() ? "mobile" : "desktop"]: null } } });
   return false;
@@ -498,7 +488,7 @@ R.forms["w-reflect"] = (f) => {
 
 export { saveHQ };
 
-R.acts["ov-edit"] = () => { H.ui.ovEdit = !H.ui.ovEdit; };
+R.acts["ov-edit"] = () => { snapshot(gridEl()); H.ui.ovEdit = !H.ui.ovEdit; };
 R.acts["quick-run"] = (el) => {
   const q = R.quick.find((x) => x.id === el.dataset.q);
   if (!q) return false;

@@ -34,3 +34,21 @@ test("senders read well whatever shape they arrive in", () => {
   assert.equal(senderName(null), "Someone");
   assert.equal(threadHref("c1:a b"), "#/inbox?t=c1%3Aa%20b");
 });
+
+/* Short class names in the newer pages kept colliding with older Health styles (.cf, .gw, .rf, .ib).
+   A class the newer markup uses that only the older stylesheets define must be a deliberate, shared one. */
+import { readFileSync } from "node:fs";
+test("newer pages don't borrow class names that older stylesheets define for something else", () => {
+  const defs = (f) => new Set([...readFileSync(new URL(`../${f}`, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{/g)]
+    .flatMap((m) => [...m[1].matchAll(/\.([a-zA-Z][\w-]*)/g)].map((x) => x[1])));
+  const os = defs("css/os.css"), old = new Set([...defs("css/app.css"), ...defs("css/theme.css")]);
+  const SHARED = new Set(["sub", "primary", "linkbtn", "linkish", "field", "actions", "in", "out", "hq-cols", "col", "hq-stats", "hq-stat", "hs-l", "hs-v",
+    "card", "btn", "sm", "ghost", "hint", "small", "cardhead", "switch", "on", "x", "ph", "eyebrow", "formfoot", "inp", "tab", "tabs", "hq-chip", "srcchip", "empty", "nav", "i", "neg"]);
+  const files = ["widgets.js", "briefingview.js", "captureview.js", "lifemapview.js", "planview.js", "cashflowview.js", "personalizeview.js", "ccgrid.js"];
+  const bad = [];
+  for (const f of files) {
+    const s = readFileSync(new URL(`../js/hq/${f}`, import.meta.url), "utf8");
+    for (const m of s.matchAll(/class="([^"$]*)/g)) for (const c of m[1].split(/\s+/)) if (/^[a-z][\w-]*$/.test(c) && old.has(c) && !os.has(c) && !SHARED.has(c)) bad.push(`${c} (${f})`);
+  }
+  assert.deepEqual([...new Set(bad)], [], "rename these, or add them to SHARED if the older style is meant");
+});
