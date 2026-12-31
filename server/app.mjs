@@ -68,8 +68,11 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
-import { randomUUID, randomBytes } from "node:crypto";
-import { COOKIE, TTL_SECONDS, sessions, sameSecret, hashPassword, checkHash, newToken, readCookies, limiter } from "./auth.mjs";
+import { randomUUID, randomBytes, createHash } from "node:crypto";
+import { sessions, sameSecret, hashPassword, checkHash, needsRehash, newToken, limiter } from "./auth.mjs";
+import { createAuthCore, clientIp, passwordProblem } from "./authcore.mjs";
+import { createPasskeys } from "./passkeys.mjs";
+import { createAuthFlow, crossSite, cookieFor } from "./authflow.mjs";
 import { parseIngest, earlyFromTotals } from "./apple.mjs";
 import { DEFAULT_GOALS, GOAL_IDS } from "../js/metrics.js";
 import { cleanManual, cleanStored, migrateDay, reviewItems, applyReview, setAppleSleep } from "../js/sources.js";
@@ -122,11 +125,16 @@ const TYPES = {
 };
 /** What a phone needs to add the site to its home screen. Fetched without the
  *  sign-in cookie, so served to anyone — none of it holds any of your data. */
-const PUBLIC_FILES = /^\/(manifest\.webmanifest|icons\/[\w-]+\.(png|svg))$/;
+const PUBLIC_FILES = /^\/(manifest\.webmanifest|icons\/[\w-]+\.(png|svg)|js\/(login|webauthn)\.js)$/;
 const HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
   "x-frame-options": "DENY",
+  // Sprint 06: HTTPS only from here on (ignored by browsers over plain http, e.g. local use)
+  "strict-transport-security": "max-age=31536000",
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-resource-policy": "same-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), publickey-credentials-create=(self), publickey-credentials-get=(self), clipboard-write=(self)",
   "content-security-policy": [
     "default-src 'self'",
     "script-src 'self'",
@@ -136,6 +144,10 @@ const HEADERS = {
     "connect-src 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "worker-src 'self'",
+    "manifest-src 'self'",
   ].join("; "),
 };
 
@@ -171,6 +183,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
+  publicUrl = "", securityReset = "",
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -205,6 +218,13 @@ export async function createApp({
     tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
     return run;
   };
+  // The vault first: what's sealed in the storage layer must open before anything (a backup) reads it.
+  const vault = createVault({ tokenKey, secret: secret || randomBytes(32).toString("hex"), secretSource }); // no secret only in tests: a key for this process
+  // synced email, drafts, logs and the security log are sealed in the storage layer from here on (sealext.mjs)
+  if (!store.extRaw) sealExt(store, vault);
+  const canary = await vault.checkCanary(store);
+  if (canary.state === "changed") console.error("[vault] The encryption key changed: data sealed with the previous key can't be opened. See Settings → Security.");
+
   // Before this version touches anything, back up what's there (skipped if
   // nothing changed since the last backup). A failed backup is reported but
   // doesn't keep the site down.
@@ -220,12 +240,24 @@ export async function createApp({
   await migrate(store);
   if (backupSchedule) backups.start();
 
+  // Sign-in state (Sprint 06): sessions kept on the server, two-step sign-in, passkeys, the security log.
+  const core = await createAuthCore({ store, vault, ...(now ? { now } : {}) }).load();
+  // SECURITY_RESET on Railway (lost authenticator and recovery codes): applied once per value, forgotten when removed.
+  {
+    const seen = await store.getMeta("securityResetSeen");
+    if (securityReset) {
+      const mark = createHash("sha256").update(`reset|${securityReset}`).digest("hex");
+      if (seen !== mark) {
+        await core.reset("SECURITY_RESET");
+        await store.setMeta("securityResetSeen", mark);
+        console.warn("[security] SECURITY_RESET: two-step sign-in is off and passkeys and sessions were removed. Sign in with your password, set it up again, then remove the variable.");
+        notifier.event("sec-reset");
+      }
+    } else if (seen) await store.setMeta("securityResetSeen", null);
+  }
+  if (core.broken) console.error("[security] The security settings couldn't be opened (edited in the database, or TOKEN_KEY changed). New sign-ins are paused; see the recovery guide.");
+
   // Calendar subscriptions (read-only ICS addresses, kept on the server): refreshed every few hours.
-  const vault = createVault({ tokenKey, secret: secret || randomBytes(32).toString("hex"), secretSource }); // no secret only in tests: a key for this process
-  // synced email, drafts and logs are sealed in the storage layer from here on (sealext.mjs)
-  if (!store.extRaw) sealExt(store, vault);
-  const canary = await vault.checkCanary(store);
-  if (canary.state === "changed") console.error("[vault] The encryption key changed: data sealed with the previous key can't be opened. See Settings → Security.");
   const feeds = createFeeds({ store, vault, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
   if (feedSchedule) feeds.start();
 
@@ -262,6 +294,12 @@ export async function createApp({
       migration: { pending: st.pending, detail: { connections: st.connections, feeds: st.feeds, documents: st.documents, rows: st.rows }, unreadable: st.unreadable + (store.sealHealth?.unreadable || 0), checkedAt: st.at, running: rekey.running() },
       sealed: SEALED_COLLS,
       documents: { count: (await store.listBlobs()).length, missing: (await docs.missing()).length },
+      auth: {
+        ...core.status(), open: isOpen(),
+        password: { set: hasPassword(), source: cfg.auth?.hash ? "settings" : password ? "railway" : "none", updatedAt: cfg.auth?.updatedAt ?? null, strong: !!cfg.auth?.hash && !needsRehash(cfg.auth) },
+        sessions: { active: core.list().filter((x) => x.state === "active").length },
+        secretSource: secretSource === "env" ? "SESSION_SECRET" : "database",
+      },
     };
   }
   if (connSchedule) setTimeout(() => rekey.run().catch((e) => console.error("[vault] re-sealing failed:", e.message)), 8_000).unref?.();
@@ -277,7 +315,7 @@ export async function createApp({
   const connectApi = createConnectApi({
     store, conns, mail, gmail, gcal, json, readJson, redirect, googleInfo,
     onCalendarPurge: async (c) => { for (const e of await store.listItems("event")) if (String(e.gcal || "").startsWith(`${c.id}|`)) await store.deleteItem("event", e.id); },
-    sessionOf: (req) => readCookies(req.headers.cookie)[COOKIE] || "open",
+    sessionOf: (req) => req.ashSession || "open", // Google's sign-in is tied to the session that started it
   });
 
   // Notifications: rules run every five minutes, and ~15 s after you log something.
@@ -304,6 +342,26 @@ export async function createApp({
   const checkPassword = (given) => (cfg.auth?.hash ? checkHash(given, cfg.auth) : !!password && sameSecret(given, password, secret));
   const saveAuth = async (next) => { cfg.auth = next; await store.setMeta("auth", next); };
   const saveTokens = async () => store.setMeta("tokens", cfg.tokens);
+
+  // Passkeys check the site's own address: the configured public address in production, else the request's (local use).
+  if (!publicUrl && googleCfg.redirectUri) publicUrl = new URL(googleCfg.redirectUri).origin;
+  const rpFor = (req) => {
+    if (publicUrl) { const u = new URL(publicUrl); return { origin: u.origin, rpID: u.hostname }; }
+    const proto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() || (req.socket.encrypted ? "https" : "http");
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+    return { origin: `${proto}://${host}`, rpID: host.replace(/:\d+$/, "").replace(/^\[|\]$/g, "") };
+  };
+  const passkeys = createPasskeys({ core, rpFor, ...(now ? { now } : {}) });
+  const authflow = createAuthFlow({
+    core, passkeys, notifier, checkPassword, hasPassword, isOpen, json, send, redirect, readText, readJson, ...(now ? { now } : {}),
+    // a password hash from before Sprint 06 is re-made with the stronger settings once it's entered correctly
+    onPasswordOk: async (given) => { if (cfg.auth?.hash && needsRehash(cfg.auth)) await saveAuth({ ...cfg.auth, ...hashPassword(given) }); },
+    legacyVerify: (token) => sess.verify(token, epoch()),
+  });
+  /** Sensitive actions (revealing a secret, downloading everything, replacing data) need a recent sign-in or confirmation. */
+  const recent = (req, res) => authflow.recent(req.ashWho, res);
+  const authCookie = (req, token, s) => cookieFor(req, "session", token, Math.max(60, Math.floor((core.expiresAt(s) - (now ? now() : Date.now())) / 1000)));
+  const secLog = (type, detail, req) => core.log(type, detail, req);
 
   const isExport = (body) => !!body && typeof body === "object" && typeof body.days === "object" && body.days !== null && !Array.isArray(body.days);
 
@@ -350,6 +408,17 @@ export async function createApp({
     return { days: Object.keys(days).length, items, partial: body.partial === true };
   }
 
+  /** Record connections that appeared or disappeared during a request (connected, disconnected). */
+  async function logConnChange(before, req) {
+    try {
+      const after = await conns.list();
+      const had = new Set(before);
+      for (const c of after) if (!had.has(c.id)) await secLog("integration.connected", { provider: c.provider || c.kind || "account", services: Object.keys(c.services || {}).filter((k) => c.services[k]?.allowed) }, req);
+      const now2 = new Set(after.map((c) => c.id));
+      for (const id of before) if (!now2.has(id)) await secLog("integration.disconnected", { id: String(id).slice(0, 6) }, req);
+    } catch { /* logging is best effort */ }
+  }
+
   async function handle(req, res) {
     const url = new URL(req.url, "http://x");
     const path = url.pathname;
@@ -390,16 +459,27 @@ export async function createApp({
     // and the sheet's link is re-registered, so its nightly copies carry on.
     if (path === "/api/restore") {
       if (method !== "POST") return json(res, 405, { error: "POST only" });
-      const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+      const ip = clientIp(req);
       if (pwLimit.blocked(ip)) return json(res, 429, { error: "Too many tries. Wait a minute." });
-      const body = await readJson(req);
+      const body = await readText(req, 30 * 1024 * 1024).then((t) => { try { return JSON.parse(t); } catch { return null; } });
       if (hasPassword() && !checkPassword(body?.password)) {
         pwLimit.fail(ip);
+        await secLog("restore.fail", { from: "Google Sheet", why: "password" }, req);
         return json(res, 401, { error: "That's not the site's password" });
+      }
+      // with two-step sign-in on, the password alone can't replace your data either
+      if (core.mfaOn()) {
+        const r = await core.verifySecond(body?.code);
+        if (!r.ok) {
+          pwLimit.fail(ip);
+          await secLog("restore.fail", { from: "Google Sheet", why: "code" }, req);
+          return json(res, 401, { error: "Two-step sign-in is on, so restoring needs a code from your authenticator too. Update the Restore script from Settings → Backups, or restore from Ash HQ itself.", needsCode: true });
+        }
       }
       if (!isExport(body?.backup)) return json(res, 400, { error: "That backup can't be read" });
       const r = await importDoc(body.backup, "Before restoring from your Google Sheet");
       notifier.event("restored", { from: "your Google Sheet", ...r });
+      await secLog("restore.sheet", { days: r.days, items: r.items }, req);
       soon();
       const link = typeof body.link === "string" && /^[\w-]{20,200}$/.test(body.link) ? body.link : null;
       if (link && !cfg.backupLinks.some((l) => sameSecret(link, l.token, secret)) && cfg.backupLinks.length < 5) {
@@ -466,34 +546,22 @@ export async function createApp({
       return json(res, 200, { ok: true, ...lastSync });
     }
 
-    if (path === "/login") {
-      if (method === "GET") return send(res, 200, loginPage(), "text/html; charset=utf-8");
-      if (method === "POST") {
-        const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
-        if (loginLimit.blocked(ip)) return send(res, 429, loginPage("Too many tries. Wait a minute."), "text/html; charset=utf-8");
-        const form = new URLSearchParams(await readText(req, 10_000));
-        if (!checkPassword(form.get("password"))) {
-          loginLimit.fail(ip);
-          if (loginLimit.blocked(ip)) notifier.event("login-burst", { ip, hour: new Date().toISOString().slice(0, 13) });
-          return send(res, 401, loginPage("That's not it."), "text/html; charset=utf-8");
-        }
-        res.setHeader("set-cookie", cookie(req, sess.issue(epoch()), TTL_SECONDS));
-        return redirect(res, "/");
-      }
-    }
-    if (path === "/logout" && method === "POST") {
-      res.setHeader("set-cookie", cookie(req, "", 0));
-      return redirect(res, "/login");
-    }
+    // sign-in pages, the code step, passkeys and sign-out (authflow.mjs)
+    const pub = await authflow.handlePublic(req, res, path, method);
+    if (pub !== false) return pub;
 
-    const signedIn = isOpen() || sess.verify(readCookies(req.headers.cookie)[COOKIE], epoch());
-    if (!signedIn) {
+    const who = await authflow.authenticate(req, res);
+    if (!who) {
       if (path.startsWith("/api/")) return json(res, 401, { error: "Signed out" });
       return redirect(res, "/login");
     }
+    req.ashWho = who;
+    req.ashSession = who.s?.id || "open";
 
     if (path.startsWith("/api/")) {
-      // Cross-site pages can't send a JSON body without a preflight this
+      // Defence in depth against cross-site requests: the browser's own word (Sec-Fetch-Site, Origin) first,
+      if (method !== "GET" && method !== "HEAD" && crossSite(req)) return json(res, 403, { error: "Refused: that request came from another site" });
+      // then cross-site pages can't send a JSON body without a preflight this
       // server never approves, so requiring JSON on writes stops CSRF.
       // A document upload is raw bytes instead, so it carries a custom header: that also needs a preflight.
       const upload = (path === "/api/docs/file" || path === "/api/docs/archive") && method === "POST" && req.headers["x-ash-upload"] === "1" && /^application\/octet-stream\b/.test(req.headers["content-type"] || "");
@@ -549,10 +617,25 @@ export async function createApp({
         return json(res, 200, { ok: true });
       }
     }
+    if (path.startsWith("/api/security/") || path === "/api/sessions/revoke") {
+      if (path === "/api/sessions/revoke" || path === "/api/security/sessions/others") {
+        // sign out every other session, and give this one a new cookie too (in case this one was copied)
+        if (method !== "POST") return json(res, 405, { error: "POST only" });
+        const n = await core.revokeAll({ except: req.ashWho.s?.id, by: "you" });
+        await core.closeLegacy();
+        await saveAuth({ ...(cfg.auth || {}), epoch: epoch() + 1 }); // cookies from before Sprint 06 too
+        if (req.ashWho.s) res.setHeader("set-cookie", authCookie(req, await core.rotate(req.ashWho.s), req.ashWho.s));
+        await secLog("sessions.revoked", { count: n }, req);
+        notifier.event("sessions-revoked");
+        return json(res, 200, { ok: true, count: n });
+      }
+      const r = await authflow.handleApi(req, res, method, path, req.ashWho);
+      if (r !== false) return r;
+    }
     if (path.startsWith("/api/backups")) return backupApi(req, res, method, path);
     if (path.startsWith("/api/notifications") || path.startsWith("/api/push")) return notifyApi(req, res, method, path);
     if (path.startsWith("/api/settings") || path.startsWith("/api/tokens") || path.startsWith("/api/backup-links") || path.startsWith("/api/prefs")
-      || path === "/api/password" || path === "/api/sessions/revoke" || path.startsWith("/api/food-apis")) {
+      || path === "/api/password" || path.startsWith("/api/food-apis")) {
       return settingsApi(req, res, method, path);
     }
     const m = path.match(/^\/api\/days\/(\d{4}-\d{2}-\d{2})$/);
@@ -588,7 +671,11 @@ export async function createApp({
     if (path === "/api/library" && method === "GET") return json(res, 200, await loadLibrary());
     if (path === "/api/calfeeds" || path.startsWith("/api/calfeeds/")) return feedApi(req, res, method, path);
     if (path === "/api/connections" || path.startsWith("/api/connections/") || path.startsWith("/api/connect/") || path.startsWith("/api/mail/") || path.startsWith("/api/calendar/")) {
+      // connecting a bank is a sensitive change: confirm it's you first
+      if (path === "/api/connections/simplefin" && method === "POST" && !recent(req, res)) return;
+      const before = (method !== "GET" && /^\/api\/connections(\/|$)/.test(path)) || path === "/api/connect/google/callback" ? (await conns.list()).map((c) => c.id) : null;
       const r = await connectApi.handle(req, res, method, path, new URL(req.url, "http://x"));
+      if (before) await logConnChange(before, req, path, method);
       if (r !== false) return r;
     }
     if (path === "/api/ask" && method === "POST") {
@@ -620,12 +707,15 @@ export async function createApp({
     }
     if (path === "/api/docs/archive" && method === "GET") {
       // every document file, decrypted, in one .zip you keep somewhere private (identity documents only if asked)
+      if (!recent(req, res)) return;
       const u = new URL(req.url, "http://x");
+      await secLog("export.documents", { identity: u.searchParams.get("identity") === "1" }, req);
       const a = await docs.archive({ identity: u.searchParams.get("identity") === "1" });
       res.writeHead(200, { ...HEADERS, "content-type": "application/zip", "content-disposition": `attachment; filename="ash-hq-documents-${new Date().toISOString().slice(0, 10)}.zip"`, "content-length": String(a.zip.length), "cache-control": "no-store", "x-ash-files": String(a.count), "x-ash-skipped": String(a.skipped) });
       return res.end(a.zip);
     }
     if (path === "/api/docs/archive" && method === "POST") {
+      if (!recent(req, res)) return;
       try { return json(res, 200, { ok: true, ...(await docs.restore(await readBytes(req, 400 * 1024 * 1024))) }); }
       catch (e) { return json(res, e.status || 400, { error: e.message || "That archive couldn't be restored" }); }
     }
@@ -664,9 +754,11 @@ export async function createApp({
     if (path === "/api/security/rekey" && method === "POST") return json(res, 200, { ok: true, ...(await rekey.run()) });
     if (path === "/api/security/reset-key" && method === "POST") {
       // after a lost key, start again with the one in use: nothing is deleted; what the old key sealed stays unreadable
+      if (!recent(req, res)) return;
       const b = await readJson(req);
       if (b?.confirm !== "start-fresh") return json(res, 400, { error: "This needs confirming" });
       await vault.resetCanary(store);
+      await secLog("key.reset", {}, req);
       return json(res, 200, { ok: true });
     }
     const dfm = path.match(/^\/api\/docs\/file\/(f[0-9a-f]{16})$/);
@@ -759,7 +851,12 @@ export async function createApp({
     if (path === "/api/hq" && method === "PUT") {
       // Ash HQ settings: departments, overview widgets, time categories, prompts, areas, budgets, privacy…
       const hq = cleanHQ(await readJson(req));
+      const prev = cleanHQ((await store.getMeta("hq")) || {});
+      const widened = exposureWidened(prev, hq);
+      // letting more out (off-site copies, Ask Ash's categories) is a sensitive change: confirm it's you first
+      if (widened.length && !recent(req, res)) return;
       await store.setMeta("hq", hq);
+      for (const w of [...widened, ...exposureNarrowed(prev, hq)]) await secLog("privacy.changed", w, req);
       return json(res, 200, { ok: true, hq });
     }
     if (path === "/api/plan" && method === "PUT") {
@@ -800,6 +897,8 @@ export async function createApp({
       return json(res, 200, { ok: true, ledger });
     }
     if (path === "/api/days" && method === "DELETE") {
+      if (!recent(req, res)) return;
+      await secLog("data.erased", { what: "every day" }, req);
       await backups.take("Before erasing every day", { kind: "safety" });
       await store.replaceDays({});
       return json(res, 200, { ok: true });
@@ -811,9 +910,11 @@ export async function createApp({
       return json(res, 200, { ok: true, goals });
     }
     if (path === "/api/import" && method === "POST") {
+      if (!recent(req, res)) return;
       const body = await readJson(req);
       if (!isExport(body)) return json(res, 400, { error: "Not an Ash Health export" });
       const r = await importDoc(body, "Before importing a file");
+      await secLog("data.imported", { days: r.days, items: r.items, partial: r.partial }, req);
       notifier.event("restored", { from: "an imported file", ...r });
       soon();
       return json(res, 200, { ok: true, ...r });
@@ -873,7 +974,9 @@ export async function createApp({
     }
     const bm = path.match(/^\/api\/backups\/(bk_[a-z0-9]{1,40})\/(restore|download)$/);
     if (bm && bm[2] === "restore" && method === "POST") {
+      if (!recent(req, res)) return;
       const r = await backups.restore(bm[1]);
+      await secLog("backup.restored", { id: bm[1], undo: r.undo?.id || null }, req);
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
       setWeekStart(cfg.prefs.weekStart);
@@ -881,8 +984,10 @@ export async function createApp({
       return json(res, 200, { ok: true, ...r });
     }
     if (bm && bm[2] === "download" && method === "GET") {
+      if (!recent(req, res)) return;
       const found = await backups.load(bm[1]);
       if (!found) return json(res, 404, { error: "That backup no longer exists" });
+      await secLog("export.backup", { id: bm[1] }, req);
       const name = `ash-health-backup-${found.info.createdAt.slice(0, 16).replace(/[:T]/g, "-")}.json`;
       res.writeHead(200, { ...HEADERS, "content-type": "application/json", "cache-control": "no-store", "content-disposition": `attachment; filename="${name}"` });
       return res.end(JSON.stringify(toExport(found.payload, found.info.createdAt)));
@@ -1032,32 +1137,41 @@ export async function createApp({
       return json(res, 200, { ok: true, prefs: next });
     }
     if (path === "/api/backup-links" && method === "POST") {
+      if (!recent(req, res)) return;
       const body = await readJson(req);
       if (cfg.backupLinks.length >= 5) return json(res, 400, { error: "Five backup links is the limit — delete one first" });
       const l = { id: randomUUID(), name: String(body?.name ?? "").trim().slice(0, 60) || "iCloud Drive", token: newToken(), createdAt: new Date().toISOString() };
       cfg.backupLinks.push(l);
       await store.setMeta("backupLinks", cfg.backupLinks);
       notifier.event("backup-link-created", { id: l.id, name: l.name });
+      await secLog("backuplink.created", { name: l.name }, req);
       return json(res, 200, { ok: true, ...view(l), token: l.token });
     }
     const lm = path.match(/^\/api\/backup-links\/([\w-]+)$/);
     if (lm) {
       const l = cfg.backupLinks.find((x) => x.id === lm[1]);
       if (!l) return json(res, 404, { error: "No such backup link" });
-      if (method === "GET") return json(res, 200, { ...view(l), token: l.token });
+      if (method === "GET") {
+        if (!recent(req, res)) return;
+        await secLog("backuplink.revealed", { name: l.name }, req);
+        return json(res, 200, { ...view(l), token: l.token });
+      }
       if (method === "DELETE") {
         cfg.backupLinks = cfg.backupLinks.filter((x) => x !== l);
         await store.setMeta("backupLinks", cfg.backupLinks);
+        await secLog("backuplink.deleted", { name: l.name }, req);
         return json(res, 200, { ok: true });
       }
     }
     if (path === "/api/tokens" && method === "POST") {
+      if (!recent(req, res)) return;
       const body = await readJson(req);
       if (cfg.tokens.length >= 20) return json(res, 400, { error: "That's plenty of tokens — delete one first" });
       const t = { id: randomUUID(), name: cleanName(body?.name), token: newToken(), createdAt: new Date().toISOString() };
       cfg.tokens.push(t);
       await saveTokens();
       notifier.event("token-created", { id: t.id, name: t.name });
+      await secLog("token.created", { name: t.name }, req);
       return json(res, 200, { ok: true, ...view(t), token: t.token });
     }
     const tm = path.match(/^\/api\/tokens\/([\w-]+)(\/rotate)?$/);
@@ -1065,6 +1179,8 @@ export async function createApp({
       const t = findToken(tm[1]);
       if (!t) return json(res, 404, { error: "No such token" });
       if (tm[2] && method === "POST") {
+        if (!recent(req, res)) return;
+        await secLog("token.rotated", { name: t.name }, req);
         t.token = newToken();
         t.createdAt = new Date().toISOString();
         t.lastUsedAt = null;
@@ -1072,7 +1188,11 @@ export async function createApp({
         await saveTokens();
         return json(res, 200, { ok: true, ...view(t), token: t.token });
       }
-      if (!tm[2] && method === "GET") return json(res, 200, { ...view(t), token: t.token });
+      if (!tm[2] && method === "GET") {
+        if (!recent(req, res)) return;
+        await secLog("token.revealed", { name: t.name }, req);
+        return json(res, 200, { ...view(t), token: t.token });
+      }
       if (!tm[2] && method === "PUT") {
         t.name = cleanName((await readJson(req))?.name);
         await saveTokens();
@@ -1082,29 +1202,29 @@ export async function createApp({
         cfg.tokens = cfg.tokens.filter((x) => x !== t);
         await saveTokens();
         notifier.event("token-deleted", { id: t.id, name: t.name });
+        await secLog("token.deleted", { name: t.name }, req);
         return json(res, 200, { ok: true });
       }
     }
     if (path === "/api/password" && method === "PUT") {
-      const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+      const ip = clientIp(req);
       if (pwLimit.blocked(ip)) return json(res, 429, { error: "Too many tries. Wait a minute." });
       const body = await readJson(req);
       if (hasPassword() && !checkPassword(body?.current)) {
         pwLimit.fail(ip);
+        await secLog("password.fail", {}, req);
         return json(res, 403, { error: "Current password is wrong" });
       }
       const next = String(body?.next ?? "");
-      if (next.length < 8) return json(res, 400, { error: "Use at least 8 characters" });
+      const problem = passwordProblem(next);
+      if (problem) return json(res, 400, { error: problem });
       await saveAuth({ ...hashPassword(next), epoch: epoch() + 1, updatedAt: new Date().toISOString() });
-      // Every other device is signed out; this one gets a fresh cookie.
-      res.setHeader("set-cookie", cookie(req, sess.issue(epoch()), TTL_SECONDS));
+      // Every other device is signed out; this one keeps going with a new cookie.
+      await core.revokeAll({ except: req.ashWho.s?.id, by: "password change" });
+      await core.closeLegacy();
+      if (req.ashWho.s) res.setHeader("set-cookie", authCookie(req, await core.rotate(req.ashWho.s), req.ashWho.s));
+      await secLog("password.changed", {}, req);
       notifier.event("password-changed");
-      return json(res, 200, { ok: true });
-    }
-    if (path === "/api/sessions/revoke" && method === "POST") {
-      await saveAuth({ ...(cfg.auth || {}), epoch: epoch() + 1 });
-      res.setHeader("set-cookie", cookie(req, sess.issue(epoch()), TTL_SECONDS));
-      notifier.event("sessions-revoked");
       return json(res, 200, { ok: true });
     }
     return json(res, 404, { error: "Not found" });
@@ -1129,7 +1249,7 @@ export async function createApp({
   const server = createServer((req, res) => {
     handle(req, res).catch((err) => {
       const status = err.status || 500;
-      if (status >= 500) console.error("[web]", req.method, req.url, err);
+      if (status >= 500) console.error("[web]", req.method, String(req.url || "").split("?")[0], err); // never the query: tokens can be in it
       if (!res.headersSent) json(res, status, { error: status >= 500 ? "Server error" : err.message });
       else res.end();
     });
@@ -1238,15 +1358,28 @@ function cleanGoals(raw) {
   return out;
 }
 
+/** What a change to Ash HQ settings lets out that it didn't before (off-site groups, Ask Ash on, its categories). */
+export function exposureWidened(prev, next) {
+  const out = [];
+  for (const [g, on] of Object.entries(next.privacy?.offsite || {})) if (on === true && prev.privacy?.offsite?.[g] !== true) out.push({ what: "off-site copy", group: g, now: "included" });
+  if (next.ai?.on && !prev.ai?.on) out.push({ what: "Ask Ash", now: "on" });
+  for (const [c, on] of Object.entries(next.ai?.allow || {})) if (on && !prev.ai?.allow?.[c]) out.push({ what: "Ask Ash category", group: c, now: "allowed" });
+  if (next.mail?.ai?.on && !prev.mail?.ai?.on) out.push({ what: "AI email sorting", now: "on" });
+  return out;
+}
+function exposureNarrowed(prev, next) {
+  const out = [];
+  for (const [g, on] of Object.entries(prev.privacy?.offsite || {})) if (on === true && next.privacy?.offsite?.[g] !== true) out.push({ what: "off-site copy", group: g, now: "left out" });
+  if (prev.ai?.on && !next.ai?.on) out.push({ what: "Ask Ash", now: "off" });
+  for (const [c, on] of Object.entries(prev.ai?.allow || {})) if (on && !next.ai?.allow?.[c]) out.push({ what: "Ask Ash category", group: c, now: "not allowed" });
+  return out;
+}
+
 function bearer(req) {
   const m = String(req.headers.authorization || "").match(/^Bearer\s+(.+)$/i);
   return m ? m[1].trim() : null;
 }
 
-function cookie(req, value, maxAge) {
-  const https = req.headers["x-forwarded-proto"] === "https" || req.socket.encrypted;
-  return `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https ? "; Secure" : ""}`;
-}
 
 function readText(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
@@ -1283,44 +1416,4 @@ function json(res, status, obj) {
 function redirect(res, to) {
   res.writeHead(303, { ...HEADERS, location: to });
   res.end();
-}
-
-function loginPage(error = "") {
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#0B0C10">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Ash HQ">
-<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-<title>Sign in · Ash HQ</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Instrument+Serif&display=swap" rel="stylesheet">
-<style>
-  :root { color-scheme: dark; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #EEF0F4; padding: 16px;
-    font: 400 14px/1.5 "Geist", ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
-    background: radial-gradient(70vmax 46vmax at 50% -12%, rgba(232,213,168,.16), transparent 70%), #0B0C10; }
-  form { box-sizing: border-box; width: min(380px, 100%); border-radius: 22px; padding: 32px 28px 28px; animation: rise 520ms cubic-bezier(0.23, 1, 0.32, 1) both;
-    background: #13151B; box-shadow: inset 0 0 0 1px rgba(236,240,248,.08), 0 40px 90px -40px rgba(0,0,0,.95); }
-  @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
-  @media (prefers-reduced-motion: reduce) { form { animation: none; } }
-  .mark { font: 700 14px "Geist", sans-serif; letter-spacing: .26em; margin: 0 0 18px; }
-  .mark span { color: #E8D5A8; }
-  h1 { font: 400 40px/1 "Instrument Serif", Georgia, serif; letter-spacing: -0.01em; margin: 0 0 24px; }
-  label { display: block; font-size: 12.5px; font-weight: 500; color: #8A91A1; margin-bottom: 6px; }
-  input { width: 100%; box-sizing: border-box; padding: 13px 14px; border-radius: 12px; border: 0;
-    background: #191C23; box-shadow: inset 0 0 0 1px rgba(236,240,248,.11); color: #EEF0F4; font: inherit; font-size: 16px; outline: 0; }
-  input:focus { box-shadow: inset 0 0 0 1px #E8D5A8, 0 0 0 3px rgba(232,213,168,.18); }
-  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 12px; cursor: pointer;
-    background: #E8D5A8; color: #0D0F13; font: 650 15px "Geist", sans-serif; transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 160ms ease; }
-  button:hover { filter: brightness(1.06); }
-  button:active { transform: scale(0.97); }
-  .err { color: #FF8A7A; font-weight: 600; margin: -8px 0 14px; }
-</style></head><body>
-<form method="post" action="/login">
-  <p class="mark">ASH<span>/</span>HQ</p>
-  <h1>Welcome back.</h1>
-  ${error ? `<p class="err">${error}</p>` : ""}
-  <label for="pw">Password</label>
-  <input id="pw" type="password" name="password" autocomplete="current-password" autofocus required>
-  <button type="submit">Sign in</button>
-</form></body></html>`;
 }

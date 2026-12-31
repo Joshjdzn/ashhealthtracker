@@ -9,6 +9,7 @@
      msent   receipts of messages sent from Ash HQ
      rulelog what each automation did
      ailog   what Ask Ash sent to Anthropic, and the answer
+     seclog  the security log: sign-ins, sessions, two-step and passkey changes (Sprint 06)
    A row's id, date (sort key) and tags stay readable: they're how the
    Inbox lists, counts and filters without opening every row. Tags hold
    only structure (account, category, unread, thread id), never words.
@@ -25,7 +26,7 @@
    lost or changed) is left out of lists and reads as missing, and the count
    is kept for the status page. */
 
-export const SEALED_COLLS = ["mmsg", "mthr", "mdraft", "msent", "rulelog", "ailog"];
+export const SEALED_COLLS = ["mmsg", "mthr", "mdraft", "msent", "rulelog", "ailog", "seclog"];
 const MAX_TOKENS = 5000;
 const WORD = /[\p{L}\p{N}]+/gu;
 

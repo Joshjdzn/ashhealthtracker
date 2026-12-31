@@ -25,7 +25,7 @@
    the start of each word, becomes an HMAC of it. The database holds tokens,
    not words. */
 
-import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 export function createVault({ tokenKey = "", secret = "", secretSource = "database" } = {}) {
   const material = tokenKey || secret;
@@ -92,5 +92,67 @@ export function createVault({ tokenKey = "", secret = "", secretSource = "databa
   async function resetCanary(store) {
     await store.setMeta("vault", { canary: seal({ ok: "ash-canary" }), keyId, source, since: new Date().toISOString(), reset: new Date().toISOString() });
   }
-  return { seal, open, openInfo, sealBytes, openBytes, openBytesInfo, isSealed, indexToken, checkCanary, resetCanary, source, keyId, olderId, keyOutsideDb, hasOlder: !!older };
+
+  /* Key separation (Sprint 06). Each purpose gets its own key, derived from the same root with HKDF
+     and its own label: the security settings, sign-in sessions, your records, progress photos and
+     backups never share a key with each other or with the provider-token key above. Each sealed value
+     is also bound to where it belongs (associated data: the purpose plus, say, "txn|<id>"), so a
+     sealed record can't be moved to another record's place without failing to open.
+     Format: "d1.<base64url(iv | tag | ciphertext)>", AES-256-GCM. As above, what the session-secret
+     key sealed before TOKEN_KEY was added still opens (and is re-sealed when it's next written). */
+  const domains = new Map();
+  function domain(name) {
+    if (domains.has(name)) return domains.get(name);
+    const info = `domain ${name} v1`;
+    const k = derive(material, info);
+    const kOld = tokenKey && secret && secret !== tokenKey ? derive(secret, info) : null;
+    const aadOf = (aad) => Buffer.from(`${name}|${aad ?? ""}`);
+    const sealB = (buf, aad) => {
+      const iv = randomBytes(12);
+      const c = createCipheriv("aes-256-gcm", k, iv);
+      c.setAAD(aadOf(aad));
+      const ct = Buffer.concat([c.update(buf), c.final()]);
+      return Buffer.concat([iv, c.getAuthTag(), ct]);
+    };
+    const openB = (buf, aad) => {
+      const b = Buffer.from(buf);
+      const tryKey = (key) => {
+        const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12));
+        d.setAAD(aadOf(aad));
+        d.setAuthTag(b.subarray(12, 28));
+        return Buffer.concat([d.update(b.subarray(28)), d.final()]);
+      };
+      try { return { bytes: tryKey(k), older: false }; } catch (e) { if (!kOld) throw e; return { bytes: tryKey(kOld), older: true }; }
+    };
+    const macKey = derive(material, `mac ${name} v1`);
+    const macOld = tokenKey && secret && secret !== tokenKey ? derive(secret, `mac ${name} v1`) : null;
+    const d = {
+      name, keyId: idOf(k),
+      isSealed: (t) => typeof t === "string" && t.startsWith("d1."),
+      seal: (value, aad = "") => `d1.${sealB(Buffer.from(JSON.stringify(value ?? null)), aad).toString("base64url")}`,
+      /** → { value, older } — throws if it won't open (wrong key, or changed, or moved) */
+      openInfo(text, aad = "") {
+        if (typeof text !== "string" || !text.startsWith("d1.")) throw new Error("Not sealed");
+        const r = openB(Buffer.from(text.slice(3), "base64url"), aad);
+        return { value: JSON.parse(r.bytes.toString("utf8")), older: r.older };
+      },
+      open(text, aad = "") { return d.openInfo(text, aad).value; },
+      sealBytes: (buf, aad = "") => sealB(Buffer.from(buf), aad),
+      openBytes: (buf, aad = "") => openB(buf, aad).bytes,
+      openBytesInfo: (buf, aad = "") => openB(buf, aad),
+      /** A keyed fingerprint (HMAC-SHA256, hex): lets the server recognise a secret without storing it. */
+      mac: (data) => createHmac("sha256", macKey).update(String(data)).digest("hex"),
+      macMatches(data, want) {
+        const a = Buffer.from(String(want || ""), "utf8");
+        for (const key of [macKey, macOld].filter(Boolean)) {
+          const b = Buffer.from(createHmac("sha256", key).update(String(data)).digest("hex"), "utf8");
+          if (a.length === b.length && timingSafeEqual(a, b)) return true;
+        }
+        return false;
+      },
+    };
+    domains.set(name, d);
+    return d;
+  }
+  return { seal, open, openInfo, sealBytes, openBytes, openBytesInfo, isSealed, indexToken, checkCanary, resetCanary, domain, source, keyId, olderId, keyOutsideDb, hasOlder: !!older };
 }

@@ -22,18 +22,28 @@ export function sameSecret(a, b, key = "cmp") {
   return timingSafeEqual(x, y);
 }
 
+/* Password hashing: scrypt. New hashes use N=2^14, r=8, p=5, one of OWASP's equivalent scrypt settings
+   (the same work as N=2^17, p=1, in 16 MB of memory, which suits a small server). Hashes made before
+   carry no settings and were N=2^14, r=8, p=1; they still check, and are re-made with the stronger
+   settings the next time the password is entered correctly (needsRehash), so nobody has to change it. */
+export const SCRYPT = { N: 16384, r: 8, p: 5 };
+const OLD_SCRYPT = { N: 16384, r: 8, p: 1 };
+
 export function hashPassword(password) {
   const salt = randomBytes(16);
-  const hash = scryptSync(String(password), salt, 32);
-  return { salt: salt.toString("hex"), hash: hash.toString("hex") };
+  const hash = scryptSync(String(password), salt, 32, { ...SCRYPT, maxmem: 64 * 1024 * 1024 });
+  return { salt: salt.toString("hex"), hash: hash.toString("hex"), alg: "scrypt", ...SCRYPT };
 }
 
 export function checkHash(password, rec) {
   if (!rec?.hash || !rec?.salt) return false;
-  const given = scryptSync(String(password ?? ""), Buffer.from(rec.salt, "hex"), 32);
+  const p = rec.N ? { N: rec.N, r: rec.r, p: rec.p } : OLD_SCRYPT;
+  if (![p.N, p.r, p.p].every((x) => Number.isInteger(x) && x > 0) || p.N > 1 << 20 || p.r > 32 || p.p > 16) return false;
+  const given = scryptSync(String(password ?? ""), Buffer.from(rec.salt, "hex"), 32, { ...p, maxmem: 256 * 1024 * 1024 });
   const want = Buffer.from(rec.hash, "hex");
   return want.length === given.length && timingSafeEqual(given, want);
 }
+export const needsRehash = (rec) => !!rec?.hash && !(rec.N === SCRYPT.N && rec.r === SCRYPT.r && rec.p === SCRYPT.p);
 
 export function sessions(secret) {
   const sign = (payload) => createHmac("sha256", secret).update(payload).digest("base64url");
