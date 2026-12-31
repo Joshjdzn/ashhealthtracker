@@ -54,6 +54,10 @@ function cleanField(f, v) {
     case "datetime": return typeof v === "string" && DT_RE.test(v) ? v : undefined;
     case "choice": return f.options.includes(v) ? v : f.default;
     case "ref": return typeof v === "string" && ID_RE.test(v) ? v : undefined;
+    case "refs": { // several records by id (a trip's people): valid ids only, each once
+      const out = [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && ID_RE.test(x)))].slice(0, f.maxItems || 50);
+      return out.length ? out : undefined;
+    }
     case "url": { const s = str(v, 500); return /^https?:\/\/\S+$/i.test(s) ? s : undefined; }
     case "tags": {
       const list = (Array.isArray(v) ? v : typeof v === "string" ? v.split(",") : []).map((t) => str(t, 40).toLowerCase()).filter(Boolean);
@@ -315,6 +319,7 @@ export const KINDS = {
       packing: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), done: B, group: t(40) } },
       budget: pos(1e9), currency: t(3),
       review: ta(8000), // after the trip: how it went, what to remember next time
+      with: { type: "refs", maxItems: 30 }, // who's coming: people from your People list (their ids)
     },
   },
   // a document you keep (insurance, warranty, ID…): its details here; the file itself is encrypted on the server

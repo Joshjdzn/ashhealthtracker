@@ -74,3 +74,15 @@ test("people, experiences and trips are private kinds", () => {
   assert.equal(KINDS.experience.sensitive, "relationships");
   assert.equal(KINDS.trip.sensitive, "travel");
 });
+
+test("trips: who's coming is a list of people from your People list, optional", async () => {
+  const { cleanRecord } = await import("../js/hq/records.js");
+  const t = cleanRecord("trip", { name: "Lisbon", with: ["pp_sam", "pp_priya", "", 42, "x".repeat(80)] });
+  assert.deepEqual(t.with, ["pp_sam", "pp_priya"], "ids kept, junk dropped");
+  assert.equal(cleanRecord("trip", { name: "Solo" }).with, undefined, "nobody is fine");
+  const { layoutFor } = await import("../js/hq/forms.js");
+  const ctx = { state: { library: { persons: [{ id: "pp_b", name: "Priya" }, { id: "pp_a", name: "Alex", archived: true }, { id: "pp_c", name: "Ben" }] } } };
+  const field = layoutFor("trip", ctx).find((f) => f.f === "with");
+  assert.equal(field.type, "multi");
+  assert.deepEqual(field.opts, [["pp_c", "Ben"], ["pp_b", "Priya"]], "everyone on your list except archived, by name");
+});

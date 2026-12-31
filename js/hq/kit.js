@@ -203,7 +203,7 @@ function fieldHtml(f, L, value, kind) {
     case "recur": return recurField(L, value);
     case "multi": { // several of a list (e.g. other goals), stored as their ids
       const on = new Set((Array.isArray(value) ? value : []).map(String));
-      if (!(L.opts || []).length) return "";
+      if (!(L.opts || []).length) return L.empty ? `<div class="field wide"><span>${esc(label)}</span><p class="hint small">${esc(L.empty)}</p></div>` : "";
       return `<div class="field wide"><span>${esc(label)}</span><div class="multi">${L.opts.map(([o, l]) => `<label class="chk sm"><input type="checkbox" name="${fname(L)}" value="${esc(o)}" data-multi${on.has(String(o)) ? " checked" : ""}><i></i>${esc(l)}</label>`).join("")}</div>${hint}</div>`;
     }
     case "weekdays": { // chosen days of the week, stored as strings "0"–"6"

@@ -6,6 +6,10 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
+## Between sprints
+
+- **Trips: "With".** A trip can list who's coming, picked from your People list (`trip.with`, a new `refs` field type in `records.js`: valid ids only, each once). The trip form shows everyone not archived, by name; the trip card and the trip list read "with Sam and Priya". Someone removed from People is simply left out. Test in `test/hqlifestyle.test.js`.
+
 ## Sprint 05.1 status
 
 All ten items done; full write-up in `docs/SPRINT_05_1_REPORT.md`, archive `ASH_HQ_SPRINT_05_1_REVIEW.zip`. Tests: 506.

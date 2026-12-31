@@ -154,9 +154,10 @@ export const LAYOUTS = {
     { f: "items", label: "Items", type: "lines", key: "text", rows: 8 },
     { f: "template", label: "Keep as a reusable template" },
   ],
-  trip: () => [
+  trip: (ctx) => [
     { f: "name", label: "Trip", focus: true, wide: true }, { f: "destination", label: "Destination", wide: true },
     { f: "start", label: "Leaving" }, { f: "end", label: "Back" },
+    { f: "with", label: "With (optional)", type: "multi", opts: lib(ctx, "person").slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => [p.id, p.name]), empty: "Add people on the People page to choose them here." },
     { f: "status", label: "Status", opts: opts(["idea", "planned", "booked", "done", "cancelled"]) },
     { f: "budget", label: "Budget (optional)", unit: "$" },
     { f: "packing", label: "Packing list", type: "lines", key: "text", rows: 6 },

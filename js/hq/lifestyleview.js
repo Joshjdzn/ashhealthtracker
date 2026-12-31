@@ -226,7 +226,7 @@ function tripDetail(ctx, t) {
   const templates = list(ctx.state, "checklist").filter((c) => c.template);
   return `<section class="card trip">
     <div class="trip-h">
-      <div><div class="eyebrow">${t.start && t.start <= k && (t.end || t.start) >= k ? "Travelling now" : days != null && days > 0 ? `In ${plural(days, "day")}` : esc(t.status)}</div><div class="trip-n" role="heading" aria-level="2">${esc(t.name)}</div><p class="hint">${[t.destination, t.start ? `${shortDate(t.start)}${t.end && t.end !== t.start ? ` – ${shortDate(t.end)}` : ""}` : "", len ? plural(len, "day") : "", t.budget ? `budget ${money(t.budget, t.currency || cur, { cents: false })}` : ""].filter(Boolean).map(esc).join(" · ")}</p></div>
+      <div><div class="eyebrow">${t.start && t.start <= k && (t.end || t.start) >= k ? "Travelling now" : days != null && days > 0 ? `In ${plural(days, "day")}` : esc(t.status)}</div><div class="trip-n" role="heading" aria-level="2">${esc(t.name)}</div><p class="hint">${[t.destination, t.start ? `${shortDate(t.start)}${t.end && t.end !== t.start ? ` – ${shortDate(t.end)}` : ""}` : "", len ? plural(len, "day") : "", t.budget ? `budget ${money(t.budget, t.currency || cur, { cents: false })}` : "", withText(ctx.state, t)].filter(Boolean).map(esc).join(" · ")}</p></div>
       <button type="button" class="btn" data-act="hq-edit" data-kind="trip" data-id="${esc(t.id)}">${icon("edit")}<span>Edit</span></button>
     </div>
     <div class="trip-g">
@@ -285,7 +285,7 @@ R.pages.travel = {
     const others = [...v.upcoming, ...v.ideas, ...v.past].filter((t, i, a) => t.id !== sel?.id && a.indexOf(t) === i);
     return `${header(ctx, { title: "Travel", sub: `${icon("lock")} Trips are left out of the off-site backup link unless you allow it.`, actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="trip" data-preset='${esc(JSON.stringify({ status: "planned", packing: list(st, "checklist").find((c) => c.template && /pack/i.test(c.title))?.items?.map((x) => ({ text: x.text })) || undefined }))}'>${icon("plus")}<span>Plan a trip</span></button>` })}
     ${sel ? tripDetail(ctx, sel) : `<section class="card">${empty({ ico: "plane", title: "No trips yet", text: "Plan a trip: dates, itinerary, reservations and a packing list. Trips show on your calendar, and travel days set your time-block template aside.", action: `<button type="button" class="btn primary" data-act="hq-new" data-kind="trip">${icon("plus")}<span>Plan one</span></button>` })}</section>`}
-    ${others.length ? section("All trips", `<ul class="hq-list">${others.map((t) => `<li><button type="button" class="hq-row" data-act="trip-open" data-id="${esc(t.id)}"><span class="rt"><b>${esc(t.name)}</b><span>${[t.destination, t.start ? `${shortDate(t.start)}${t.start.slice(0, 4) !== k.slice(0, 4) ? ` ${t.start.slice(0, 4)}` : ""}` : "no dates", t.status].filter(Boolean).map(esc).join(" · ")}</span></span>${t.memories ? chip("memories", "calm") : ""}</button></li>`).join("")}</ul>`, { ico: "plane" }) : ""}`;
+    ${others.length ? section("All trips", `<ul class="hq-list">${others.map((t) => `<li><button type="button" class="hq-row" data-act="trip-open" data-id="${esc(t.id)}"><span class="rt"><b>${esc(t.name)}</b><span>${[t.destination, t.start ? `${shortDate(t.start)}${t.start.slice(0, 4) !== k.slice(0, 4) ? ` ${t.start.slice(0, 4)}` : ""}` : "no dates", withText(ctx.state, t), t.status].filter(Boolean).map(esc).join(" · ")}</span></span>${t.memories ? chip("memories", "calm") : ""}</button></li>`).join("")}</ul>`, { ico: "plane" }) : ""}`;
   },
 };
 R.acts["trip-open"] = (el) => { H.setRouteParams({ id: el.dataset.id }); return false; };
@@ -310,6 +310,15 @@ R.forms["res-add"] = (f) => {
   if (!t || !title) return;
   patchRecord("trip", t.id, { reservations: [...(t.reservations || []), { kind: f.elements.kind.value, title, when: f.elements.when.value.trim() || undefined }] });
 };
+
+/** "with Sam and Alex": the people on a trip, from your People list (anyone since removed is left out). */
+function withText(st, t) {
+  if (!t.with?.length) return "";
+  const byId = new Map(list(st, "person").map((p) => [p.id, p.name]));
+  const names = t.with.map((id) => byId.get(id)).filter(Boolean);
+  if (!names.length) return "";
+  return `with ${names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
+}
 
 /* ── people & experiences ──────────────────────────────────────────────── */
 

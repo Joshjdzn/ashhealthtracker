@@ -139,6 +139,7 @@ export function demoRecords(lib, today) {
     { name: "Priya Shah", relation: "Friend", birthday: "07-14" },
     { name: "Mom", relation: "Family", birthday: d(40).slice(5), anniversary: "06-02", notes: "Loves gardening books." },
   ].map((x) => ({ id: id("pp"), ...x, ...stamp(d(-200)) }));
+  trips[0].with = [people[0].id, people[1].id]; // the Lisbon weekend, with Sam and Priya
   const experiences = [
     { title: "Sunrise hike at the reservoir", kind: "activity", status: "planned", date: d(5) },
     { title: "Try the new tasting menu downtown", kind: "date", status: "someday", cost: 220 },
