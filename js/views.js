@@ -1546,8 +1546,9 @@ function backupsSection(ctx) {
     const sm = b.summary || {};
     const what = [`${sm.days} Health day${sm.days === 1 ? "" : "s"}`, sm.entries ? `${fmtInt(sm.entries)} diary entries` : null, sm.foods ? `${sm.foods} saved foods` : null, sm.rewards ? `${sm.rewards} rewards` : null, sm.records ? `${fmtInt(sm.records)} Ash HQ record${sm.records === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
     return `<div class="bkrow">
-      <div class="bk-main"><b>${esc(whenText(b.createdAt))}</b><span><em class="bkkind ${esc(b.kind)}">${esc(kindWord[b.kind] || b.kind)}</em> ${esc(b.reason)} · ${esc(what)} · ${kb(b.bytes)}</span></div>
-      <div class="bk-acts"><a class="btn" href="/api/backups/${encodeURIComponent(b.id)}/download" download>Download</a>
+      <div class="bk-main"><b>${esc(whenText(b.createdAt))}</b><span><em class="bkkind ${esc(b.kind)}">${esc(kindWord[b.kind] || b.kind)}</em> ${esc(b.reason)} · ${esc(what)} · ${kb(b.bytes)}</span>
+        <span class="bk-tags">${b.enc ? `<i class="bk-tag enc">Encrypted</i>` : `<i class="bk-tag">Not encrypted</i>`}${b.sum ? `<i class="bk-tag">Checksum</i>` : `<i class="bk-tag dim">No checksum (older)</i>`}${b.protect ? `<i class="bk-tag prot">Kept for good</i>` : ""}</span></div>
+      <div class="bk-acts"><button type="button" class="btn ghost" data-act="backup-verify" data-id="${esc(b.id)}">Verify</button><a class="btn" href="/api/backups/${encodeURIComponent(b.id)}/download" download>Download</a><button type="button" class="btn ghost" data-act="backup-sealed" data-id="${esc(b.id)}" title="A file only your passphrase opens">Encrypted</button>
         <button type="button" class="btn" data-act="backup-restore" data-id="${esc(b.id)}" data-when="${esc(whenText(b.createdAt))}">Roll back</button></div>
     </div>`;
   }).join("");
@@ -1639,8 +1640,9 @@ function dataSection(ctx) {
     <span class="saved" data-saved hidden></span>
     ${row("Stored in", esc(where), "")}
     ${row("Backup", "A JSON file of every day, your goals, saved foods, meals, rewards, training plan, grooming routine and products. Import replaces the stored days.",
-      `<div class="actions"><button type="button" class="btn" data-act="export">Export</button>
+      `<div class="actions"><button type="button" class="btn" data-act="export">Export</button><button type="button" class="btn" data-act="export-sealed" title="A file only your passphrase opens">Encrypted export</button>
         <label class="btn">Import<input type="file" accept="application/json,.json" id="importfile" hidden></label></div>`)}
+    ${ctx.state.demo ? "" : `<p class="hint small">Export saves a readable file: keep it somewhere private. Encrypted export saves a file that only your passphrase opens, so it's safe in cloud storage. Import reads either.</p>`}
     ${ctx.state.demo ? "" : row("Erase all days", "Removes every logged and synced day. Goals, tokens and settings stay.",
       `<button type="button" class="btn danger" data-act="reset">Erase…</button>`)}
   </section>`;

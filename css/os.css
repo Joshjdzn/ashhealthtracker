@@ -833,3 +833,33 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
   dialog.rau[open] { animation: none; }
   .scx-meter i { transition: none; }
 }
+
+/* records encryption and backups cards, the encryption panel, backup tags in Settings */
+.scx-grid > .card { margin: 0; }
+.scx-nums { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 4px 0 10px; color: var(--t3); font-size: 13px; }
+.scx-nums b { font: 400 22px/1 var(--serif); color: var(--t1); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.scx-nums .bad b { color: var(--bad); }
+.scx-facts { list-style: none; margin: 10px 0 14px; padding: 0; display: grid; gap: 8px; }
+.scx-facts li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; color: var(--t2); font-size: 13.5px; }
+.scx-facts svg { width: 16px; height: 16px; margin-top: 2px; color: var(--ok); }
+.scx-facts li:nth-child(3) svg { color: var(--warn); }
+.scx-facts li:nth-child(4) svg { color: var(--t3); }
+.scx-checks { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.scx-checks li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--s2); font-size: 13px; }
+.scx-checks li svg { width: 16px; height: 16px; margin-top: 1px; }
+.scx-checks li.ok svg { color: var(--ok); }
+.scx-checks li.bad { background: color-mix(in srgb, var(--bad) 10%, var(--s2)); }
+.scx-checks li.bad svg { color: var(--bad); }
+.scx-checks b { margin-right: 6px; }
+.scx-run { display: grid; justify-items: center; gap: 14px; padding: 18px 0 6px; text-align: center; }
+.scx-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--s3); border-top-color: var(--acc); animation: scx-spin 900ms linear infinite; }
+@keyframes scx-spin { to { transform: rotate(1turn); } }
+.scx-done { display: flex; align-items: center; gap: 10px; }
+.scx-done svg { width: 26px; height: 26px; color: var(--ok); }
+.scx-done p { margin: 0; font-size: 16px; }
+.bk-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.bk-tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--s3); color: var(--t2); }
+.bk-tag.enc { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--s2)); }
+.bk-tag.prot { color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--s2)); }
+.bk-tag.dim { color: var(--t3); }
+@media (prefers-reduced-motion: reduce) { .scx-spin { animation-duration: 2.4s; } }

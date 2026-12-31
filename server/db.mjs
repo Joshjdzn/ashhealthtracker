@@ -155,6 +155,14 @@ async function openPg(url) {
         }
       });
     },
+    /** Replaces the day's "apple" bucket as given (record encryption merges in the app, then seals); manual stays. */
+    async putApple(key, apple) {
+      await pool.query(
+        `insert into days (key, data) values ($1, jsonb_build_object('manual', '{}'::jsonb, 'apple', $2::jsonb))
+         on conflict (key) do update set data = jsonb_set(days.data, '{apple}', $2::jsonb, true), updated_at = now()`,
+        [key, JSON.stringify(apple)],
+      );
+    },
     /** Replaces the day's "manual" bucket only; Apple's data for that day stays. */
     async putManual(key, manual) {
       await pool.query(
@@ -236,6 +244,13 @@ async function openPg(url) {
     },
     async deleteSnapshots(ids) {
       await pool.query("delete from snapshots where id = any($1)", [ids]);
+    },
+    /** Same backup, new bytes and details (sealing an older backup in place; checked by the caller). */
+    async replaceSnapshot({ data, ...info }) {
+      await pool.query("update snapshots set info = $2::jsonb, data = $3 where id = $1", [info.id, JSON.stringify(info), data]);
+    },
+    async replacePhoto(info, data) {
+      await pool.query("update photos set info = $2::jsonb, data = $3 where id = $1", [info.id, JSON.stringify(info), data]);
     },
     // Progress photos: kept apart from your log, so they never ride along in snapshots or exports.
     async putPhoto(info, data) {
@@ -473,6 +488,10 @@ async function openFile(file) {
       doc.days[key] = { ...(doc.days[key] || { apple: {} }), manual };
       await flush();
     },
+    async putApple(key, apple) {
+      doc.days[key] = { ...(doc.days[key] || { manual: {} }), apple };
+      await flush();
+    },
     async replaceDays(days) { doc.days = { ...days }; await flush(); },
     async getMeta(k) { return doc.meta[k] === undefined ? null : structuredClone(doc.meta[k]); },
     async setMeta(k, v) { doc.meta[k] = v; await flush(); },
@@ -502,6 +521,11 @@ async function openFile(file) {
       index.unshift(info);
       await writeIndex(index);
     },
+    async replaceSnapshot({ data, ...info }) {
+      await writeFile(join(snapDir, `${info.id}.json.gz.tmp`), data);
+      await rename(join(snapDir, `${info.id}.json.gz.tmp`), join(snapDir, `${info.id}.json.gz`));
+      await writeIndex((await readIndex()).map((x) => (x.id === info.id ? info : x)));
+    },
     async listSnapshots() {
       return (await readIndex()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     },
@@ -521,6 +545,11 @@ async function openFile(file) {
       await mkdir(photoDir, { recursive: true });
       await writeFile(join(photoDir, `${info.id}.jpg`), data);
       await writePhotoIndex([...(await readPhotoIndex()), info]);
+    },
+    async replacePhoto(info, data) {
+      await writeFile(join(photoDir, `${info.id}.jpg.tmp`), data);
+      await rename(join(photoDir, `${info.id}.jpg.tmp`), join(photoDir, `${info.id}.jpg`));
+      await writePhotoIndex((await readPhotoIndex()).map((x) => (x.id === info.id ? info : x)));
     },
     async listPhotos() { return readPhotoIndex(); },
     async getPhoto(id) {

@@ -93,7 +93,8 @@ import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
 import { createLiftReader } from "./liftread.mjs";
 import { setWeekStart } from "../js/week.js";
-import { createBackups, toExport, summarize, isEmpty as isEmptyLog } from "./backup.mjs";
+import { createBackups, toExport, summarize, isEmpty as isEmptyLog, DATA_ITEMS, sealExport, isSealedExport, openSealedExport } from "./backup.mjs";
+import { sealRecords, createRecordSeal } from "./sealrec.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES, localNow, ownerDay } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
@@ -224,13 +225,20 @@ export async function createApp({
   if (!store.extRaw) sealExt(store, vault);
   const canary = await vault.checkCanary(store);
   if (canary.state === "changed") console.error("[vault] The encryption key changed: data sealed with the previous key can't be opened. See Settings → Security.");
+  // records, days, photos and personal settings: sealed in the storage layer once you switch it on (sealrec.mjs)
+  if (!store.recSeal) sealRecords(store, vault, { kinds: DATA_ITEMS });
+  { const rs = (await store.recSeal.raw.getMeta("recordSeal")) || {}; store.recSeal.set(!!rs.on); store.recSeal.setEver(!!(rs.on || rs.since || rs.job)); }
+  // test only: run the whole test suite with every write sealed (ASH_TEST_SEAL_RECORDS=1 npm test). Never set in production.
+  if (process.env.ASH_TEST_SEAL_RECORDS === "1") store.recSeal.set(true);
+  const bkKey = vault.domain("backups");
 
   // Before this version touches anything, back up what's there (skipped if
   // nothing changed since the last backup). A failed backup is reported but
   // doesn't keep the site down.
   const notifier = createNotifier({ store, ...(now ? { now } : {}), ...(pushFetch ? { fetchImpl: pushFetch } : {}) });
   const backupLog = { log: console.log, error: (...a) => { console.error(...a); notifier.event("backup-failed", { message: String(a.at(-1) ?? "unknown error").slice(0, 200) }); } };
-  const backups = createBackups({ store, persistent: storage.persistent, version, log: backupLog, ...(now ? { now } : {}) });
+  const backups = createBackups({ store, persistent: storage.persistent, version, log: backupLog, ...(now ? { now } : {}),
+    sealer: { on: () => store.recSeal.on, unreadable: () => store.recSeal.health.unreadable, keyId: bkKey.keyId, seal: (b, aad) => bkKey.sealBytes(b, aad), open: (b, aad) => bkKey.openBytes(b, aad) } });
   try {
     const b = await backups.take(version ? `Before update ${version.slice(0, 7)} started` : "When the server started", { kind: "boot" });
     if (b.snapshot) console.log(`[backup] Backed up ${b.snapshot.summary.days} days before starting.`);
@@ -256,6 +264,8 @@ export async function createApp({
     } else if (seen) await store.setMeta("securityResetSeen", null);
   }
   if (core.broken) console.error("[security] The security settings couldn't be opened (edited in the database, or TOKEN_KEY changed). New sign-ins are paused; see the recovery guide.");
+  const recordSeal = createRecordSeal({ store, vault, backups, kinds: DATA_ITEMS, log: (t, d) => core.log(t, d), ...(now ? { now } : {}) });
+  await recordSeal.boot({ resume: connSchedule });
 
   // Calendar subscriptions (read-only ICS addresses, kept on the server): refreshed every few hours.
   const feeds = createFeeds({ store, vault, ...(calFetch ? { fetchText: calFetch } : {}), ...(now ? { now } : {}), tz: async () => (await store.getMeta("notifySettings"))?.timeZone || null });
@@ -294,6 +304,8 @@ export async function createApp({
       migration: { pending: st.pending, detail: { connections: st.connections, feeds: st.feeds, documents: st.documents, rows: st.rows }, unreadable: st.unreadable + (store.sealHealth?.unreadable || 0), checkedAt: st.at, running: rekey.running() },
       sealed: SEALED_COLLS,
       documents: { count: (await store.listBlobs()).length, missing: (await docs.missing()).length },
+      records: await recordSeal.status().catch((e) => ({ error: e.message })),
+      backups: (await backups.status()).snapshots.reduce((a, x) => { a.total += 1; if (x.enc) a.encrypted += 1; if (x.sum) a.checked += 1; if (x.protect) a.protected += 1; return a; }, { total: 0, encrypted: 0, checked: 0, protected: 0 }),
       auth: {
         ...core.status(), open: isOpen(),
         password: { set: hasPassword(), source: cfg.auth?.hash ? "settings" : password ? "railway" : "none", updatedAt: cfg.auth?.updatedAt ?? null, strong: !!cfg.auth?.hash && !needsRehash(cfg.auth) },
@@ -752,6 +764,34 @@ export async function createApp({
       });
     }
     if (path === "/api/security" && method === "GET") return json(res, 200, await securityStatus());
+    if (path === "/api/security/records" && method === "GET") return json(res, 200, await recordSeal.status());
+    if ((path === "/api/security/records/encrypt" || path === "/api/security/records/decrypt") && method === "POST") {
+      // encrypting (or decrypting) every record: a protected backup first, each value checked, nothing deleted
+      if (!recent(req, res)) return;
+      const enc = path.endsWith("/encrypt");
+      if ((await readJson(req))?.confirm !== (enc ? "encrypt" : "decrypt")) return json(res, 400, { error: "This needs confirming" });
+      try { return json(res, 200, { ok: true, job: await (enc ? recordSeal.encryptAll() : recordSeal.decryptAll()), status: await recordSeal.status() }); }
+      catch (e) { return json(res, e.status || 500, { error: e.message }); }
+    }
+    if (path === "/api/security/backups/seal-older" && method === "POST") {
+      if (!recent(req, res)) return;
+      if (!store.recSeal.on) return json(res, 409, { error: "Encrypt your records first: backups are sealed with the same switch." });
+      const r = await backups.sealOlder();
+      await secLog("backups.sealed", { sealed: r.sealed, failed: r.failed.length }, req);
+      return json(res, 200, { ok: true, ...r });
+    }
+    if (path === "/api/export/sealed" && method === "POST") {
+      // your data as it is now, in a file only your passphrase opens
+      if (!recent(req, res)) return;
+      const b = await readJson(req);
+      const problem = passwordProblem(b?.passphrase);
+      if (problem) return json(res, 400, { error: problem.replace("password", "passphrase") });
+      const at = new Date().toISOString();
+      const file = sealExport(toExport(await backups.collect(), at), b.passphrase);
+      await secLog("export.sealed", { what: "current data" }, req);
+      res.writeHead(200, { ...HEADERS, "content-type": "application/json", "cache-control": "no-store", "content-disposition": `attachment; filename="ash-hq-sealed-${at.slice(0, 10)}.json"` });
+      return res.end(JSON.stringify(file));
+    }
     if (path === "/api/security/rekey" && method === "POST") return json(res, 200, { ok: true, ...(await rekey.run()) });
     if (path === "/api/security/reset-key" && method === "POST") {
       // after a lost key, start again with the one in use: nothing is deleted; what the old key sealed stays unreadable
@@ -912,7 +952,11 @@ export async function createApp({
     }
     if (path === "/api/import" && method === "POST") {
       if (!recent(req, res)) return;
-      const body = await readJson(req);
+      let body = await readJson(req);
+      // a sealed export: opened here with the passphrase you type (never stored)
+      if (isSealedExport(body?.sealed)) {
+        try { body = openSealedExport(body.sealed, body.passphrase); } catch (e) { return json(res, e.status || 400, { error: e.message }); }
+      }
       if (!isExport(body)) return json(res, 400, { error: "Not an Ash Health export" });
       const r = await importDoc(body, "Before importing a file");
       await secLog("data.imported", { days: r.days, items: r.items, partial: r.partial }, req);
@@ -973,10 +1017,25 @@ export async function createApp({
       const body = await readJson(req);
       return json(res, 200, { ok: true, status: await backups.setEvery(Number(body?.everyHours)) });
     }
-    const bm = path.match(/^\/api\/backups\/(bk_[a-z0-9]{1,40})\/(restore|download)$/);
+    const bm = path.match(/^\/api\/backups\/(bk_[a-z0-9]{1,40})\/(restore|download|verify|download-sealed)$/);
+    if (bm && bm[2] === "verify" && method === "GET") return json(res, 200, await backups.verify(bm[1]));
+    if (bm && bm[2] === "download-sealed" && method === "POST") {
+      if (!recent(req, res)) return;
+      const b = await readJson(req);
+      const problem = passwordProblem(b?.passphrase);
+      if (problem) return json(res, 400, { error: problem.replace("password", "passphrase") });
+      let found;
+      try { found = await backups.load(bm[1]); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      if (!found) return json(res, 404, { error: "That backup no longer exists" });
+      await secLog("export.sealed", { what: "backup", id: bm[1] }, req);
+      const name = `ash-hq-sealed-backup-${found.info.createdAt.slice(0, 16).replace(/[:T]/g, "-")}.json`;
+      res.writeHead(200, { ...HEADERS, "content-type": "application/json", "cache-control": "no-store", "content-disposition": `attachment; filename="${name}"` });
+      return res.end(JSON.stringify(sealExport(toExport(found.payload, found.info.createdAt), b.passphrase)));
+    }
     if (bm && bm[2] === "restore" && method === "POST") {
       if (!recent(req, res)) return;
-      const r = await backups.restore(bm[1]);
+      let r;
+      try { r = await backups.restore(bm[1]); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       await secLog("backup.restored", { id: bm[1], undo: r.undo?.id || null }, req);
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
@@ -986,7 +1045,8 @@ export async function createApp({
     }
     if (bm && bm[2] === "download" && method === "GET") {
       if (!recent(req, res)) return;
-      const found = await backups.load(bm[1]);
+      let found;
+      try { found = await backups.load(bm[1]); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
       if (!found) return json(res, 404, { error: "That backup no longer exists" });
       await secLog("export.backup", { id: bm[1] }, req);
       const name = `ash-health-backup-${found.info.createdAt.slice(0, 16).replace(/[:T]/g, "-")}.json`;
@@ -1261,6 +1321,7 @@ export async function createApp({
   server.conns = conns; // tests reach the stand-in accounts through this
   server.rekey = rekey;
   server.vault = vault;
+  server.recordSeal = recordSeal; // tests run the record encryption through this
   server.checkNotifications = checkNotifications;
   return server;
 }

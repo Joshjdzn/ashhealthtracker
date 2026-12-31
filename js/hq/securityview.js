@@ -167,6 +167,109 @@ function tableCard(d) {
   </section>`;
 }
 
+/* ── records encryption and backups (Sprint 06) ── */
+function recordsCard(d) {
+  const r = d.records || {};
+  if (r.error) return `<section class="card" id="sec-records"><h2 data-ico="lock">Encrypt your records</h2><p class="ix-err">${esc(r.error)}</p></section>`;
+  const c = r.counts || {};
+  const job = r.job;
+  const state = r.on ? (job?.state === "running" ? ["warn", "Encrypting"] : r.plain ? ["warn", "Partly encrypted"] : ["ok", "On"]) : job?.state === "running" ? ["warn", "Interrupted"] : ["", "Off"];
+  return `<section class="card scx-rec" id="sec-records">
+    <h2 data-ico="lock">Encrypt your records ${pill(state[0] || "", state[1])}</h2>
+    ${r.on ? `<p>Your records, days, personal settings and progress photos are stored encrypted${r.since ? ` (since ${when(r.since)})` : ""}. A copy of the database alone can't read them. New backups are encrypted too.</p>
+      <div class="scx-nums"><span><b>${(c.items?.sealed || 0) + (c.days?.sealed || 0) + (c.meta?.sealed || 0)}</b> values encrypted</span><span><b>${c.photos?.sealed || 0}</b> photos</span><span><b>${r.plain || 0}</b> still plain</span>${r.unreadable ? `<span class="bad"><b>${r.unreadable}</b> won't open</span>` : ""}</div>
+      ${job?.verify ? `<p class="hint small">${icon(job.state === "done" ? "check" : "alert")} Last run ${esc(job.state === "done" ? "finished and checked" : "needs attention")} ${when(job.finishedAt)}: ${job.verify.ok ? "every record that was there is still there" : `${job.verify.missing?.length || 0} missing`}${job.problems?.length ? `, ${job.problems.length} left plain (couldn't be checked)` : ""}.${r.backupId ? " The backup taken first is kept for good." : ""}</p>` : ""}
+      ${r.unreadable ? `<p class="sec-alert">${plural(r.unreadable, "encrypted value")} can't be opened with the current key. They're left exactly as stored. Putting the previous TOKEN_KEY back on Railway brings them back.</p>` : ""}
+      ${r.plain && !r.running ? `<button type="button" class="btn sm" data-act="rec-run">Finish encrypting</button>` : ""}
+      <p class="hint small">Want them plain again? <button type="button" class="linkbtn" data-act="rec-off">Decrypt my records</button></p>`
+    : `<p>Today your money, journal, calendar, people, trips and health logs are readable by anyone who can open the database (your Railway account, or a leaked database address). Encrypting them means a copy of the database alone shows only scrambled values.</p>
+      <ul class="scx-facts">
+        <li>${icon("check")} Everything keeps working: search, charts, the briefing, backups, exports.</li>
+        <li>${icon("check")} A backup is taken first and kept for good; each value is checked after it's encrypted; nothing is deleted.</li>
+        <li>${icon("alert")} This server's copies then need TOKEN_KEY. Keep it in your password manager: without it they can't be read. Your downloaded exports and the off-site copy stay readable without it.</li>
+        <li>${icon("help")} Still readable: each record's kind, id and update time, dates, and how many there are.</li>
+      </ul>
+      ${r.canStart ? `<button type="button" class="btn primary" data-act="rec-start">Encrypt my records…</button>` : `<p class="hint warnline">${esc(r.why || "Not available")}</p>`}
+      <p class="hint small">${(r.plain || 0).toLocaleString()} values are stored plain right now.</p>`}
+  </section>`;
+}
+function backupsCard(d) {
+  const b = d.backups || { total: 0 };
+  const on = !!d.records?.on;
+  return `<section class="card scx-bk" id="sec-backups-sec">
+    <h2 data-ico="history">Backups</h2>
+    <div class="scx-nums"><span><b>${b.total}</b> kept</span><span><b>${b.encrypted}</b> encrypted</span><span><b>${b.checked}</b> with a checksum</span>${b.protected ? `<span><b>${b.protected}</b> kept for good</span>` : ""}</div>
+    <p class="hint small">Each new backup has a checksum, so a damaged one is refused instead of restored. ${on ? "New backups are encrypted." : "Backups are encrypted once your records are."} Older backups ${b.total - b.encrypted ? `(${b.total - b.encrypted} not encrypted) stay as they were until you choose otherwise` : "are all encrypted"}; none are deleted except by the usual thinning-out.</p>
+    ${S.verify ? `<ul class="scx-checks">${S.verify.checks.map((c) => `<li class="${c.ok ? "ok" : "bad"}">${icon(c.ok ? "check" : "alert")}<span><b>${esc(c.name)}</b> ${esc(c.detail)}</span></li>`).join("")}</ul>` : ""}
+    <div class="scx-acts">
+      <button type="button" class="btn sm" data-act="bk-verify-latest"${S.busy === "verify" || !b.total ? " disabled" : ""}>${S.busy === "verify" ? "Checking…" : "Verify the latest backup"}</button>
+      ${on && b.total > b.encrypted ? `<button type="button" class="btn sm" data-act="bk-seal-older"${S.busy === "seal" ? " disabled" : ""}>${S.busy === "seal" ? "Encrypting…" : "Encrypt older backups"}</button>` : ""}
+      <button type="button" class="btn sm ghost" data-act="export-sealed">Download an encrypted copy</button>
+      <a class="btn sm ghost" href="#/settings?s=backups">All backups</a>
+    </div>
+    <p class="hint small">Verify checks the checksum, opens it, checks its contents, and restores it into a separate temporary store to make sure it comes back the same. Your data isn't touched.</p>
+  </section>`;
+}
+R.acts["bk-verify-latest"] = async () => {
+  S.busy = "verify"; H.render();
+  try {
+    const list = (await H.api.backups()).snapshots || [];
+    S.verify = list[0] ? await H.api.verifyBackup(list[0].id) : { ok: false, checks: [{ name: "backups", ok: false, detail: "None yet" }] };
+  } catch (e) { H.toast(e.message); }
+  S.busy = null; H.render();
+  return false;
+};
+R.acts["bk-seal-older"] = () => {
+  if (!confirm("Encrypt the backups that aren't encrypted yet?\n\nEach one is encrypted in place and checked; none are deleted. Afterwards they open only with TOKEN_KEY.")) return false;
+  S.busy = "seal"; H.render();
+  H.api.sealOlderBackups().then((r) => H.toast(`${plural(r.sealed, "backup")} encrypted${r.failed.length ? `, ${r.failed.length} left as they were` : ""}`)).catch((e) => { if (!e.cancelled) H.toast(e.message); })
+    .finally(() => { S.busy = null; refresh(); });
+  return false;
+};
+R.acts["rec-start"] = () => { Object.assign(RE, { step: "confirm", result: null, error: "" }); H.openPanel({ kind: "recenc" }); return false; };
+R.acts["rec-run"] = () => runEncrypt();
+R.acts["rec-off"] = () => {
+  if (!confirm("Decrypt your records?\n\nEverything goes back to being stored plain (each value checked). Backups already encrypted stay encrypted and still open with TOKEN_KEY.")) return false;
+  H.api.recordsDecrypt().then((r) => H.toast(r.job.state === "decrypted" ? "Records are stored plain again" : "Decrypted, with some items needing attention")).catch((e) => { if (!e.cancelled) H.toast(e.message); }).finally(refresh);
+  return false;
+};
+const RE = { step: "confirm", result: null, error: "" };
+function runEncrypt() {
+  RE.step = "running"; H.refreshPanel();
+  H.api.recordsEncrypt().then((r) => { RE.result = r; RE.step = "done"; }).catch((e) => { RE.error = e.cancelled ? "" : e.message; RE.step = e.cancelled ? "confirm" : "error"; })
+    .finally(() => { H.refreshPanel(); refresh(); });
+  return false;
+}
+R.acts["rec-go"] = () => {
+  const a = document.querySelector("[data-rec-key]")?.checked, b = document.querySelector("[data-rec-understand]")?.checked;
+  if (!a || !b) { RE.error = "Tick both boxes first."; H.refreshPanel(); return false; }
+  RE.error = "";
+  return runEncrypt();
+};
+R.panels.recenc = () => {
+  const head = `<header><div><div class="eyebrow">Privacy &amp; security</div><h2>Encrypt your records</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>`;
+  if (RE.step === "running") return `<div class="qk tfa">${head}<div class="scx-run" role="status"><span class="scx-spin" aria-hidden="true"></span><p>Taking a backup, then encrypting and checking every value. This usually takes a few seconds.</p></div></div>`;
+  if (RE.step === "done") {
+    const j = RE.result?.job || {}, st = RE.result?.status || {};
+    return `<div class="qk tfa">${head}<div class="scx-done">${icon(j.state === "done" ? "check" : "alert")}<p><b>${j.state === "done" ? "Your records are encrypted." : "Encrypted, with something to look at."}</b></p></div>
+      <ul class="scx-checks">
+        <li class="ok">${icon("check")}<span><b>Backup first</b> taken and kept for good</span></li>
+        <li class="ok">${icon("check")}<span><b>Encrypted and checked</b> ${(j.done?.items || 0)} records, ${(j.done?.days || 0)} days, ${(j.done?.meta || 0)} settings, ${(j.done?.photos || 0)} photos</span></li>
+        <li class="${j.verify?.ok ? "ok" : "bad"}">${icon(j.verify?.ok ? "check" : "alert")}<span><b>Nothing missing</b> ${j.verify?.ok ? "every record that was there is still there" : `${j.verify?.missing?.length || 0} not found: see the status page`}</span></li>
+        <li class="${st.plain ? "bad" : "ok"}">${icon(st.plain ? "alert" : "check")}<span><b>Nothing left plain</b> ${st.plain ? `${st.plain} values couldn't be checked and were left as they were` : "every value is encrypted"}</span></li>
+      </ul>
+      <p class="hint small">Older backups aren't encrypted yet: you can do that from the Backups card.</p>
+      <div class="formfoot"><button type="button" class="btn primary" data-close>Done</button></div></div>`;
+  }
+  return `<div class="qk tfa">${head}
+    <p class="hint">Before starting, make sure of two things:</p>
+    ${RE.error ? `<p class="rau-err" role="alert">${esc(RE.error)}</p>` : ""}
+    <label class="hq-check tfa-saved"><input type="checkbox" data-rec-key> <span><b>I have a copy of TOKEN_KEY</b><em>In my password manager, not only on Railway. Without it this server's records can't be read.</em></span></label>
+    <label class="hq-check tfa-saved"><input type="checkbox" data-rec-understand> <span><b>I understand what stays readable</b><em>Downloaded exports and the off-site copy stay readable without the key; this server's copies won't be.</em></span></label>
+    <p class="hint small">A backup is taken first and kept for good. You can decrypt again at any time.</p>
+    <div class="formfoot"><button type="button" class="btn" data-close>Not now</button><button type="button" class="btn primary" data-act="rec-go">Encrypt now</button></div></div>`;
+};
+
 /* ── what leaves the server ── */
 const GROUP_NAMES = { journal: "Journal", decisions: "Private decisions", finance: "Money", relationships: "People", travel: "Trips", calendar: "Calendars", documents: "Documents' details" };
 function outCard(ctx) {
@@ -232,7 +335,7 @@ R.pages.security = {
         <div class="scx-col">${d.auth.open ? "" : signinCard(d)}${recommendations(d, ctx)}${outCard(ctx)}</div>
         <div class="scx-col">${d.auth.open ? "" : devicesCard(d)}${activityCard()}${keyCard(d)}</div>
       </div>
-      ${R.secExtra ? R.secExtra(d, ctx) : ""}
+      <div class="scx-grid">${recordsCard(d)}${backupsCard(d)}</div>
       ${tableCard(d)}${docsCard(d)}
     </div>`;
   },

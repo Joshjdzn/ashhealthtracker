@@ -1405,6 +1405,23 @@ const ACTS = {
     download(exportDoc(), `ash-health-${todayKey()}.json`);
     return false;
   },
+  "export-sealed": () => {
+    if (state.demo && !state.hasReal) { alert("Nothing to export yet: these are sample records."); return false; }
+    import("./hq/authui.js").then((m) => m.downloadSealed()).then((ok) => { if (ok) toast("Encrypted copy downloaded"); }).catch(failed);
+    return false;
+  },
+  "backup-sealed": (el) => {
+    import("./hq/authui.js").then((m) => m.downloadSealed(el.dataset.id)).then((ok) => { if (ok) toast("Encrypted backup downloaded"); }).catch(failed);
+    return false;
+  },
+  "backup-verify": async (el) => {
+    el.disabled = true;
+    const r = await api.verifyBackup(el.dataset.id).catch(failed);
+    el.disabled = false;
+    if (!r) return false;
+    alert(`${r.ok ? "This backup checks out." : "This backup has a problem."}\n\n${r.checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.name}: ${c.detail}`).join("\n")}`);
+    return false;
+  },
   /* backups & recovery */
   "backup-now": async () => {
     const r = await api.backupNow().catch(failed);
@@ -2975,7 +2992,21 @@ view.addEventListener("change", async (e) => {
   const file = e.target.files[0];
   if (!file) return;
   try {
-    const next = readExport(await file.text());
+    const text = await file.text();
+    // an encrypted export: the server opens it with the passphrase you type (never stored)
+    let sealed = null;
+    try { const o = JSON.parse(text); if (o?.format === "ash-hq/sealed-export-1") sealed = o; } catch { /* readExport explains */ }
+    if (sealed) {
+      const { askSecret } = await import("./hq/authui.js");
+      const passphrase = await askSecret({ title: "Encrypted export", text: `Taken ${esc(new Date(sealed.takenAt).toLocaleString())}. Type the passphrase it was saved with.`, button: "Open and import" });
+      if (!passphrase) return;
+      if (!confirm("Import this encrypted export?\n\nEvery stored Health day is replaced by the file's days; records are added or updated, and nothing else is removed. What's here now is backed up first, so you can undo this from Settings → Backups.")) return;
+      const r = await api.importAll({ sealed, passphrase });
+      await reload();
+      toast(`Imported ${holdsText({ days: r.days, records: r.items })}`);
+      return;
+    }
+    const next = readExport(text);
     const held = measure(next);
     const what = holdsText({ days: held.days, records: held.records });
     const ask = next.partial

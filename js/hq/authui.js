@@ -104,3 +104,53 @@ if (globalThis.document) {
     });
   }, true);
 }
+
+/**
+ * Ask for a passphrase (or any secret) in a masked field. `twice` asks for it again to catch typos.
+ * → the text, or null if cancelled. Nothing is stored.
+ */
+export function askSecret({ title = "Passphrase", text = "", label = "Passphrase", button = "Continue", twice = false, min = 0 } = {}) {
+  return new Promise((resolve) => {
+    const d = document.createElement("dialog");
+    d.className = "rau";
+    d.innerHTML = `<form class="rau-f" novalidate>
+      <span class="rau-ico" aria-hidden="true">${icon("lock")}</span>
+      <h2>${esc(title)}</h2>${text ? `<p class="hint">${text}</p>` : ""}
+      <p class="rau-err" role="alert" hidden></p>
+      <label class="field"><span>${esc(label)}</span><span class="inp"><input type="password" name="a" autocomplete="new-password" required></span></label>
+      ${twice ? `<label class="field"><span>Again, to be sure</span><span class="inp"><input type="password" name="b" autocomplete="new-password" required></span></label>` : ""}
+      <div class="rau-acts"><span></span><span class="rau-main"><button type="button" class="btn ghost" data-x>Cancel</button><button type="submit" class="btn primary">${esc(button)}</button></span></div>
+    </form>`;
+    document.body.append(d);
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    const f = d.querySelector("form"), err = d.querySelector(".rau-err");
+    f.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const a = f.elements.a.value;
+      const bad = a.length < min ? `Use at least ${min} characters (a few unrelated words is easy to remember).` : twice && a !== f.elements.b.value ? "The two don't match." : "";
+      if (bad) { err.textContent = bad; err.hidden = false; return; }
+      done(a);
+    });
+    d.querySelector("[data-x]").addEventListener("click", () => done(null));
+    d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+    d.showModal();
+    requestAnimationFrame(() => f.elements.a.focus());
+  });
+}
+
+/** Download a sealed export: your data now, or one backup (`id`), locked with a passphrase you choose. */
+export async function downloadSealed(id = null) {
+  const pass = await askSecret({ title: "Encrypted download", text: "The file opens only with this passphrase, so it's safe to keep in iCloud, Google Drive or a USB stick. <b>Ash HQ doesn't keep the passphrase: if you forget it, the file can't be opened.</b> Save it in your password manager.", button: "Download", twice: true, min: 12 });
+  if (!pass) return false;
+  const go = async () => fetch(id ? `/api/backups/${encodeURIComponent(id)}/download-sealed` : "/api/export/sealed", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ passphrase: pass }) });
+  let res = await go();
+  if (res.status === 403 && (await res.clone().json().catch(() => ({}))).reauth) { if (!(await ensureRecent())) return false; res = await go(); }
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `The server said ${res.status}`);
+  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") || "")?.[1] || "ash-hq-sealed.json";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return true;
+}
