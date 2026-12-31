@@ -24,7 +24,11 @@ server/backup.mjs          snapshots, export format, DATA_META / DATA_ITEMS list
 server/notify*.mjs         notifier, Health rules, Ash HQ rules (notify-hq.mjs)
 server/calfeeds.mjs        read-only calendar subscriptions (sealed secret iCal addresses, SSRF-guarded)
 server/netguard.mjs        the guard for every request to a supplied address (public https only, no redirects)
-server/vault.mjs           AES-256-GCM sealing, key fingerprint, canary, keyed search tokens
+server/vault.mjs           AES-256-GCM sealing, key fingerprint, canary, keyed search tokens, per-purpose keys (domain())
+server/authcore.mjs        Sprint 06: server-side sessions, two-step sign-in, recovery codes, trusted devices, guessing limits, security log
+server/authflow.mjs        sign-in pages, cookies, cross-site checks, "confirm it's you", /api/security/* routes
+server/totp.mjs            TOTP (RFC 6238) and recovery codes; server/passkeys.mjs: WebAuthn via SimpleWebAuthn
+server/sealrec.mjs         encryption at rest for records, days, personal settings and photos (owner-activated, verified migration)
 server/sealext.mjs         encryption at rest for email, drafts, receipts and logs, with token search
 server/rekey.mjs           moves sealed data to the key in use (after TOKEN_KEY is added)
 server/ziparchive.mjs      the .zip writer and reader behind the documents archive
@@ -70,7 +74,7 @@ css/theme.css              identity: colour (dark and light), type, the shell, d
 css/os.css                 the system: spacing, elevation and motion tokens, and the newer pieces
 scripts/light-theme.mjs    regenerates css/light-app.css (npm run light-theme)
 scripts/smoke.mjs          browser smoke test of every page at 1440, 1280, 390, 360 and 430 wide (npm run smoke [-- --large | --connected])
-test/*.test.js             node:test suites (506 tests)
+test/*.test.js             node:test suites (548 tests; s6*.test.js are Sprint 06's)
 ```
 
 ## Data model
@@ -133,6 +137,7 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - the Cash flow page;
   - inbox personal/business switch, compact list, sync status and shortcuts;
   - Personalize, and a phone pass at 360, 390 and 430 wide.
-- **Sprint 05.1** (refinement, this archive) fixed the briefing's email sender, made the command center denser on desktop and phones with smoother rearranging, refined chart interactions and feedback, made the Life Map's labels collision-free, and added an optional, off-by-default sleep sync from Apple Health.
-- **Verification:** 506 tests pass, and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
+- **Sprint 06** (security, this archive): server-side sessions and Devices & sessions, optional authenticator two-step sign-in with recovery codes, passkeys, guessing limits without permanent lockout, "confirm it's you" for sensitive actions, a sealed security log, a Privacy & security centre with guided setup, sealed tokens and API keys, owner-activated encryption of records and photos at rest, backup checksums, verify-by-test-restore and passphrase-encrypted exports. Docs: SECURITY_AUDIT, THREAT_MODEL, SECURITY_TEST_REPORT, DATA_ENCRYPTION, RECOVERY_GUIDE.
+- **Sprint 05.1** (refinement) fixed the briefing's email sender, made the command center denser on desktop and phones with smoother rearranging, refined chart interactions and feedback, made the Life Map's labels collision-free, and added an optional, off-by-default sleep sync from Apple Health.
+- **Verification:** 548 tests pass (and 541 with every write encrypted), and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
 - **More detail:** `docs/SPRINT_05_1_REPORT.md` (this refinement), `docs/SPRINT_05_REPORT.md` (Sprint 05), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).

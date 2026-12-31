@@ -214,3 +214,8 @@ js/app.js         routing, measured chart mounting, tooltip, dialogs, settings
 test/             node --test suites. On Postgres, one file at a time (they share the database):
                   TEST_DATABASE_URL=postgres://… node --test --test-concurrency=1 test/*.test.js
 ```
+
+
+## Security (Sprint 06)
+
+Sign-in uses sessions kept on the server, with optional authenticator two-step sign-in (with recovery codes) and passkeys. Devices & sessions can sign out any device. Sensitive actions ask you to confirm it's you. Records can be encrypted at rest (you switch it on); tokens and API keys always are. Backups carry checksums and can be verified by a test restore. See `docs/SECURITY_AUDIT.md`, `docs/THREAT_MODEL.md`, `docs/DATA_ENCRYPTION.md` and `docs/RECOVERY_GUIDE.md`. This is a self-review with tests, not an independent audit.

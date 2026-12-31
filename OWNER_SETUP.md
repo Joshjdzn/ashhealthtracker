@@ -8,6 +8,24 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 
 **Sprints 05 and 05.1 changed nothing in these steps.** One optional extra, off by default: once Health Auto Export is sending, Settings → Apple Health → Sleep from Apple Health → **Fill gaps** lets Apple's nights fill the days you haven't logged sleep for (yours always win; achievements still count only yours). It hasn't been tried against a real export yet, so leave it off unless you want to test it. The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
 
+## Before anything else: your security setup (Sprint 06, about 10 minutes)
+
+Open **Privacy & security** (More → Privacy & security). The card at the top walks through these steps and ticks each one off by its real state:
+
+1. **Authenticator app.** Press Set up, scan the code with Google Authenticator, Microsoft Authenticator, 1Password or iCloud Passwords, and type the 6-digit code.
+2. **Recovery codes.** Save the ten codes in your password manager (or print them), then tick "I've saved these codes". Each one signs in once if your phone is lost.
+3. **A passkey (optional).** "Add a passkey" on your iPhone and Mac signs you in with Face ID or Touch ID.
+4. **Your devices.** Devices & sessions lists everywhere you're signed in. Sign out anything you don't recognise, then press "These are all mine".
+5. **Backups and the key.** Copy **TOKEN_KEY** from Railway → Variables into your password manager, then press "I've saved TOKEN_KEY and checked my backups".
+
+**Then, before connecting banks:**
+- **Encrypt your records** (same page). It takes a backup first, checks every value and can be undone.
+- Connect **one** account first (step 8), check what arrives, then add the rest.
+
+If you're ever locked out, [docs/RECOVERY_GUIDE.md](docs/RECOVERY_GUIDE.md) has the steps (`PASSWORD_RESET`, `SECURITY_RESET`).
+
+Nothing above was switched on for you; your existing sign-in keeps working until you finish.
+
 ## At a glance
 
 | # | What | Where | Time | Payment | Verified with a real account? |
@@ -19,7 +37,7 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 | 5 | Connect Google Calendar | Ash HQ → Get connected | 2 min | No | No |
 | 6 | Allow organising, sending or changing events (optional) | Ash HQ → Connections | 1 min each | No | No |
 | 7 | Import your financial history | Your bank's and broker's websites, then Ash HQ → Wealth | 10–30 min | No | Against invented files of each institution's published layout only |
-| 8 | Connect SimpleFIN Bridge (optional) | bridge.simplefin.org, then Ash HQ → Connections | 15 min | Yes: $15 a year (Bridge's own page; check at sign-up) | No |
+| 8 | Connect SimpleFIN Bridge (optional; after the security setup above) | bridge.simplefin.org, then Ash HQ → Connections (asks you to confirm it's you) | 15 min | Yes: $15 a year (Bridge's own page; check at sign-up) | No |
 | 9 | Turn on Ask Ash (optional) | console.anthropic.com, then Ash HQ → Ask Ash | 5 min | Yes: per use, at Anthropic's API prices | No |
 | 10 | Choose a few automations (optional) | Ash HQ → Rules | 5 min | No | Against synthetic data only |
 | — | Back up your document files (after adding papers) | Ash HQ → Privacy & security | 1 min | No | Yes, end to end in tests (download, wipe, restore) |
