@@ -354,6 +354,7 @@ export async function createApp({
   const passkeys = createPasskeys({ core, rpFor, ...(now ? { now } : {}) });
   const authflow = createAuthFlow({
     core, passkeys, notifier, checkPassword, hasPassword, isOpen, json, send, redirect, readText, readJson, ...(now ? { now } : {}),
+    origins: publicUrl ? [new URL(publicUrl).origin] : [],
     // a password hash from before Sprint 06 is re-made with the stronger settings once it's entered correctly
     onPasswordOk: async (given) => { if (cfg.auth?.hash && needsRehash(cfg.auth)) await saveAuth({ ...cfg.auth, ...hashPassword(given) }); },
     legacyVerify: (token) => sess.verify(token, epoch()),
@@ -560,7 +561,7 @@ export async function createApp({
 
     if (path.startsWith("/api/")) {
       // Defence in depth against cross-site requests: the browser's own word (Sec-Fetch-Site, Origin) first,
-      if (method !== "GET" && method !== "HEAD" && crossSite(req)) return json(res, 403, { error: "Refused: that request came from another site" });
+      if (method !== "GET" && method !== "HEAD" && crossSite(req, publicUrl ? [new URL(publicUrl).origin] : [])) return json(res, 403, { error: "Refused: that request came from another site" });
       // then cross-site pages can't send a JSON body without a preflight this
       // server never approves, so requiring JSON on writes stops CSRF.
       // A document upload is raw bytes instead, so it carries a custom header: that also needs a preflight.

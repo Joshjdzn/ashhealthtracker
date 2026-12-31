@@ -24,6 +24,8 @@ import "./docsview.js";
 import "./searchview.js";
 import "./askview.js";
 import "./securityview.js";
+import "./devicesview.js";
+import "./authui.js";
 import "./activateview.js";
 import "./lifemapview.js";
 import "./planview.js";

@@ -41,10 +41,18 @@ if (!secret) {
 
 // Locked out? Set PASSWORD_RESET=1 on Railway and redeploy: the password
 // set in Settings is dropped and APP_PASSWORD works again. Then remove it.
-if (env.PASSWORD_RESET === "1") {
-  const auth = (await store.getMeta("auth")) || {};
-  await store.setMeta("auth", { epoch: (auth.epoch ?? 0) + 1 });
-  console.warn("[web] PASSWORD_RESET=1: the Settings password was cleared; sign in with APP_PASSWORD, then remove PASSWORD_RESET.");
+// Applied once per deploy that has it (Sprint 06): a restart with the variable still set doesn't clear the
+// password again or sign everyone out again; removing the variable (one deploy) re-arms it.
+{
+  const seen = await store.getMeta("passwordResetSeen");
+  if (env.PASSWORD_RESET === "1") {
+    if (!seen) {
+      const auth = (await store.getMeta("auth")) || {};
+      await store.setMeta("auth", { epoch: (auth.epoch ?? 0) + 1 });
+      await store.setMeta("passwordResetSeen", new Date().toISOString());
+      console.warn("[web] PASSWORD_RESET=1: the Settings password was cleared; sign in with APP_PASSWORD, then remove PASSWORD_RESET.");
+    } else console.warn("[web] PASSWORD_RESET=1 is still set (already applied). Remove it in Railway → Variables.");
+  } else if (seen) await store.setMeta("passwordResetSeen", null);
 }
 
 // The address people reach this site at (for Google's sign-in callback).
@@ -69,6 +77,9 @@ const app = await createApp({
   },
   // Seals provider tokens, calendar addresses and documents. Set it on Railway (any long random text).
   tokenKey: env.TOKEN_KEY || "",
+  // Passkeys are tied to this address. Lost authenticator and recovery codes: SECURITY_RESET (applied once per value).
+  publicUrl,
+  securityReset: env.SECURITY_RESET || "",
   secretSource: env.SESSION_SECRET ? "env" : "database", // where the fallback encryption key comes from (Settings → Security)
   foodEnv: {
     usdaKey: env.USDA_API_KEY,

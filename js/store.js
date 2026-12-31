@@ -16,7 +16,23 @@ import { nutrientsFor } from "./nutrition.js";
 export const sampleGuard = { on: false };
 const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
 
-async function call(method, path, body) {
+/**
+ * Sprint 06: a sensitive action answers 403 { reauth: true } unless you signed in or confirmed it's you in the
+ * last ten minutes. The page registers a handler (js/hq/authui.js) that asks for your password (and code, or a
+ * passkey); the request is then sent once more.
+ */
+let reauthHandler = null;
+export const setReauthHandler = (fn) => { reauthHandler = fn; };
+/** Before something that isn't a JSON call (a download link, an upload): make sure this session can do it. */
+export async function ensureRecent() {
+  const res = await fetch("/api/security/fresh", { credentials: "same-origin" });
+  if (res.status === 401) { location.href = "/login"; return false; }
+  const d = await res.json().catch(() => ({}));
+  if (d.recent) return true;
+  return reauthHandler ? reauthHandler(d) : false;
+}
+
+async function call(method, path, body, retried = false) {
   if (sampleGuard.on && method !== "GET" && RECORD_WRITES.test(path)) {
     throw Object.assign(new Error("You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
   }
@@ -31,6 +47,10 @@ async function call(method, path, body) {
     throw new Error("Signed out");
   }
   const data = await res.json().catch(() => ({}));
+  if (res.status === 403 && data.reauth && reauthHandler && !retried) {
+    if (await reauthHandler(data)) return call(method, path, body, true);
+    throw Object.assign(new Error("Not confirmed, so nothing changed."), { status: 403, cancelled: true, data });
+  }
   if (!res.ok) throw Object.assign(new Error(data.error || `Server said ${res.status}`), { status: res.status, data });
   return data;
 }
@@ -47,6 +67,7 @@ export async function uploadDocFile(file, { identity = false } = {}) {
 
 /** A documents archive (.zip) back to the server: files are checked, re-encrypted and stored under their ids. */
 export async function restoreDocsArchive(buf) {
+  if (!(await ensureRecent())) throw Object.assign(new Error("Not confirmed, so nothing changed."), { cancelled: true });
   const res = await fetch("/api/docs/archive", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: buf });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
   const data = await res.json().catch(() => ({}));
@@ -109,6 +130,23 @@ export const api = {
   ask: (messages) => call("POST", "/api/ask", { messages }),
   askUsage: () => call("GET", "/api/ask/usage"),
   security: () => call("GET", "/api/security"),
+  // Sprint 06: sign-in security
+  secSessions: () => call("GET", "/api/security/sessions"),
+  secEndSession: (id, wipe = false) => call("DELETE", `/api/security/sessions/${encodeURIComponent(id)}${wipe ? "?wipe=1" : ""}`),
+  secEndOthers: () => call("POST", "/api/security/sessions/others", {}),
+  secPolicy: (p) => call("PUT", "/api/security/policy", p),
+  secReauth: (password, code) => call("POST", "/api/security/reauth", { password, code }, true),
+  secMfaStart: () => call("POST", "/api/security/2fa/start", {}),
+  secMfaConfirm: (code) => call("POST", "/api/security/2fa/confirm", { code }),
+  secMfaDisable: (password, code) => call("POST", "/api/security/2fa/disable", { password, code }),
+  secRecovery: () => call("POST", "/api/security/recovery", {}),
+  secPasskeyOptions: () => call("POST", "/api/security/passkeys/options", {}),
+  secPasskeyVerify: (response, name) => call("POST", "/api/security/passkeys/verify", { response, name }),
+  secPasskeyRename: (id, name) => call("PUT", `/api/security/passkeys/${encodeURIComponent(id)}`, { name }),
+  secPasskeyRemove: (id) => call("DELETE", `/api/security/passkeys/${encodeURIComponent(id)}`),
+  secEvents: (cursor, kind) => call("GET", `/api/security/events?${new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(kind ? { kind } : {}) })}`),
+  secLegacyClose: () => call("POST", "/api/security/legacy/close", {}),
+  secSetup: (patch) => call("PUT", "/api/security/setup", patch),
   securityRekey: () => call("POST", "/api/security/rekey", {}),
   securityReset: () => call("POST", "/api/security/reset-key", { confirm: "start-fresh" }),
   restoreDocs: (buf) => restoreDocsArchive(buf),

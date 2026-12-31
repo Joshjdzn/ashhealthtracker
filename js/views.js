@@ -1511,15 +1511,17 @@ function securitySection(ctx) {
       <input type="text" name="username" value="ash-health" autocomplete="username" hidden>
       <div class="fields">
         ${pw.set ? `<label class="field"><span>Current password</span><span class="inp"><input type="password" name="current" autocomplete="current-password" required></span></label>` : ""}
-        <label class="field"><span>New password</span><span class="inp"><input type="password" name="next" autocomplete="new-password" minlength="8" required></span></label>
-        <label class="field"><span>Confirm new password</span><span class="inp"><input type="password" name="confirm" autocomplete="new-password" minlength="8" required></span></label>
+        <label class="field"><span>New password</span><span class="inp"><input type="password" name="next" autocomplete="new-password" minlength="12" required></span><em class="fh">At least 12 characters. A few unrelated words works well.</em></label>
+        <label class="field"><span>Confirm new password</span><span class="inp"><input type="password" name="confirm" autocomplete="new-password" minlength="12" required></span></label>
       </div>
       <div class="actions"><button type="submit" class="btn primary">${pw.set ? "Change password" : "Set password"}</button><span class="saved" data-saved hidden></span><span class="err" data-err hidden></span></div>
     </form>
-    ${pw.set ? row("Sign out other devices", "Ends every session except this one — use it if you signed in somewhere you shouldn't stay signed in.",
-      `<button type="button" class="btn" data-act="revoke-sessions">Sign out others</button>`) : ""}
+    ${pw.set ? row("Two-step sign-in and passkeys", "An authenticator code or a passkey on top of your password, set up in Privacy & security.",
+      `<a class="btn" href="#/security">Privacy &amp; security</a>`) : ""}
+    ${pw.set ? row("Devices", "Every signed-in session, with sign-out for each one.",
+      `<a class="btn" href="#/devices">Devices &amp; sessions</a>`) : ""}
     ${ctx.state.open ? "" : row("Sign out", "Only this browser.", `<form method="post" action="/logout"><button class="btn" type="submit">Sign out</button></form>`)}
-    <p class="hint small">Locked out? In Railway → Variables, add <code>PASSWORD_RESET</code> = <code>1</code> and redeploy: the password set here is cleared and <code>APP_PASSWORD</code> works again. Then remove the variable.</p>
+    <p class="hint small">Forgot the password? In Railway → Variables, add <code>PASSWORD_RESET</code> = <code>1</code> and redeploy: the password set here is cleared and <code>APP_PASSWORD</code> works again. Lost your authenticator and recovery codes too? Add <code>SECURITY_RESET</code> with today's date as its value. Each applies once; remove them after. Details in the recovery guide.</p>
   </section>`;
 }
 

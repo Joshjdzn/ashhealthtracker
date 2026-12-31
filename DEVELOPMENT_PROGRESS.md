@@ -2,9 +2,14 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 05.1, "Visual refinement and activation readiness" (below). Sprint 05 is done; its notes follow.
+- **Sprint:** 06, "Security, privacy & financial readiness" (in progress, below). Then Sprint 07 (Travel & Wealth 2.0, interaction system, calendar).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 06 status (in progress)
+
+- **Done and deployed:** sessions on the server (`server/authcore.mjs`: keyed fingerprints, lifetime and inactivity limits, per-session sign-out, "lost device" Clear-Site-Data), optional TOTP two-step sign-in (`server/totp.mjs`, RFC 6238 vectors in tests) with recovery codes (scrypt hashes, single use) and replay protection, passkeys (`server/passkeys.mjs`, SimpleWebAuthn 13.3.3 pinned, user verification required), the sign-in pages and `/api/security/*` (`server/authflow.mjs`), guessing limits (per device cookie, per X-Real-IP, overall; no permanent lockout), "confirm it's you" for sensitive actions (`js/hq/authui.js`, 10 minutes), the sealed security log (`seclog`), new headers and cross-site checks, Privacy & security centre, Devices & sessions, Security activity. Cookies from before Sprint 06 keep working for 14 days (closed by two-step sign-in or sign-out-everywhere). Recovery: `PASSWORD_RESET=1` and `SECURITY_RESET=<date>` (each applies once).
+- **Next:** record/photo/backup encryption (owner-activated), backup integrity and restore checks, secrets sealed at rest, finance and content review, docs, archive.
 
 ## Between sprints
 

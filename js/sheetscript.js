@@ -155,18 +155,24 @@ function restoreToSite() {
     "What's on the site now is backed up there first, so this can be undone in Settings → Backups & rollback.\\n\\n" +
     "Type the password you sign in to the site with:", ui.ButtonSet.OK_CANCEL);
   if (pw.getSelectedButton() !== ui.Button.OK) return;
+  // with two-step sign-in on, the site also asks for a code from your authenticator (or a recovery code)
+  const send = (code) => UrlFetchApp.fetch(SITE + "/api/restore", {
+    method: "post", contentType: "application/json", muteHttpExceptions: true,
+    payload: JSON.stringify({ password: pw.getResponseText(), code: code || undefined, backup: backup, link: LINK }),
+  });
   let res;
-  try {
-    res = UrlFetchApp.fetch(SITE + "/api/restore", {
-      method: "post", contentType: "application/json", muteHttpExceptions: true,
-      payload: JSON.stringify({ password: pw.getResponseText(), backup: backup, link: LINK }),
-    });
-  } catch (e) {
+  try { res = send(); } catch (e) {
     ui.alert("Couldn't reach " + SITE + " (" + e.message + "). If the site moved, put its new address in SITE at the top of the script.");
     return;
   }
   let body = null;
   try { body = JSON.parse(res.getContentText()); } catch (e) { body = null; }
+  if (res.getResponseCode() === 401 && body && body.needsCode) {
+    const code = ui.prompt("Two-step sign-in", "Type the 6-digit code from your authenticator app (or a recovery code):", ui.ButtonSet.OK_CANCEL);
+    if (code.getSelectedButton() !== ui.Button.OK) return;
+    try { res = send(code.getResponseText()); } catch (e) { ui.alert("Couldn't reach " + SITE + " (" + e.message + ")."); return; }
+    try { body = JSON.parse(res.getContentText()); } catch (e) { body = null; }
+  }
   if (res.getResponseCode() === 200 && body && body.ok) {
     ui.alert("Done — " + body.days + " days and " + body.items + " saved foods, meals and rewards are back on the site. Reload the site to see them.");
   } else {

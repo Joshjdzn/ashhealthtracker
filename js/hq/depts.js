@@ -126,6 +126,8 @@ export const GLOBAL_PAGES = [
   { id: "activate", label: "Get connected", icon: "pulse" },
   { id: "connections", label: "Connections", icon: "link" },
   { id: "security", label: "Privacy & security", icon: "shield" },
+  { id: "devices", label: "Devices & sessions", icon: "layout" },
+  { id: "security-log", label: "Security activity", icon: "history" },
   { id: "settings", label: "Settings", icon: "gear" },
 ];
 

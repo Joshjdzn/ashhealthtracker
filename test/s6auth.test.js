@@ -75,6 +75,10 @@ test("cross-site detection: browser fetch metadata and Origin; apps without them
   assert.equal(crossSite(r({ "sec-fetch-site": "same-site" })), true);
   assert.equal(crossSite(r({ origin: "https://evil.example" })), true);
   assert.equal(crossSite(r({ origin: "null" })), true);
+  // behind a proxy that rewrites Host, the site's configured address still counts as its own
+  assert.equal(crossSite({ headers: { host: "internal.svc", origin: "https://ash.example" } }, ["https://ash.example"]), false);
+  assert.equal(crossSite({ headers: { host: "internal.svc", origin: "https://evil.example" } }, ["https://ash.example"]), true);
+  assert.equal(crossSite({ headers: { host: "internal.svc", "x-forwarded-host": "ash.example", origin: "https://ash.example" } }), false);
 });
 
 /* ── sessions ── */

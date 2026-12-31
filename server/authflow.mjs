@@ -58,14 +58,16 @@ const deviceCookieOf = (req) => { const c = readCookies(req.headers.cookie); ret
  * Is a state-changing request from another site? (Fetch metadata and Origin, OWASP's CSRF defence in depth;
  * the JSON-only rule for the API is the first layer.) Requests without these headers (apps, scripts) pass.
  */
-export function crossSite(req) {
+export function crossSite(req, allowed = []) {
   const sfs = String(req.headers["sec-fetch-site"] || "");
   if (sfs && sfs !== "same-origin" && sfs !== "none") return true;
   const origin = req.headers.origin;
   if (origin === undefined) return false;
   if (origin === "null") return true;
-  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
-  try { return new URL(origin).host !== host; } catch { return true; }
+  // the site's own configured address always counts (so a proxy that rewrites Host can't lock the owner out)
+  if (allowed.includes(origin)) return false;
+  const hosts = [req.headers["x-forwarded-host"], req.headers.host].map((h) => String(h || "").split(",")[0].trim()).filter(Boolean);
+  try { return !hosts.includes(new URL(origin).host); } catch { return true; }
 }
 
 const appendCookie = (res, c) => {
@@ -73,7 +75,7 @@ const appendCookie = (res, c) => {
   res.setHeader("set-cookie", [...(Array.isArray(prev) ? prev : prev ? [prev] : []), c]);
 };
 
-export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPasswordOk = async () => {}, hasPassword, isOpen, legacyVerify, json, send, redirect, readText, readJson, now = () => Date.now() }) {
+export function createAuthFlow({ core, passkeys, notifier, origins = [], checkPassword, onPasswordOk = async () => {}, hasPassword, isOpen, legacyVerify, json, send, redirect, readText, readJson, now = () => Date.now() }) {
   const sleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : null);
 
   /* ── which session is this? ── */
@@ -98,7 +100,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       // a cookie from before this update: swapped for a session (no longer than it had left)
       const capAt = new Date(Number(r.legacy.split(".")[0])).toISOString();
       const { s, token: fresh } = await core.issue({ method: "legacy", req, capAt });
-      const fresh2 = cookieFor(req, "session", fresh, Math.max(60, Math.floor((Date.parse(capAt) - now()) / 1000)));
+      const fresh2 = cookieFor(req, "session", fresh, Math.max(60, Math.floor((core.expiresAt(s) - now()) / 1000)));
       // on https the new cookie is __Host-ash_session, so the old-style one is removed; on plain http they share a name
       res.setHeader("set-cookie", isHttps(req) ? [fresh2, expire(req, SESSION)] : fresh2);
       await core.log("session.upgraded", { id: s.id.slice(0, 6) }, req);
@@ -134,7 +136,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       return send(res, 200, loginPage({ passkey: core.passkeys().length > 0 }), "text/html; charset=utf-8");
     }
     if (path === "/login" && method === "POST") {
-      if (crossSite(req)) return send(res, 403, loginPage({ error: "That sign-in came from another site, so it was refused." }), "text/html; charset=utf-8");
+      if (crossSite(req, origins)) return send(res, 403, loginPage({ error: "That sign-in came from another site, so it was refused." }), "text/html; charset=utf-8");
       if (core.broken) return send(res, 503, loginPage({ error: BROKEN }), "text/html; charset=utf-8");
       const ip = clientIp(req), dev = core.deviceOf(deviceCookieOf(req));
       const g = core.gate({ ip, dev });
@@ -164,7 +166,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       return send(res, 200, codePage({ passkey: core.passkeys().length > 0 }), "text/html; charset=utf-8");
     }
     if (path === "/login/verify" && method === "POST") {
-      if (crossSite(req)) return send(res, 403, codePage({ error: "That came from another site, so it was refused." }), "text/html; charset=utf-8");
+      if (crossSite(req, origins)) return send(res, 403, codePage({ error: "That came from another site, so it was refused." }), "text/html; charset=utf-8");
       const ch = core.challengeOf(readCookies(req.headers.cookie)[CHALLENGE]);
       if (!ch) return send(res, 401, loginPage({ error: "That step expired. Enter your password again." }), "text/html; charset=utf-8");
       if (core.codeGate()) return send(res, 429, codePage({ error: "Too many wrong codes recently. Wait a few minutes, or use a passkey.", passkey: core.passkeys().length > 0 }), "text/html; charset=utf-8");
@@ -187,7 +189,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       return redirect(res, r.method === "recovery" ? "/#/security?recovery=used" : "/");
     }
     if (path === "/login/passkey/options" && method === "POST") {
-      if (crossSite(req)) return json(res, 403, { error: "Refused: another site" });
+      if (crossSite(req, origins)) return json(res, 403, { error: "Refused: another site" });
       if (core.broken) return json(res, 503, { error: BROKEN });
       const body = await readJson(req).catch(() => ({}));
       const step = body?.step === true;
@@ -196,7 +198,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       try { return json(res, 200, await passkeys.authOptions({ req, purpose: step ? "step" : "login", bind: step ? ch.id : "" })); } catch (e) { return pkFail(res, e); }
     }
     if (path === "/login/passkey/verify" && method === "POST") {
-      if (crossSite(req)) return json(res, 403, { error: "Refused: another site" });
+      if (crossSite(req, origins)) return json(res, 403, { error: "Refused: another site" });
       if (core.broken) return json(res, 503, { error: BROKEN });
       const body = await readJson(req).catch(() => ({}));
       const step = body?.step === true;
@@ -215,7 +217,7 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
       }
     }
     if (path === "/logout" && method === "POST") {
-      if (crossSite(req)) return send(res, 403, "Refused: another site", "text/plain");
+      if (crossSite(req, origins)) return send(res, 403, "Refused: another site", "text/plain");
       const r = core.lookup(sessionCookieOf(req));
       if (r?.s) { await core.revoke(r.s.id, { by: "signed out" }); await core.log("logout", { id: r.s.id.slice(0, 6) }, req); }
       res.setHeader("set-cookie", isHttps(req) ? [expire(req, SESSION_HOST), expire(req, SESSION)] : expire(req, SESSION));
@@ -228,6 +230,10 @@ export function createAuthFlow({ core, passkeys, notifier, checkPassword, onPass
   /* ── /api/security/* (signed in) ── */
   async function handleApi(req, res, method, path, who) {
     const s = who?.s || null;
+    if (path === "/api/security/fresh" && method === "GET") {
+      // can this session do a sensitive thing right now? (the page asks before a download link)
+      return json(res, 200, { recent: !!(who?.open || core.recent(s)), open: !!who?.open, mfa: core.mfaOn(), passkey: core.passkeys().length > 0, until: s?.reauthAt ? new Date(Date.parse(s.reauthAt) + REAUTH_MS).toISOString() : null });
+    }
     if (path === "/api/security/sessions" && method === "GET") return json(res, 200, { sessions: core.list(s?.id), policy: core.policy() });
     const sm = path.match(/^\/api\/security\/sessions\/([\w-]{8,40})$/);
     if (sm && method === "DELETE") {
