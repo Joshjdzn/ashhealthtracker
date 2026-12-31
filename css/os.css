@@ -863,3 +863,5 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 .bk-tag.prot { color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--s2)); }
 .bk-tag.dim { color: var(--t3); }
 @media (prefers-reduced-motion: reduce) { .scx-spin { animation-duration: 2.4s; } }
+.tfa-saved b, .tfa-saved em { display: block; }
+.tfa-saved em { font-style: normal; color: var(--t3); font-size: 12.5px; margin-top: 1px; }
