@@ -77,6 +77,8 @@ const appendCookie = (res, c) => {
 
 export function createAuthFlow({ core, passkeys, notifier, origins = [], checkPassword, onPasswordOk = async () => {}, hasPassword, isOpen, legacyVerify, json, send, redirect, readText, readJson, now = () => Date.now() }) {
   const sleep = (ms) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : null);
+  /** Before sign-in, bodies are small: a passkey answer is a few KB. */
+  const readSmall = async (req) => { try { return JSON.parse(await readText(req, 64 * 1024)); } catch (e) { if (e.status === 413) throw e; return {}; } };
 
   /* ── which session is this? ── */
   /**
@@ -191,7 +193,7 @@ export function createAuthFlow({ core, passkeys, notifier, origins = [], checkPa
     if (path === "/login/passkey/options" && method === "POST") {
       if (crossSite(req, origins)) return json(res, 403, { error: "Refused: another site" });
       if (core.broken) return json(res, 503, { error: BROKEN });
-      const body = await readJson(req).catch(() => ({}));
+      const body = await readSmall(req);
       const step = body?.step === true;
       const ch = step ? core.challengeOf(readCookies(req.headers.cookie)[CHALLENGE]) : null;
       if (step && !ch) return json(res, 401, { error: "That step expired. Enter your password again." });
@@ -200,7 +202,7 @@ export function createAuthFlow({ core, passkeys, notifier, origins = [], checkPa
     if (path === "/login/passkey/verify" && method === "POST") {
       if (crossSite(req, origins)) return json(res, 403, { error: "Refused: another site" });
       if (core.broken) return json(res, 503, { error: BROKEN });
-      const body = await readJson(req).catch(() => ({}));
+      const body = await readSmall(req);
       const step = body?.step === true;
       const ch = step ? core.challengeOf(readCookies(req.headers.cookie)[CHALLENGE]) : null;
       if (step && !ch) return json(res, 401, { error: "That step expired. Enter your password again." });

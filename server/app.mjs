@@ -231,6 +231,19 @@ export async function createApp({
   // test only: run the whole test suite with every write sealed (ASH_TEST_SEAL_RECORDS=1 npm test). Never set in production.
   if (process.env.ASH_TEST_SEAL_RECORDS === "1") store.recSeal.set(true);
   const bkKey = vault.domain("backups");
+  // Sprint 06: upload tokens, backup links and lookup/AI keys are sealed in the database (their own key); in memory they're as before
+  const secBox = vault.domain("secrets");
+  const sealS = (v, aad) => (typeof v === "string" && v ? secBox.seal(v, aad) : v);
+  const openS = (v, aad) => { if (typeof v !== "string" || !secBox.isSealed(v)) return { v, plain: typeof v === "string" && !!v }; try { return { v: secBox.open(v, aad) }; } catch { return { v: null, bad: true }; } };
+  let reseal = false;
+  const openList = (list, aadOf) => list.map((x) => { const r = openS(x.token, aadOf(x)); if (r.plain) reseal = true; return { ...x, token: r.v, ...(r.bad ? { unreadable: true } : {}) }; });
+  cfg.tokens = openList(cfg.tokens, (t) => `token|${t.id}`);
+  cfg.backupLinks = openList(cfg.backupLinks, (l) => `link|${l.id}`);
+  for (const k of FOOD_KEYS) { const r = openS(cfg.food[k], `food|${k}`); if (r.plain) reseal = true; if (r.bad) delete cfg.food[k]; else if (r.v) cfg.food[k] = r.v; }
+  const sealedList = (list, aadOf) => list.map(({ unreadable, ...x }) => ({ ...x, token: x.token == null ? null : sealS(x.token, aadOf(x)) }));
+  const saveLinks = () => store.setMeta("backupLinks", sealedList(cfg.backupLinks, (l) => `link|${l.id}`));
+  const saveFood = () => store.setMeta("foodApis", Object.fromEntries(Object.entries(cfg.food).map(([k, v]) => [k, FOOD_KEYS.includes(k) ? sealS(v, `food|${k}`) : v])));
+  if (reseal) { await store.setMeta("tokens", sealedList(cfg.tokens, (t) => `token|${t.id}`)); await saveLinks(); await saveFood(); console.log("[vault] Sealed upload tokens, backup links and lookup keys that were stored plain."); }
 
   // Before this version touches anything, back up what's there (skipped if
   // nothing changed since the last backup). A failed backup is reported but
@@ -353,7 +366,7 @@ export async function createApp({
   const isOpen = () => !hasPassword() && !requireAuth; // local use with no password anywhere
   const checkPassword = (given) => (cfg.auth?.hash ? checkHash(given, cfg.auth) : !!password && sameSecret(given, password, secret));
   const saveAuth = async (next) => { cfg.auth = next; await store.setMeta("auth", next); };
-  const saveTokens = async () => store.setMeta("tokens", cfg.tokens);
+  const saveTokens = async () => store.setMeta("tokens", sealedList(cfg.tokens, (t) => `token|${t.id}`));
 
   // Passkeys check the site's own address: the configured public address in production, else the request's (local use).
   if (!publicUrl && googleCfg.redirectUri) publicUrl = new URL(googleCfg.redirectUri).origin;
@@ -458,7 +471,7 @@ export async function createApp({
       if (isEmptyLog(p)) return json(res, 409, { error: "Nothing's recorded yet: nothing sent, so your last copy stays as it was" });
       const at = new Date().toISOString();
       match.lastUsedAt = at;
-      await store.setMeta("backupLinks", cfg.backupLinks);
+      await saveLinks();
       // Journals, finances, relationships, trips and records marked private stay on the server
       // unless Settings → Ash HQ → Off-site copies lets them out.
       const doc = stripPrivate(toExport(p, at), cleanHQ(p.meta.hq).privacy.offsite);
@@ -497,7 +510,7 @@ export async function createApp({
       const link = typeof body.link === "string" && /^[\w-]{20,200}$/.test(body.link) ? body.link : null;
       if (link && !cfg.backupLinks.some((l) => sameSecret(link, l.token, secret)) && cfg.backupLinks.length < 5) {
         cfg.backupLinks.push({ id: randomUUID(), name: "Google Sheet", token: link, createdAt: new Date().toISOString() });
-        await store.setMeta("backupLinks", cfg.backupLinks);
+        await saveLinks();
       }
       return json(res, 200, { ok: true, ...r });
     }
@@ -1138,7 +1151,7 @@ export async function createApp({
 
   async function settingsApi(req, res, method, path) {
     const view = (t) => ({
-      id: t.id, name: t.name, preview: `${t.token.slice(0, 4)}…${t.token.slice(-4)}`,
+      id: t.id, name: t.name, preview: t.token ? `${t.token.slice(0, 4)}…${t.token.slice(-4)}` : "can't be read (key changed): make a new one", unreadable: !t.token,
       createdAt: t.createdAt, lastUsedAt: t.lastUsedAt ?? null, lastSync: t.lastSync ?? null,
     });
     const findToken = (id) => cfg.tokens.find((t) => t.id === id);
@@ -1174,7 +1187,7 @@ export async function createApp({
       }
       if (body && typeof body.offEnabled === "boolean") next.offEnabled = body.offEnabled;
       cfg.food = next;
-      await store.setMeta("foodApis", next);
+      await saveFood();
       return json(res, 200, { ok: true, food: foodView() });
     }
     if (path === "/api/food-apis/test" && method === "POST") {
@@ -1203,7 +1216,7 @@ export async function createApp({
       if (cfg.backupLinks.length >= 5) return json(res, 400, { error: "Five backup links is the limit — delete one first" });
       const l = { id: randomUUID(), name: String(body?.name ?? "").trim().slice(0, 60) || "iCloud Drive", token: newToken(), createdAt: new Date().toISOString() };
       cfg.backupLinks.push(l);
-      await store.setMeta("backupLinks", cfg.backupLinks);
+      await saveLinks();
       notifier.event("backup-link-created", { id: l.id, name: l.name });
       await secLog("backuplink.created", { name: l.name }, req);
       return json(res, 200, { ok: true, ...view(l), token: l.token });
@@ -1219,7 +1232,7 @@ export async function createApp({
       }
       if (method === "DELETE") {
         cfg.backupLinks = cfg.backupLinks.filter((x) => x !== l);
-        await store.setMeta("backupLinks", cfg.backupLinks);
+        await saveLinks();
         await secLog("backuplink.deleted", { name: l.name }, req);
         return json(res, 200, { ok: true });
       }

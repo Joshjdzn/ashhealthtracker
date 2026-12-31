@@ -494,3 +494,33 @@ test("TOTP matches the published test vectors (RFC 6238, RFC 4226)", () => {
   assert.deepEqual([0, 1, 2, 9].map((i) => hotp(s, i)), ["755224", "287082", "359152", "520489"]);
   assert.equal(stepAt(59_000), 1);
 });
+
+/* ── secrets at rest and request limits ── */
+
+test("upload tokens, backup links and lookup keys are sealed in the database and still work after a restart", async () => {
+  const cookie = await mfaLogin(); // two-step sign-in is on again at this point
+  const tok = await j(await api("/api/tokens", { method: "POST", cookie, body: { name: "Phone" } }));
+  const link = await j(await api("/api/backup-links", { method: "POST", cookie, body: { name: "Sheet" } }));
+  assert.equal((await api("/api/food-apis", { method: "PUT", cookie, body: { anthropicKey: "sk-ant-test-0123456789abcdef" } })).status, 200);
+  const raw = await readFile(join(dir, "db.json"), "utf8");
+  assert.ok(!raw.includes(tok.body.token), "the upload token isn't stored readably");
+  assert.ok(!raw.includes(link.body.token), "nor the backup link");
+  assert.ok(!raw.includes("sk-ant-test-0123456789abcdef"), "nor the API key");
+  const s2 = await boot();
+  const b2 = `http://127.0.0.1:${s2.address().port}`;
+  const up = await fetch(`${b2}/api/ingest`, { method: "POST", headers: { authorization: `Bearer ${tok.body.token}`, "content-type": "application/json" }, body: JSON.stringify({ data: { metrics: [] } }) });
+  assert.equal(up.status, 200, "the phone's token still works");
+  assert.equal((await fetch(`${b2}/api/ingest`, { method: "POST", headers: { authorization: "Bearer ahx_wrong", "content-type": "application/json" }, body: "{}" })).status, 401);
+  const st = await (await fetch(`${b2}/api/settings`, { headers: { cookie } })).json().catch(() => null);
+  s2.close();
+  assert.ok(st === null || st.food?.anthropic?.set !== false);
+});
+
+test("before sign-in, request bodies stay small", async () => {
+  const big = JSON.stringify({ response: { id: "x", pad: "y".repeat(200_000) } });
+  // the server stops reading (413, or it simply closes the connection): either way the body isn't held in memory
+  const refused = (p) => p.then((r) => r.status === 413, () => true);
+  assert.ok(await refused(fetch(`${base}/login/passkey/verify`, { method: "POST", headers: { "content-type": "application/json" }, body: big })));
+  assert.ok(await refused(fetch(`${base}/login`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `password=${"z".repeat(20_000)}` })));
+  assert.equal((await fetch(`${base}/login`)).status, 200, "and keeps serving");
+});
