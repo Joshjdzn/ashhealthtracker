@@ -27,6 +27,7 @@ const searchOf = {
   rulelog: (d) => `${d?.name || ""} ${d?.label || ""}`,
   ailog: (d) => String(d?.question || ""),
   seclog: () => "",
+  bin: () => "",
 };
 
 export function createRekey({ store, vault, mail, conns, feeds, log = console }) {

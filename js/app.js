@@ -1496,11 +1496,18 @@ function failed(err) {
 
 const toastEl = document.getElementById("toast");
 let toastTimer;
-function toast(msg) {
+/** A short notice. `action`: { label, run } adds one button (Undo), and the notice stays a little longer. */
+function toast(msg, action) {
   toastEl.textContent = msg;
+  if (action?.label && typeof action.run === "function") {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "toast-act"; b.textContent = action.label;
+    b.addEventListener("click", () => { toastEl.hidden = true; action.run(); }, { once: true });
+    toastEl.append(" ", b);
+  }
   toastEl.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.hidden = true; }, 2600);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, action ? 7000 : 2600);
 }
 
 /** Fetch again and redraw — after a settings change the server has the final word. */

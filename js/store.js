@@ -114,6 +114,8 @@ export const api = {
 
   putItem: (kind, item) => call("PUT", `/api/items/${kind}/${encodeURIComponent(item.id)}`, item),
   deleteItem: (kind, id) => call("DELETE", `/api/items/${kind}/${encodeURIComponent(id)}`),
+  listBin: () => call("GET", "/api/bin"),
+  restoreBin: (key) => call("POST", "/api/bin/restore", { key }),
   searchFood: (q) => call("GET", `/api/food/search?q=${encodeURIComponent(q)}`),
   estimateFood: (text) => call("POST", "/api/food/estimate", { text }),
   readLiftPhotos: (body) => call("POST", "/api/lifts/read", body),

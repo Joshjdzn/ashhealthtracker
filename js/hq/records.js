@@ -84,6 +84,17 @@ function cleanField(f, v) {
       return out.length ? out : undefined;
     }
     case "recur": return cleanRecur(v);
+    case "json": { // a small object of plain values (a history entry's old values)
+      if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+      const o = {};
+      for (const [k, x] of Object.entries(v).slice(0, 40)) if (/^[\w]{1,40}$/.test(k) && (x === null || ["string", "number", "boolean"].includes(typeof x))) o[k] = typeof x === "string" ? x.slice(0, 200) : x;
+      return Object.keys(o).length && JSON.stringify(o).length <= (f.max || 2000) ? o : undefined;
+    }
+    case "obj": { // a small nested object by its own field map (an expense's split)
+      if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+      const r = cleanShape(f.of, v);
+      return r && Object.keys(r).length ? r : undefined;
+    }
     case "map": { // { key: number } — e.g. a habit's log, a budget's amounts
       if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
       const out = {};
@@ -310,27 +321,99 @@ export const KINDS = {
     fields: { title: t(200, { required: true }), items: { type: "list", maxItems: 200, of: { text: t(300, { required: true }), done: B } }, template: B },
   },
   trip: {
-    label: "Trip", dept: "lifestyle", sensitive: "travel",
+    label: "Trip", dept: "travel", sensitive: "travel",
     fields: {
       name: t(200, { required: true }), destination: t(200), start: D, end: D,
-      status: ch(["idea", "planned", "booked", "done", "cancelled"], "planned"), notes: ta(20000), memories: ta(40000),
-      itinerary: { type: "list", maxItems: 300, of: { date: D, time: T, title: t(300, { required: true }), notes: t(1000) } },
-      reservations: { type: "list", maxItems: 100, of: { kind: ch(["flight", "lodging", "car", "train", "event", "dining", "other"]), title: t(300, { required: true }), when: t(40), ref: t(120), notes: t(1000) } },
-      packing: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), done: B, group: t(40) } },
-      budget: pos(1e9), currency: t(3),
+      // done = completed; active = in progress (set by you, or shown as in progress while the dates are on)
+      status: ch(["idea", "planned", "booked", "active", "done", "cancelled"], "planned"), notes: ta(20000), memories: ta(40000),
+      destinations: { type: "list", maxItems: 30, of: { name: t(120, { required: true }), city: t(120), region: t(120), country: t(80), tz: t(60), placeId: REF, from: D, to: D } },
+      purpose: ch(["", "leisure", "family", "business", "event", "romantic", "adventure", "other"], ""),
+      cover: { type: "url" }, homeTz: t(60), destTz: t(60), tags: { type: "tags" },
+      itinerary: { type: "list", maxItems: 400, of: {
+        date: D, time: T, end: T, title: t(300, { required: true }), notes: t(1000),
+        kind: ch(["activity", "meal", "transport", "rest", "free", "idea", "other"]), status: ch(["planned", "tentative", "confirmed", "done", "skipped"]),
+        priority: ch(["normal", "high", "low"]), location: t(200), placeId: REF, cost: pos(1e8), currency: t(3), tz: t(60),
+        dur: { type: "int", min: 5, max: 1440 }, alt: B, reservationId: REF,
+      } },
+      reservations: { type: "list", maxItems: 100, of: { kind: ch(["flight", "lodging", "car", "train", "event", "dining", "other"]), title: t(300, { required: true }), when: t(40), ref: t(120), notes: t(1000) } }, // before Sprint 07: kept as it was; moved into reservation records (migratedAt)
+      packing: { type: "list", maxItems: 400, of: { text: t(200, { required: true }), done: B, group: t(40), qty: { type: "int", min: 1, max: 999 }, who: t(60), bag: t(40), note: t(200) } },
+      prep: { type: "list", maxItems: 200, of: {
+        title: t(200, { required: true }), done: B, doneOn: D, due: D, priority: ch(["normal", "high", "low"]), cat: t(40), who: t(60), note: t(300),
+        link: t(80), // "reservation:<id>" or "doc:<id>"
+        auto: t(40), // a rule that ticks it when a record satisfies it ("book:flight", "pack", "doc:passport")
+      } },
+      budget: pos(1e9), budgetPersonal: pos(1e9), currency: t(3),
       review: ta(8000), // after the trip: how it went, what to remember next time
       with: { type: "refs", maxItems: 30 }, // who's coming: people from your People list (their ids)
+      highlights: { type: "list", maxItems: 100, of: { title: t(200, { required: true }), kind: ch(["moment", "food", "place", "stay", "transport", "lesson", "tip"]), rating: { type: "int", min: 0, max: 5 }, note: t(1000), placeId: REF, reservationId: REF } },
+      wouldReturn: ch(["", "yes", "maybe", "no"], ""), lessons: ta(4000), selfTips: ta(4000),
+      goalId: REF, migratedAt: { type: "instant" },
+    },
+  },
+  // one booking: a flight (with its segments), a stay, a car, a train, a table, a ticket. The itinerary, the trip's
+  // money, the preparation list and the calendar all read this one record.
+  reservation: {
+    label: "Reservation", dept: "travel", sensitive: "travel",
+    fields: {
+      tripId: REF, type: ch(["flight", "lodging", "train", "bus", "ferry", "cruise", "car", "transfer", "activity", "attraction", "dining", "concert", "event", "other"]),
+      name: t(200, { required: true }), provider: t(120),
+      status: ch(["confirmed", "tentative", "waitlist", "changed", "cancelled"]), payment: ch(["unpaid", "deposit", "partial", "paid", "refunded", "free"]),
+      travelers: { type: "refs", maxItems: 30 }, // "me" and people ids
+      confirmation: t(60), url: { type: "url" }, bookedOn: D,
+      start: DT, startTz: t(60), end: DT, endTz: t(60), // local times at each end, with their zones
+      location: t(300), placeId: REF, phone: t(40),
+      estimate: money(), actual: money(), currency: t(3), actualBase: money(), // actualBase: what the card was charged in your currency
+      paidBy: t(60), split: { type: "obj", of: { mode: ch(["payer", "equal", "percent", "fixed"]), among: { type: "refs", maxItems: 30 }, percents: { type: "map", value: { min: 0, max: 100, dp: 4 } }, amounts: { type: "map", value: { min: -1e12, max: 1e12, dp: 3 } } } },
+      payments: { type: "list", maxItems: 50, of: { date: { ...D, required: true }, amount: money({ required: true }), kind: ch(["payment", "deposit", "refund"]), due: D, txnId: REF, note: t(200) } },
+      txnIds: { type: "refs", maxItems: 20 }, docIds: { type: "refs", maxItems: 20 },
+      cancelPolicy: t(1000), cancelBy: D, changePolicy: t(600), insurance: t(300), notes: ta(4000), remind: ch(["", "1", "3", "7", "14"], ""),
+      segments: { type: "list", maxItems: 12, of: {
+        carrier: t(80), number: t(20), from: t(8), fromName: t(120), to: t(8), toName: t(120),
+        dep: DT, depTz: t(60), arr: DT, arrTz: t(60), depTerm: t(20), arrTerm: t(20), gate: t(20),
+        cabin: t(40), seat: t(60), coach: t(40), travelers: { type: "refs", maxItems: 30 }, dir: ch(["out", "return", "connect", "leg"]),
+      } },
+      // flights
+      fareClass: t(40), carryOn: t(80), personalItem: t(80), checked: t(80), checkinOpens: DT, loyalty: t(80),
+      // stays
+      subtype: t(40), checkIn: T, checkOut: T, guests: { type: "int", min: 1, max: 50 }, rooms: t(120), beds: t(120),
+      amenities: { type: "strings", max: 40, maxItems: 30 }, rating: { type: "num", min: 0, max: 10, dp: 1 }, reviews: { type: "int", min: 0, max: 1e7 },
+      deposit: money(), instructions: ta(4000), image: { type: "url" },
+      // cars
+      vehicleClass: t(60), vehicle: t(80), drivers: { type: "refs", maxItems: 10 }, driverFee: money(), mileage: t(80), fuel: t(80), fees: money(),
+      // tables, tickets, events
+      category: t(60), venue: t(200), tickets: t(200), admission: t(1000),
+    },
+  },
+  // a saved place: somewhere you're staying, eating, seeing or want to go. Coordinates only when you or a record gave them.
+  place: {
+    label: "Place", dept: "travel", sensitive: "travel",
+    fields: {
+      name: t(160, { required: true }), category: ch(["sight", "food", "stay", "airport", "station", "car", "activity", "shopping", "city", "country", "other"]),
+      address: t(300), city: t(120), region: t(120), country: t(80), code: t(8),
+      lat: { type: "num", min: -90, max: 90, dp: 6 }, lng: { type: "num", min: -180, max: 180, dp: 6 }, tz: t(60),
+      status: ch(["saved", "wishlist", "visited", "favorite"]), visited: { type: "dates", maxItems: 200 }, verified: B, // verified: a trip or booking shows you went
+      tripIds: { type: "refs", maxItems: 50 }, url: { type: "url" }, rating: { type: "int", min: 0, max: 5 }, notes: ta(2000),
+    },
+  },
+  // a reusable packing or preparation list
+  travelkit: {
+    label: "Travel template", dept: "travel",
+    fields: {
+      name: t(120, { required: true }), type: ch(["packing", "prep"]),
+      tripType: ch(["any", "international", "domestic", "road", "weekend", "business", "beach", "cold"]),
+      items: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), group: t(40), qty: { type: "int", min: 1, max: 999 }, priority: ch(["normal", "high", "low"]), before: { type: "int", min: 0, max: 365 }, auto: t(40) } },
     },
   },
   // a document you keep (insurance, warranty, ID…): its details here; the file itself is encrypted on the server
   doc: {
     label: "Document", dept: "lifestyle", sensitive: "documents",
     fields: {
-      title: t(200, { required: true }), category: ch(["insurance", "home", "vehicle", "medical", "tax", "warranty", "receipt", "travel", "legal", "identity", "other"], "other"),
+      title: t(200, { required: true }), category: ch(["insurance", "home", "vehicle", "medical", "tax", "warranty", "receipt", "travel", "legal", "identity", "other", "statement", "income", "agreement", "ticket", "booking"], "other"),
       identity: B, // a passport, licence or ID card: kept to the strictest handling (see server/docs.mjs)
       expires: D, remindDays: { type: "int", min: 0, max: 365 }, issuer: t(120), number4: t(4), notes: ta(4000),
       file: t(60), fileName: t(200), mime: t(60), size: { type: "int", min: 0, max: 50e6 }, sha: t(80),
-      purchaseId: REF,
+      purchaseId: REF, tripId: REF, loanId: REF, reservationId: REF,
+      taxYear: { type: "int", min: 1990, max: 2100 }, tags: { type: "tags" }, scope: ch(["personal", "business"]),
     },
   },
   // something you bought: status only ever from an email or from you, with the evidence kept
@@ -338,8 +421,9 @@ export const KINDS = {
     label: "Purchase", dept: "lifestyle", sensitive: "finance",
     fields: {
       item: t(300, { required: true }), merchant: t(200), date: D, amount: money(), currency: t(3), orderId: t(80),
-      status: ch(["ordered", "shipped", "delivered", "returned", "cancelled", "unknown"], "ordered"), evidence: t(300), statusAt: D,
+      status: ch(["ordered", "shipped", "delivered", "returned", "cancelled", "unknown", "wishlist"], "ordered"), evidence: t(300), statusAt: D,
       carrier: t(40), tracking: t(40), returnBy: D, warrantyUntil: D, docId: REF, fromMail: t(120), notes: ta(2000),
+      refund: ch(["", "pending", "completed", "denied"], ""), refundAmount: pos(1e9), refundOn: D, disputed: B, txnId: REF, priority: ch(["", "low", "medium", "high"], ""),
     },
   },
   person: {
@@ -368,6 +452,13 @@ export const KINDS = {
       balances: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), source: ch(["manual", "import", "connected", "calculated"]) } },
       notes: ta(4000), last4: t(4),
       extId: t(160), // a connected account (SimpleFIN): "sf:<connection>|<account>"; its balances arrive on their own
+      // credit cards (never the card number, security code or a password: only what's on a statement)
+      limit: pos(1e10), apr: { type: "num", min: 0, max: 100, dp: 3 }, annualFee: pos(1e6), feeMonth: { type: "int", min: 1, max: 12 },
+      closingDay: { type: "int", min: 1, max: 31 }, dueDay: { type: "int", min: 1, max: 31 }, minPay: pos(1e9), autopay: ch(["", "full", "statement", "minimum", "fixed"], ""), rewardsProgram: t(120),
+      statements: { type: "list", maxItems: 240, of: { close: { ...D, required: true }, balance: money({ required: true }), min: pos(1e9), due: D, paid: money(), interest: money(), fees: money() } },
+      // other assets and liabilities
+      acquired: D, cost: pos(1e12), valueSource: t(200), ownership: { type: "num", min: 0, max: 100, dp: 2 }, financingId: REF, docIds: { type: "refs", maxItems: 20 },
+      subtype: t(40), // brokerage, ira, 401k, crypto, property, vehicle…
     },
   },
   // what you hold in an investment account, as of the date of the file (or connection) it came from
@@ -403,6 +494,9 @@ export const KINDS = {
       tripId: REF, // spent on a trip
       pairId: t(60), // the other half of a transfer or card payment
       splits: { type: "list", maxItems: 20, of: { category: t(60, { required: true }), amount: money({ required: true }) } },
+      billId: REF, loanId: REF, purchaseId: REF, tags: { type: "tags" }, scope: ch(["", "personal", "business"], ""),
+      origAmount: money(), origCurrency: t(3), // what the bank or file said, before any conversion or correction
+      dupOf: REF, // you marked it as a copy of another transaction: kept, but not counted twice
     },
   },
   bill: {
@@ -410,15 +504,71 @@ export const KINDS = {
     fields: {
       name: t(200, { required: true }), amount: pos(1e9), kind: ch(["bill", "subscription", "debt", "insurance", "other"]),
       recur: { type: "recur" }, due: D, accountId: REF, category: t(60), autopay: B, remindDays: { type: "int", min: 0, max: 60 },
-      status: ch(["active", "paused", "cancelled"]), notes: t(1000),
+      status: ch(["active", "paused", "cancelled", "trial", "expired"]), notes: t(1000),
       merchantKey: t(80), // confirmed from a detected recurring charge: its transactions are matched by merchant
+      currency: t(3), started: D, trialEnds: D, renewsOn: D, terms: t(500), usage: t(1000), cancelUrl: { type: "url" }, cancelHow: t(1000),
+      scope: ch(["personal", "business"]), logo: { type: "url" }, cancelledOn: D,
+      prices: { type: "list", maxItems: 120, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } }, // price history: facts, oldest first
+      installment: B, // a payment plan, not a subscription: it ends
+    },
+  },
+  // something shared: a dinner, a stay, a utility bill — who paid, who it was for and how it splits. Travel and
+  // Wealth both read these, and settlements (peer payments) pay them off without changing what they cost.
+  expense: {
+    label: "Shared expense", dept: "wealth", sensitive: "finance",
+    fields: {
+      title: t(200, { required: true }), category: t(60), date: D,
+      estimate: money(), actual: money(), currency: t(3), actualBase: money(),
+      paidBy: t(60), // "me" or a person's id
+      paid: ch(["paid", "due", "planned"]),
+      split: { type: "obj", of: { mode: ch(["payer", "equal", "percent", "fixed"]), among: { type: "refs", maxItems: 30 }, percents: { type: "map", value: { min: 0, max: 100, dp: 4 } }, amounts: { type: "map", value: { min: -1e12, max: 1e12, dp: 3 } } } },
+      tripId: REF, reservationId: REF, activityId: t(60), txnIds: { type: "refs", maxItems: 20 }, docId: REF,
+      notes: ta(2000), scope: ch(["personal", "business"]),
+    },
+  },
+  // a payment between you and someone else (Venmo, Zelle, cash…): a reimbursement, your share, a gift, a loan or a repayment
+  peer: {
+    label: "Peer payment", dept: "wealth", sensitive: "finance",
+    fields: {
+      date: { ...D, required: true }, person: REF, name: t(120), dir: ch(["received", "sent"]), amount: pos(1e10, { required: true }), currency: t(3),
+      platform: ch(["venmo", "zelle", "cashapp", "paypal", "applecash", "bank", "cash", "other"]),
+      purpose: ch(["unclassified", "shared", "reimbursement", "purchase", "gift", "loan", "repayment", "interest", "transfer"]),
+      status: ch(["completed", "pending", "cancelled", "failed"]), ref: t(80), note: t(500), category: t(60),
+      txnId: REF, loanId: REF, tripId: REF, expenseId: REF, docId: REF, importId: t(60), hash: t(80),
+    },
+  },
+  // money lent or borrowed. Payments, fees, rate changes and write-offs are recorded as they happen; balances,
+  // interest and payoff dates are worked out from them by the loan's own method (js/hq/money.js).
+  loan: {
+    label: "Loan", dept: "wealth", sensitive: "finance",
+    fields: {
+      name: t(160, { required: true }), dir: ch(["lent", "borrowed"]), type: ch(["personal", "informal", "family", "vehicle", "student", "mortgage", "business", "other"]),
+      person: REF, counterparty: t(120), start: D, principal: pos(1e12, { required: true }), currency: t(3),
+      ratePct: { type: "num", min: 0, max: 100, dp: 4 }, rateType: ch(["none", "fixed", "variable"]),
+      method: ch(["zero", "simple-daily", "monthly", "amortizing"]), dayCount: { type: "int", min: 360, max: 365 }, compounding: ch(["none", "monthly", "daily", "annual"]),
+      perYear: { type: "int", min: 1, max: 52 }, payment: pos(1e10), n: { type: "int", min: 1, max: 1200 }, firstDue: D, maturity: D, graceDays: { type: "int", min: 0, max: 3650 },
+      fees: t(500), status: ch(["active", "paid", "written-off", "restructured", "paused"]), docIds: { type: "refs", maxItems: 20 }, accountId: REF, notes: ta(4000),
+      events: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, type: ch(["payment", "fee", "writeoff", "advance", "correction"]), amount: money({ required: true }), interest: money(), principal: money(), note: t(300), txnId: REF, peerId: REF } },
+      rates: { type: "list", maxItems: 100, of: { date: { ...D, required: true }, ratePct: { type: "num", min: 0, max: 100, dp: 4, required: true }, note: t(200) } },
+    },
+  },
+  // points, miles and cashback: a balance over time. Worth cash only at a value per point you set, labelled as such.
+  loyalty: {
+    label: "Rewards balance", dept: "wealth", sensitive: "finance",
+    fields: {
+      program: t(120, { required: true }), type: ch(["points", "miles", "cashback", "other"]), accountId: REF,
+      balances: { type: "list", maxItems: 500, of: { date: { ...D, required: true }, amount: { type: "num", min: -1e12, max: 1e12, dp: 2, required: true } } },
+      valuePer: { type: "num", min: 0, max: 1000, dp: 4 }, valueSource: t(200), expires: D, notes: t(1000),
     },
   },
   fgoal: {
     label: "Savings goal", dept: "wealth", sensitive: "finance",
     fields: {
-      name: t(200, { required: true }), kind: ch(["savings", "emergency", "purchase", "debt", "milestone"]),
+      name: t(200, { required: true }), kind: ch(["savings", "emergency", "purchase", "debt", "milestone", "travel", "investment", "custom"]),
       target: pos(1e12, { required: true }), accountId: REF, deadline: D, monthly: pos(1e9),
+      accountIds: { type: "refs", maxItems: 10 }, allocated: pos(1e12), // allocated: how much of the account's balance this goal counts as its own
+      priority: ch(["medium", "high", "low"]), goalId: REF, tripId: REF, loanId: REF,
+      milestones: { type: "list", maxItems: 20, of: { title: t(120, { required: true }), amount: pos(1e12), done: B } },
       contributions: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } },
       status: ch(["active", "paused", "done"]), notes: ta(4000),
     },
@@ -485,13 +635,23 @@ export const KINDS = {
 
 export const KIND_IDS = Object.keys(KINDS);
 
+/** Fields every record can carry. `hist` is written by the server on each save (a page can't forge it). */
+const GENERIC = {
+  links: { type: "list", maxItems: 60, of: { k: { type: "text", max: 20, required: true }, id: { ...REF, required: true }, rel: t(30) } },
+  prov: { type: "obj", of: {
+    via: ch(["manual", "import", "connected", "mail", "rule", "template", "external", "calculated", "estimated"], "manual"),
+    ref: t(160), label: t(120), batch: t(60), at: { type: "instant" }, conf: { type: "num", min: 0, max: 1, dp: 2 },
+  } },
+  hist: { type: "list", maxItems: 40, of: { at: { type: "instant", required: true }, by: t(30), f: { type: "strings", max: 40, maxItems: 60 }, note: t(200), was: { type: "json", max: 2000 } } },
+};
+
 /** Privacy groups: what stays on the server unless you choose otherwise (Settings → Privacy & data). */
 export const SENSITIVE_GROUPS = {
   journal: "Journal entries",
   private: "Decisions & private items",
   finance: "Finances",
   relationships: "People & experiences",
-  travel: "Trips",
+  travel: "Trips, reservations & places",
   calendars: "Events from outside calendars",
   documents: "Documents",
 };
@@ -552,6 +712,10 @@ export function cleanRecord(kind, raw, now = new Date()) {
   out.updatedAt = now.toISOString();
   if (raw.archived === true) out.archived = true;
   out.source = ["manual", "import", "external", "template", "connected"].includes(raw.source) ? raw.source : "manual";
+  // shared by every kind (js/hq/links.js): extra links, where it came from, and its change history
+  const links = cleanField(GENERIC.links, raw.links); if (links) out.links = links.map((l) => ({ k: l.k, id: l.id, ...(l.rel ? { rel: l.rel } : {}) }));
+  const prov = cleanField(GENERIC.prov, raw.prov); if (prov) out.prov = prov;
+  const hist = cleanField(GENERIC.hist, raw.hist); if (hist) out.hist = hist.map(({ id: _row, ...h }) => h);
   return out;
 }
 
@@ -559,7 +723,7 @@ export function cleanRecord(kind, raw, now = new Date()) {
 export const RECORD_CLEAN = Object.fromEntries(KIND_IDS.map((k) => [k, (raw) => cleanRecord(k, raw)]));
 
 /** What a department export can hold. Health's covers its daily log, which also carries grooming and reading. */
-export const EXPORT_DEPTS = ["health", "time", "mind", "wealth", "lifestyle", "goals"];
+export const EXPORT_DEPTS = ["health", "time", "mind", "wealth", "travel", "lifestyle", "goals"];
 const HEALTH_LISTS = ["foods", "meals", "rewards", "recipes", "combos", "products", "books"];
 
 /**
@@ -580,7 +744,7 @@ export function departmentExport(doc, depts, { leavePrivate = false } = {}) {
 
 /* ── HQ settings (meta "hq") ───────────────────────────────────────────── */
 
-export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "wealth", "lifestyle", "goals"];
+export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "wealth", "travel", "lifestyle", "goals"];
 /** How a category's hours are classed for leverage (Time → Leverage). Optional, yours to change. */
 export const TIME_CLASSES = { strategic: "Strategic", creative: "Creative", operations: "Routine operations", admin: "Admin", meetings: "Meetings", delegatable: "Could be delegated", automatable: "Could be automated", personal: "Personal" };
 export const DEFAULT_TIME_CATEGORIES = [

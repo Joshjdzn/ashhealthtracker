@@ -102,6 +102,7 @@ import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPr
 import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
+import { withHistory } from "../js/hq/links.js";
 import { sealExt, SEALED_COLLS } from "./sealext.mjs";
 import { createRekey } from "./rekey.mjs";
 import { createConnections } from "./connections.mjs";
@@ -169,6 +170,9 @@ export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "
 // (task, event, journal, txn… — js/hq/records.js). All share the items table and its route.
 const ITEMS_CLEAN = { ...CLEAN, ...RECORD_CLEAN };
 const ITEM_KINDS = Object.keys(ITEMS_CLEAN);
+/** Who a history entry says made a change (the page sends _by for imports and automatic filing; anything else is "you"). */
+const HIST_BY = ["you", "import", "rule", "mail", "sync", "match"];
+const BIN_DAYS = 30;
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
 const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
 const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
@@ -387,6 +391,18 @@ export async function createApp({
   /** Sensitive actions (revealing a secret, downloading everything, replacing data) need a recent sign-in or confirmation. */
   const recent = (req, res) => authflow.recent(req.ashWho, res);
   const authCookie = (req, token, s) => cookieFor(req, "session", token, Math.max(60, Math.floor((core.expiresAt(s) - (now ? now() : Date.now())) / 1000)));
+  /** Keep a deleted Ash HQ record for 30 days (sealed with the other personal ext rows). */
+  async function toBin(kind, id) {
+    try {
+      const rec = await store.getItem(kind, id);
+      if (!rec) return;
+      const at = new Date(now ? now() : Date.now()).toISOString();
+      const key = `${kind}:${id}:${Date.parse(at).toString(36)}`;
+      await store.extPut("bin", [{ id: key, sort: at, tags: [kind], search: "", data: { kind, id, rec } }]);
+      return key;
+    } catch (e) { console.warn("bin: couldn't keep a deleted record:", e?.message); return null; }
+  }
+  const binLabel = (r) => String(r?.name || r?.title || r?.merchant || r?.item || r?.program || r?.text || r?.symbol || "").slice(0, 120);
   const secLog = (type, detail, req) => core.log(type, detail, req);
 
   const isExport = (body) => !!body && typeof body === "object" && typeof body.days === "object" && body.days !== null && !Array.isArray(body.days);
@@ -843,6 +859,29 @@ export async function createApp({
       }
       return json(res, 404, { error: "Not found" });
     }
+    // Recently deleted: Ash HQ records you deleted, kept (sealed) for 30 days so a mistake can be undone
+    if (path === "/api/bin" && method === "GET") {
+      const cutoff = new Date((now ? now() : Date.now()) - BIN_DAYS * 86_400_000).toISOString();
+      const { rows } = await store.extList("bin", { limit: 200 });
+      const old = rows.filter((r) => r.sort < cutoff).map((r) => r.id);
+      if (old.length) await store.extDelete("bin", old);
+      return json(res, 200, { days: BIN_DAYS, items: rows.filter((r) => r.sort >= cutoff).map((r) => ({ key: r.id, kind: r.data?.kind, id: r.data?.id, at: r.sort, label: binLabel(r.data?.rec), label2: RECORD_KINDS[r.data?.kind]?.label || r.data?.kind })) });
+    }
+    if (path === "/api/bin/restore" && method === "POST") {
+      const b = await readJson(req);
+      const key = typeof b?.key === "string" ? b.key.slice(0, 200) : "";
+      const row = key ? await store.extGet("bin", key) : null;
+      if (!row?.data?.rec || !RECORD_KINDS[row.data.kind]) return json(res, 404, { error: "That's no longer in Recently deleted." });
+      const { kind, id, rec } = row.data;
+      if (await store.getItem(kind, id)) return json(res, 409, { error: "A record with the same identity exists again, so nothing was replaced." });
+      const item = RECORD_CLEAN[kind](rec);
+      if (!item) return json(res, 400, { error: "That record can't be restored" });
+      item.createdAt = rec.createdAt || item.createdAt;
+      item.hist = withHistory(rec, { ...item, restored: true }, { by: "you", note: "Restored from Recently deleted" }).map((h, i, a) => (i === a.length - 1 ? { ...h, f: ["restored"] } : h));
+      await store.putItem(kind, id, item);
+      await store.extDelete("bin", [key]);
+      return json(res, 200, { ok: true, kind, item });
+    }
     const im = path.match(/^\/api\/items\/([a-z]+)\/([\w-]{1,60})$/);
     if (im && ITEM_KINDS.includes(im[1])) {
       const [, kind, id] = im;
@@ -867,13 +906,17 @@ export async function createApp({
           else if (!item.on) item.since = undefined;
           else item.since = prev?.since || item.since;
         }
+        // every Ash HQ record keeps a short history of what changed (written here, so a page can't forge it)
+        if (RECORD_KINDS[kind]) item.hist = withHistory(prev, item, { by: HIST_BY.includes(body?._by) ? body._by : "you", at: new Date(now ? now() : Date.now()).toISOString() });
         await store.putItem(kind, id, item);
         return json(res, 200, { ok: true, item });
       }
       if (method === "DELETE") {
+        let bin = null;
         if (kind === "doc") { const prev = await store.getItem("doc", id); if (prev?.file) await docs.remove(prev.file); } // its file goes with it
+        else if (RECORD_KINDS[kind]) bin = await toBin(kind, id); // recoverable for 30 days from Recently deleted
         await store.deleteItem(kind, id);
-        return json(res, 200, { ok: true });
+        return json(res, 200, { ok: true, ...(bin ? { bin } : {}) });
       }
     }
     if (path === "/api/food/search" && method === "GET") {

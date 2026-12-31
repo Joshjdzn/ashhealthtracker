@@ -10,6 +10,8 @@
 import { cleanRecord, cleanHQ, KIND_IDS, KINDS, newId } from "./records.js";
 import { recordForm, readRecordForm } from "./kit.js";
 import { layoutFor } from "./forms.js";
+import { buildIndex, deletePlan, unlinkPatch } from "./links.js";
+import { esc } from "../charts.js";
 
 export const R = {
   pages: {},   // id → { title, render(ctx) }
@@ -45,16 +47,18 @@ export function rememberStamps(library) {
   for (const k of Object.keys(KINDS)) for (const r of library?.[`${k}s`] || []) if (r?.updatedAt && !isDemo(r)) stamps.set(`${k}:${r.id}`, r.updatedAt);
 }
 /** A save of one record, sent with the version it was based on; the reply's version becomes the new base. */
-export function putRecord(kind, rec, { force = false } = {}) {
+export function putRecord(kind, rec, { force = false, by = null } = {}) {
   return async () => {
     const key = `${kind}:${rec.id}`;
-    const r = await H.api.putItem(kind, force ? rec : { ...rec, _base: stamps.get(key) });
+    const r = await H.api.putItem(kind, { ...rec, ...(force ? {} : { _base: stamps.get(key) }), ...(by ? { _by: by } : {}) });
     if (r?.item?.updatedAt) stamps.set(key, r.item.updatedAt);
+    // the server keeps the change history; take its copy so a history view is current without a reload
+    if (r?.item?.hist) { const l = H.state().library?.[`${kind}s`]; const i = l ? l.findIndex((x) => x.id === rec.id) : -1; if (i >= 0) l[i] = { ...l[i], hist: r.item.hist }; }
     return r;
   };
 }
 
-export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved = null } = {}) {
+export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved = null, by = null } = {}) {
   const st = H.state();
   // exploring samples: anything new is a sample too, kept on this page only
   if (st.explore && !isDemo(raw)) raw = { ...raw, id: `demo_${raw.id || newId(kind.slice(0, 2))}` };
@@ -72,7 +76,7 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
   if (isDemo(rec)) { if (!quiet) H.render(); onSaved?.("sample"); return rec; } // sample records are never sent
   // quiet: saved without redrawing the page (autosave while you type). onSaved hears how it went:
   // "saved" once the server has it, "queued" while offline, "failed" if it was refused.
-  const send = putRecord(kind, rec);
+  const send = putRecord(kind, rec, { by });
   const how = { key: `${kind}:${rec.id}`, conflict: { kind, rec, label: KINDS[kind].label } };
   if (quiet) H.deliver(send, how).then((r) => onSaved?.(r));
   else { const p = H.commit(send, how); if (onSaved) Promise.resolve(p).then(() => onSaved("sent")); }
@@ -81,14 +85,91 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
   return rec;
 }
 
+/**
+ * Delete a record. Resolves with what's needed to undo it: { kind, rec, bin } (bin: the server's Recently deleted key).
+ * Records another service holds (a Google event) go through that service instead.
+ */
 export function deleteRecord(kind, id) {
   const s = H.state();
   const rec = byId(s, kind, id);
-  if (rec && !isDemo(rec) && R.external[kind]?.owns(rec, rec)) { R.external[kind].remove(rec); return; }
+  if (rec && !isDemo(rec) && R.external[kind]?.owns(rec, rec)) { R.external[kind].remove(rec); return Promise.resolve(null); }
   s.library = { ...s.library, [`${kind}s`]: (s.library?.[`${kind}s`] || []).filter((r) => r.id !== id) };
-  if (!rec || isDemo(rec)) { H.render(); return; }
-  H.commit(() => H.api.deleteItem(kind, id));
+  if (!rec || isDemo(rec)) { H.render(); return Promise.resolve(rec ? { kind, rec, bin: null } : null); }
+  let bin = null;
+  return Promise.resolve(H.commit(async () => { const r = await H.api.deleteItem(kind, id); bin = r?.bin || null; return r; })).then(() => ({ kind, rec, bin }));
 }
+
+/** Put deleted records back: from Recently deleted when the server kept them, otherwise from this page's copy. */
+async function undoDelete(gone, relinked = []) {
+  const s = H.state();
+  for (const g of gone) {
+    if (!g) continue;
+    if (g.bin) {
+      try { const r = await H.api.restoreBin(g.bin); if (r?.item) { const l = s.library?.[`${g.kind}s`] || []; s.library = { ...s.library, [`${g.kind}s`]: [...l.filter((x) => x.id !== r.item.id), r.item] }; stamps.set(`${g.kind}:${r.item.id}`, r.item.updatedAt); continue; } }
+      catch (e) { H.toast(e?.message || "Couldn't restore it"); }
+    }
+    saveRecord(g.kind, g.rec, { silent: true });
+  }
+  for (const r of relinked) saveRecord(r.kind, r.rec, { silent: true, quiet: true });
+  H.render();
+  H.toast("Restored");
+}
+
+/** Delete with care: a record with nothing linked goes at once (with Undo); anything linked shows what it touches first. */
+export function confirmDelete(kind, id) {
+  const s = H.state();
+  const rec = byId(s, kind, id);
+  if (!rec) return;
+  if (!isDemo(rec) && R.external[kind]?.owns(rec, rec)) {
+    if (!confirm(`Delete this ${KINDS[kind].label.toLowerCase()}${rec.title || rec.name ? ` — “${rec.title || rec.name}”` : ""}?`)) return;
+    H.closePanel(); deleteRecord(kind, id); return;
+  }
+  const plan = deletePlan(buildIndex(s.library || {}), kind, id);
+  if (!plan.owned.length && !plan.unlink.length) {
+    H.closePanel();
+    deleteRecord(kind, id).then((g) => H.toast(`${KINDS[kind].label} deleted`, g ? { label: "Undo", run: () => undoDelete([g]) } : null));
+    return;
+  }
+  H.openPanel({ kind: "delplan", rk: kind, id, plan });
+}
+R.panels.delplan = (ctx, p) => {
+  const { plan } = p;
+  const name = (x) => esc(x.label || "Untitled");
+  const kl = (k) => esc(KINDS[k]?.label || k);
+  return `<form class="dlp" data-form="delplan" data-kind="${p.rk}" data-id="${esc(p.id)}">
+    <h2>Delete ${esc(plan.target?.name || plan.target?.title || KINDS[p.rk].label.toLowerCase())}?</h2>
+    <p class="hint">It goes to Recently deleted for 30 days, so you can put it back.</p>
+    ${plan.owned.length ? `<fieldset class="dlp-g"><legend>Part of it — tick any to delete too</legend>
+      ${plan.owned.map((o) => `<label class="dlp-row"><input type="checkbox" name="also" value="${o.k}:${esc(o.id)}"${o.suggest ? " checked" : ""}><span><b>${name(o)}</b><small>${kl(o.k)}${o.financial ? " · holds money or a bank match: kept unless you tick it" : ""}</small></span></label>`).join("")}
+    </fieldset>` : ""}
+    ${plan.unlink.length ? `<fieldset class="dlp-g"><legend>Linked — these stay, without the link</legend>
+      <ul class="dlp-list">${plan.unlink.slice(0, 12).map((u) => `<li><b>${name(u)}</b><small>${kl(u.k)}</small></li>`).join("")}${plan.unlink.length > 12 ? `<li class="hint">and ${plan.unlink.length - 12} more</li>` : ""}</ul>
+    </fieldset>` : ""}
+    <div class="actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn danger">Delete</button></div>
+  </form>`;
+};
+R.forms.delplan = async (f) => {
+  const kind = f.dataset.kind, id = f.dataset.id;
+  const s = H.state();
+  const plan = H.panel()?.plan || deletePlan(buildIndex(s.library || {}), kind, id);
+  const also = new Set([...f.querySelectorAll('input[name="also"]:checked')].map((x) => x.value));
+  H.closePanel();
+  const relinked = [];
+  const goneKeys = new Set([`${kind}:${id}`, ...also]);
+  // records that stay lose the link to anything deleted
+  for (const u of [...plan.unlink, ...plan.owned.filter((o) => !also.has(`${o.k}:${o.id}`))]) {
+    const r = byId(s, u.k, u.id);
+    if (!r) continue;
+    let patch = {};
+    for (const g of goneKeys) { const [gk, ...gi] = g.split(":"); Object.assign(patch, unlinkPatch(u.k, { ...r, ...patch }, { k: gk, id: gi.join(":") })); }
+    if (Object.keys(patch).length) { relinked.push({ kind: u.k, rec: r }); saveRecord(u.k, { ...r, ...patch }, { silent: true, quiet: true }); }
+  }
+  const gone = [];
+  for (const g of also) { const [gk, ...gi] = g.split(":"); gone.push(await deleteRecord(gk, gi.join(":"))); }
+  gone.push(await deleteRecord(kind, id));
+  H.render();
+  H.toast(`Deleted${gone.length > 1 ? ` ${gone.length} records` : ""}`, { label: "Undo", run: () => undoDelete(gone, relinked) });
+};
 
 /** Change a few fields of a record and save it. */
 export function patchRecord(kind, id, fields) {
@@ -122,13 +203,8 @@ R.acts["hq-edit"] = (el) => {
   return false;
 };
 R.acts["hq-del"] = (el) => {
-  const kind = el.dataset.kind;
-  const rec = byId(H.state(), kind, el.dataset.id);
-  if (!rec) return false;
-  if (!confirm(`Delete this ${KINDS[kind].label.toLowerCase()}${rec.title || rec.name ? ` — “${rec.title || rec.name}”` : ""}? This can't be undone (a backup has it until it rolls off).`)) return false;
-  H.closePanel();
-  deleteRecord(kind, rec.id);
-  H.toast(`${KINDS[kind].label} deleted`);
+  if (!byId(H.state(), el.dataset.kind, el.dataset.id)) return false;
+  confirmDelete(el.dataset.kind, el.dataset.id);
   return false;
 };
 /** data-kind, data-id, data-field, data-value (JSON or text). */
