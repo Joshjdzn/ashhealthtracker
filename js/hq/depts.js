@@ -86,8 +86,22 @@ export const DEPARTMENTS = [
     ],
   },
   {
+    id: "travel", name: "Travel", icon: "travel", accent: "travel", home: "travel",
+    blurb: "Trips, bookings, plans and memories",
+    pages: [
+      { id: "travel", label: "Dashboard", icon: "travel" },
+      { id: "trips", label: "My trips", icon: "plane", count: "tripnav" },
+      { id: "trip", label: "Trip", icon: "plane", hidden: true }, // one trip's workspace (#/trip?id=…)
+      { id: "destinations", label: "Destinations", icon: "pin" },
+      { id: "travel-money", label: "Travel money", icon: "coins" },
+      { id: "travel-kits", label: "Packing & prep", icon: "bag" },
+      { id: "wallet", label: "Travel wallet", icon: "ticket" },
+      { id: "travel-history", label: "History", icon: "map" },
+    ],
+  },
+  {
     id: "lifestyle", name: "Lifestyle", icon: "lifestyle", accent: "lifestyle", home: "lifestyle",
-    blurb: "Home, travel, people, admin",
+    blurb: "Home, people, admin",
     pages: [
       { id: "lifestyle", label: "Dashboard", icon: "lifestyle" },
       { id: "home", label: "Home care", icon: "home", count: "homenav" },
@@ -95,7 +109,6 @@ export const DEPARTMENTS = [
       { id: "admin", label: "Admin & renewals", icon: "file" },
       { id: "documents", label: "Documents", icon: "file" },
       { id: "purchases", label: "Purchases", icon: "box" },
-      { id: "travel", label: "Travel", icon: "plane" },
       { id: "people", label: "People & experiences", icon: "people" },
     ],
   },

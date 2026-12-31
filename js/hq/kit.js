@@ -114,7 +114,7 @@ export function header(ctx, o = {}) {
 export function subnav(ctx) {
   const dept = deptOf(ctx.page);
   if (!dept || dept.pages.length < 2) return "";
-  return `<nav class="subnav" aria-label="${esc(dept.name)} pages">${dept.pages.map((p) =>
+  return `<nav class="subnav" aria-label="${esc(dept.name)} pages">${dept.pages.filter((p) => !p.hidden || p.id === ctx.page).map((p) =>
     `<a href="#/${p.id}" class="${p.id === ctx.page ? "on" : ""}"${p.id === ctx.page ? ' aria-current="page"' : ""}>${esc(p.label)}</a>`).join("")}</nav>`;
 }
 
@@ -248,6 +248,8 @@ export function readRecordForm(form, prev = {}) {
     seen.add(key);
     const f = def.fields[key] || {};
     if (el.dataset.multi != null) { out[key] = [...form.querySelectorAll(`input[name="${el.name}"]:checked`)].map((x) => x.value); continue; }
+    if (el.type === "radio") { const on = form.querySelector(`input[name="${CSS.escape(el.name)}"]:checked`); out[key] = on ? (on.value === "" ? undefined : on.value) : prev[key]; continue; }
+    if (el.dataset.json != null) { try { out[key] = el.value ? JSON.parse(el.value) : undefined; } catch { /* keep what it was */ } continue; }
     if (el.type === "checkbox") { out[key] = el.checked; continue; }
     const raw = el.value;
     if (el.dataset.lines) {

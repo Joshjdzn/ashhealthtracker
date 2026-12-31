@@ -13,6 +13,7 @@ import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate } from "./motion.js";
 import { decorateHeads } from "./hud.js";
 import { R, initHQ, rememberStamps, putRecord } from "./hq/registry.js";
+import { paintIx } from "./hq/ix.js";
 import { rail, initShell } from "./hq/shell.js";
 import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
 import { soonPage, setPageNotices, setPageHints } from "./hq/kit.js";
@@ -197,7 +198,10 @@ function render() {
   document.body.dataset.dept = dept?.id || "global";
   railEl.innerHTML = rail(c);
   beforeDraw(view, p);
+  // a search box that redraws the page as you type keeps its focus and caret
+  const ae = document.activeElement, keep = ae && view.contains(ae) && ae.dataset?.actInput ? { a: ae.dataset.actInput, s: ae.selectionStart } : null;
   view.innerHTML = PAGES[p].render(c);
+  if (keep) { const el = view.querySelector(`[data-act-input="${keep.a}"]`); if (el) { el.focus(); try { el.setSelectionRange(keep.s, keep.s); } catch { /* not a text box */ } } }
   decorateHeads(view);
   document.title = p === "overview" ? "Ash HQ" : `${PAGES[p].title} · Ash HQ`;
   document.querySelectorAll("aside [data-page]").forEach((a) => a.classList.toggle("on", a.dataset.page === p));
@@ -211,6 +215,7 @@ function render() {
   afterDraw(view, p);
   for (const [id, fn] of Object.entries(R.counts)) { const el = document.getElementById(id); if (el) el.textContent = fn(c) || ""; }
   PAGES[p].mount?.(view, c);
+  paintIx(view);
   if (panel) refreshPanel();
 }
 
@@ -1902,6 +1907,7 @@ function panelHtml() {
 function openPanel(p) {
   panel = p;
   panelBody.innerHTML = panelHtml();
+  paintIx(panelBody);
   paneldlg.classList.toggle("wide", ["lifts", "next", "measure", "photo", "recipe", "grocery", "groomitem", "product", "book", "record", "wide"].includes(p.kind) || !!p.wide);
   if (!paneldlg.open) paneldlg.showModal();
   const first = panelBody.querySelector("[data-focus]") || panelBody.querySelector("input:not([type=hidden]), select");
@@ -1927,6 +1933,7 @@ function redrawPanel() {
   try {
     const top = paneldlg.scrollTop;
     panelBody.innerHTML = panelHtml();
+    paintIx(panelBody);
     paneldlg.scrollTop = top;
   } finally { redrawing = false; }
 }
@@ -2986,6 +2993,12 @@ for (const [k, fn] of Object.entries(R.forms)) if (!FORMS[k]) FORMS[k] = fn;
 for (const k of ["fc", "grocery"]) if (!FORMS[k]) FORMS[k] = () => {};
 // Department pages not built yet get an honest placeholder rather than bouncing to the overview.
 for (const d of DEPARTMENTS) for (const pg of d.pages) if (!PAGES[pg.id]) PAGES[pg.id] = soonPage(pg, d);
+
+// Controls that act as you type or change them: data-act-input / data-act-change name an ACTS entry (search boxes, sorts, switches).
+for (const root of [view, paneldlg]) {
+  root.addEventListener("input", (e) => { const a = e.target.closest?.("[data-act-input]")?.dataset.actInput; if (a && ACTS[a]) { const r = ACTS[a](e.target); if (r !== false) render(); } });
+  root.addEventListener("change", (e) => { const a = e.target.closest?.("[data-act-change]")?.dataset.actChange; if (a && ACTS[a]) { const r = ACTS[a](e.target); if (r !== false) render(); } });
+}
 
 view.addEventListener("submit", (e) => {
   const f = e.target.closest("[data-form]");

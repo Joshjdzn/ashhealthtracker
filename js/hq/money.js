@@ -173,7 +173,7 @@ export function tripMoney({ expenses = [], reservations = [], settlements = [], 
   const covered = new Set(expenses.map((e) => e.reservationId).filter(Boolean));
   const lines = [
     ...expenses.filter((e) => e.status !== "cancelled"),
-    ...reservations.filter((r) => !covered.has(r.id) && r.status !== "cancelled" && (r.estimate != null || r.actual != null)).map((r) => ({ id: `res:${r.id}`, fromReservation: r.id, actual: r.actual, estimate: r.estimate, currency: r.currency, paidBy: r.paidBy || me, paid: r.payment === "paid", split: r.split || { mode: "payer", payer: r.paidBy || me }, category: r.type, travelers: r.travelers })),
+    ...reservations.filter((r) => !covered.has(r.id) && r.status !== "cancelled" && (r.estimate != null || r.actual != null)).map((r) => ({ id: `res:${r.id}`, fromReservation: r.id, actual: r.actual, estimate: r.estimate, currency: r.currency, paidBy: r.paidBy || me, paid: r.payment === "paid", split: r.split || { mode: "payer", payer: r.paidBy || me }, category: r.category || r.type, travelers: r.travelers })),
   ];
   let allM = 0, allEstM = 0, mineM = 0, upfrontM = 0, outstandingM = 0;
   let anyEst = false;

@@ -27,7 +27,7 @@ const WHEN = { now: "Now", soon: "This week", later: "When you have a moment" };
 const KIND_NAME = { mail: "Replies people are waiting for", invite: "Invitations to answer", overlap: "Calendar overlaps", stale: "Old balances", uncat: "Expenses without a category", budget: "Over-budget alerts", holdings: "Old holdings", map: "Bank accounts to place", att: "Tasks, home, renewals and bills", doc: "Expiring documents", return: "Return windows" };
 export const kindOf = (key) => { const k = String(key).split(":")[0]; return k === "conn" && String(key).includes(":map:") ? "map" : k; };
 const MAIL_DAYS = 14; // older mail stays in the Inbox's lists: a first sync of 90 days doesn't flood this page
-const DEPT_NAME = { time: "Time", inbox: "Inbox", wealth: "Wealth", lifestyle: "Lifestyle", mind: "Mind", goals: "Goals", system: "Ash HQ" };
+const DEPT_NAME = { time: "Time", inbox: "Inbox", wealth: "Wealth", travel: "Travel", lifestyle: "Lifestyle", mind: "Mind", goals: "Goals", system: "Ash HQ" };
 
 /**
  * Everything waiting on you: [{ key, dept, ico, title, sub, when, weight, primary, done? }]

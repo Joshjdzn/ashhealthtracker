@@ -26,7 +26,7 @@ export function rail(ctx) {
   const hq = hqOf(ctx.state);
   const depts = visibleDepts(hq).map((d) => {
     const on = cur?.id === d.id;
-    const sub = on && d.pages.length > 1 ? `<div class="r-sub">${d.pages.map((p) => `<a href="#/${p.id}" data-page="${p.id}" class="${p.id === page ? "on" : ""}"${p.id === page ? ' aria-current="page"' : ""}><span class="nl">${esc(p.label)}</span>${p.count ? `<span class="navcount" id="${p.count}"></span>` : ""}</a>`).join("")}</div>`
+    const sub = on && d.pages.length > 1 ? `<div class="r-sub">${d.pages.filter((p) => !p.hidden || p.id === page).map((p) => `<a href="#/${p.id}" data-page="${p.id}" class="${p.id === page ? "on" : ""}"${p.id === page ? ' aria-current="page"' : ""}><span class="nl">${esc(p.label)}</span>${p.count ? `<span class="navcount" id="${p.count}"></span>` : ""}</a>`).join("")}</div>`
       : d.pages.filter((p) => p.count).map((p) => `<span class="navcount" id="${p.count}" hidden></span>`).join("");
     return `<div class="r-dept${on ? " on" : ""}" style="--acc:var(--a-${d.accent})">
       <a class="r-head" href="#/${d.home}" data-page="${d.home}"${on && page === d.home ? ' aria-current="page"' : ""}>${icon(d.icon)}<span class="nl">${esc(d.name)}</span>${on ? "" : `<span class="r-blurb">${esc(d.blurb)}</span>`}</a>
@@ -88,7 +88,7 @@ let palSel = 0;
 function index(ctx) {
   const hq = hqOf(ctx.state);
   const out = [];
-  for (const d of visibleDepts(hq)) for (const p of d.pages) out.push({ type: "page", dept: d, label: p.label === "Dashboard" ? d.name : p.label, sub: d.name, icon: p.icon, href: `#/${p.id}`, words: `${p.label} ${d.name} ${d.blurb}` });
+  for (const d of visibleDepts(hq)) for (const p of d.pages.filter((x) => !x.hidden)) out.push({ type: "page", dept: d, label: p.label === "Dashboard" ? d.name : p.label, sub: d.name, icon: p.icon, href: `#/${p.id}`, words: `${p.label} ${d.name} ${d.blurb}` });
   for (const p of GLOBAL_PAGES) out.push({ type: "page", dept: null, label: p.label, sub: "Ash HQ", icon: p.icon, href: `#/${p.id}`, words: p.label });
   for (const q of R.quick) if (!q.dept || hq.departments[q.dept] !== false) out.push({ type: "action", dept: DEPARTMENTS.find((d) => d.id === q.dept), label: q.label, sub: "Action", icon: q.icon, quick: q.id, words: `${q.label} ${q.words || ""}` });
   const sensitiveOk = hq.privacy.searchSensitive;
@@ -204,7 +204,7 @@ function choose(i) {
 /* ── wiring ────────────────────────────────────────────────────────────── */
 
 const typing = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-const GO = { o: "overview", i: "inbox", h: "today", a: "grooming", t: "time", c: "calendar", n: "actions", s: "search", m: "mind", w: "wealth", l: "lifestyle", g: "goals" };
+const GO = { o: "overview", i: "inbox", h: "today", a: "grooming", t: "time", c: "calendar", n: "actions", s: "search", m: "mind", w: "wealth", v: "travel", l: "lifestyle", g: "goals" };
 let goPending = 0;
 
 export function initShell() {

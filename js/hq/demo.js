@@ -130,16 +130,72 @@ export function demoRecords(lib, today) {
     { title: "Annual physical", type: "appointment", due: d(25), remindDays: 7 },
   ].map((x) => ({ id: id("rn"), status: "active", ...x, ...stamp(d(-90)) }));
   const checklists = [{ id: id("cl"), title: "Weekly reset", items: [{ id: id("ci"), text: "Review calendar", done: true }, { id: id("ci"), text: "Plan meals" }, { id: id("ci"), text: "Clear desk" }], ...stamp(d(-30)) }];
-  const trips = [
-    { name: "Lisbon long weekend", destination: "Lisbon, Portugal", start: d(24), end: d(28), status: "booked", budget: 1800, currency: "USD", itinerary: [{ id: id("it"), date: d(25), time: "10:00", title: "Alfama walking tour" }, { id: id("it"), date: d(26), title: "Day trip to Sintra" }], reservations: [{ id: id("rv"), kind: "flight", title: "Outbound flight", when: d(24), ref: "ABC123" }, { id: id("rv"), kind: "lodging", title: "Apartment in Príncipe Real", when: `${d(24)} → ${d(28)}` }], packing: [{ id: id("pk"), text: "Passport", done: true }, { id: id("pk"), text: "Adapter" }, { id: id("pk"), text: "Walking shoes" }, { id: id("pk"), text: "Light jacket" }] },
-    { name: "Ski trip", destination: "Colorado", start: d(-50), end: d(-46), status: "done", memories: "Best snow in years. Next time: book the lesson earlier." },
-  ].map((x) => ({ id: id("tr"), ...x, ...stamp(d(-60)) }));
   const people = [
     { name: "Sam Rivera", relation: "Friend", birthday: d(12).slice(5), gifts: ["Coffee subscription", "Climbing day pass"] },
     { name: "Priya Shah", relation: "Friend", birthday: "07-14" },
     { name: "Mom", relation: "Family", birthday: d(40).slice(5), anniversary: "06-02", notes: "Loves gardening books." },
   ].map((x) => ({ id: id("pp"), ...x, ...stamp(d(-200)) }));
-  trips[0].with = [people[0].id, people[1].id]; // the Lisbon weekend, with Sam and Priya
+  const [sam, priya] = people.map((p) => p.id);
+  const trips = [
+    { name: "Lisbon & Sintra", destination: "Lisbon, Portugal", destinations: [{ id: id("ds"), name: "Lisbon", city: "Lisbon", country: "Portugal", tz: "Europe/Lisbon" }, { id: id("ds"), name: "Sintra", city: "Sintra", country: "Portugal" }],
+      start: d(24), end: d(29), status: "booked", purpose: "leisure", budget: 5200, budgetPersonal: 2400, currency: "USD", homeTz: "America/Los_Angeles", destTz: "Europe/Lisbon", with: [sam, priya], tags: ["food", "walking"], migratedAt: iso(d(-30), "09:00"),
+      itinerary: [
+        { id: id("it"), date: d(25), time: "10:00", end: "12:30", title: "Alfama walking tour", kind: "activity", status: "confirmed", cost: 45, currency: "EUR" },
+        { id: id("it"), date: d(25), time: "13:00", end: "14:30", title: "Lunch at the market hall", kind: "meal", status: "planned" },
+        { id: id("it"), date: d(26), time: "09:30", end: "17:00", title: "Day trip to Sintra", kind: "activity", status: "planned", priority: "high" },
+        { id: id("it"), date: d(27), time: "16:00", end: "18:00", title: "Tile museum", kind: "activity", status: "tentative" },
+        { id: id("it"), date: d(27), time: "17:00", end: "18:30", title: "Sunset viewpoint (backup)", kind: "free", alt: true },
+        { id: id("it"), title: "Fado night", kind: "idea" }, { id: id("it"), title: "Cascais beach afternoon", kind: "idea" },
+      ],
+      packing: [
+        { id: id("pk"), text: "Passport", group: "Essential documents", done: true, who: "me" }, { id: id("pk"), text: "Plug adapter", group: "Electronics", qty: 2 },
+        { id: id("pk"), text: "Phone charger", group: "Electronics", done: true }, { id: id("pk"), text: "Walking shoes", group: "Clothing", done: true },
+        { id: id("pk"), text: "Light jacket", group: "Clothing" }, { id: id("pk"), text: "Socks", group: "Clothing", qty: 6, done: true }, { id: id("pk"), text: "Sunscreen", group: "Toiletries" },
+        { id: id("pk"), text: "Toothbrush", group: "Toiletries", done: true }, { id: id("pk"), text: "Vitamins", group: "Health and supplements" }, { id: id("pk"), text: "Passport", group: "Essential documents", who: sam },
+      ],
+      prep: [
+        { id: id("pr"), title: "Book flights", cat: "Bookings", auto: "book:flight", priority: "high", due: d(-36) }, { id: id("pr"), title: "Book accommodation", cat: "Bookings", auto: "book:lodging", priority: "high", due: d(-21) },
+        { id: id("pr"), title: "Check passport validity", cat: "Documents", auto: "passport", due: d(-66) }, { id: id("pr"), title: "Travel insurance", cat: "Documents", due: d(-6), done: true, doneOn: d(-8) },
+        { id: id("pr"), title: "Arrange work coverage", cat: "Work", due: d(10) }, { id: id("pr"), title: "Confirm all reservations", cat: "Bookings", auto: "confirm", due: d(17) },
+        { id: id("pr"), title: "Download boarding passes", cat: "Documents", auto: "boarding", due: d(23) }, { id: id("pr"), title: "Finish packing", cat: "Packing", auto: "pack", due: d(23) },
+      ] },
+    { name: "Colorado ski week", destination: "Colorado", destinations: [{ id: id("ds"), name: "Breckenridge", city: "Breckenridge", region: "Colorado", country: "United States" }], start: d(-50), end: d(-46), status: "done", purpose: "adventure", budget: 2500, currency: "USD", with: [sam], migratedAt: iso(d(-60), "09:00"),
+      memories: "Best snow in years. Next time: book the lesson earlier.", wouldReturn: "yes", lessons: "Rent gear near the lifts, not in town.",
+      highlights: [{ id: id("hl"), title: "First run of the day on fresh powder", kind: "moment", rating: 5 }, { id: id("hl"), title: "Mountain chili at the lodge", kind: "food", rating: 4 }] },
+    { name: "Japan in spring", destination: "Japan", destinations: [{ id: id("ds"), name: "Kyoto", city: "Kyoto", country: "Japan" }, { id: id("ds"), name: "Tokyo", city: "Tokyo", country: "Japan" }], status: "idea", currency: "USD", migratedAt: iso(d(-10), "09:00") },
+  ].map((x) => ({ id: id("tr"), ...x, ...stamp(d(-60)) }));
+  const [lis, ski] = trips.map((t) => t.id);
+  const at = (off, hm) => `${d(off)}T${hm}`;
+  const reservations = [
+    { tripId: lis, type: "flight", name: "SFO ⇄ LIS", provider: "Sample Air", status: "confirmed", payment: "paid", confirmation: "DMO4KQ", travelers: ["me", sam, priya], actual: 2580, estimate: 2700, currency: "USD", paidBy: "me", split: { mode: "equal", among: ["me", sam, priya] }, carryOn: "1 × 10 kg", checked: "1 × 23 kg", bookedOn: d(-40),
+      segments: [
+        { id: id("sg"), carrier: "SA", number: "112", from: "SFO", fromName: "San Francisco", to: "EWR", dep: at(23, "21:50"), depTz: "America/Los_Angeles", arr: at(24, "06:20"), arrTz: "America/New_York", dir: "out", seat: "22A", cabin: "Economy" },
+        { id: id("sg"), carrier: "SA", number: "208", from: "EWR", fromName: "Newark", to: "LIS", toName: "Lisbon", dep: at(24, "07:40"), depTz: "America/New_York", arr: at(24, "19:30"), arrTz: "Europe/Lisbon", dir: "connect", seat: "31C", cabin: "Economy" },
+        { id: id("sg"), carrier: "SA", number: "209", from: "LIS", fromName: "Lisbon", to: "SFO", toName: "San Francisco", dep: at(29, "12:15"), depTz: "Europe/Lisbon", arr: at(29, "16:05"), arrTz: "America/Los_Angeles", dir: "return", seat: "30A", cabin: "Economy" },
+      ] },
+    { tripId: lis, type: "lodging", name: "Apartment in Príncipe Real", provider: "Sample Stays", subtype: "rental", status: "confirmed", payment: "deposit", confirmation: "HM8812", travelers: ["me", sam, priya], estimate: 1350, currency: "EUR", paidBy: "me", split: { mode: "equal", among: ["me", sam, priya] },
+      start: at(24, "16:00"), startTz: "Europe/Lisbon", end: at(28, "11:00"), endTz: "Europe/Lisbon", checkIn: "16:00", checkOut: "11:00", guests: 3, rooms: "2 bedrooms", beds: "1 queen, 2 singles", rating: 9.2, reviews: 418, cancelBy: d(14), cancelPolicy: "Full refund until 10 days before check-in.", payments: [{ id: id("py"), date: d(-35), amount: 400, kind: "deposit" }], location: "Rua da Escola Politécnica (sample)" },
+    { tripId: lis, type: "lodging", name: "Hotel by the river", provider: "Sample Hotels", status: "tentative", payment: "unpaid", travelers: ["me", sam, priya], estimate: 260, currency: "EUR", start: at(28, "15:00"), end: at(29, "10:00"), startTz: "Europe/Lisbon", endTz: "Europe/Lisbon", cancelBy: d(20) },
+    { tripId: lis, type: "car", name: "Compact car for Sintra", provider: "Sample Rentals", status: "confirmed", payment: "unpaid", travelers: ["me", sam], drivers: ["me", sam], estimate: 120, currency: "EUR", vehicleClass: "Compact, manual", start: at(26, "08:30"), end: at(27, "09:00"), startTz: "Europe/Lisbon", endTz: "Europe/Lisbon", fuel: "Full to full", mileage: "Unlimited" },
+    { tripId: lis, type: "dining", name: "Dinner in Bairro Alto", venue: "Sample Taberna", status: "confirmed", payment: "unpaid", travelers: ["me", sam, priya], start: at(25, "20:30"), startTz: "Europe/Lisbon", confirmation: "T-2291" },
+    { tripId: ski, type: "lodging", name: "Slope-side condo", status: "confirmed", payment: "paid", travelers: ["me", sam], actual: 1240, currency: "USD", paidBy: "me", split: { mode: "equal", among: ["me", sam] }, start: `${d(-50)}T16:00`, end: `${d(-46)}T10:00` },
+  ].map((x) => ({ id: id("re"), ...x, ...stamp(d(-40)) }));
+  const expenses = [
+    { tripId: lis, title: "Airport train tickets", category: "Public transport", estimate: 30, currency: "EUR", paidBy: "me", paid: "planned", split: { mode: "equal", among: ["me", sam, priya] }, date: d(24) },
+    { tripId: lis, title: "Travel insurance", category: "Insurance", actual: 96, currency: "USD", paidBy: "me", split: { mode: "payer", among: ["me"] }, date: d(-8) },
+    { tripId: lis, title: "Sintra palace tickets", category: "Tickets", actual: 75, currency: "USD", paidBy: sam, split: { mode: "equal", among: ["me", sam, priya] }, date: d(-5) },
+    { tripId: ski, title: "Lift passes", category: "Activities", actual: 640, currency: "USD", paidBy: sam, split: { mode: "equal", among: ["me", sam] }, date: d(-50) },
+    { tripId: ski, title: "Groceries", category: "Food and drinks", actual: 180, currency: "USD", paidBy: "me", split: { mode: "percent", among: ["me", sam], percents: { me: 60, [sam]: 40 } }, date: d(-49) },
+  ].map((x) => ({ id: id("ex"), ...x, ...stamp(d(-10)) }));
+  const peers = [
+    { date: d(-20), person: priya, dir: "received", amount: 500, currency: "USD", platform: "venmo", purpose: "reimbursement", status: "completed", tripId: lis, note: "Flights, part 1" },
+    { date: d(-44), person: sam, dir: "received", amount: 300, currency: "USD", platform: "zelle", purpose: "reimbursement", status: "completed", tripId: ski, note: "Condo" },
+  ].map((x) => ({ id: id("pe"), ...x, ...stamp(d(-20)) }));
+  const places = [
+    { name: "Kyoto", category: "city", country: "Japan", status: "wishlist" }, { name: "Patagonia", category: "other", status: "wishlist" }, { name: "Amalfi Coast", category: "other", country: "Italy", status: "wishlist" },
+    { name: "Breckenridge", category: "city", country: "United States", status: "favorite", verified: true, tripIds: [ski] }, { name: "Mexico", category: "country", status: "visited" },
+    { name: "Miradouro da Graça", category: "sight", city: "Lisbon", country: "Portugal", status: "saved", tripIds: [lis] },
+  ].map((x) => ({ id: id("pl"), ...x, ...stamp(d(-90)) }));
   const experiences = [
     { title: "Sunrise hike at the reservoir", kind: "activity", status: "planned", date: d(5) },
     { title: "Try the new tasting menu downtown", kind: "date", status: "someday", cost: 220 },
@@ -207,7 +263,7 @@ export function demoRecords(lib, today) {
 
   const out = {
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
-    chores, assets, supplys, renewals, checklists, trips, persons: people, experiences,
+    chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits,
   };
   // Never mix samples into a kind that already has real records.

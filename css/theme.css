@@ -34,6 +34,7 @@
   --t1: #EEF0F4; --t2: #BCC2CD; --t3: #8A91A1; --t4: #626979;
   --a-overview: #E8D5A8; --a-health: #FF8A7A; --a-appearance: #F0A9CF; --a-time: #72BBFF;
   --a-mind: #B09EFF; --a-wealth: #E7C56A; --a-lifestyle: #62D4AE; --a-goals: #FFA466; --a-inbox: #6CCBDB;
+  --a-travel: #B5DB6E;
   --acc: var(--a-overview); --on-acc: #0D0F13;
   --ok: #62D4AE; --warn: #F0B35E; --bad: #FF8A7A; --calm: #9FB5CB; --water: #72BBFF;
   --font: "Geist", ui-sans-serif, -apple-system, "Segoe UI", system-ui, sans-serif;
@@ -70,6 +71,7 @@
   --t1: #14171E; --t2: #3A404C; --t3: #5C6474; --t4: #767E8E;
   --a-overview: #C49A48; --a-health: #EE6B5B; --a-appearance: #DC72AE; --a-time: #4596E6;
   --a-mind: #8B76EE; --a-wealth: #CFA12A; --a-lifestyle: #2BB089; --a-goals: #EE8538; --a-inbox: #2FA6BD;
+  --a-travel: #6F9A1E;
   --on-acc: #14171E;
   --ok: #128465; --warn: #AD6208; --bad: #CC4236; --calm: #4B6684; --water: #2F86D8;
   --edge: inset 0 0 0 1px var(--line), 0 1px 2px rgba(20, 26, 40, .05);
@@ -86,6 +88,7 @@ body[data-dept="time"] { --acc: var(--a-time); }
 body[data-dept="mind"] { --acc: var(--a-mind); }
 body[data-dept="wealth"] { --acc: var(--a-wealth); }
 body[data-dept="lifestyle"] { --acc: var(--a-lifestyle); }
+body[data-dept="travel"] { --acc: var(--a-travel); }
 body[data-dept="goals"] { --acc: var(--a-goals); }
 body[data-dept="inbox"] { --acc: var(--a-inbox); }
 body { transition: --acc 600ms var(--ease-in-out); }
@@ -375,7 +378,7 @@ dialog.quick { width: min(620px, calc(100vw - 24px)); }
 /* per-department colour for items that belong to one (rail icons, palette rows, quick actions, tiles) */
 [data-d="overview"] { --dc: var(--a-overview); } [data-d="health"] { --dc: var(--a-health); } [data-d="appearance"] { --dc: var(--a-appearance); }
 [data-d="time"] { --dc: var(--a-time); } [data-d="mind"] { --dc: var(--a-mind); } [data-d="wealth"] { --dc: var(--a-wealth); }
-[data-d="lifestyle"] { --dc: var(--a-lifestyle); } [data-d="goals"] { --dc: var(--a-goals); }
+[data-d="lifestyle"] { --dc: var(--a-lifestyle); } [data-d="goals"] { --dc: var(--a-goals); } [data-d="travel"] { --dc: var(--a-travel); }
 
 /* ══ the overview ════════════════════════════════════════════════════════ */
 .overview { display: flex; flex-direction: column; gap: 16px; }

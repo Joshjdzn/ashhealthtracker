@@ -401,7 +401,7 @@ export const KINDS = {
     fields: {
       name: t(120, { required: true }), type: ch(["packing", "prep"]),
       tripType: ch(["any", "international", "domestic", "road", "weekend", "business", "beach", "cold"]),
-      items: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), group: t(40), qty: { type: "int", min: 1, max: 999 }, priority: ch(["normal", "high", "low"]), before: { type: "int", min: 0, max: 365 }, auto: t(40) } },
+      items: { type: "list", maxItems: 300, of: { text: t(200, { required: true }), group: t(40), qty: { type: "int", min: 1, max: 999 }, priority: ch(["normal", "high", "low"]), before: { type: "int", min: 0, max: 365 }, auto: t(40), perDay: B } },
     },
   },
   // a document you keep (insurance, warranty, ID…): its details here; the file itself is encrypted on the server
@@ -796,6 +796,7 @@ export const DEFAULT_HQ = {
   },
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0, templates: [], reminder: { journal: "", meditate: "" } },
   lifestyle: { areas: DEFAULT_AREAS },
+  travel: { mode: null },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" } },
   // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
@@ -900,6 +901,13 @@ export const ASK_MODELS = [
   { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", note: "fastest, costs least" },
 ];
 const intIn = (v, lo, hi, def) => (Number.isFinite(Number(v)) && v !== "" && v != null ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : def);
+/** Travel settings: Travel Mode (presentation only; nothing it touches is overwritten). */
+function cleanTravel(x) {
+  const m = x?.mode;
+  const mode = m && typeof m === "object" && ID_RE.test(m.tripId || "") ? { tripId: m.tripId, since: DATE_RE.test(m.since) ? m.since : null, overview: m.overview !== false, habits: m.habits !== false, quiet: m.quiet !== false, work: m.work !== false } : null;
+  return { mode };
+}
+
 export function cleanHQ(raw) {
   const d = DEFAULT_HQ;
   const r = raw && typeof raw === "object" ? raw : {};
@@ -969,6 +977,7 @@ export function cleanHQ(raw) {
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
     briefing: { depts: briefDepts, evening: Math.max(12, Math.min(23, Math.round(Number(r.briefing?.evening)) || 16)) },
     lifemap: { hidden: (strList(r.lifemap?.hidden, 30, 20) || []).filter((x) => GOAL_AREAS.some((a) => a.id === x)) },
+    travel: cleanTravel(r.travel),
     plans: cleanPlans(r.plans),
     setup: { done: dateMap(r.setup?.done), skipped: dateMap(r.setup?.skipped), templates: dateMap(r.setup?.templates, 50), hints: hintMap(r.setup?.hints), hidden: bool(r.setup?.hidden, false) },
     mail: cleanMail(r.mail),
