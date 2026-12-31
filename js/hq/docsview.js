@@ -12,7 +12,9 @@ import { esc, icon, header, section, empty, money, plural, shortDate, relDays } 
 import { R, H, list, byId, saveRecord } from "./registry.js";
 import { hqOf, newId } from "./records.js";
 import { addDays, daysBetween } from "./recur.js";
-import { orderFrom, reservationsFrom, trackingLink } from "./extract.js";
+import { orderFrom, trackingLink } from "./extract.js";
+import { bookingsFrom, proposalPlan, toReservation } from "./bookings.js";
+import { RES_TYPES } from "./travel.js";
 import { connectionsCache, loadConnections } from "./connectionsview.js";
 import { uploadDocFile } from "../store.js";
 
@@ -132,7 +134,13 @@ R.acts["pu-status"] = (el) => {
 };
 
 /* ── from the Inbox: an order → a purchase; a booking → a trip ── */
-const msgInput = (t, messages) => (messages || []).map((m) => ({ subject: m.subject || t.subject, text: m.text || m.snippet || "", from: m.from || t.from, date: m.date || t.date }));
+const msgInput = (t, messages) => (messages || []).map((m) => ({ id: t.id, subject: m.subject || t.subject, text: m.text || m.snippet || "", from: m.from || t.from, date: m.date || t.date }));
+/** Bookings read from a thread, newest message last, one per confirmation (a later email about the same booking wins). */
+function threadBookings(t, messages) {
+  const byKey = new Map();
+  for (const p of msgInput(t, messages).flatMap(bookingsFrom)) byKey.set(`${p.type}|${p.confirmation || p.name}`, p);
+  return [...byKey.values()];
+}
 R.mailExtras = (t, messages) => {
   const st = H.state();
   const out = [];
@@ -144,10 +152,13 @@ R.mailExtras = (t, messages) => {
     out.push(have ? `<button type="button" class="ix-made" data-act="hq-edit" data-kind="purchase" data-id="${esc(have.id)}">${icon("box")}<span>Purchase: <b>${esc(have.item)}</b> · ${esc((STATUS[have.status] || STATUS.unknown)[0])}</span></button>${newer ? `<button type="button" class="btn sm" data-act="pu-from-mail" data-id="${esc(have.id)}">Update to “${esc(STATUS[o.status][0])}” (this email says ${esc(o.evidence || "so")})</button>` : ""}`
       : `<button type="button" class="btn sm" data-act="pu-from-mail">${icon("box")}<span>Track this order</span></button>`);
   }
-  const res = msgInput(t, messages).flatMap(reservationsFrom);
-  if (res.length) {
-    const trip = list(st, "trip").find((x) => (x.reservations || []).some((r) => res.some((n) => n.ref && r.ref === n.ref)));
-    out.push(trip ? `<a class="ix-made" href="#/travel">${icon("plane")}<span>On your trip: <b>${esc(trip.name)}</b></span></a>` : `<button type="button" class="btn sm" data-act="trip-from-mail">${icon("plane")}<span>Add to a trip</span></button>`);
+  const props = threadBookings(t, messages);
+  if (props.length) {
+    const plans = props.map((p) => proposalPlan(p, { reservations: list(st, "reservation", { archived: true }), trips: list(st, "trip") }));
+    const done = plans.every((x) => x.action === "same");
+    const ex = plans.find((x) => x.existing);
+    out.push(done && ex ? `<a class="ix-made" href="#/trip?id=${encodeURIComponent(ex.existing.tripId || "")}&tab=reservations">${icon("plane")}<span>Already in Travel: <b>${esc(ex.existing.name)}</b></span></a>`
+      : `<button type="button" class="btn sm" data-act="trip-from-mail">${icon("plane")}<span>${plans.some((x) => x.action === "cancel") ? "Apply the cancellation" : plans.some((x) => x.action === "update") ? "Update the booking" : `Add ${props.length === 1 ? `the ${(RES_TYPES[props[0].type]?.label || "booking").toLowerCase()}` : `${props.length} bookings`} to a trip`}</span></button>`);
   }
   return out.join("");
 };
@@ -168,42 +179,68 @@ R.acts["pu-from-mail"] = (el) => {
 };
 R.acts["trip-from-mail"] = () => {
   const o0 = openThread(); if (!o0) return false;
-  const res = msgInput(o0.thread, o0.messages).flatMap(reservationsFrom);
-  H.openPanel({ kind: "tripadd", res, subject: o0.thread.subject, trip: "" });
+  const props = threadBookings(o0.thread, o0.messages);
+  const st = H.state();
+  const plans = props.map((p) => proposalPlan(p, { reservations: list(st, "reservation", { archived: true }), trips: list(st, "trip") }));
+  H.openPanel({ kind: "tripadd", props, plans, subject: o0.thread.subject, trip: plans.find((x) => x.trip)?.trip?.id || "new" });
   return false;
 };
+const ACTION = { create: "New booking", review: "Check before adding", update: "Changes a booking you have", cancel: "Cancels a booking you have", same: "Already in Travel" };
 R.panels.tripadd = (ctx, p) => {
   const k = ctx.today;
-  const trips = list(ctx.state, "trip").filter((x) => x.status !== "cancelled" && (!x.end || x.end >= k));
-  const first = p.res.map((r) => r.date).sort()[0];
-  const match = trips.find((x) => x.start && x.end && first >= addDays(x.start, -2) && first <= addDays(x.end, 2));
-  const pick = p.trip || match?.id || "new";
-  return `<div class="qk">
-    <header><div><div class="eyebrow">From “${esc(p.subject)}”</div><h2>Add to a trip</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
-    <ul class="re-res">${p.res.map((r) => `<li><b>${icon(r.kind === "flight" ? "plane" : "home")} ${esc(r.title)}</b><span>${esc(shortDate(r.date))}${r.time ? ` ${esc(r.time)}` : ""}${r.endDate ? ` → ${esc(shortDate(r.endDate))}${r.endTime ? ` ${esc(r.endTime)}` : ""}` : ""}${r.ref ? ` · ref ${esc(r.ref)}` : ""}${r.amount ? ` · ${esc(money(r.amount, r.currency || "USD"))}` : ""}</span></li>`).join("")}</ul>
-    <p class="hint small">Read from the email as written. Check the times with the airline or hotel: Ash HQ doesn't look anything up.</p>
-    <label class="field"><span>Trip</span><span class="inp"><select data-trip-pick><option value="new"${pick === "new" ? " selected" : ""}>A new trip${p.res.find((r) => r.place) ? ` to ${esc(p.res.find((r) => r.kind === "flight")?.place || p.res[0].place)}` : ""}</option>${trips.map((x) => `<option value="${esc(x.id)}"${pick === x.id ? " selected" : ""}>${esc(x.name)}${x.start ? ` (${esc(shortDate(x.start))})` : ""}</option>`).join("")}</select></span></label>
-    <div class="formfoot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-act="trip-add-go" data-trip="${esc(pick)}">Add ${plural(p.res.length, "reservation")}</button></div>
+  const trips = list(ctx.state, "trip").filter((x) => x.status !== "cancelled" && (!x.end || x.end >= addDays(k, -30)));
+  const adding = p.plans.some((x) => x.action === "create" || x.action === "review");
+  const row = (pr, i) => {
+    const pl = p.plans[i], ty = RES_TYPES[pr.type] || RES_TYPES.other;
+    const when = pr.start ? `${shortDate(pr.start.slice(0, 10))}${pr.start.slice(11, 16) !== "00:00" ? ` ${pr.start.slice(11, 16)}` : ""}${pr.end ? ` → ${shortDate(pr.end.slice(0, 10))}${pr.end.slice(11, 16) && pr.end.slice(11, 16) !== "00:00" ? ` ${pr.end.slice(11, 16)}` : ""}` : ""}` : "date not stated";
+    return `<li class="mb-p ${pl.action}" style="--rc:${ty.color}"><label class="dlp-row"><input type="checkbox" name="take" value="${i}"${pl.action === "same" ? " disabled" : " checked"}><span>
+      <b>${icon(ty.ico)} ${esc(pr.name)}</b>
+      <small>${esc([ty.label, when, pr.confirmation ? `ref ${pr.confirmation}` : "", pr.amount != null ? money(pr.amount, pr.currency || "USD") : ""].filter(Boolean).join(" · "))}</small>
+      <em class="mb-a">${esc(ACTION[pl.action])}${pl.changed?.length ? `: ${esc(pl.changed.map((c) => c.k).join(", "))}` : ""}</em>
+      ${pr.uncertain?.length ? `<em class="mb-u">${icon("alert")} Not in the email: ${esc(pr.uncertain.join(", "))}</em>` : ""}
+      ${pr.segments?.length > 1 ? `<small>${esc(pr.segments.map((s) => `${s.carrier || ""}${s.number || ""} ${s.from || s.fromName || "?"}→${s.to || s.toName || "?"}`).join(" · "))}</small>` : ""}
+    </span></label></li>`;
+  };
+  return `<div class="qk mb">
+    <header><div><div class="eyebrow">From “${esc(p.subject)}”</div><h2>Bookings in this email</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <ul class="mb-list">${p.props.map(row).join("")}</ul>
+    <p class="hint small">Read from the email as written: nothing is looked up or guessed, and what the email doesn't say is left blank. Check times with the airline or hotel. The email itself can't make Ash HQ do anything.</p>
+    ${adding ? `<label class="field"><span>Trip</span><span class="inp"><select data-trip-pick><option value="new"${p.trip === "new" ? " selected" : ""}>A new trip</option>${trips.map((x) => `<option value="${esc(x.id)}"${p.trip === x.id ? " selected" : ""}>${esc(x.name)}${x.start ? ` (${esc(shortDate(x.start))})` : ""}</option>`).join("")}</select></span></label>
+      ${p.plans.find((x) => x.tripWhy) ? `<p class="hint small">Suggested because ${esc(p.plans.find((x) => x.tripWhy).tripWhy.toLowerCase())}.</p>` : ""}` : ""}
+    <div class="formfoot"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" data-act="trip-add-go">Apply</button></div>
   </div>`;
 };
-document.addEventListener("change", (e) => { const p = H?.panel?.(); if (p?.kind === "tripadd" && e.target.matches("[data-trip-pick]")) { p.trip = e.target.value; H.refreshPanel(); } });
+document.addEventListener("change", (e) => { const p = H?.panel?.(); if (p?.kind === "tripadd" && e.target.matches("[data-trip-pick]")) { p.trip = e.target.value; } });
 R.acts["trip-add-go"] = (el) => {
   const p = H.panel(); if (!p) return false;
   H.leaveDemo?.();
-  const fl = p.res.find((r) => r.kind === "flight");
-  const dates = p.res.flatMap((r) => [r.date, r.endDate]).filter(Boolean).sort();
-  let trip = el.dataset.trip !== "new" ? byId(H.state(), "trip", el.dataset.trip) : { id: newId("tr"), name: `Trip to ${fl?.place || p.res[0].place || "somewhere"}`, destination: fl?.place || p.res[0].place, status: "booked", reservations: [], itinerary: [] };
-  if (!trip) return false;
-  const resv = [...(trip.reservations || [])], itin = [...(trip.itinerary || [])];
-  for (const r of p.res) {
-    if (r.ref && resv.some((x) => x.ref === r.ref && x.title === r.title)) continue;
-    resv.push({ kind: r.kind, title: r.title, when: `${r.date}${r.time ? ` ${r.time}` : ""}${r.endDate ? ` → ${r.endDate}${r.endTime ? ` ${r.endTime}` : ""}` : ""}`, ref: r.ref || undefined, notes: `From the email “${p.subject}”.` });
-    itin.push({ date: r.date, time: r.time || undefined, title: r.kind === "flight" ? `Flight ${r.title}` : `Check in: ${r.title}` });
-    if (r.kind === "lodging" && r.endDate) itin.push({ date: r.endDate, time: r.endTime || undefined, title: `Check out: ${r.title}` });
+  const box = el.closest(".qk");
+  const take = new Set([...box.querySelectorAll('input[name="take"]:checked')].map((x) => Number(x.value)));
+  const st = H.state();
+  let trip = p.trip !== "new" ? byId(st, "trip", p.trip) : null;
+  const toAdd = p.props.map((pr, i) => ({ pr, pl: p.plans[i], i })).filter((x) => take.has(x.i));
+  if (!toAdd.length) { H.closePanel(); return false; }
+  if (!trip && toAdd.some((x) => x.pl.action === "create" || x.pl.action === "review")) {
+    const dates = toAdd.flatMap((x) => [x.pr.start, x.pr.end]).filter(Boolean).map((d) => d.slice(0, 10)).sort();
+    const fl = toAdd.find((x) => x.pr.type === "flight")?.pr;
+    const dest = fl?.segments?.find((s) => s.dir !== "connect")?.to || toAdd[0].pr.name;
+    trip = saveRecord("trip", { name: `Trip to ${dest}`, destination: dest, start: dates[0], end: dates.at(-1), status: "booked", migratedAt: new Date().toISOString() }, { silent: true });
   }
-  const start = [trip.start, dates[0]].filter(Boolean).sort()[0], end = [trip.end, dates.at(-1)].filter(Boolean).sort().at(-1);
-  const rec = saveRecord("trip", { ...trip, start, end, status: trip.status === "idea" || trip.status === "planned" ? "booked" : trip.status, reservations: resv, itinerary: itin.sort((a, b) => `${a.date}${a.time || ""}` < `${b.date}${b.time || ""}` ? -1 : 1) }, { silent: true });
-  if (rec) { H.closePanel(); H.toast(`Added to “${rec.name}”`); }
+  let n = 0;
+  for (const { pr, pl } of toAdd) {
+    if (pl.action === "cancel" && pl.existing) { saveRecord("reservation", { ...pl.existing, status: "cancelled", notes: [pl.existing.notes, `Cancelled per the email “${p.subject}”.`].filter(Boolean).join("\n") }, { silent: true, by: "mail" }); n++; continue; }
+    if (pl.action === "update" && pl.existing) {
+      const patch = Object.fromEntries((pl.changed || []).map((c) => [c.k, c.k === "segments" ? pr.segments : c.to]));
+      saveRecord("reservation", { ...pl.existing, ...patch, status: pl.existing.status === "cancelled" ? "confirmed" : pl.existing.status === "tentative" ? "confirmed" : pl.existing.status, notes: [pl.existing.notes, `Updated from the email “${p.subject}”.`].filter(Boolean).join("\n") }, { silent: true, by: "mail" });
+      n++; continue;
+    }
+    if (pl.action === "same") continue;
+    saveRecord("reservation", toReservation(pr, { tripId: trip?.id, subject: p.subject }), { silent: true, by: "mail" });
+    n++;
+  }
+  if (trip) { const dates = toAdd.flatMap((x) => [x.pr.start, x.pr.end]).filter(Boolean).map((d) => d.slice(0, 10)).sort(); const cur = byId(H.state(), "trip", trip.id); if (cur && dates.length) saveRecord("trip", { ...cur, start: [cur.start, dates[0]].filter(Boolean).sort()[0], end: [cur.end, dates.at(-1)].filter(Boolean).sort().at(-1), status: ["idea", "planned"].includes(cur.status) ? "booked" : cur.status }, { silent: true }); }
+  H.closePanel();
+  H.toast(`${plural(n, "booking")} ${n === 1 ? "is" : "are"} in Travel now${trip ? ` · ${trip.name}` : ""}`);
   return false;
 };
 

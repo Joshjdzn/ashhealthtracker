@@ -127,7 +127,7 @@ export function eventText(e) {
     "password.changed": "Password changed", "password.fail": "Wrong current password when changing it",
     "legacy.closed": "Older sign-ins ended", "security.reset": "Security settings reset from Railway",
     "export.backup": "Downloaded a backup", "export.documents": d.identity ? "Downloaded the documents archive (with identity documents)" : "Downloaded the documents archive",
-    "backup.restored": "Rolled back to a backup", "restore.sheet": "Restored from the Google Sheet", "restore.fail": "A restore from the Google Sheet was refused",
+    "backup.restored": "Rolled back to a backup", "share.created": "A trip share link was created", "share.revoked": "A trip share link was turned off", "restore.sheet": "Restored from the Google Sheet", "restore.fail": "A restore from the Google Sheet was refused",
     "data.imported": "Imported a file", "data.erased": "Erased every day",
     "token.created": `Upload token “${d.name}” created`, "token.revealed": `Upload token “${d.name}” shown`, "token.rotated": `Upload token “${d.name}” replaced`, "token.deleted": `Upload token “${d.name}” deleted`,
     "backuplink.created": `Backup link “${d.name}” created`, "backuplink.revealed": `Backup link “${d.name}” shown`, "backuplink.deleted": `Backup link “${d.name}” deleted`,

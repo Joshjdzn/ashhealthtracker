@@ -103,6 +103,7 @@ import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
 import { withHistory } from "../js/hq/links.js";
+import { cleanShare, shareHtml } from "../js/hq/share.js";
 import { sealExt, SEALED_COLLS } from "./sealext.mjs";
 import { createRekey } from "./rekey.mjs";
 import { createConnections } from "./connections.mjs";
@@ -402,6 +403,27 @@ export async function createApp({
       return key;
     } catch (e) { console.warn("bin: couldn't keep a deleted record:", e?.message); return null; }
   }
+  /* trip shares (js/hq/share.js): meta "shares" holds each link's fingerprint, expiry and its sealed copy */
+  const shareBox = vault.domain("shares");
+  const SHARE_DAYS = [1, 3, 7, 14, 30, 90];
+  async function serveShare(res, token) {
+    const list = (await store.getMeta("shares")) || [];
+    const fp = shareBox.mac(token);
+    const sh = list.find((x) => x.fp === fp);
+    const nowMs = now ? now() : Date.now();
+    const page = (status, title, text) => { res.writeHead(status, { ...HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" }); res.end(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><body style="font:16px system-ui;margin:40px;max-width:520px"><h1 style="font-size:22px">${title}</h1><p>${text}</p></body>`); };
+    if (!sh) return page(404, "Not available", "This link doesn't exist, or it was turned off.");
+    if (Date.parse(sh.expiresAt) <= nowMs) return page(410, "This link has expired", "Ask the person who shared it for a new one.");
+    let copy;
+    try { copy = cleanShare(shareBox.open(sh.box, sh.id)); } catch { copy = null; }
+    if (!copy) return page(404, "Not available", "This link can't be shown.");
+    // counted (how many times it was opened, and when last), nothing about who
+    const i = list.indexOf(sh);
+    list[i] = { ...sh, views: (sh.views || 0) + 1, lastView: new Date(nowMs).toISOString() };
+    await store.setMeta("shares", list);
+    res.writeHead(200, { ...HEADERS, "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex, nofollow", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
+    res.end(shareHtml(copy, { expires: sh.expiresAt }));
+  }
   const binLabel = (r) => String(r?.name || r?.title || r?.merchant || r?.item || r?.program || r?.text || r?.symbol || "").slice(0, 120);
   const secLog = (type, detail, req) => core.log(type, detail, req);
 
@@ -587,6 +609,10 @@ export async function createApp({
       }
       return json(res, 200, { ok: true, ...lastSync });
     }
+
+    // a trip share link: the frozen copy you chose, nothing else (no session; the unguessable token is the key)
+    const shm = method === "GET" && path.match(/^\/s\/([A-Za-z0-9_-]{30,80})$/);
+    if (shm) return serveShare(res, shm[1]);
 
     // sign-in pages, the code step, passkeys and sign-out (authflow.mjs)
     const pub = await authflow.handlePublic(req, res, path, method);
@@ -859,6 +885,38 @@ export async function createApp({
       }
       return json(res, 404, { error: "Not found" });
     }
+    // trip share links: list (no tokens), create (needs a recent sign-in: it publishes), turn off
+    if (path === "/api/shares" && method === "GET") {
+      const nowMs = now ? now() : Date.now();
+      const list = (await store.getMeta("shares")) || [];
+      return json(res, 200, { days: SHARE_DAYS, shares: list.map((x) => ({ id: x.id, tripId: x.tripId, label: x.label, parts: x.parts, createdAt: x.createdAt, expiresAt: x.expiresAt, expired: Date.parse(x.expiresAt) <= nowMs, views: x.views || 0, lastView: x.lastView || null })) });
+    }
+    if (path === "/api/shares" && method === "POST") {
+      if (!(await recent(req, res))) return;
+      const b = await readJson(req);
+      const copy = cleanShare(b?.copy);
+      if (!copy || typeof b?.tripId !== "string" || !/^[\w-]{1,60}$/.test(b.tripId)) return json(res, 400, { error: "That share can't be made" });
+      if (b?.confirm !== true) return json(res, 400, { error: "Publishing a link needs confirming" });
+      const days = SHARE_DAYS.includes(Number(b.days)) ? Number(b.days) : 7;
+      const nowMs = now ? now() : Date.now();
+      const token = randomBytes(32).toString("base64url");
+      const id = `sh_${randomBytes(6).toString("hex")}`;
+      const list = ((await store.getMeta("shares")) || []).filter((x) => Date.parse(x.expiresAt) > nowMs - 30 * 86_400_000).slice(-49);
+      list.push({ id, tripId: b.tripId, label: String(b.label || "").slice(0, 60), parts: copy.parts, fp: shareBox.mac(token), box: shareBox.seal(copy, id), createdAt: new Date(nowMs).toISOString(), expiresAt: new Date(nowMs + days * 86_400_000).toISOString(), views: 0 });
+      await store.setMeta("shares", list);
+      await secLog("share.created", { id, days, parts: copy.parts }, req);
+      return json(res, 200, { ok: true, id, path: `/s/${token}`, expiresAt: list.at(-1).expiresAt });
+    }
+    const shd = path.match(/^\/api\/shares\/(sh_[a-f0-9]{12})$/);
+    if (shd && method === "DELETE") {
+      const list = (await store.getMeta("shares")) || [];
+      const next = list.filter((x) => x.id !== shd[1]);
+      if (next.length === list.length) return json(res, 404, { error: "No such link" });
+      await store.setMeta("shares", next);
+      await secLog("share.revoked", { id: shd[1] }, req);
+      return json(res, 200, { ok: true });
+    }
+
     // Recently deleted: Ash HQ records you deleted, kept (sealed) for 30 days so a mistake can be undone
     if (path === "/api/bin" && method === "GET") {
       const cutoff = new Date((now ? now() : Date.now()) - BIN_DAYS * 86_400_000).toISOString();

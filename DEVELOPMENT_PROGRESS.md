@@ -2,9 +2,20 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 06, "Security, privacy & financial readiness" is done (below; report `docs/SPRINT_06_REPORT.md`, archive `ASH_HQ_SPRINT_06_REVIEW.zip`). Next: Sprint 07 (Travel & Wealth 2.0, interaction system, calendar redesign).
+- **Sprint:** 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign) is in progress: checkpoints 1–3 done (below). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 07 status (in progress)
+
+The full brief is long; checkpoints follow it (1 shared architecture and money, 2 Travel workspaces and reservations, 3 Travel planning, expenses, sharing and memories, 4 Wealth accounts/subscriptions/transactions/budgets, 5 loans, shared expenses, investments, planning, 6 cross-department, calendar, security, testing, archive).
+
+- **Checkpoint 1 (done):** `js/hq/money.js` (integer minor units, conversions that never invent a rate, splits to the cent, ledgers, trip totals without double counting, payment states, loan schedules and ledgers by method, investment returns net of contributions) and `js/hq/links.js` (references and `links` read one way, back-link index, provenance labels, history entries, duplicates, bank match suggestions, deletion plans). Every record can carry `links`, `prov` and `hist`; the server writes `hist` on each save. Deleted records go to Recently deleted (sealed ext `bin`, 30 days, `/api/bin`, restore once). Delete asks only when something is linked; otherwise Undo.
+- **New kinds:** `reservation`, `place`, `travelkit` (Travel), `expense`, `peer`, `loan`, `loyalty` (Wealth); extended `trip`, `account` (cards, assets), `txn`, `bill` (subscriptions), `fgoal`, `purchase`, `doc`. Kind names must not collide with Health's library lists (a test checks).
+- **Checkpoint 2 (done):** Travel is a department (accent `--a-travel`, shortcut V). `travelview.js` (dashboard, My trips, trip workspace and its tabs registry, trip editor), `resedit.js` (reservation cards and editor), `travel.js` (time zones, itinerary, conflicts, progress, deadlines, trip money, history, templates; tested). Old trips' reservation lists move to records with stable ids when a trip is opened. `ix.js` is the interaction kit (class prefix `kx-`; `ix-` belongs to the Inbox).
+- **Checkpoint 3 (done):** `tripplan.js` (itinerary with drag and Move menu, calendar preview, money tab with charts, splits, repayments and bank matches, packing, preparation, places, documents, travellers, memories, Travel Mode in `hq.travel.mode`), `travelmore.js` (sharing, Destinations, Travel money, templates, wallet, history), `bookings.js` (booking detection from email: flights with legs and airport zones, stays, trains, cars, tables, tickets, changes and cancellations; proposals only), `share.js` (copies of chosen parts; `.ics`, text, print, or a link: `/api/shares`, public `/s/<token>` showing the sealed copy only, expiry, revoke, needs a recent sign-in).
+- **Tests so far:** 589 (`s7money` 14, `s7links` 9, `s7travel` 14, `s7share` 4 added).
+- **Next:** checkpoint 4 (Wealth navigation, accounts, transactions, subscriptions, budgets and bills, financial calendar, credit cards).
 
 ## Sprint 06 status (done)
 

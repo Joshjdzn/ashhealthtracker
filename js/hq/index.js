@@ -13,6 +13,7 @@ import "./lifestyleview.js";
 import "./travelview.js";
 import "./resedit.js";
 import "./tripplan.js";
+import "./travelmore.js";
 import "./wealthview.js";
 import "./portfolioview.js";
 import "./goalsview.js";
