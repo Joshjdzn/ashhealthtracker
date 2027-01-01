@@ -630,6 +630,12 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
 }
 /* the calendar's arrows keep their size when the title is long (they were squeezed to 16px on phones) */
 .cal-nav .nav { flex: none; }
+/* phones: Now, Full day and Plan drop to a second row instead of running off the right edge */
+@media (max-width: 600px) {
+  .cal-nav { flex-wrap: wrap; row-gap: 8px; }
+  .cal-nav .cal-title { flex: 1 0 auto; }
+  .cal-nav .cal-nowb, .cal-nav .cal-full, .cal-nav .cal-planb { flex: 1 1 0; justify-content: center; }
+}
 
 /* ── Sprint 05.1: a denser command center ────────────────────────────────
    The hero is shorter, and a widget in a narrow cell (a quarter on desktop,

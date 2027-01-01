@@ -55,7 +55,7 @@ Sprint 08 added 40 tests in 5 files:
 - **Phone pass** (touch targets and input sizes on the Sprint 08 screens):
   - editors: no targets under 32px, 16px inputs, no overflow;
   - small round controls have about 40px hit areas;
-  - fixed: the calendar arrows were squeezed to 16px;
+  - fixed: the calendar arrows were squeezed to 16px, and Full day and Plan were off-screen on phones (the header wraps now; every header button fits from 360 to 1280 wide);
   - improved: command-centre link hit areas on touch.
 
 ## Not tested
