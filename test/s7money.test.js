@@ -231,3 +231,17 @@ test("goals: overlap on one account is flagged; estimates are projections", () =
   assert.equal(M.goalEta(1000, 4000, 0, "2027-01-15").date, null);
   assert.equal(M.goalEta(5000, 4000, 0, "2027-01-15").done, true);
 });
+
+test("a split in another currency is worked out in that currency, then converted so the parts add up exactly", async () => {
+  const { sharesIn, tripMoney } = await import("../js/hq/money.js");
+  const rates = { EUR: { rate: 1.1, asOf: "2027-03-01" } };
+  const r = sharesIn(50, "EUR", "USD", { mode: "fixed", among: ["me", "sam"], amounts: { me: 20, sam: 30 } }, rates);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.shares, { me: 22, sam: 33 }, "€20 and €30 at 1.1");
+  const odd = sharesIn(100, "EUR", "USD", { mode: "equal", among: ["a", "b", "c"] }, { EUR: { rate: 1.0842, asOf: "2027-03-01" } });
+  assert.equal(Object.values(odd.shares).reduce((x, y) => Math.round((x + y) * 100) / 100, 0), 108.42, "thirds of a converted total still add up to the cent");
+  assert.equal(sharesIn(50, "EUR", "USD", { mode: "equal", among: ["a"] }, {}).missing, true, "no rate: nothing guessed");
+  assert.equal(sharesIn(50, "EUR", "USD", { mode: "fixed", among: ["a", "b"], amounts: { a: 10, b: 10 } }, rates).ok, false, "a split that doesn't add up is refused");
+  const tm = tripMoney({ expenses: [{ id: "x", actual: 50, currency: "EUR", paidBy: "sam", split: { mode: "fixed", among: ["me", "sam"], amounts: { me: 20, sam: 30 } } }], cur: "USD", rates });
+  assert.equal(tm.mine, 22); assert.equal(tm.iOwe.sam, 22, "I owe Sam my €20, in dollars");
+});

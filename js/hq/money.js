@@ -127,6 +127,25 @@ export function shares(total, currency, split = {}) {
   return { ok: true, shares: Object.fromEntries(among.map((id, i) => [id, fromMinor(parts[i], currency)])) };
 }
 
+/**
+ * Shares of a cost worked out in its own currency, then converted: fixed amounts and percentages are in the cost's
+ * currency, and the converted parts add up exactly to the converted total (largest remainder).
+ * → { ok, shares: { id: amount in `to` }, amount (converted total), missing, why }
+ */
+export function sharesIn(total, currency, to, split = {}, rates = {}, { actual = null } = {}) {
+  const from = String(currency || to).toUpperCase(), dest = String(to).toUpperCase();
+  const orig = shares(total, from, split);
+  if (!orig.ok) return { ok: false, shares: {}, why: orig.why };
+  const conv = convert(total, from, dest, { ...rates, __base: rates?.__base || dest }, { actual });
+  if (conv.missing) return { ok: false, missing: true, shares: {}, why: "No exchange rate" };
+  if (from === dest && actual == null) return { ok: true, shares: orig.shares, amount: conv.amount };
+  const ids = Object.keys(orig.shares);
+  const w = ids.map((id) => Math.abs(toMinor(orig.shares[id], from) || 0));
+  const T = toMinor(conv.amount, dest), sign = T < 0 ? -1 : 1;
+  const parts = w.some((x) => x > 0) ? allocate(Math.abs(T), w) : ids.map(() => 0);
+  return { ok: true, shares: Object.fromEntries(ids.map((id, i) => [id, fromMinor(sign * parts[i], dest)])), amount: conv.amount };
+}
+
 /* ── who owes whom ── */
 /**
  * Balances between people from shared expenses and settlements, all in one currency (convert first).
@@ -188,7 +207,8 @@ export function tripMoney({ expenses = [], reservations = [], settlements = [], 
     const m = toMinor(conv.amount, cur);
     allM += m;
     if (c.estimated) { anyEst = true; allEstM += m; }
-    const sh = x.shares || shares(conv.amount, cur, { ...(x.split || {}), payer: x.split?.payer || x.paidBy }).shares;
+    // split in the cost's own currency (fixed amounts are in it), then converted so the parts add up to the converted cost
+    const sh = x.shares || sharesIn(c.amount, x.currency || cur, cur, { ...(x.split || {}), payer: x.split?.payer || x.paidBy }, rates, { actual: x.actualBase }).shares;
     mineM += toMinor(sh?.[me] ?? (x.split?.mode === "payer" && (x.split.payer || x.paidBy) === me ? conv.amount : 0), cur) || 0;
     if (x.paidBy === me && x.paid !== false && !c.estimated) upfrontM += m;
     if (x.paid === false && x.paidBy === me) outstandingM += m;

@@ -8,6 +8,23 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 
 **Sprints 05 and 05.1 changed nothing in these steps.** One optional extra, off by default: once Health Auto Export is sending, Settings → Apple Health → Sleep from Apple Health → **Fill gaps** lets Apple's nights fill the days you haven't logged sleep for (yours always win; achievements still count only yours). It hasn't been tried against a real export yet, so leave it off unless you want to test it. The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
 
+## Sprint 07: what's new for you, and what to do (all optional, no accounts needed)
+
+Travel and Wealth work with what you enter or import; nothing new connects to anything. In order of value:
+
+1. **Your trips.** Open Travel (shortcut V). Existing trips move their bookings into the new reservation records the first time you open each trip (nothing is lost; the old list stays on the trip). Add who's coming, destinations and budgets in the trip editor.
+2. **Bookings from email.** In the Inbox, open a booking confirmation and choose the trip action: Ash HQ proposes new, changed or cancelled reservations and changes nothing until you press it.
+3. **Exchange rates.** If you travel or spend in another currency, add the rate you want used (Wealth → Accounts → Exchange rates, with its date). Without one, those amounts are shown as not counted rather than guessed.
+4. **Subscriptions.** Wealth → Subscriptions: add the services you pay for, or confirm the ones found in your transactions. Add trial end dates; cancellation links open the service's own page (Ash HQ never cancels anything).
+5. **Cards and loans.** Add your card's limit, due day and minimum, and any loans (lent or borrowed) with their terms; record payments as they happen. The calendar then shows money dates.
+6. **Shared expenses.** Record shared costs on a trip or in Shared expenses; import a Venmo statement CSV (Venmo → Statements) to record repayments (previewed first, duplicates skipped).
+7. **Category colours.** Time log → Categories: each category now has a colour and icon on the calendar; change any colour there. For Google events you can't edit, open the event and choose "Show … as" to colour events by their name, locally.
+8. **Overview.** Overview → Customize: add the Subscriptions, Net worth, Shared & owed, Loans and "Money: worth knowing" widgets if you want them (the recommended layouts include them; your current layout isn't changed).
+9. **Ask Ash (if you use it).** Ask Ash → What Ash may see: Trips and Money now cover more (bookings, preparation, subscriptions, money dates, loans, balances with people). Confirmation codes, seats, notes, travel documents and account numbers are never sent. Leave them unticked if you'd rather not.
+10. **Sharing a trip.** Trip → Share: tick what to include; a link needs you to confirm it's you, expires, and can be turned off. Anyone with the link can read the copy until then.
+
+**Decisions only you can make:** which trips or costs to share and with whom; whether to allow Trips and Money for Ask Ash; whether to include Travel and Finance in off-site copies (Settings → Ash HQ → Off-site copies; both are left out by default).
+
 ## Before anything else: your security setup (Sprint 06, about 10 minutes)
 
 Open **Privacy & security** (More → Privacy & security). The card at the top walks through these steps and ticks each one off by its real state:

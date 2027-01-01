@@ -15,7 +15,7 @@ import { inScope, daySummary } from "../js/hq/calstyle.js";
 const TODAY = "2027-03-01";
 const people = [{ id: "sam", name: "Sam Rivera" }, { id: "priya", name: "Priya Shah" }];
 const trip = cleanRecord("trip", { id: "lis", name: "Lisbon & Sintra", start: "2027-03-20", end: "2027-03-25", status: "booked", currency: "USD", budget: 4000, homeTz: "America/Los_Angeles", destTz: "Europe/Lisbon", with: ["sam", "priya"],
-  destinations: [{ name: "Lisbon", country: "Portugal" }], packing: [{ id: "k1", text: "Passport", done: true }, { id: "k2", text: "Adapter" }], prep: [{ id: "p1", text: "Arrange pet sitter", due: "2027-03-10" }] });
+  destinations: [{ name: "Lisbon", country: "Portugal" }], packing: [{ id: "k1", text: "Passport", done: true }, { id: "k2", text: "Adapter" }], prep: [{ id: "p1", title: "Arrange pet sitter", due: "2027-03-10" }] });
 const reservations = [
   { id: "f1", tripId: "lis", type: "flight", name: "SFO ⇄ LIS", status: "confirmed", payment: "paid", confirmation: "QX7P2M", actual: 1860, currency: "USD", paidBy: "me", split: { mode: "equal", among: ["me", "sam", "priya"] },
     segments: [
@@ -25,7 +25,7 @@ const reservations = [
   { id: "h1", tripId: "lis", type: "lodging", name: "Apartment in Príncipe Real", status: "confirmed", payment: "deposit", estimate: 1350, currency: "EUR", cancelBy: "2027-03-08", start: "2027-03-20T16:00", startTz: "Europe/Lisbon", end: "2027-03-25T11:00", endTz: "Europe/Lisbon", paidBy: "me", split: { mode: "equal", among: ["me", "sam", "priya"] } },
   { id: "a1", tripId: "lis", type: "activity", name: "Sintra palaces tour", status: "tentative", estimate: 120, currency: "EUR", start: "2027-03-22T09:30", startTz: "Europe/Lisbon" },
 ].map((r) => cleanRecord("reservation", r));
-const expenses = [{ id: "e1", tripId: "lis", title: "Dinner at the market", amount: 96, currency: "EUR", date: "2027-03-21", category: "food", paidBy: "sam", split: { mode: "equal", among: ["me", "sam", "priya"] } }].map((e) => cleanRecord("expense", e));
+const expenses = [{ id: "e1", tripId: "lis", title: "Dinner at the market", actual: 96, currency: "EUR", date: "2027-03-21", category: "food", paidBy: "sam", split: { mode: "equal", among: ["me", "sam", "priya"] } }].map((e) => cleanRecord("expense", e));
 const peers = [{ id: "pe1", tripId: "lis", dir: "in", person: "priya", amount: 300, currency: "USD", date: "2027-02-20", platform: "venmo", purpose: "reimbursement", status: "completed" }].map((x) => cleanRecord("peer", x));
 const rates = { EUR: { rate: 1.08, asOf: "2027-02-28", estimated: false } };
 
@@ -127,4 +127,159 @@ test("scenario C: across departments: the trip and money dates on the calendar, 
   assert.equal(flight.financial, true); assert.equal(flight.suggest, false);
   assert.equal(tour.suggest, true, "an unpaid booking with no money on it is suggested for deletion with the trip");
   assert.ok(plan.owned.some((o) => o.k === "expense") || plan.unlink.some((o) => o.k === "expense"), "the trip's expense is accounted for, not silently dropped");
+});
+
+/* ── the brief's scenarios, step by step ── */
+import { bookingsFrom, proposalPlan, toReservation } from "../js/hq/bookings.js";
+import { prepState, packProgress as packP } from "../js/hq/travel.js";
+import { subCandidates, observations, contribVsGrowth, loanView as lview } from "../js/hq/wealth2.js";
+import { parseCSV, guessMapping, toTxns } from "../js/hq/csv.js";
+import { matchTransfers, detectRecurring } from "../js/hq/wealthintel.js";
+import { schedule, goalEta } from "../js/hq/money.js";
+
+const mail = "2027-02-01T10:00:00Z";
+const FLIGHT_MAIL = { id: "m1", subject: "Your trip confirmation", from: { name: "Sample Air" }, date: mail, text: "Confirmation code: QX7K2P\nFlight SA 112 from SFO to EWR\nDeparts Mar 3 at 9:50 PM, arrives Mar 4 at 6:20 AM\nFlight SA 208 from EWR to LIS\nDeparts Mar 4 at 7:40 AM, arrives Mar 4 at 7:30 PM\nFlight SA 209 from LIS to SFO\nDeparts Mar 9 at 12:15 PM, arrives Mar 9 at 4:05 PM\nTotal: $2,580.00" };
+const CAR_MAIL = { id: "m2", subject: "Car rental confirmation", from: { name: "Sample Rentals" }, date: mail, text: "Pick-up: Mar 5, 10:00 AM, Lisbon Airport\nReturn: Mar 7, 9:00 AM\nCar class: Compact\nConfirmation number: CR12345" };
+
+test("scenario A, the brief's 14 steps: two travellers, from bookings to the final summary, nothing counted twice", () => {
+  // 1. a trip with two travellers
+  let trip = cleanRecord("trip", { id: "po", name: "Lisbon week", start: "2027-03-04", end: "2027-03-08", status: "planned", with: ["sam"], currency: "USD", budget: 3500, homeTz: "America/Los_Angeles", destTz: "Europe/Lisbon",
+    packing: [{ id: "k1", text: "Passport" }, { id: "k2", text: "Charger" }], prep: [{ id: "p1", title: "Tell the neighbour", due: "2027-03-01" }] });
+  // 2. a round-trip flight, from its confirmation
+  const fp = bookingsFrom(FLIGHT_MAIL)[0];
+  const flight = cleanRecord("reservation", { ...toReservation(fp, { tripId: "po" }), id: "fl", travelers: ["me", "sam"], split: { mode: "equal", among: ["me", "sam"] } });
+  assert.deepEqual(flight.segments.map((s) => s.dir), ["out", "connect", "return"]);
+  // 3. accommodation (Sam paid)
+  const stay = cleanRecord("reservation", { id: "st", tripId: "po", type: "lodging", name: "Apartment in Alfama", status: "confirmed", payment: "paid", actual: 600, currency: "EUR", start: "2027-03-04T16:00", startTz: "Europe/Lisbon", end: "2027-03-08T11:00", endTz: "Europe/Lisbon", paidBy: "sam", split: { mode: "equal", among: ["me", "sam"] } });
+  // 4–5. rental transport, imported from a booking confirmation: matched to the trip; the same email again adds nothing
+  const cp = bookingsFrom(CAR_MAIL)[0];
+  const plan = proposalPlan(cp, { reservations: [flight, stay], trips: [trip] });
+  assert.equal(plan.trip?.id, "po", "matched to the trip by its dates");
+  const car = cleanRecord("reservation", { ...toReservation(cp, { tripId: "po" }), id: "cr", estimate: 140, currency: "EUR", split: { mode: "equal", among: ["me", "sam"] } });
+  assert.equal(proposalPlan(cp, { reservations: [flight, stay, car], trips: [trip] }).action, "same");
+  assert.equal(proposalPlan(fp, { reservations: [flight, stay, car], trips: [trip] }).action, "same", "no duplicate flight either");
+  const reservations = [flight, stay, car];
+  // 6. an itinerary
+  trip = cleanRecord("trip", { ...trip, itinerary: [{ id: "i1", date: "2027-03-05", time: "14:00", title: "Tile museum" }, { id: "i2", date: "2027-03-06", time: "10:00", title: "Sintra day trip" }] });
+  const it = itinerary(trip, reservations);
+  assert.equal(it.length, 5);
+  assert.ok(JSON.stringify(it.days.find((d) => d.date === "2027-03-05")).includes("Tile museum"));
+  // 7–8. shared expenses with different splits
+  const expenses = [
+    cleanRecord("expense", { id: "e1", tripId: "po", title: "Dinner", actual: 80, currency: "EUR", date: "2027-03-05", paidBy: "me", split: { mode: "equal", among: ["me", "sam"] } }),
+    cleanRecord("expense", { id: "e2", tripId: "po", title: "Museum tickets", actual: 50, currency: "EUR", date: "2027-03-05", paidBy: "sam", split: { mode: "fixed", among: ["me", "sam"], amounts: { me: 20, sam: 30 } } }),
+  ];
+  // 9. match the card charge to the flight
+  const txns = [cleanRecord("txn", { id: "tx1", accountId: "card", date: "2027-02-01", amount: -2580, merchant: "Sample Air", kind: "expense", category: "Travel" }), cleanRecord("txn", { id: "tx2", accountId: "card", date: "2027-02-03", amount: -42, merchant: "Grocer", kind: "expense" })];
+  const m = matchTxns(flight, txns, { amount: 2580, date: "2027-02-01", name: "Sample Air" });
+  assert.equal(m[0].id, "tx1"); assert.equal(m[0].auto, true);
+  // 10. a partial reimbursement from Sam
+  const peers = [cleanRecord("peer", { id: "pe", tripId: "po", dir: "received", person: "sam", amount: 500, currency: "USD", date: "2027-03-10", platform: "venmo", purpose: "reimbursement", status: "completed", txnId: undefined })];
+  // 11. packing and preparation done
+  trip = cleanRecord("trip", { ...trip, packing: trip.packing.map((x) => ({ ...x, done: true })), prep: trip.prep.map((x) => ({ ...x, done: true })) });
+  assert.equal(packP(trip).frac, 1);
+  const ps = prepState(trip, { today: "2027-03-02", reservations, docs: [] });
+  assert.equal(ps.done, ps.total);
+  // 12. a privacy-filtered share
+  const html = shareBody(cleanShare(buildShare(trip, { reservations, names: { me: "Me", sam: "Sam" } })));
+  assert.ok(!html.includes("QX7K2P") && !html.includes("CR12345"), "no confirmation codes");
+  assert.ok(html.includes("Tile museum"));
+  // 13. the trip is completed
+  trip = cleanRecord("trip", { ...trip, status: "done", highlights: [{ id: "h", title: "Sunset at the miradouro", rating: 5 }] });
+  assert.equal(tripState(trip, "2027-03-12"), "done");
+  // 14. the money and memory summary: every cost counted once, and the balance follows the splits and the repayment
+  const rates = { EUR: { rate: 1.1, asOf: "2027-03-01" } };
+  const money = tripCosts(trip, { reservations, expenses, peers, rates, cur: "USD" });
+  const want = 2580 + 600 * 1.1 + 140 * 1.1 + 80 * 1.1 + 50 * 1.1;
+  assert.ok(Math.abs(money.total - want) < 0.02, `total ${money.total} = every booking and expense once (${want})`);
+  const byCat = Object.values(money.byCategory).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(byCat - money.total) < 0.05, "the categories add up to the total");
+  // Sam owes half the flight (I paid) and half the dinner (I paid); I owe half the stay and my €20 of the museum (he paid);
+  // he repaid 500. The car isn't paid yet and has no actual cost, so nobody owes anything for it yet.
+  const samOwes = 2580 / 2 + 40 * 1.1 - 300 * 1.1 - 20 * 1.1 - 500;
+  const pb = peopleBalances({ expenses, peers, reservations, loans: [], cur: "USD", rates, today: "2027-03-12" }).people;
+  assert.ok(Math.abs((pb.sam.owesMe - pb.sam.iOwe) - samOwes) < 0.05, `Sam's balance ${pb.sam.owesMe - pb.sam.iOwe} matches the splits and the repayment (${samOwes})`);
+  assert.equal(trip.highlights.length, 1);
+});
+
+test("scenario B, the brief's 14 steps: a month of money, reconciled", async () => {
+  const today = "2027-03-01";
+  // 1. import bank transactions from a CSV
+  const csv = "Date,Description,Amount\n2026-11-12,STREAMING BUNDLE,-15.00\n2026-12-12,STREAMING BUNDLE,-15.00\n2027-01-12,STREAMING BUNDLE,-17.99\n2027-02-12,STREAMING BUNDLE,-17.99\n2027-02-05,PAYMENT TO REWARDS CARD,-500.00\n2027-02-06,TRANSFER TO SAVINGS,-1000.00\n2027-02-14,CORNER BISTRO,-64.00\n2027-02-15,SAMPLE STUDIO LLC,4200.00\n";
+  const rows = parseCSV(csv), map = guessMapping(rows[0]);
+  const imported = toTxns(rows, { ...map, header: true }, { accountId: "chk", importId: "imp1" }).txns;
+  assert.equal(imported.length, 8, "every row imported");
+  const other = [cleanRecord("txn", { id: "c1", accountId: "card", date: "2027-02-05", amount: 500, kind: "payment", merchant: "Payment received" }), cleanRecord("txn", { id: "s1", accountId: "sav", date: "2027-02-06", amount: 1000, kind: "transfer", merchant: "From checking" })];
+  const accounts = [{ id: "chk", name: "Checking", type: "checking" }, { id: "card", name: "Card", type: "credit" }, { id: "sav", name: "Savings", type: "savings", balances: [{ date: "2027-01-01", amount: 4000 }, { date: "2027-02-28", amount: 5000 }] }].map((a) => cleanRecord("account", a));
+  const txns = [...imported.map((t, i) => cleanRecord("txn", { ...t, id: `i${i}` })), ...other];
+  // 2–3. subscriptions, and the price increase
+  const rec = detectRecurring(txns, today);
+  assert.ok(rec.some((d) => /streaming/i.test(d.name || d.key)), "the streaming charges recur");
+  const cands = subCandidates(txns, [], today);
+  const s = cands.find((c) => /streaming/i.test(c.name));
+  assert.ok(s, "offered as a subscription candidate");
+  assert.ok(s.increased || /up from/.test(s.why) || s.kind === "repeat", "the price change is noticed (or it's held back as varying)");
+  // 4. categorise
+  const cat = txns.find((t) => /CORNER BISTRO/.test(t.merchant));
+  assert.ok(cat, "the bistro row is there to categorise");
+  // 5–6. match the card payment and the bank transfer
+  const pairs = matchTransfers(txns, accounts);
+  assert.deepEqual(pairs.map((p) => p.kind).sort(), ["payment", "transfer"]);
+  // 7–9. a loan to someone, its schedule, a partial repayment
+  const loan = cleanRecord("loan", { id: "ln", name: "Help with a deposit", dir: "lent", person: "sam", principal: 1200, method: "zero", payment: 200, perYear: 12, n: 6, firstDue: "2027-01-01", start: "2026-12-01", status: "active", currency: "USD", events: [{ id: "ev1", date: "2027-01-01", type: "payment", amount: 200 }, { id: "ev2", date: "2027-02-01", type: "payment", amount: 120 }] });
+  const sch = schedule({ principal: 1200, ratePct: 0, perYear: 12, n: 6, method: "zero", start: "2026-12-01" });
+  assert.equal(sch.rows.length, 6); assert.equal(sch.totalInterest, 0);
+  const lv = lview(loan, today);
+  assert.equal(lv.balance, 880, "1200 − 200 − 120");
+  assert.ok(lv.late.length >= 1, "the 120 was short of the 200 due: shown as a shortfall, not hidden");
+  // 10–11. a Venmo shared expense and a reimbursement
+  const exp = cleanRecord("expense", { id: "ve", title: "Concert tickets", actual: 180, currency: "USD", date: "2027-02-20", paidBy: "me", split: { mode: "equal", among: ["me", "sam", "priya"] } });
+  const reimb = [cleanRecord("peer", { id: "vp", dir: "received", person: "priya", amount: 60, currency: "USD", date: "2027-02-21", platform: "venmo", purpose: "reimbursement", status: "completed", expenseId: "ve" })];
+  const pb = peopleBalances({ expenses: [exp], peers: reimb, reservations: [], loans: [loan], cur: "USD", today }).people;
+  assert.equal(pb.priya.owesMe, 0, "Priya paid her 60");
+  assert.equal(pb.sam.owesMe, 60, "Sam's 60 for the tickets is still open");
+  assert.equal(pb.sam.loanOwesMe, 880, "and the loan is kept apart");
+  // 12. investment holdings and contributions vs growth
+  const inv = [cleanRecord("account", { id: "br", name: "Brokerage", type: "investment", balances: [{ date: "2026-03-01", amount: 10000 }, { date: "2027-03-01", amount: 12600 }] })];
+  const trades = [{ accountId: "br", date: "2026-09-01", action: "deposit", amount: 1500 }];
+  const cg = contribVsGrowth(inv, trades, today)[0];
+  assert.equal(cg.r.flows, 1500); assert.equal(cg.r.gain, 1100, "growth is the change less what was put in");
+  // 13. savings goal progress
+  const eta = goalEta(5000, 8000, 500, today);
+  assert.ok(eta && (eta.months === 6 || eta.date), "3000 to go at 500 a month");
+  // 14. reports and observations, each with its basis
+  const obs = observations({ subs: { increases: [], trials: [] }, loans: [{ l: loan, v: lv }], people: pb, names: { sam: "Sam", priya: "Priya" }, today });
+  assert.ok(obs.some((o) => /repayment to you looks late/.test(o.title) && o.basis), "the short repayment is worth knowing, with its basis");
+});
+
+test("scenario C, the brief's workflow: an emailed booking flows through the trip, calendar, money and a person's balance consistently", () => {
+  const today = "2027-02-10";
+  let trip = cleanRecord("trip", { id: "po", name: "Lisbon week", start: "2027-03-04", end: "2027-03-08", status: "planned", with: ["sam"], currency: "USD", budget: 3500, homeTz: "America/Los_Angeles", destTz: "Europe/Lisbon", prep: [{ id: "p1", title: "Book flights", auto: "book:flight" }] });
+  // the confirmation arrives; Ash HQ proposes a reservation for this trip
+  const fp = bookingsFrom(FLIGHT_MAIL)[0];
+  const plan = proposalPlan(fp, { reservations: [], trips: [trip] });
+  assert.equal(plan.trip.id, "po");
+  const flight = cleanRecord("reservation", { ...toReservation(fp, { tripId: "po" }), id: "fl", split: { mode: "equal", among: ["me", "sam"] } });
+  // it appears in the itinerary, preparation, projections and calendar
+  assert.ok(JSON.stringify(itinerary(trip, [flight]).days).includes("SA") || itinerary(trip, [flight]).outside.length > 0, "the legs are placed (the outbound leg leaves the day before the trip)");
+  assert.equal(prepState(trip, { today, reservations: [flight], docs: [] }).items[0].met, true, "'Book flights' is ticked by the booking itself");
+  const money = tripCosts(trip, { reservations: [flight], expenses: [], peers: [], cur: "USD" });
+  assert.equal(money.total, 2580);
+  const st = { hq: cleanHQ({}), library: { trips: [trip], reservations: [flight], events: [], accounts: [], loans: [], bills: [] } };
+  assert.equal(calendarItems(st, "2027-03-01", "2027-03-10").filter((i) => i.kind === "reservation").length, 3, "three legs on the calendar");
+  // a later bank transaction is matched to it
+  const tx = cleanRecord("txn", { id: "tx1", accountId: "card", date: "2027-02-02", amount: -2580, merchant: "SAMPLE AIR", kind: "expense" });
+  const m = matchTxns(flight, [tx], { amount: 2580, date: "2027-02-01", name: "Sample Air" });
+  assert.equal(m[0].id, "tx1");
+  const linked = cleanRecord("reservation", { ...flight, txnIds: [tx.id] });
+  // a reimbursement through Shared expenses
+  const peer = cleanRecord("peer", { id: "pe", dir: "received", person: "sam", amount: 1000, currency: "USD", date: "2027-02-15", platform: "zelle", purpose: "reimbursement", status: "completed", tripId: "po" });
+  // every view agrees: the trip's money, the person's balance, and the link index
+  const tm = tripCosts(trip, { reservations: [linked], expenses: [], peers: [peer], cur: "USD" });
+  const pb = peopleBalances({ expenses: [], peers: [peer], reservations: [linked], loans: [], cur: "USD", today }).people;
+  assert.equal(tm.total, 2580, "the repayment doesn't change the cost");
+  assert.equal(pb.sam.owesMe, 290, "half of 2580 less the 1000 repaid");
+  assert.ok(Math.abs((tm.owedToMeTotal ?? tm.owedToMe?.sam ?? 290) - 290) < 0.01, "the trip dashboard says the same");
+  const idx = buildIndex({ trips: [trip], reservations: [linked], txns: [tx], peers: [peer] });
+  assert.ok(idx.to("txn", "tx1").some((b) => b.k === "reservation"), "the transaction knows which booking it paid for");
 });

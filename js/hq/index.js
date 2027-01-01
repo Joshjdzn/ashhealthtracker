@@ -40,7 +40,8 @@ import "./captureview.js";
 import "./briefingview.js";
 import "./cashflowview.js";
 import "./personalizeview.js";
-import "./evedit.js"; // last: it wraps the event panels of calendar.js and gcalview.js
+import "./evedit.js"; // late: it wraps the event panels of calendar.js and gcalview.js
+import "./editors.js"; // last: routes the generic new/edit actions to the purpose-built editors
 
 /* Quick actions that point at features Health already has. Department modules add their own. */
 R.quick.push(

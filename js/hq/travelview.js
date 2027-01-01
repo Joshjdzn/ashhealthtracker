@@ -36,7 +36,14 @@ export { ring };
 const stateLabel = (s) => (s === "ended" ? "Ended" : TRIP_STATUS[s] || "Planned");
 const dates = (t) => (t.start ? `${shortDate(t.start)}${t.end && t.end !== t.start ? ` – ${shortDate(t.end)}` : ""}${t.start.slice(0, 4) !== new Date().toISOString().slice(0, 4) ? ` ${t.start.slice(0, 4)}` : ""}` : "No dates yet");
 const where = (t) => (t.destinations?.length ? t.destinations.map((d) => d.name).join(" · ") : t.destination || "");
-export const coverStyle = (t) => (t.cover ? `--cover:url('${esc(t.cover)}')` : `--h1:${hueOf(t.id)};--h2:${(hueOf(t.id) + 48) % 360}`);
+/** An image Ash HQ may load: only its own (the page's policy blocks outside images, so nothing tracks you). Encoded for CSS. */
+export const ownImage = (u) => {
+  const s = String(u || "");
+  const origin = typeof location !== "undefined" ? location.origin : "";
+  if (!origin || !s.startsWith(`${origin}/`)) return "";
+  return s.replace(/['"()\\\s<>]/g, (c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
+};
+export const coverStyle = (t) => (ownImage(t.cover) ? `--cover:url('${esc(ownImage(t.cover))}')` : `--h1:${hueOf(t.id)};--h2:${(hueOf(t.id) + 48) % 360}`);
 const hueOf = (s) => { let h = 0; for (const c of String(s || "")) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
 
 /* ── a trip card (lists and the dashboard) ── */
@@ -48,7 +55,7 @@ function tripCard(t, trip, { big = false } = {}) {
   const m = costsOf(t, trip);
   const who = [{ id: "me", name: "Me" }, ...(trip.with || []).map((id) => t.people.find((p) => p.id === id)).filter(Boolean)];
   return `<a class="trc${big ? " big" : ""}" href="#/trip?id=${encodeURIComponent(trip.id)}" style="${coverStyle(trip)}">
-    <span class="tc-cover${trip.cover ? " img" : ""}" aria-hidden="true"></span>
+    <span class="tc-cover${ownImage(trip.cover) ? " img" : ""}" aria-hidden="true"></span>
     <span class="tc-top"><span class="tc-st ${s}">${esc(stateLabel(s))}</span>${n != null ? `<span class="tc-cd"><b data-count="${n}">${n}</b> ${n === 1 ? "day" : "days"}</span>` : s === "active" ? `<span class="tc-cd now">Day ${daysBetween(trip.start, t.today) + 1} of ${len.days}</span>` : ""}</span>
     <span class="tc-b"><b class="tc-n">${esc(trip.name)}</b><span class="tc-w">${esc(where(trip))}</span>
       <span class="tc-m"><span>${icon("calendar")}${esc(dates(trip))}${len.days ? ` · ${len.days}d` : ""}</span>${m.total || m.missingRate.length ? `<span>${icon("coins")}${money(m.total, m.currency, { cents: false })}${m.hasEstimates ? " est." : ""}${m.missingRate.length ? ` + ${m.missingRate.length} not converted` : ""}</span>` : ""}</span>
@@ -155,7 +162,7 @@ R.pages.trip = {
     const who = tripPeople(t.st, trip);
     return `<div class="tw" style="${coverStyle(trip)}">
       <header class="tw-head">
-        <span class="tw-cover${trip.cover ? " img" : ""}" aria-hidden="true"></span>
+        <span class="tw-cover${ownImage(trip.cover) ? " img" : ""}" aria-hidden="true"></span>
         <div class="tw-crumb"><a href="#/travel">Travel</a> <span>·</span> <a href="#/trips">My trips</a></div>
         <div class="tw-row">
           <div class="tw-t"><span class="tc-st ${s}">${esc(stateLabel(s))}</span><h1>${esc(trip.name)}</h1>
@@ -272,7 +279,7 @@ R.panels.tripedit = (ctx, p) => {
     ${more("Time zones, cover photo, tags and notes", `<div class="tre-g3">
       <label class="kxf"><span class="kxf-l">Home time zone</span><span class="kx-sv wide"><input name="f.homeTz" value="${esc(d.homeTz || Intl.DateTimeFormat().resolvedOptions().timeZone || "")}" list="tz-list2"></span></label>
       <label class="kxf"><span class="kxf-l">Destination time zone</span><span class="kx-sv wide"><input name="f.destTz" value="${esc(d.destTz || "")}" list="tz-list2" placeholder="Europe/Lisbon"></span></label>
-      <label class="kxf"><span class="kxf-l">Cover photo link (https)</span><span class="kx-sv wide"><input type="url" name="f.cover" value="${esc(d.cover || "")}"></span></label></div>
+      <label class="kxf"><span class="kxf-l">Cover photo link (https)</span><span class="kx-sv wide"><input type="url" name="f.cover" value="${esc(d.cover || "")}"></span><em class="kxf-h">For privacy, only images stored in Ash HQ itself are shown; an outside link keeps the trip's own colours.</em></label></div>
       <datalist id="tz-list2">${["America/Los_Angeles", "America/Denver", "America/Chicago", "America/New_York", "Europe/London", "Europe/Lisbon", "Europe/Paris", "Europe/Rome", "Asia/Tokyo", "Australia/Sydney", "UTC"].map((z) => `<option value="${z}">`).join("")}</datalist>
       <label class="kxf wide"><span class="kxf-l">Tags</span><span class="kx-sv wide"><input name="f.tags" value="${esc((d.tags || []).join(", "))}" placeholder="beach, food, anniversary"></span></label>
       <label class="kxf wide"><span class="kxf-l">Notes</span><textarea name="f.notes" rows="3">${esc(d.notes || "")}</textarea></label>`)}

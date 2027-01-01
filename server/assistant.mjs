@@ -161,7 +161,7 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
       const out = tr.map((x) => {
         const mine = res.filter((r) => r.tripId === x.id && r.status !== "cancelled").slice(0, 20);
         // identity documents stay out: a passport check isn't sent at all (not even whether it's met)
-        const idRule = (x.prep || []).map((p) => /^passport/.test(String(p.auto || ""))); // prepState keeps the order; its items carry the check's result, not the rule
+        const idRule = (x.prep || []).map((p) => /passport/i.test(String(p.auto || ""))); // prepState keeps the order; its items carry the check's result, not the rule
         const prep = (prepState(x, { today, reservations: mine, docs: docs.filter((d) => !d.identity), trip: x }).items || []).filter((p, i) => !idRule[i]);
         const pk = packProgress(x), money = tripCosts(x, { reservations: mine, expenses: exps.filter((e) => e.tripId === x.id), peers: peers.filter((p) => p.tripId === x.id), cur });
         return {

@@ -12,7 +12,7 @@
      - points are worth cash only at a value you set, labelled;
      - an observation always says what it's based on.
    ────────────────────────────────────────────────────────────────────────── */
-import { toMinor, fromMinor, equivalents, nextDate, stepDate, daysBetween, priceChanges, convert, loanLedger, schedule, ledger, shares, investReturn, goalOverlap, countsAsFlow, sum } from "./money.js";
+import { toMinor, fromMinor, equivalents, nextDate, stepDate, daysBetween, priceChanges, convert, loanLedger, schedule, ledger, shares, sharesIn, investReturn, goalOverlap, countsAsFlow, sum } from "./money.js";
 import { merchantKey, detectRecurring } from "./wealthintel.js";
 import { addDays } from "./recur.js";
 import { balanceOn } from "./wealth.js";
@@ -243,18 +243,17 @@ export function peopleBalances({ expenses = [], peers = [], loans = [], reservat
   const exps = [];
   const missing = [];
   for (const e of expenses.filter((x) => !x.archived && x.paid !== "planned" && x.actual != null)) {
-    const c = conv(e.actual, e.currency);
-    if (c.missing) { missing.push(e.id); continue; }
     const sp = e.split || { mode: "payer", among: [e.paidBy || "me"] };
-    const sh = shares(c.amount, cur, { ...sp, payer: e.paidBy || "me" });
-    if (!sh.ok) continue;
+    // the split is in the expense's own currency (fixed amounts are), then converted
+    const sh = sharesIn(e.actual, e.currency || cur, cur, { ...sp, payer: e.paidBy || "me" }, rates);
+    if (sh.missing) { missing.push(e.id); continue; }
+    if (!sh.ok) { missing.push(e.id); continue; } // a split that doesn't add up is listed, not guessed
     exps.push({ id: e.id, paidBy: e.paidBy || "me", shares: sh.shares, title: e.title, date: e.date, tripId: e.tripId });
   }
   for (const r of reservations.filter((x) => !x.archived && x.status !== "cancelled" && x.payment === "paid" && x.actual != null && x.split && x.split.mode !== "payer")) {
-    const c = conv(r.actual, r.currency);
-    if (c.missing) { missing.push(r.id); continue; }
-    const sh = shares(c.amount, cur, { ...r.split, payer: r.paidBy || "me" });
-    if (sh.ok) exps.push({ id: r.id, paidBy: r.paidBy || "me", shares: sh.shares, title: r.name, tripId: r.tripId });
+    const sh = sharesIn(r.actual, r.currency || cur, cur, { ...r.split, payer: r.paidBy || "me" }, rates);
+    if (!sh.ok) { missing.push(r.id); continue; }
+    exps.push({ id: r.id, paidBy: r.paidBy || "me", shares: sh.shares, title: r.name, tripId: r.tripId });
   }
   const settle = [];
   for (const p of peers.filter((x) => !x.archived && x.status !== "cancelled" && x.status !== "failed" && x.person && ["reimbursement", "shared"].includes(x.purpose))) {

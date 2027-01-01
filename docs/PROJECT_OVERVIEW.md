@@ -1,6 +1,6 @@
 # Ash HQ: project overview
 
-Ash HQ is a private, single-owner personal operating system: one installable web app for Health, Appearance, Time, Mind, Wealth, Lifestyle and Goals, with an Overview and an Action Center that tie them together, and (since Sprint 03) connections to the owner's own Gmail, Google Calendar, bank and broker data. It tracks, explains and suggests; it never makes major decisions for its owner. It grew out of Ash Health Tracker, whose Health pages carry on unchanged inside it.
+Ash HQ is a private, single-owner personal operating system: one installable web app for Health, Appearance, Time, Mind, Wealth, Travel, Lifestyle and Goals, with an Overview and an Action Center that tie them together, and (since Sprint 03) connections to the owner's own Gmail, Google Calendar, bank and broker data. It tracks, explains and suggests; it never makes major decisions for its owner. It grew out of Ash Health Tracker, whose Health pages carry on unchanged inside it.
 
 ## Principles
 - Simplify life: automatic where possible, manual entry as the fallback, nothing entered twice (habits and goals read data other departments already keep; an email becomes an event, a task, a purchase or a trip's reservation once).
@@ -68,13 +68,23 @@ js/hq/captureview.js       quick capture and the Captures page
 js/hq/briefing*.js         morning briefing, evening review, the week (pure + page and widget)
 js/hq/cashflowview.js      cash flow: months, accounts, categories against your usual month
 js/hq/personalizeview.js   Personalize: look, motion, clock, day, layouts, departments, calendar
+js/hq/money.js             Sprint 07: money in integer minor units, conversions that never invent a rate, splits, ledgers, loan schedules, returns
+js/hq/links.js             Sprint 07: record links, back-link index, provenance, change history, duplicates, bank matches, delete plans
+js/hq/ix.js                Sprint 07: the interaction kit (steppers, sliders with exact boxes, tiles, chips, people, time and date pickers, splits, previews)
+js/hq/travel.js            Sprint 07: time zones, itinerary, connections, progress, deadlines, trip money, templates (pure)
+js/hq/travelview.js, resedit.js, tripplan.js, travelmore.js   the Travel department: dashboard, trip workspace and tabs, reservations, sharing, wallet, history
+js/hq/bookings.js, share.js   bookings read from email (proposals only); shareable trip copies (.ics, text, print, link)
+js/hq/wealth2.js           Sprint 07: subscriptions, financial calendar, cards, loans, people balances, net worth, tax year, reconcile (pure)
+js/hq/wealthplus.js, loansview.js, sharedview.js   Wealth 2.0 pages: subscriptions, bills, net worth, tax, reports, reconcile, loans, shared expenses
+js/hq/calstyle.js          Sprint 07: calendar colours and icons, scope, all-day grouping, day summary (pure)
+js/hq/evedit.js            Sprint 07: the event editor and read-only event card
 js/motion.js               the motion engine: animate only what changed, intensity per device
 js/theme.js, theme-boot.js System / Dark / Light, applied before first paint
 css/theme.css              identity: colour (dark and light), type, the shell, departments
 css/os.css                 the system: spacing, elevation and motion tokens, and the newer pieces
 scripts/light-theme.mjs    regenerates css/light-app.css (npm run light-theme)
 scripts/smoke.mjs          browser smoke test of every page at 1440, 1280, 390, 360 and 430 wide (npm run smoke [-- --large | --connected])
-test/*.test.js             node:test suites (548 tests; s6*.test.js are Sprint 06's)
+test/*.test.js             node:test suites (618 tests; s6*.test.js are Sprint 06's, s7*.test.js Sprint 07's)
 ```
 
 ## Data model
@@ -82,8 +92,10 @@ test/*.test.js             node:test suites (548 tests; s6*.test.js are Sprint 0
 - **Ash HQ records:** stored as items, one kind per record type, through `PUT/DELETE /api/items/:kind/:id`, checked by `cleanRecord` against the schema in `js/hq/records.js`. A save carries the version it was based on (`_base`); a stale one is refused (409) and kept for the owner to apply or let go.
   - Time: task, event (including Google events, `gcal`), timeentry, plan, leverage
   - Mind: journal, mindful, topic, note, decision
-  - Lifestyle: chore, asset, supply, renewal, checklist, trip, person, experience, doc, purchase
-  - Wealth: account, txn, bill, fgoal, bizmetric, holding, trade
+  - Lifestyle: chore, asset, supply, renewal, checklist, person, experience, doc, purchase
+  - Travel (Sprint 07): trip, reservation, place, travelkit
+  - Wealth: account, txn, bill (bills and subscriptions), fgoal, bizmetric, holding, trade, and (Sprint 07) expense, peer, loan, loyalty
+  - Every record can carry `links`, `prov` (where it came from) and `hist` (changes, written by the server). Deleted records wait 30 days in Recently deleted (sealed).
   - Goals: goal, habit
   - Automation: autorule
 - **Synced copies (not records):** email messages and threads, drafts and the rule run log live in the `ext` store, searched and paged on the server, never part of `/api/state` or backups (they come back from Google).
@@ -138,6 +150,7 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
   - inbox personal/business switch, compact list, sync status and shortcuts;
   - Personalize, and a phone pass at 360, 390 and 430 wide.
 - **Sprint 06** (security, this archive): server-side sessions and Devices & sessions, optional authenticator two-step sign-in with recovery codes, passkeys, guessing limits without permanent lockout, "confirm it's you" for sensitive actions, a sealed security log, a Privacy & security centre with guided setup, sealed tokens and API keys, owner-activated encryption of records and photos at rest, backup checksums, verify-by-test-restore and passphrase-encrypted exports. Docs: SECURITY_AUDIT, THREAT_MODEL, SECURITY_TEST_REPORT, DATA_ENCRYPTION, RECOVERY_GUIDE.
+- **Sprint 07** (Travel and Wealth, this archive): Travel became its own department (trip workspaces with itinerary, reservations, money and splits, packing, preparation, places, documents, travellers, memories; booking detection from email; selective sharing; Travel Mode). Wealth became a full money system (subscriptions, bills and a financial calendar, credit cards, loans with a calculator, shared expenses and Venmo CSV import, net worth with ownership, tax records, reports, reconcile, investment contributions vs growth). Shared pieces: a money engine, record linking with history and Recently deleted, and an interaction kit. The addendum redesigned the calendar (category colours and icons, scope, layers, density, all-day grouping) and replaced the event form with an interactive editor and a read-only card. Docs: SPRINT_07_REPORT, TRAVEL_ARCHITECTURE, WEALTH_ARCHITECTURE, FINANCIAL_CALCULATIONS, RECORD_LINKING, SECURITY_REGRESSION_REPORT, TEST_REPORT, INTERACTION_DESIGN.
 - **Sprint 05.1** (refinement) fixed the briefing's email sender, made the command center denser on desktop and phones with smoother rearranging, refined chart interactions and feedback, made the Life Map's labels collision-free, and added an optional, off-by-default sleep sync from Apple Health.
-- **Verification:** 548 tests pass (and 541 with every write encrypted), and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
-- **More detail:** `docs/SPRINT_05_1_REPORT.md` (this refinement), `docs/SPRINT_05_REPORT.md` (Sprint 05), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
+- **Verification:** 618 tests pass (and 611 with every write encrypted, 7 skipped as not applicable), and the smoke test passes in standard mode. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
+- **More detail:** `docs/SPRINT_07_REPORT.md` (this sprint), `docs/SPRINT_05_1_REPORT.md`, `docs/SPRINT_05_REPORT.md` (Sprint 05), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
