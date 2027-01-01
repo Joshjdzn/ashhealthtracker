@@ -3934,3 +3934,9 @@ ul.ask-pv li + li { margin-top: 2px; }
 .yf-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .yf-table th, .yf-table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .yf-table thead th { font-size: 12px; color: var(--t3); font-weight: 600; }
+
+/* Sprint 11 · Personalize → Offline on this device */
+.ps-check { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: var(--r-sm, 10px); background: var(--s2); cursor: pointer; }
+.ps-check input { margin-top: 3px; }
+.ps-check span { display: grid; gap: 3px; }
+.ps-check em { font-style: normal; font-size: 12.5px; color: var(--t3); line-height: 1.45; }
