@@ -70,6 +70,7 @@ import "./giftsview.js"; // Sprint 11 §13: gifts and shared experiences
 import "./researchview.js"; // Sprint 11 §12: purchase research
 import "./wealth4view.js"; // Sprint 11 §11: rewards & benefits, owed to you, year in review, card cycle
 import "./analyticsview.js"; // Sprint 11 §6/§20: life analytics and saved reports
+import "./activityview.js"; // Sprint 11 §18: the unified activity timeline
 import "./mail2view.js"; // Sprint 11 §8: follow-ups and newsletters
 import "./datahealthview.js"; // Sprint 11 §23: the Data Health Centre
 import "./learnedview.js"; // Sprint 11 §15: what Ash has learned
