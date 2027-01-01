@@ -35,6 +35,9 @@ export function eventsBetween(events, a, b) {
   const out = [];
   for (const ev of events || []) {
     if (ev.archived || ev.status === "cancelled" || !isKey(ev.start)) continue;
+    // a one-off event outside the window is ruled out by comparing dates as text, before any date arithmetic
+    // (Sprint 09: with thousands of events this check is most of the work on every draw)
+    if (!ev.recur && (ev.start > b || (ev.end && ev.end > ev.start ? ev.end : ev.start) < a)) continue;
     const span = ev.end && ev.end > ev.start ? daysBetween(ev.start, ev.end) : 0;
     // a multi-day event that started before `a` still shows
     for (const date of occurrences(ev.recur, ev.start, addDays(a, -span), b)) {

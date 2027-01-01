@@ -103,10 +103,21 @@ export async function applyOps({ store, det, ops, auto = false, title = "", at =
     next.hist = withHistory(prev, next, { by: "autopilot", at: iso });
     items.push({ kind, id, data: next });
   }
-  const log = cleanRecord("autolog", { at: iso, det, title: title || DETECTORS[det]?.label || det, auto, ops: logged }, new Date(at));
-  await store.putItems([...items, { kind: "autolog", id: log.id, data: log }]);
-  return { log, items: items.map((x) => ({ kind: x.kind, rec: x.data })), skipped };
+  // A history entry holds up to LOG_OPS field changes. A bigger batch is split into several entries (a record's
+  // changes are never split between two), all written in the same atomic write, so every change can be undone.
+  const chunks = [];
+  let cur = [];
+  const byRec = new Map();
+  for (const x of logged) { const k = `${x.kind}:${x.id}`; if (!byRec.has(k)) byRec.set(k, []); byRec.get(k).push(x); }
+  for (const ops of byRec.values()) { if (cur.length && cur.length + ops.length > LOG_OPS) { chunks.push(cur); cur = []; } cur.push(...ops); }
+  if (cur.length) chunks.push(cur);
+  const logs = chunks.map((ops, i) => cleanRecord("autolog", { at: iso, det, title: `${title || DETECTORS[det]?.label || det}${chunks.length > 1 ? ` (part ${i + 1} of ${chunks.length})` : ""}`, auto, ops }, new Date(at)));
+  if (logs.some((l) => !l || l.ops.length !== chunks[logs.indexOf(l)].length)) throw new Error("History entry would lose changes"); // never write what can't be undone
+  await store.putItems([...items, ...logs.map((l) => ({ kind: "autolog", id: l.id, data: l }))]);
+  return { log: logs[0], logs, changes: logged.length, items: items.map((x) => ({ kind: x.kind, rec: x.data })), skipped };
 }
+/** Field changes one history entry holds (the autolog schema's ops limit). */
+export const LOG_OPS = 300;
 
 /** Undo one history entry atomically: fields go back where they still hold Autopilot's value. → { log, items, restored } */
 export async function undoLog({ store, id, at = Date.now() }) {
@@ -163,7 +174,7 @@ export function autopilotJob({ store, mail, onProposals = null, now = () => Date
       const applied = appliedKeys(logs);
       for (const [det, ops] of byDet) {
         const r = await applyOps({ store, det, ops, auto: true, title: DETECTORS[det].label, at: now(), applied });
-        if (r.log) { n += r.log.ops.length; logId = r.log.id; explain.push(`${DETECTORS[det].label}: ${r.log.ops.map((o) => `${o.field} ${o.from || "(empty)"} → ${o.to}`).slice(0, 6).join("; ")}`); }
+        if (r.log) { n += r.changes; logId = r.log.id; explain.push(`${DETECTORS[det].label}: ${r.logs.flatMap((l) => l.ops).map((o) => `${o.field} ${o.from || "(empty)"} → ${o.to}`).slice(0, 6).join("; ")}${r.logs.length > 1 ? ` (in ${r.logs.length} history entries, each undone separately)` : ""}`); }
         for (const s of r.skipped) explain.push(`Skipped ${s.op.label || s.op.id}: ${s.why}`);
       }
       return { summary: n ? `Made ${n} change${n === 1 ? "" : "s"} you allowed (each can be undone)` : "Nothing needed changing", explain, changes: n, logId };

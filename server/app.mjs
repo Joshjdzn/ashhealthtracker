@@ -65,6 +65,7 @@
      PUT  /api/food-apis              session  lookup keys and model ("" clears one)
      POST /api/food-apis/test         session  { provider } → a live check
    ────────────────────────────────────────────────────────────────────────── */
+import { gzip } from "node:zlib";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize, sep } from "node:path";
@@ -667,7 +668,7 @@ export async function createApp({
         store.getMeta("grooming"), store.getMeta("hq"),
       ]);
       const k = foodKeys();
-      return json(res, 200, {
+      return jsonGz(req, res, 200, {
         days: s.days, goals: { ...DEFAULT_GOALS, ...(s.goals || {}) }, lastSync: s.lastSync,
         prefs: cfg.prefs, storage: store.kind, open: isOpen(),
         library, plan: plan || null, grooming: grooming || null, hq: cleanHQ(hq),
@@ -1053,7 +1054,7 @@ export async function createApp({
         ops = prop.ops.filter((_, i) => !pick || pick.has(i));
       }
       const r = await applyOps({ store, det, ops, title: prop.title, at: now ? now() : Date.now(), applied: appliedKeys(await store.listItems("autolog")) });
-      return json(res, 200, { ok: true, log: r.log, items: r.items, skipped: r.skipped.map((x) => ({ id: x.op.id, why: x.why })) });
+      return json(res, 200, { ok: true, log: r.log, logs: r.logs || (r.log ? [r.log] : []), items: r.items, skipped: r.skipped.map((x) => ({ id: x.op.id, why: x.why })) });
     }
     if (path === "/api/automation/undo" && method === "POST") {
       const body = await readJson(req);
@@ -1471,7 +1472,7 @@ export async function createApp({
   }
 
   /** Only the page itself, its stylesheet and its scripts — never the server's own files. */
-  async function serveStatic(res, path) {
+  async function serveStatic(res, path, req = res.req) {
     const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
     // sw.js sits at the root so it can show push notifications for the whole site.
     const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || PUBLIC_FILES.test(`/${rel}`);
@@ -1479,7 +1480,9 @@ export async function createApp({
     if (!allowed || !file.startsWith(root + sep)) return send(res, 404, "Not found", "text/plain");
     try {
       const body = await readFile(file);
-      res.writeHead(200, { ...HEADERS, "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "no-cache" });
+      const type = TYPES[extname(file)] ?? "application/octet-stream";
+      if (/javascript|css|html|json/.test(type)) return sendMaybeGz(req, res, 200, { ...HEADERS, "content-type": type, "cache-control": "no-cache" }, body);
+      res.writeHead(200, { ...HEADERS, "content-type": type, "cache-control": "no-cache" });
       return res.end(body);
     } catch {
       return send(res, 404, "Not found", "text/plain");
@@ -1672,6 +1675,23 @@ function send(res, status, body, type) {
 }
 function json(res, status, obj) {
   send(res, status, JSON.stringify(obj), "application/json");
+}
+/* Sprint 09: compression, only where it pays and is safe. The state read is large (every record) and holds no
+   credentials and nothing from the request, and the page's own scripts and styles hold no data; other answers
+   stay uncompressed. */
+const GZ_MIN = 8 * 1024;
+const acceptsGzip = (req) => /\bgzip\b/.test(String(req.headers["accept-encoding"] || ""));
+function sendMaybeGz(req, res, status, headers, body) {
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
+  if (buf.length < GZ_MIN || !acceptsGzip(req)) { res.writeHead(status, { ...headers, vary: "accept-encoding" }); return res.end(buf); }
+  gzip(buf, { level: 6 }, (err, z) => {
+    if (err) { res.writeHead(status, { ...headers, vary: "accept-encoding" }); return res.end(buf); }
+    res.writeHead(status, { ...headers, "content-encoding": "gzip", vary: "accept-encoding" });
+    res.end(z);
+  });
+}
+function jsonGz(req, res, status, obj) {
+  return sendMaybeGz(req, res, status, { ...HEADERS, "content-type": "application/json", "cache-control": "no-store" }, JSON.stringify(obj));
 }
 function redirect(res, to) {
   res.writeHead(303, { ...HEADERS, location: to });

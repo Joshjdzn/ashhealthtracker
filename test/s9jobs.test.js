@@ -306,3 +306,28 @@ test("evidence: a real server process runs scheduled automation with no browser 
     await rm(d, { recursive: true, force: true });
   }
 });
+
+test("a big batch is kept whole: split into history entries that each fit, all in one write, every change undoable", async () => {
+  const { openStore } = await import("../server/db.mjs");
+  const { applyOps, undoLog, LOG_OPS } = await import("../server/autopilotsvc.mjs");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "ash-bigbatch-"));
+  const s = await openStore({ file: join(dir, "d.json") });
+  const iso = new Date().toISOString();
+  const n = 400; // 800 field changes: more than one history entry holds
+  await s.putItems(Array.from({ length: n }, (_, i) => ({ kind: "txn", id: `b${i}`, data: { id: `b${i}`, date: iso.slice(0, 10), amount: -5, kind: "expense", merchant: "Shop", createdAt: iso, updatedAt: iso } })));
+  let writes = 0; const put = s.putItems.bind(s); s.putItems = (e) => { writes += 1; return put(e); };
+  const ops = Array.from({ length: n }, (_, i) => ({ kind: "txn", id: `b${i}`, set: { category: "Groceries", catBy: "history" } }));
+  const r = await applyOps({ store: s, det: "categorize", ops });
+  assert.equal(writes, 1, "records and every history entry in one atomic write");
+  assert.equal(r.changes, n * 2);
+  assert.ok(r.logs.length >= Math.ceil((n * 2) / LOG_OPS), "split into entries that fit");
+  assert.equal(r.logs.reduce((a, l) => a + l.ops.length, 0), n * 2, "no change left out of the history");
+  for (const l of r.logs) { assert.ok(l.ops.length <= LOG_OPS); const recs = new Set(l.ops.map((o) => o.id)); for (const o of l.ops) assert.equal(l.ops.filter((x) => x.id === o.id).length, 2, "a record's changes stay together"); assert.ok(recs.size); }
+  for (const l of r.logs) await undoLog({ store: s, id: l.id });
+  const after = await s.listItems("txn");
+  assert.ok(after.every((t) => !t.category && !t.catBy), "undoing every entry puts all of them back");
+  await s.close(); await rm(dir, { recursive: true, force: true });
+});

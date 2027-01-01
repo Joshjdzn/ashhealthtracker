@@ -59,7 +59,8 @@ export function currentProposals(ctx, { all = false } = {}) {
 function adopt(items = [], log = null) {
   const s = H.state();
   const lib = { ...s.library };
-  for (const { kind, rec } of [...items, ...(log ? [{ kind: "autolog", rec: log }] : [])]) {
+  const logs = Array.isArray(log) ? log : log ? [log] : []; // a big batch comes back as several history entries
+  for (const { kind, rec } of [...items, ...logs.map((l) => ({ kind: "autolog", rec: l }))]) {
     const key = `${kind}s`, cur = lib[key] || [];
     lib[key] = cur.some((r) => r.id === rec.id) ? cur.map((r) => (r.id === rec.id ? rec : r)) : [...cur, rec];
     if (rec.updatedAt) stamps.set(`${kind}:${rec.id}`, rec.updatedAt);
@@ -92,8 +93,8 @@ async function apply(p, pick, { ops = null } = {}) {
   const st = H.state();
   if (!real(st)) { const l = applyLocal(p.det, ops || pick.map((i) => p.ops[i]).filter(Boolean), { title: p.title }); return l ? { n: l.ops.length, id: l.id, local: true } : { n: 0 }; }
   const r = await H.api.automationApply(p.det, p.key, pick, ops);
-  adopt(r.items, r.log);
-  return { n: r.log?.ops?.length || 0, id: r.log?.id, skipped: r.skipped || [] };
+  adopt(r.items, r.logs || r.log);
+  return { n: (r.logs || (r.log ? [r.log] : [])).reduce((a, l) => a + (l.ops?.length || 0), 0), id: r.log?.id, skipped: r.skipped || [] };
 }
 async function undo(id) {
   const st = H.state();
