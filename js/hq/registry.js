@@ -8,7 +8,8 @@
    handed over once at start by app.js (initHQ).
    ────────────────────────────────────────────────────────────────────────── */
 import { cleanRecord, cleanHQ, KIND_IDS, KINDS, newId } from "./records.js";
-import { recordForm, readRecordForm } from "./kit.js";
+import { recordForm, readRecordForm, rememberFields } from "./kit.js";
+import { previews } from "./ix.js";
 import { layoutFor } from "./forms.js";
 import { buildIndex, deletePlan, unlinkPatch } from "./links.js";
 import { esc } from "../charts.js";
@@ -235,9 +236,9 @@ R.forms.record = (f) => {
     raw = hooked || raw;
   }
   const rec = saveRecord(kind, raw);
-  if (rec) { H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
+  if (rec) { rememberFields(kind, layoutFor(kind, H.ctx()), rec); H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
 };
 
-R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, { ...ctx, _editing: p.draft?.id }), ...(p.opts || {}) });
+R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, { ...ctx, _editing: p.draft?.id }), today: ctx.today, hasPreview: !!previews[`rec-${p.rk}`], ...(p.opts || {}) });
 
 export { KIND_IDS };

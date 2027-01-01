@@ -1895,3 +1895,48 @@ html[data-motion="off"] [data-enter] path[pathLength="1"] { animation: none; str
 .boot-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
 .boot-grid .skel { padding: 18px; border-radius: 18px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
 @media (max-width: 860px) { .boot-grid { grid-template-columns: 1fr; } }
+
+/* ── Sprint 08: the record form (kit.js recordForm): simple first, the rest under More details ── */
+#paneldlg:has(form.hf2.has-prev) { width: min(900px, calc(100vw - 32px)); }
+.hf2 { display: grid; gap: 14px; }
+.hf-cols { display: grid; gap: 22px; align-items: start; }
+.hf2.has-prev .hf-cols { grid-template-columns: minmax(0, 1.6fr) minmax(230px, 1fr); }
+.hf-main { display: grid; gap: 14px; min-width: 0; }
+.hf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.hf-grid > .wide, .hf-grid > .hq-recur, .hf-grid > .kxf-tog.wide { grid-column: 1 / -1; }
+.hf-grid [hidden] { display: none !important; }
+.hf-grid .kx-sv.money input, .hf-grid .kx-sv.big input { font-size: 19px; font-weight: 650; letter-spacing: -0.01em; }
+.hf-grid .kx-sv select { appearance: none; -webkit-appearance: none; background: transparent; padding-right: 22px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--t3) 50%), linear-gradient(135deg, var(--t3) 50%, transparent 50%);
+  background-position: calc(100% - 9px) 52%, calc(100% - 4px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+.hf-grid .kx-sv select option { background: var(--s1); color: var(--t1); }
+.hf-grid .kxf-tog { justify-content: center; min-height: 42px; }
+.hf-grid .kx-tiles.compact { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.hf-grid .kx-seg { align-self: flex-start; }
+.hf-main > .kx-more .hf-grid { padding: 4px 14px 14px; }
+.hf-side { display: grid; gap: 8px; align-content: start; position: sticky; top: 0; }
+/* the preview card every generic kind can show */
+.rp { display: grid; gap: 10px; padding: 14px 15px; border-radius: 16px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); --tc: var(--acc); }
+.rp-h { display: flex; align-items: flex-start; gap: 10px; }
+.rp-h .i { flex: none; width: 30px; height: 30px; padding: 6px; border-radius: 9px; box-sizing: border-box; color: var(--tc); background: color-mix(in srgb, var(--tc) 16%, var(--s3)); }
+.rp-t { display: grid; gap: 2px; min-width: 0; } .rp-t b { font-size: 15px; font-weight: 650; color: var(--t1); overflow-wrap: anywhere; } .rp-t small { color: var(--t3); font-size: 12.5px; }
+.rp-t b.ph { color: var(--t3); font-weight: 560; }
+.rp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.rp-chips span { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 9px; border-radius: 99px; background: var(--s3); color: var(--t2); font-size: 12px; font-weight: 560; }
+.rp-chips span.hi { background: color-mix(in srgb, var(--tc) 20%, var(--s3)); color: var(--t1); }
+.rp-chips span.warn { background: color-mix(in srgb, var(--warn, #E8B04B) 22%, var(--s3)); color: var(--t1); }
+.rp-big { font-family: var(--display); font-size: 28px; letter-spacing: -0.02em; color: var(--t1); font-variant-numeric: tabular-nums; }
+.rp-big.neg { color: var(--t1); } .rp-big.pos { color: var(--good, #52C41A); }
+.rp-line { font-size: 12.5px; color: var(--t2); line-height: 1.45; } .rp-line em { font-style: normal; color: var(--t3); }
+.rp-bar { height: 7px; border-radius: 4px; background: var(--s3); overflow: hidden; } .rp-bar i { display: block; height: 100%; width: var(--p, 0%); border-radius: inherit; background: var(--tc); transition: width 320ms cubic-bezier(0.23, 1, 0.32, 1); }
+.rp-dots { display: flex; gap: 5px; } .rp-dots i { width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--line2); } .rp-dots i.on { box-shadow: inset 0 0 0 1.5px var(--tc); background: color-mix(in srgb, var(--tc) 14%, transparent); }
+.rp-dots i.off { opacity: .35; }
+@media (max-width: 860px) {
+  .hf2.has-prev .hf-cols { grid-template-columns: minmax(0, 1fr); }
+  .hf-side { position: static; order: 2; }
+}
+@media (max-width: 640px) {
+  .hf-grid { grid-template-columns: minmax(0, 1fr); }
+  .hf-grid .kx-sv input, .hf-grid .kx-sv select { font-size: 16px; }
+}
+.kx-sv:has(.kx-filled) { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--acc) 55%, var(--line2)); }

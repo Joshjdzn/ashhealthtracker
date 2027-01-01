@@ -287,4 +287,95 @@ LAYOUTS.trade = (ctx) => [
   { f: "note", label: "Note", wide: true },
 ];
 
-export const layoutFor = (kind, ctx) => (LAYOUTS[kind] ? LAYOUTS[kind](ctx) : [{ f: "title", label: "Title" }]);
+/* ── Sprint 08: how each form behaves (applied on top of the layouts above) ──
+   adv: fields under "More details" (a new record asks only for the rest)
+   quick: quick date chips, "future" (due, starts, reviews) or "past" (when it happened)
+   remember: a new record starts with your last choice for these (this device; never an amount)
+   icons: tiles with an icon per option;  seg: a segmented control even with longer labels
+   presets: tap-to-fill values;  stepper: − / + around the exact number
+   when: show a field only when another has one of these values ("f.kind=quantity,duration") */
+const ICO = {
+  leverage: { delegate: "people", automate: "bolt", eliminate: "x", simplify: "spark", batch: "grid" },
+  asset: { appliance: "home", electronics: "bolt", furniture: "box", equipment: "gear", vehicle: "car", system: "sliders", other: "dots" },
+  renewal: { document: "file", membership: "ticket", subscription: "repeat", insurance: "shield", warranty: "check", appointment: "calendar", registration: "car", other: "dots" },
+  experience: { idea: "bulb", date: "star", place: "pin", activity: "spark", bucket: "goals", memory: "camera" },
+  account: { checking: "wallet", savings: "piggy", cash: "coins", investment: "trend", retirement: "hourglass", credit: "card", loan: "bank", asset: "home", liability: "scale" },
+  txn: { expense: "receipt", income: "trend", transfer: "repeat", refund: "undo", reimbursement: "handshake", payment: "card" },
+  fgoal: { savings: "piggy", emergency: "shield", purchase: "bag", debt: "bank", milestone: "goals" },
+  goal: { milestones: "goals", number: "trend", linked: "link", done: "check" },
+  purchase: { ordered: "box", shipped: "route", delivered: "check", returned: "undo", cancelled: "x", unknown: "dots" },
+  habitArea: { health: "health", appearance: "appearance", time: "time", mind: "mind", wealth: "wealth", lifestyle: "lifestyle", personal: "star" },
+};
+const ENHANCE = {
+  task: { adv: ["dueTime", "type", "scheduledFor", "scheduledMin", "recur", "subtasks", "leverage", "goalId", "notes", "private"], quick: { due: "future" }, seg: ["priority"] },
+  timeentry: { adv: ["note", "focus", "isBreak"], quick: { _date: "past" } },
+  leverage: { adv: ["oneTime", "owner", "delegate", "costMonthly", "costOnce", "importance", "strategic", "involvement", "notes"], icons: { type: ICO.leverage }, presets: { perWeek: [[0.25, "Monthly"], [1, "Weekly"], [5, "Weekdays"]] } },
+  mindful: { adv: ["at", "note"], quick: { date: "past" }, presets: { minutes: [5, 10, 15, 20, 30] } },
+  topic: { adv: ["url", "objective", "description", "goalId"], stepper: { progress: { min: 0, max: 100, step: 5 } } },
+  note: { adv: ["topicId", "bookId", "url", "tags", "review", "private"] },
+  decision: { adv: ["reasoning", "assumptions", "expected", "risks", "outcome", "lessons", "status"], quick: { date: "past", reviewOn: "future" }, stepper: { confidence: { min: 0, max: 100, step: 5 } } },
+  chore: { adv: ["who", "due", "startOn", "optional", "paused", "notes"], quick: { due: "future", startOn: "future" } },
+  asset: { adv: ["brand", "model", "purchased", "price", "warrantyUntil", "notes"], icons: { category: ICO.asset }, quick: { purchased: "past" } },
+  supply: { adv: ["purchased", "everyDays", "preferred", "note", "who"], quick: { purchased: "past" }, remember: ["category"], stepper: { everyDays: { min: 1, max: 365, step: 1 } } },
+  renewal: { adv: ["remindDays", "provider", "cost", "reference", "status", "notes"], icons: { type: ICO.renewal }, quick: { due: "future" }, stepper: { remindDays: { min: 0, max: 120, step: 1 } } },
+  person: { adv: ["anniversary", "gifts", "notes"], presets: { relation: ["Partner", "Family", "Friend", "Colleague", "Client"] } },
+  experience: { adv: ["with", "place", "cost", "notes"], icons: { kind: ICO.experience }, quick: { date: "future" } },
+  account: { adv: ["currency", "last4", "scope", "liquid", "exclude", "notes"], icons: { type: ICO.account } },
+  txn: { adv: ["toAccountId", "exceptional", "tripId", "note"], icons: { kind: ICO.txn }, quick: { date: "past" }, remember: ["accountId"], order: ["amount", "kind", "merchant", "category", "date", "accountId"],
+    relabel: { kind: { transfer: "Transfer", reimbursement: "Reimbursement", payment: "Card or loan payment" } } },
+  fgoal: { adv: ["accountId", "status", "notes"], icons: { kind: ICO.fgoal }, quick: { deadline: "future" } },
+  bizmetric: { adv: ["label", "source", "note"] },
+  goal: { adv: ["parent", "status", "priority", "start", "dependsOn", "related", "motivation", "reviewOn", "description"], icons: { measure: ICO.goal, area: null }, quick: { target: "future", reviewOn: "future", start: "past" },
+    relabel: { measure: { number: "A number", linked: "Linked number", done: "Done or not" } },
+    subs: { measure: { milestones: "Steps you tick off", number: "You update it", linked: "Another department keeps it", done: "Finished or not" } },
+    when: { link: "f.measure=linked", startValue: "f.measure=number,linked", targetValue: "f.measure=number,linked", unit: "f.measure=number,linked", milestones: "f.measure=milestones" } },
+  habit: { adv: ["optional", "paused", "notes"], icons: { area: ICO.habitArea }, seg: ["freq"], stepper: { times: { min: 1, max: 31, step: 1 } },
+    when: { target: "f.kind=quantity,duration", unit: "f.kind=quantity", times: "f.freq=perWeek,perMonth", days: "f.freq=weekdays" }, order: ["title", "kind", "target", "unit", "freq", "times", "days", "link", "area"] },
+  purchase: { adv: ["orderId", "carrier", "tracking", "warrantyUntil", "notes"], icons: { status: ICO.purchase }, quick: { date: "past", returnBy: "future", warrantyUntil: "future" }, remember: [] },
+  holding: { adv: ["assetClass", "cost", "asOf"], remember: ["accountId"], quick: { asOf: "past" } },
+  trade: { adv: ["name", "fees", "note"], remember: ["accountId"], quick: { date: "past" } },
+  checklist: {},
+};
+/** Values that depend on your records: merchants you've used, and what usually goes with them. */
+const DYN = {
+  txn: (ctx) => {
+    const seen = new Map();
+    for (const t of lib(ctx, "txn").slice().sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))) {
+      const m = String(t.merchant || "").trim();
+      if (!m || seen.has(m.toLowerCase())) continue;
+      const fill = {};
+      if (t.category) fill["f.category"] = t.category;
+      if (t.accountId) fill["f.accountId"] = t.accountId;
+      if (t.kind && t.kind !== "expense") fill["f.kind"] = t.kind;
+      seen.set(m.toLowerCase(), { m, fill });
+      if (seen.size >= 150) break;
+    }
+    return { merchant: { type: "suggest", opts: [...seen.values()].map((x) => x.m), chips: 0, fill: Object.fromEntries([...seen].map(([k, v]) => [k, v.fill])),
+      hint: "A merchant you've used before fills in its usual category and account." } };
+  },
+  purchase: (ctx) => ({ merchant: { type: "suggest", opts: [...new Set(lib(ctx, "purchase").map((x) => x.merchant).filter(Boolean))], chips: 5 } }),
+  account: (ctx) => ({ institution: { type: "suggest", opts: [...new Set(lib(ctx, "account").map((x) => x.institution).filter(Boolean))], chips: 5 } }),
+  holding: (ctx) => ({ accountId: { opts: lib(ctx, "account").filter((a) => ["investment", "retirement"].includes(a.type)).map((a) => [a.id, a.name]) } }),
+};
+function enhance(kind, list, ctx) {
+  const e = ENHANCE[kind];
+  if (!e) return list;
+  const dyn = DYN[kind] && ctx?.state ? DYN[kind](ctx) : {};
+  let out = list.map((L) => {
+    const x = { ...L, ...(dyn[L.f] || {}) };
+    if (e.adv?.includes(L.f)) x.adv = true;
+    if (e.quick?.[L.f]) x.quick = e.quick[L.f];
+    if (e.remember?.includes(L.f)) x.remember = true;
+    if (e.icons && L.f in e.icons && e.icons[L.f]) x.icons = e.icons[L.f];
+    if (e.seg?.includes(L.f)) x.seg = true;
+    if (e.presets?.[L.f]) x.presets = e.presets[L.f];
+    if (e.stepper?.[L.f]) x.stepper = e.stepper[L.f];
+    if (e.when?.[L.f]) x.when = e.when[L.f];
+    if (e.relabel?.[L.f] && L.opts) x.opts = L.opts.map(([v, l]) => [v, e.relabel[L.f][v] || l]);
+    if (e.subs?.[L.f]) x.subs = e.subs[L.f];
+    return x;
+  });
+  if (e.order) { const rank = (f) => { const i = e.order.indexOf(f); return i < 0 ? 999 : i; }; out = out.map((L, i) => [L, i]).sort((a, b) => rank(a[0].f) - rank(b[0].f) || a[1] - b[1]).map(([L]) => L); }
+  return out;
+}
+export const layoutFor = (kind, ctx) => enhance(kind, LAYOUTS[kind] ? LAYOUTS[kind](ctx) : [{ f: "title", label: "Title" }], ctx);

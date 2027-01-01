@@ -17,6 +17,7 @@ import { icon } from "./icons.js";
 import { DEPARTMENTS, deptOf, pageInfo } from "./depts.js";
 import { KINDS, RECUR_FREQS } from "./records.js";
 import { addDays, daysBetween, parseKey, weekdayOf, ruleText } from "./recur.js";
+import { stepper, segmented, tiles, chips, toggle, more, preview } from "./ix.js";
 
 export { esc, icon };
 
@@ -161,62 +162,161 @@ export const newBtn = (kind, label, preset = {}, cls = "primary") => btn(label, 
  * A form for one record. layout: [{ f: "title", label, ph, hint, wide, opts:[[v,l]], rows }, …]
  * (forms.js). Fields not in the layout keep their values (they're merged on save).
  */
-export function recordForm({ kind, rec, title, layout, eyebrow = "", footExtra = "", note = "" }) {
+/* ── the record form (Sprint 08): simple first, the rest one tap away ──
+   Each kind's layout (forms.js) lists its fields; an entry marked adv goes under "More details",
+   so a new record asks only for what matters. Controls are chosen from the field:
+     choice   → segmented (a few short options), tiles (L.tiles or L.icons) or a select (many)
+     date     → quick chips (L.quick: "future" | "past") beside the exact date box
+     time     → presets beside the exact time box (12/24-hour per Personalize)
+     minutes  → duration chips beside the exact number (unit "min")
+     count    → a stepper (L.stepper, or an int with a small max)
+     bool     → a switch;  multi → chips;  suggest → your existing values as tap-to-fill chips;
+     tags     → known tags as chips that add or remove themselves
+   Every control is a real form control, so readRecordForm and the keyboard work as before.
+   L.remember: a new record starts with the value you chose last time (this device only; never
+   an amount). A kind with a preview (previews["rec-<kind>"]) shows it beside the fields. */
+export const REMEMBER_KEY = (kind, f) => `ash-last:${kind}:${f}`;
+function remembered(kind, f) { try { return localStorage.getItem(REMEMBER_KEY(kind, f)) || ""; } catch { return ""; } }
+/** After a save: keep the fields marked remember (called by the record form's save). */
+export function rememberFields(kind, layout, rec) {
+  for (const L of layout) if (L.remember && rec[L.f] != null && rec[L.f] !== "") { try { localStorage.setItem(REMEMBER_KEY(kind, L.f), String(rec[L.f])); } catch { /* private mode */ } }
+}
+export function recordForm({ kind, rec, title, layout, eyebrow = "", footExtra = "", note = "", today = "", hasPreview = false }) {
   const def = KINDS[kind];
   const isNew = !rec?.id || rec._new;
   const v = rec || {};
-  const rows = layout.map((L) => fieldHtml(def.fields[L.f] || { type: L.type || "text" }, L, v[L.f], kind)).join("");
-  return `<form data-form="record" data-kind="${kind}" data-id="${esc(v.id || "")}" class="hq-form">
-    <header><div><div class="eyebrow">${esc(eyebrow || def.label)}</div><h2>${esc(title || (isNew ? `New ${def.label.toLowerCase()}` : v.title || v.name || def.label))}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+  const o = { today, isNew, kind };
+  const val = (L) => (v[L.f] == null || v[L.f] === "") && isNew && L.remember ? remembered(kind, L.f) || v[L.f] : v[L.f];
+  const shown = layout.filter((L) => !L.hide);
+  const basic = shown.filter((L) => !L.adv), adv = shown.filter((L) => L.adv);
+  const one = (L) => { const h = fieldHtml(def.fields[L.f] || { type: L.type || "text" }, L, val(L), kind, o); return L.when && h.startsWith("<div ") ? `<div data-when="${esc(L.when)}" ${h.slice(5)}` : h; };
+  const html = (list) => list.map(one).join("");
+  const filled = adv.filter((L) => { const x = v[L.f]; return x != null && x !== "" && x !== false && !(Array.isArray(x) && !x.length); }).length;
+  return `<form data-form="record" data-kind="${kind}" data-id="${esc(v.id || "")}" class="hq-form hf2${hasPreview ? " has-prev" : ""}">
+    <header class="rse-h"><div><div class="eyebrow">${esc(eyebrow || def.label)}</div><h2>${esc(title || (isNew ? `New ${def.label.toLowerCase()}` : v.title || v.name || def.label))}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     ${note ? `<p class="hint">${note}</p>` : ""}
-    <div class="hq-fields">${rows}</div>
-    <footer>${!isNew ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="${kind}" data-id="${esc(v.id)}">Delete</button>` : ""}${footExtra}
+    <div class="hf-cols">
+      <div class="hf-main">
+        <div class="hf-grid">${html(basic)}</div>
+        ${adv.length ? more(isNew ? "More details (optional)" : "More details", `<div class="hf-grid">${html(adv)}</div>`, { count: filled ? `${filled} filled` : "" }) : ""}
+      </div>
+      ${hasPreview ? `<div class="hf-side" role="complementary"><span class="kx-prev-l">Preview</span>${preview(`rec-${kind}`)}</div>` : ""}
+    </div>
+    <footer class="rse-f">${!isNew ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="${kind}" data-id="${esc(v.id)}">Delete</button>` : ""}${footExtra}
       <button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">${isNew ? "Add" : "Save"}</button></footer>
   </form>`;
 }
 
 const fname = (L) => `f.${L.f}`;
-function fieldHtml(f, L, value, kind) {
+const chipBtn = (name, v, label, cur) => `<button type="button" class="kx-pb${String(v) === String(cur ?? "") && cur !== "" ? " on" : ""}" data-ix-set="${esc(v)}" data-ix-for="${esc(name)}">${esc(label)}</button>`;
+/** Quick dates relative to today: upcoming (due dates, starts) or recent (when something happened). */
+function dateChips(name, cur, today, mode) {
+  if (!today || !mode) return "";
+  const wd = weekdayOf(today), next = (d) => addDays(today, ((d - wd + 7) % 7) || 7);
+  const list = mode === "past" ? [[today, "Today"], [addDays(today, -1), "Yesterday"], [addDays(today, -7), "A week ago"]]
+    : [[today, "Today"], [addDays(today, 1), "Tomorrow"], [next(6), "Saturday"], [next(1), "Next Monday"], [addDays(today, 14), "In 2 weeks"]];
+  return `<span class="kx-pre">${list.map(([k, l]) => chipBtn(name, k, l, cur)).join("")}${cur ? chipBtn(name, "", "Clear", null) : ""}</span>`;
+}
+const mins = (m) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
+function fieldHtml(f, L, value, kind, o = {}) {
   const label = L.label ?? L.f;
-  const wide = L.wide || f.type === "textarea" || f.type === "list" || f.type === "recur" || f.type === "strings" ? " wide" : "";
+  let type = L.type || f.type;
+  // a reference to another record is chosen from a list, never typed as an id (Sprint 08 fix)
+  if ((type === "ref" || type === "text") && L.opts && !L.type) type = "choice"; // a fixed list is chosen, not typed
+  if (type === "refs" && L.opts) type = "multi";
+  const name = fname(L);
+  const copts = type === "choice" ? L.opts || f.options || [] : [];
+  const clen = copts.reduce((n, o) => n + String(Array.isArray(o) ? o[1] : o || "—").length, 0);
+  const segd = type === "choice" && !L.tiles && !L.icons && !L.select && (L.seg || (copts.length <= 5 && clen <= 56));
+  const many = segd && (copts.length >= 4 || clen > 26); // a segmented control that wouldn't fit half a row takes the whole row
+  const wide = L.wide || ["textarea", "list", "recur", "strings", "lines", "multi", "weekdays", "tags"].includes(type) || L.tiles || L.icons
+    || (type === "date" && L.quick) || ((type === "int" || type === "num") && (L.unit === "min" || L.minutes)) || many ? " wide" : "";
   const ph = L.ph ? ` placeholder="${esc(L.ph)}"` : "";
   const req = f.required ? " required" : "";
-  const hint = L.hint ? `<em class="fh">${L.hint}</em>` : "";
-  const wrap = (inner) => `<label class="field${wide}"><span>${esc(label)}</span>${inner}${hint}</label>`;
+  const hint = L.hint ? `<em class="kxf-h">${L.hint}</em>` : "";
+  const wrap = (inner, cls = "") => `<div class="kxf${wide}${cls}"><label class="kxf-l" for="hf-${kind}-${L.f}">${esc(label)}</label>${inner}${hint}</div>`;
+  const id = ` id="hf-${kind}-${L.f}"`;
   const val = value ?? L.def ?? "";
-  switch (L.type || f.type) {
-    case "textarea": return wrap(`<span class="inp ta"><textarea name="${fname(L)}" rows="${L.rows || 4}"${ph}>${esc(val)}</textarea></span>`);
-    case "int": case "num": case "money":
-      return wrap(`<span class="inp"><input type="number" name="${fname(L)}" value="${esc(val)}" step="${L.step || (f.type === "int" ? 1 : "any")}"${f.min != null && f.min > -1e11 ? ` min="${f.min}"` : ""}${f.max != null && f.max < 1e11 ? ` max="${f.max}"` : ""} inputmode="decimal"${ph}${req}>${L.unit ? `<em>${esc(L.unit)}</em>` : ""}</span>`);
-    case "date": return wrap(`<span class="inp"><input type="date" name="${fname(L)}" value="${esc(val)}"${req}></span>`);
-    case "time": return wrap(`<span class="inp"><input type="time" name="${fname(L)}" value="${esc(val)}"${req}></span>`);
-    case "datetime": return wrap(`<span class="inp"><input type="datetime-local" name="${fname(L)}" value="${esc(val)}"${req}></span>`);
-    case "bool": return `<label class="chk hq-chk${wide}"><input type="checkbox" name="${fname(L)}"${value === true || (value == null && L.def === true) ? " checked" : ""}><i></i>${esc(label)}${hint}</label>`;
-    case "choice": {
-      const opts = L.opts || f.options.map((o) => [o, o || "—"]);
-      return wrap(`<span class="inp"><select name="${fname(L)}">${opts.map(([o, l]) => `<option value="${esc(o)}"${String(o) === String(val || f.default || "") ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></span>`);
+  switch (type) {
+    case "textarea": return wrap(`<textarea name="${name}"${id} rows="${L.rows || 3}"${ph}>${esc(val)}</textarea>`);
+    case "int": case "num": case "money": {
+      const mn = f.min != null && f.min > -1e11 ? f.min : null, mx = f.max != null && f.max < 1e11 ? f.max : null;
+      const stepAttr = L.step || (type === "int" ? 1 : "any");
+      if (L.unit === "min" || L.minutes) { // minutes: duration chips and the exact number
+        const pre = L.presets || [15, 30, 45, 60, 90, 120];
+        return wrap(`<div class="kx-time"><span class="kx-pre">${pre.map((m) => chipBtn(name, m, mins(m), val)).join("")}</span><span class="kx-sv sm"><input type="number" name="${name}"${id} value="${esc(val)}" min="0" max="${mx ?? 10080}" step="${L.step || 5}" inputmode="numeric"${ph}><em>min</em></span></div>`);
+      }
+      if (L.stepper || (type === "int" && mx != null && mx <= 200)) {
+        return stepper({ name, value: val, min: L.stepper?.min ?? mn ?? 0, max: L.stepper?.max ?? mx ?? 9999, step: L.stepper?.step ?? (type === "int" ? 1 : L.step || 1), unit: L.unit || "", label, hint: L.hint || "" }).replace('<div class="kxf ', `<div class="kxf${wide} `);
+      }
+      const presets = L.presets ? `<span class="kx-pre">${L.presets.map(([v, l]) => chipBtn(name, v, l, val)).join("")}</span>` : "";
+      return wrap(`<span class="kx-sv${type === "money" ? " money" : ""}">${L.pre ? `<em>${esc(L.pre)}</em>` : ""}<input type="number" name="${name}"${id} value="${esc(val)}" step="${stepAttr}"${mn != null ? ` min="${mn}"` : ""}${mx != null ? ` max="${mx}"` : ""} inputmode="decimal"${ph}${req}>${L.unit ? `<em>${esc(L.unit)}</em>` : ""}</span>${presets}`);
     }
-    case "suggest": // free text with suggestions (a category from your list)
-      return wrap(`<span class="inp"><input name="${fname(L)}" value="${esc(val)}" list="dl-${kind}-${L.f}" autocomplete="off"${ph}${req}></span><datalist id="dl-${kind}-${L.f}">${(L.opts || []).map((o) => `<option value="${esc(o)}">`).join("")}</datalist>`);
-    case "tags": return wrap(`<span class="inp"><input name="${fname(L)}" value="${esc(Array.isArray(val) ? val.join(", ") : val)}"${ph || ' placeholder="comma, separated"'}></span>`);
-    case "strings": return wrap(`<span class="inp ta"><textarea name="${fname(L)}" rows="${L.rows || 3}"${ph || ' placeholder="One per line"'}>${esc(Array.isArray(val) ? val.join("\n") : val)}</textarea></span>`);
+    case "date": return wrap(`<div class="kx-time"><span class="kx-sv"><input type="date" name="${name}"${id} value="${esc(val)}"${req}></span>${dateChips(name, val, o.today, L.quick)}</div>`);
+    case "time": {
+      const pre = (L.presets || ["09:00", "12:00", "15:00", "18:00"]).map((t) => [t, timeText(t)]);
+      return wrap(`<div class="kx-time"><span class="kx-sv"><input type="time" name="${name}"${id} value="${esc(val)}"${req}></span><span class="kx-pre">${pre.map(([t, l]) => chipBtn(name, t, l, val)).join("")}</span></div>`);
+    }
+    case "datetime": return wrap(`<span class="kx-sv"><input type="datetime-local" name="${name}"${id} value="${esc(val)}"${req}></span>`);
+    case "bool": return `<div class="kxf${wide} kxf-tog">${toggle({ name, checked: value === true || (value == null && L.def === true), label, hint: L.hint || "" })}</div>`;
+    case "choice": {
+      const opts = L.opts || f.options.map((x) => [x, x || "—"]);
+      const cur = String(val || f.default || "");
+      if (L.tiles || L.icons) {
+        const t = L.tiles || opts.map(([v, l]) => ({ v, label: l, ico: L.icons[v] || "", color: L.colors?.[v], sub: L.subs?.[v] }));
+        return `<div class="kxf wide">${tiles({ name, value: cur, options: t, label, compact: true })}${hint}</div>`;
+      }
+      if (segd) return `<div class="kxf${wide}">${segmented({ name, value: cur, options: opts.map(([x, l]) => [x, l === "—" ? "None" : l]), label })}${hint}</div>`;
+      return wrap(`<span class="kx-sv wide"><select name="${name}"${id}>${opts.map(([x, l]) => `<option value="${esc(x)}"${String(x) === cur ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></span>`);
+    }
+    case "suggest": { // free text, with what you've used before as chips
+      const list = [...new Set((L.opts || []).filter(Boolean))];
+      return wrap(`<span class="kx-sv wide"><input name="${name}"${id} value="${esc(val)}" list="dl-${kind}-${L.f}" autocomplete="off"${ph}${req}${L.focus ? " data-focus" : ""}${L.fill ? ` data-fill="${esc(JSON.stringify(L.fill))}"` : ""}></span><datalist id="dl-${kind}-${L.f}">${list.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>${list.length ? `<span class="kx-pre">${list.slice(0, L.chips ?? 6).map((x) => chipBtn(name, x, x, val)).join("")}</span>` : ""}`);
+    }
+    case "tags": {
+      const cur = Array.isArray(val) ? val.join(", ") : val;
+      const known = [...new Set((L.opts || []).filter(Boolean))].slice(0, 10);
+      const on = new Set(String(cur).split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+      return wrap(`<span class="kx-sv wide"><input name="${name}"${id} value="${esc(cur)}"${ph || ' placeholder="comma, separated"'}></span>${known.length ? `<span class="kx-pre">${known.map((t) => `<button type="button" class="kx-pb${on.has(t.toLowerCase()) ? " on" : ""}" data-hf-tag="${esc(t)}" data-ix-for="${esc(name)}">${esc(t)}</button>`).join("")}</span>` : ""}`);
+    }
+    case "strings": return wrap(`<textarea name="${name}"${id} rows="${L.rows || 3}"${ph || ' placeholder="One per line"'}>${esc(Array.isArray(val) ? val.join("\n") : val)}</textarea>`);
     case "lines": { // a simple list of { [key]: text, done } as one-per-line text; "x " marks done
       const key = L.key || "title";
       const text = Array.isArray(value) ? value.map((r) => `${r.done ? "x " : ""}${r[key]}`).join("\n") : "";
-      return wrap(`<span class="inp ta"><textarea name="${fname(L)}" rows="${L.rows || 4}" data-lines="${key}"${ph || ' placeholder="One per line — start a line with x to mark it done"'}>${esc(text)}</textarea></span>`);
+      return wrap(`<textarea name="${name}"${id} rows="${L.rows || 4}" data-lines="${key}"${ph || ' placeholder="One per line — start a line with x to mark it done"'}>${esc(text)}</textarea>`);
     }
     case "recur": return recurField(L, value);
     case "multi": { // several of a list (e.g. other goals), stored as their ids
-      const on = new Set((Array.isArray(value) ? value : []).map(String));
-      if (!(L.opts || []).length) return L.empty ? `<div class="field wide"><span>${esc(label)}</span><p class="hint small">${esc(L.empty)}</p></div>` : "";
-      return `<div class="field wide"><span>${esc(label)}</span><div class="multi">${L.opts.map(([o, l]) => `<label class="chk sm"><input type="checkbox" name="${fname(L)}" value="${esc(o)}" data-multi${on.has(String(o)) ? " checked" : ""}><i></i>${esc(l)}</label>`).join("")}</div>${hint}</div>`;
+      if (!(L.opts || []).length) return L.empty ? `<div class="kxf wide"><span class="kxf-l">${esc(label)}</span><p class="hint small">${esc(L.empty)}</p></div>` : "";
+      return `<div class="kxf wide">${chips({ name, value: Array.isArray(value) ? value : [], options: L.opts, label })}${hint}</div>`;
     }
     case "weekdays": { // chosen days of the week, stored as strings "0"–"6"
       const on = new Set((Array.isArray(value) ? value : []).map(String));
-      return `<div class="field wide"><span>${esc(label)}</span><div class="r-days" style="display:flex">${WD.map((d, i) => `<label class="dchip"><input type="checkbox" name="${fname(L)}" value="${i}" data-multi${on.has(String(i)) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div>${hint}</div>`;
+      return `<div class="kxf wide"><span class="kxf-l">${esc(label)}</span><div class="r-days" style="display:flex">${WD.map((d, i) => `<label class="dchip"><input type="checkbox" name="${name}" value="${i}" data-multi${on.has(String(i)) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div>${hint}</div>`;
     }
-    default: return wrap(`<span class="inp"><input name="${fname(L)}" value="${esc(val)}"${L.max ? ` maxlength="${L.max}"` : ""}${ph}${req}${L.focus ? " data-focus" : ""}></span>`);
+    case "url": return wrap(`<span class="kx-sv wide"><input type="url" inputmode="url" name="${name}"${id} value="${esc(val)}"${ph || ' placeholder="https://"'}></span>`);
+    default: {
+      const presets = L.presets ? `<span class="kx-pre">${L.presets.map((x) => (Array.isArray(x) ? chipBtn(name, x[0], x[1], val) : chipBtn(name, x, x, val))).join("")}</span>` : "";
+      return wrap(`<span class="kx-sv wide${L.big ? " big" : ""}"><input name="${name}"${id} value="${esc(val)}"${L.max ? ` maxlength="${L.max}"` : ""}${ph}${req}${L.focus ? " data-focus" : ""}></span>${presets}`);
+    }
   }
+}
+
+/* tags: a known tag toggles itself in the comma list */
+if (typeof document !== "undefined" && !document.__hfTags) {
+  document.__hfTags = true;
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-hf-tag]");
+    if (!b) return;
+    const inp = b.closest("form")?.querySelector(`[name="${CSS.escape(b.dataset.ixFor)}"]`);
+    if (!inp) return;
+    const t = b.dataset.hfTag, list = inp.value.split(",").map((x) => x.trim()).filter(Boolean);
+    const i = list.findIndex((x) => x.toLowerCase() === t.toLowerCase());
+    if (i >= 0) list.splice(i, 1); else list.push(t);
+    inp.value = list.join(", ");
+    b.classList.toggle("on", i < 0);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 }
 
 const RECUR_OPTS = [

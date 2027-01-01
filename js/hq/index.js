@@ -41,6 +41,7 @@ import "./briefingview.js";
 import "./cashflowview.js";
 import "./personalizeview.js";
 import "./evedit.js"; // late: it wraps the event panels of calendar.js and gcalview.js
+import "./recprev.js"; // previews for the generic record form
 import "./editors.js"; // last: routes the generic new/edit actions to the purpose-built editors
 
 /* Quick actions that point at features Health already has. Department modules add their own. */

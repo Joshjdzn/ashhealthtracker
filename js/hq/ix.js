@@ -221,6 +221,32 @@ function paintPreviews(form) {
   }
 }
 
+/** Fields that matter only for some answers: data-when="f.kind=quantity,duration" on a field shows it
+ *  only while that control has one of those values (a radio, a select or a box). */
+function paintWhen(form) {
+  for (const el of form.querySelectorAll("[data-when]")) {
+    const [name, vals] = el.dataset.when.split("=");
+    const ctl = form.querySelector(`[name="${CSS.escape(name)}"]:checked`) || form.querySelector(`select[name="${CSS.escape(name)}"], input[name="${CSS.escape(name)}"]:not([type=radio]):not([type=checkbox])`);
+    const v = ctl ? ctl.value : "";
+    el.hidden = !String(vals || "").split(",").includes(v);
+  }
+}
+/** Remembered pairings: an input with data-fill='{"whole foods":{"f.category":"Groceries"}}' fills the
+ *  named fields when its value matches a key, but only fields you haven't filled yourself. */
+function autofill(inp) {
+  let map; try { map = JSON.parse(inp.dataset.fill); } catch { return; }
+  const hit = map[String(inp.value).trim().toLowerCase()];
+  if (!hit) return;
+  const form = inp.form;
+  for (const [name, v] of Object.entries(hit)) {
+    const radios = form.querySelectorAll(`input[type=radio][name="${CSS.escape(name)}"]`);
+    if (radios.length) { const r = [...radios].find((x) => x.value === v); if (r && !r.checked && !form.dataset[`touched_${name}`]) { r.checked = true; fire(r); } continue; }
+    const el = form.elements[name];
+    if (!el || el.value) continue;
+    if (el.tagName === "SELECT" && ![...el.options].some((o) => o.value === v)) continue;
+    el.value = v; el.classList.add("kx-filled"); fire(el);
+  }
+}
 /** A section that opens for more detail (progressive disclosure). */
 export const more = (title, body, { open = false, count = "" } = {}) =>
   `<details class="kx-more"${open ? " open" : ""}><summary><span>${esc(title)}</span>${count ? `<em>${esc(count)}</em>` : ""}${icon("chevd")}</summary><div class="kx-more-b">${body}</div></details>`;
@@ -289,6 +315,7 @@ function wire() {
     if (form) {
       // a total that a split editor depends on
       for (const s of form.querySelectorAll("[data-ix=split]")) if (s.dataset.totalFrom === t.name) paintSplit(s);
+      paintWhen(form);
       paintPreviews(form);
     }
   });
@@ -296,7 +323,9 @@ function wire() {
     const sp = e.target.closest?.("[data-ix=split]");
     if (sp) paintSplit(sp);
     const form = e.target.closest?.("form");
-    if (form) paintPreviews(form);
+    if (e.target.dataset?.fill) autofill(e.target);
+    if (form && e.target.type === "radio" && e.isTrusted) form.dataset[`touched_${e.target.name}`] = "1"; // a choice you made yourself isn't overwritten
+    if (form) { paintWhen(form); paintPreviews(form); }
   });
 }
 function syncSlide(box, from) {
@@ -323,7 +352,7 @@ function paintCal(cal) {
 export function paintIx(root) {
   if (!root?.querySelectorAll) return;
   for (const s of root.querySelectorAll("[data-ix=split]")) paintSplit(s);
-  for (const f of root.querySelectorAll("form")) if (f.querySelector("[data-ix-prev]")) paintPreviews(f);
+  for (const f of root.querySelectorAll("form")) { if (f.querySelector("[data-when]")) paintWhen(f); if (f.querySelector("[data-ix-prev]")) paintPreviews(f); }
 }
 wire();
 
