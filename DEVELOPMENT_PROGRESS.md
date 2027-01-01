@@ -64,7 +64,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Charts: a trend line (gaps are gaps), bars, a calendar heatmap and a spread. Tapping a day, week or month lists the records behind it. `sideBySide` describes two metrics on the same days (above or below the median), needs 10 days with both, and always says it doesn't show cause. There is no overall score.
   - Saved reports (`hq.analytics.saved`, cleaned in `cleanHQ`; unknown metrics are dropped when opened) and named life periods. Like other settings, they're saved in sample mode too (by design; see the registry note).
   - Fixed: the new pages now merge their address parameters (`setRouteParams` replaces them), so the places search keeps its filter and analytics keeps its view.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete. Milestone C: `s11datahealth` (4).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 - [x] B11 Email Intelligence 2.0. Gmail accounts, OAuth, sync and duplicate-send protection are unchanged.
   - `mail.js` gains six built-in categories. Family and Friends come only from the relation you gave a person you saved, matched by their saved email (server `mailstore.mjs` builds `rel`); words in an email never make someone family. Security alerts only come from services, and phishing always goes to Possible spam. Subscriptions, Reservations (not travel) and Admin are also new. New categories apply as threads re-sync.
@@ -75,7 +75,13 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Not built (documented for the report): AI drafting stays behind the existing Inbox AI setting; composer templates and extraction dedupe across accounts reuse the Sprint 03–09 composer and booking proposals as they are.
 - Resume notes: browser checks use the scratchpad `s10/*11.mjs` scripts (copy `adm11.mjs`, change the port, folders and steps). New pages must merge their address parameters: `H.setRouteParams({ ...H.ctx().params, ...patch })`.
 
-**Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
+**Milestone C** (in progress)
+- [x] C1 Data Health Centre (`js/hq/datahealth.js` pure, `js/hq/datahealthview.js`, `#/datahealth` in Overview).
+  - `brokenLinks` checks REFS, plus any ref or refs field named after a kind (`purchaseId`, `docIds`…), and only for kinds that are loaded.
+  - `duplicateGroups` applies the kind's own rules for reservations, expenses, peer payments and bills. Transactions are compared only within the same amount, and only at a score of 0.9 or more. Other kinds must have exactly the same normalized name on the same day; documents must also match number, expiry and holder, so a renewed passport isn't a duplicate. Only exact everyday copies are "safe" (Archive the copy, with Undo). Money, people and documents are shown only; for transactions, "It's a copy" sets `dupOf` on the later one, with Undo.
+  - `gaps`: accounts without a balance or with a balance older than 45 days, cards without a limit, booked trips without dates, expired identity or travel documents that weren't renewed, active bills without an amount, catch-up rhythms with no moments logged.
+  - Also `strayCategories` (transaction and time categories outside your lists, uncategorized spending) and `matchDoubts` (a linked payment more than 5% off).
+  - "Leave it" stores `hq.dataHealth.dismissed[key]` (cleaned); the issue returns if the record changes afterwards. Connection problems stay in the Connections Centre.
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
 

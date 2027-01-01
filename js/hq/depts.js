@@ -21,6 +21,7 @@ export const DEPARTMENTS = [
       { id: "insights", label: "Insights", icon: "spark" },
       { id: "analytics", label: "Analytics", icon: "chart" }, // Sprint 11 §6: life analytics and saved reports
       { id: "autopilot", label: "Autopilot", icon: "bolt", count: "apnav" },
+      { id: "datahealth", label: "Data health", icon: "shield" }, // Sprint 11 §23
     ],
   },
   {

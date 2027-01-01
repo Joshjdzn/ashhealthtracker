@@ -3679,3 +3679,12 @@ a.dcard { text-decoration: none; }
 .nlx-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 600px) { .mfx-grid { grid-template-columns: minmax(0, 1fr); } .nlx-c { grid-template-columns: minmax(0, 1fr); } .nlx-a { justify-content: flex-start; } }
 .ix-why .ix-wact { flex-wrap: wrap; align-items: center; } .ix-why .ix-wact .btn { white-space: nowrap; }
+
+/* ── Sprint 11 §23: Data health (datahealthview.js) ── */
+.dhx-sum { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; } .dhx-sum b { font-size: 24px; } .dhx-sum span { color: var(--t2); } .dhx-sum .linkish { margin-left: auto; }
+.dhx-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.dhx-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.dhx-list li:first-child { border-top: 0; } .dhx-list li.fix .dhx-b b::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--warn); vertical-align: 2px; }
+.dhx-b { display: grid; gap: 2px; min-width: 0; } .dhx-b b { font-size: 14.5px; } .dhx-b small { font-size: 12.5px; color: var(--t3); }
+.dhx-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+@media (max-width: 700px) { .dhx-list li { grid-template-columns: minmax(0, 1fr); } .dhx-a { justify-content: flex-start; } }
