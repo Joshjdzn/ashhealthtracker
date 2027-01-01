@@ -18,6 +18,7 @@ export const DEPARTMENTS = [
       { id: "review", label: "Weekly review", icon: "review" },
       { id: "month", label: "Monthly review", icon: "calendar" },
       { id: "insights", label: "Insights", icon: "spark" },
+      { id: "autopilot", label: "Autopilot", icon: "bolt", count: "apnav" },
     ],
   },
   {

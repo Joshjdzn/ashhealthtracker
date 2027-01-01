@@ -74,7 +74,7 @@ const COUNTED = new Set(["expense", "income", "refund", "reimbursement"]);
 const BACK = new Set(["refund", "reimbursement"]); // money back for spending: it reduces spending, it isn't income
 /** A transaction's effect on spending and income (transfers and payments: none). */
 export function flowOf(t) {
-  if (!COUNTED.has(t.kind)) return { in: 0, out: 0 };
+  if (!COUNTED.has(t.kind) || t.dupOf) return { in: 0, out: 0 }; // a copy you marked is kept but not counted twice
   const a = Number(t.amount) || 0;
   if (t.kind === "income") return { in: Math.abs(a), out: 0 };
   if (BACK.has(t.kind)) return { in: 0, out: -Math.abs(a) };
@@ -113,7 +113,7 @@ export const txnCurrency = (t, accounts, base = "USD") => (accounts || []).find(
 export function cashFlow(txns, a, b, { accounts = null, base = "USD", fx = {} } = {}) {
   const out = { income: 0, spending: 0, net: 0, byCat: {}, exceptional: 0, usual: 0, n: 0, transfers: 0, converted: 0, unconverted: [], foreign: {} };
   for (const t of txns || []) {
-    if (t.archived || t.date < a || t.date > b) continue;
+    if (t.archived || t.dupOf || t.date < a || t.date > b) continue;
     out.n += 1;
     if (!COUNTED.has(t.kind)) { out.transfers += 1; continue; }
     // other currencies are converted with a rate you entered, never added at face value

@@ -20,11 +20,12 @@ import { portfolio } from "./invest.js";
 import { addDays, fromMin } from "./recur.js";
 import { inboxSummary } from "./inboxview.js";
 import { connectionsCache, loadConnections } from "./connectionsview.js";
+import { currentProposals } from "./autopilotview.js";
 
 const accent = (id) => DEPARTMENTS.find((d) => d.id === id)?.accent || (id === "system" ? "overview" : "overview");
 const WHEN = { now: "Now", soon: "This week", later: "When you have a moment" };
 /** What each kind is called when you switch it off. The kind is the start of an item's key. */
-const KIND_NAME = { mail: "Replies people are waiting for", invite: "Invitations to answer", overlap: "Calendar overlaps", stale: "Old balances", uncat: "Expenses without a category", budget: "Over-budget alerts", holdings: "Old holdings", map: "Bank accounts to place", att: "Tasks, home, renewals and bills", doc: "Expiring documents", return: "Return windows" };
+const KIND_NAME = { mail: "Replies people are waiting for", invite: "Invitations to answer", overlap: "Calendar overlaps", stale: "Old balances", uncat: "Expenses without a category", budget: "Over-budget alerts", holdings: "Old holdings", map: "Bank accounts to place", att: "Tasks, home, renewals and bills", doc: "Expiring documents", return: "Return windows", ap: "Autopilot suggestions" };
 export const kindOf = (key) => { const k = String(key).split(":")[0]; return k === "conn" && String(key).includes(":map:") ? "map" : k; };
 const MAIL_DAYS = 14; // older mail stays in the Inbox's lists: a first sync of 90 days doesn't flood this page
 const DEPT_NAME = { time: "Time", inbox: "Inbox", wealth: "Wealth", travel: "Travel", lifestyle: "Lifestyle", mind: "Mind", goals: "Goals", system: "Ash HQ" };
@@ -102,6 +103,11 @@ export function actionItems(ctx, { all = false } = {}) {
     if (stale.length) add({ key: `holdings:${stale.map((a) => a.accountId).join(",")}:${k.slice(0, 7)}`, dept: "wealth", ico: "trend", when: "later", weight: 1, title: `Holdings in ${plural(stale.length, "account")} are over a week old`, sub: stale.map((a) => byId(st, "account", a.accountId)?.name || "An account").join(", "), primary: { label: "Import", act: "csv-open", data: {} } });
   }
   for (const x of R.extraActions?.(ctx) || []) add(x); // documents expiring, return windows closing (docsview.js)
+  // Autopilot's suggestions (Sprint 08), Travel and Wealth among them; changes are reviewed before they're applied
+  try {
+    for (const p of currentProposals(ctx, { all: true })) add({ key: `ap:${p.key}`, dept: p.dept, ico: p.ico, when: p.when, weight: p.weight + 1, title: p.title, sub: p.why,
+      primary: p.ops?.length ? { label: "Review", act: "ap-review", data: { key: p.key } } : p.primary || { label: "Autopilot", href: "#/autopilot" } });
+  } catch (err) { console.warn("autopilot", err); }
   const s = hq.actions;
   const visible = out.filter((x) => all || (!s.dismiss[x.key] && !(s.snooze[x.key] && s.snooze[x.key] > k) && !s.mute?.[kindOf(x.key)]));
   return visible.sort((a, b) => b.weight - a.weight);

@@ -235,6 +235,7 @@ export function countsAsFlow(t) {
   if (!t) return false;
   if (t.kind === "transfer" || t.kind === "payment") return false;
   if (t.pairId) return false; // the other side of a matched transfer or card payment
+  if (t.dupOf) return false; // a copy you marked as a duplicate: kept, not counted twice
   return true;
 }
 

@@ -41,6 +41,7 @@ import "./briefingview.js";
 import "./cashflowview.js";
 import "./personalizeview.js";
 import "./evedit.js"; // late: it wraps the event panels of calendar.js and gcalview.js
+import "./autopilotview.js"; // Sprint 08: proposals, trusted changes, history
 import "./recprev.js"; // previews for the generic record form
 import "./editors.js"; // last: routes the generic new/edit actions to the purpose-built editors
 

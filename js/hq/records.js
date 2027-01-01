@@ -619,6 +619,15 @@ export const KINDS = {
       filedKind: t(20), filedId: t(80), filedAt: D,
     },
   },
+  // Sprint 08: what Autopilot changed, with what each field was before, so it can be undone (autopilot.js)
+  autolog: {
+    label: "Automation history", dept: "overview", sensitive: "finance", // names merchants and categories: kept out of off-site copies unless allowed
+    fields: {
+      at: { type: "instant", required: true }, det: t(30, { required: true }), title: t(300), auto: B,
+      ops: { type: "list", maxItems: 300, of: { kind: t(20, { required: true }), id: t(80, { required: true }), field: t(30, { required: true }), from: t(200), to: t(200), key: t(300), det: t(30) } },
+      undoneAt: { type: "instant" },
+    },
+  },
   habit: {
     label: "Habit", dept: "goals",
     fields: {
@@ -810,6 +819,8 @@ export const DEFAULT_HQ = {
   setup: { done: {}, skipped: {}, templates: {}, hints: {}, hidden: false },
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
   actions: { snooze: {}, dismiss: {}, mute: {} },
+  // Autopilot (Sprint 08): detectors you trust to apply their small internal changes by themselves (off until you choose)
+  autopilot: { trust: {} },
   // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
   ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
@@ -895,7 +906,7 @@ const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(
 
 /** The HQ settings, checked; anything missing falls back to the default. */
 /** Kinds of Action Center item that can be switched off as a whole. Safety items (refused edits, unconfirmed sends, broken connections) can't. */
-export const MUTABLE = ["mail", "invite", "overlap", "stale", "uncat", "budget", "holdings", "map", "att", "doc", "return"];
+export const MUTABLE = ["mail", "invite", "overlap", "stale", "uncat", "budget", "holdings", "map", "att", "doc", "return", "ap"];
 /** The models Ask Ash can use (Anthropic's API names). The first is the default. */
 export const ASK_MODELS = [
   { id: "claude-opus-5-5", label: "Claude Opus 5.5", note: "careful and thorough (default)" },
@@ -1006,6 +1017,7 @@ export function cleanHQ(raw) {
       const mute = Object.fromEntries(Object.entries(r.actions?.mute && typeof r.actions.mute === "object" ? r.actions.mute : {}).filter(([k, v]) => MUTABLE.includes(k) && DATE_RE.test(v)));
       return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss), mute };
     })(),
+    autopilot: { trust: Object.fromEntries(["categorize", "subcharge", "tripexp"].filter((k) => r.autopilot?.trust?.[k] === true).map((k) => [k, true])) },
     recs: (() => {
       const items = {};
       for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };

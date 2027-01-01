@@ -219,6 +219,7 @@ function render() {
   PAGES[p].mount?.(view, c);
   paintIx(view);
   if (panel) refreshPanel();
+  for (const fn of R.onDraw || []) { try { fn(c); } catch (err) { console.warn("onDraw", err); } } // e.g. Autopilot's trusted changes
 }
 
 /* ── drink amounts in any unit: "16 oz", "1.5 L", "2 cups", or a number in the picked unit ── */
