@@ -288,6 +288,44 @@ export const KINDS = {
     fields: { date: { ...D, required: true }, minutes: { type: "int", min: 1, max: 1440 }, topicId: REF, what: t(300), notes: ta(4000), confidence: { type: "int", min: 0, max: 100 } },
     required: ["date"],
   },
+  /* ── Sprint 10: long-term health records (privacy group "medical": off-site copies only when allowed; never sent
+     to Ask Ash or a linked app). Values are kept exactly as written; nothing here is interpreted. ── */
+  provider: {
+    label: "Care provider", dept: "health", sensitive: "medical",
+    fields: { name: t(160, { required: true }), type: ch(["doctor", "dentist", "optometrist", "specialist", "therapist", "pharmacy", "clinic", "other"]), specialty: t(120), phone: t(40), address: t(300), portal: { type: "url" }, notes: ta(2000) },
+  },
+  appointment: {
+    label: "Appointment", dept: "health", sensitive: "medical",
+    fields: { date: { ...D, required: true }, time: T, providerId: REF, type: ch(["checkup", "dental", "vision", "specialist", "lab", "therapy", "vaccination", "procedure", "other"]), reason: t(300), status: ch(["planned", "done", "cancelled"]), notes: ta(4000), followUp: D, docIds: { type: "refs", maxItems: 20 } },
+    required: ["date"],
+  },
+  labresult: {
+    label: "Lab result", dept: "health", sensitive: "medical",
+    fields: {
+      date: { ...D, required: true }, test: t(160, { required: true }), panel: t(120),
+      value: t(60, { required: true }), unit: t(30), range: t(80), // exactly as printed: "4.0–5.6", "<200", "negative"
+      flag: t(20), // only what the lab printed (H, L, "abnormal"…): Ash never decides
+      providerId: REF, docId: REF, notes: ta(2000),
+    },
+    required: ["date", "test", "value"],
+  },
+  medication: {
+    label: "Medication or supplement", dept: "health", sensitive: "medical",
+    fields: { name: t(160, { required: true }), kind: ch(["medication", "supplement"]), dose: t(80), form: t(40), schedule: t(200), times: { type: "strings", max: 5, maxItems: 8 }, start: D, end: D, prescriberId: REF, purpose: t(200), status: ch(["active", "paused", "stopped"]), refillOn: D, notes: ta(2000) },
+  },
+  vaccination: {
+    label: "Vaccination", dept: "health", sensitive: "medical",
+    fields: { name: t(160, { required: true }), date: { ...D, required: true }, dose: t(40), providerId: REF, lot: t(40), nextDue: D, docId: REF, notes: t(1000) },
+    required: ["name", "date"],
+  },
+  medhistory: {
+    label: "Health history entry", dept: "health", sensitive: "medical",
+    fields: { kind: ch(["condition", "allergy", "surgery", "injury", "symptom", "family", "milestone", "other"]), title: t(200, { required: true }), date: D, end: D, status: ch(["ongoing", "resolved", "monitoring", "historical"]), bodyPart: t(80), severity: t(40), notes: ta(4000), providerId: REF, docIds: { type: "refs", maxItems: 20 } },
+  },
+  screening: {
+    label: "Preventive reminder", dept: "health", sensitive: "medical",
+    fields: { title: t(160, { required: true }), everyMonths: { type: "int", min: 1, max: 240 }, last: D, providerType: t(60), notes: t(1000), paused: B },
+  },
   decision: {
     label: "Decision", dept: "mind", sensitive: "private",
     fields: {
@@ -747,6 +785,7 @@ export const SENSITIVE_GROUPS = {
   travel: "Trips, reservations & places",
   calendars: "Events from outside calendars",
   documents: "Documents",
+  medical: "Medical records",
 };
 export const sensitiveKinds = (group) => KIND_IDS.filter((k) => KINDS[k].sensitive === group);
 /**

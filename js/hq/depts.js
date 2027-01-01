@@ -42,6 +42,7 @@ export const DEPARTMENTS = [
       { id: "steps", label: "Steps", icon: "steps", count: "stepsnav" },
       { id: "hydration", label: "Hydration", icon: "water", count: "hydnav" },
       { id: "history", label: "History", icon: "history" },
+      { id: "medical", label: "Medical records", icon: "steth" }, // Sprint 10: appointments, results, medications, vaccinations
     ],
   },
   {

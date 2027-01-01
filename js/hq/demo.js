@@ -332,8 +332,44 @@ export function demoRecords(lib, today) {
     bz("entertainment-os", "entertainment.completed", "completed", { title: "A quiet novel", kind: "book", completedAt: d(-5), rating: 8 }, -5),
     bz("entertainment-os", "entertainment.time", "enttime", { date: d(-1), minutes: 95, kind: "watch" }, -1),
   ];
+  // Sprint 10: medical records (invented; values shown only as recorded)
+  const gp = id("pv"), dent = id("pv"), pharm = id("pv");
+  const providers = [
+    { id: gp, name: "Example Family Medicine", type: "doctor", specialty: "Primary care", phone: "+1 555 0100" },
+    { id: dent, name: "Sample Dental Studio", type: "dentist", phone: "+1 555 0101" },
+    { id: pharm, name: "Corner Pharmacy", type: "pharmacy", phone: "+1 555 0102" },
+  ].map((x) => ({ ...x, ...stamp(d(-400)) }));
+  const appointments = [
+    { date: d(19), time: "09:30", providerId: gp, type: "checkup", reason: "Annual checkup", status: "planned" },
+    { date: d(-160), time: "14:00", providerId: dent, type: "dental", reason: "Cleaning", status: "done", notes: "Next cleaning in six months." },
+    { date: d(-200), time: "08:15", providerId: gp, type: "lab", reason: "Blood work", status: "done" },
+  ].map((x) => ({ id: id("ap"), ...x, ...stamp(x.date) }));
+  const labresults = [
+    { date: d(-565), test: "Cholesterol, total", value: "188", unit: "mg/dL", range: "<200", providerId: gp },
+    { date: d(-200), test: "Cholesterol, total", value: "176", unit: "mg/dL", range: "<200", providerId: gp },
+    { date: d(-565), test: "Vitamin D, 25-hydroxy", value: "27", unit: "ng/mL", range: "30–100", flag: "L", providerId: gp },
+    { date: d(-200), test: "Vitamin D, 25-hydroxy", value: "34", unit: "ng/mL", range: "30–100", providerId: gp },
+    { date: d(-200), test: "Hemoglobin A1c", value: "5.2", unit: "%", range: "4.0–5.6", providerId: gp },
+  ].map((x) => ({ id: id("lr"), ...x, ...stamp(x.date) }));
+  const medications = [
+    { name: "Vitamin D3", kind: "supplement", dose: "2,000 IU", schedule: "Once a day with breakfast", start: d(-190), status: "active" },
+    { name: "Allergy tablet", kind: "medication", dose: "10 mg", schedule: "As needed in spring", start: d(-900), status: "active", prescriberId: gp, refillOn: d(9) },
+  ].map((x) => ({ id: id("md"), ...x, ...stamp(d(-190)) }));
+  const vaccinations = [
+    { name: "Flu (seasonal)", date: d(-75), dose: "Annual", providerId: pharm },
+    { name: "Tetanus (Td)", date: d(-2100), dose: "Booster", nextDue: d(1550) },
+  ].map((x) => ({ id: id("vx"), ...x, ...stamp(x.date) }));
+  const medhistorys = [
+    { kind: "allergy", title: "Seasonal pollen", status: "ongoing", severity: "a nuisance in spring" },
+    { kind: "injury", title: "Sprained left ankle", date: d(-700), end: d(-660), status: "resolved", bodyPart: "Left ankle", notes: "Physio exercises helped." },
+    { kind: "surgery", title: "Wisdom teeth removed", date: d(-3600), status: "historical", providerId: dent },
+  ].map((x) => ({ id: id("mh"), ...x, ...stamp(d(-300)) }));
+  const screenings = [
+    { title: "Dental cleaning", everyMonths: 6, last: d(-160), providerType: "dentist" },
+    { title: "Eye exam", everyMonths: 24, last: d(-690), providerType: "optometrist" },
+  ].map((x) => ({ id: id("sc"), ...x, ...stamp(d(-160)) }));
   const out = {
-    bridgeds, interactions,
+    bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,

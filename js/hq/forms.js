@@ -381,3 +381,64 @@ function enhance(kind, list, ctx) {
   return out;
 }
 export const layoutFor = (kind, ctx) => enhance(kind, LAYOUTS[kind] ? LAYOUTS[kind](ctx) : [{ f: "title", label: "Title" }], ctx);
+
+/* Sprint 10: long-term health records. Values are typed exactly as on the paper; nothing is interpreted. */
+const provOpts = (ctx) => [["", "—"], ...lib(ctx, "provider").map((p) => [p.id, p.name])];
+LAYOUTS.provider = () => [
+  { f: "name", label: "Name", focus: true, wide: true, ph: "Dr. Example, or a clinic" },
+  { f: "type", label: "Kind", opts: opts(["doctor", "dentist", "optometrist", "specialist", "therapist", "pharmacy", "clinic", "other"]) },
+  { f: "specialty", label: "Specialty" }, { f: "phone", label: "Phone" },
+  { f: "address", label: "Address", wide: true }, { f: "portal", label: "Patient portal link", wide: true },
+  { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.appointment = (ctx) => [
+  { f: "reason", label: "What it's for", focus: true, wide: true, ph: "Annual checkup" },
+  { f: "date", label: "Date" }, { f: "time", label: "Time" },
+  { f: "type", label: "Kind", opts: opts(["checkup", "dental", "vision", "specialist", "lab", "therapy", "vaccination", "procedure", "other"]) },
+  { f: "providerId", label: "With", opts: provOpts(ctx) },
+  { f: "status", label: "Status", opts: [["planned", "Planned"], ["done", "Done"], ["cancelled", "Cancelled"]] },
+  { f: "followUp", label: "Follow-up date (if given)" },
+  { f: "notes", label: "Notes (what was said, in your words)", rows: 3 },
+];
+LAYOUTS.labresult = (ctx) => [
+  { f: "test", label: "Test, as printed", focus: true, wide: true, ph: "e.g. Hemoglobin A1c" },
+  { f: "date", label: "Date" }, { f: "panel", label: "Panel (optional)", type: "suggest", opts: [...new Set(lib(ctx, "labresult").map((l) => l.panel).filter(Boolean))] },
+  { f: "value", label: "Result, exactly as printed" }, { f: "unit", label: "Unit, as printed" },
+  { f: "range", label: "Reference range, as printed", ph: "e.g. 4.0–5.6" }, { f: "flag", label: "Flag the lab printed (if any)", ph: "e.g. H" },
+  { f: "providerId", label: "Ordered by or lab", opts: provOpts(ctx) },
+  { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.medication = (ctx) => [
+  { f: "name", label: "Name", focus: true, wide: true },
+  { f: "kind", label: "Kind", opts: [["medication", "Medication"], ["supplement", "Supplement"]] },
+  { f: "dose", label: "Dose, as prescribed or on the label" }, { f: "form", label: "Form", ph: "tablet, drops…" },
+  { f: "schedule", label: "When to take it, as you were told", wide: true, ph: "Once a day with food" },
+  { f: "start", label: "Started" }, { f: "end", label: "Stopped or ends" },
+  { f: "prescriberId", label: "Prescribed by", opts: provOpts(ctx) },
+  { f: "purpose", label: "What it's for, as you were told", wide: true },
+  { f: "status", label: "Status", opts: [["active", "Taking it"], ["paused", "Paused"], ["stopped", "Stopped"]] },
+  { f: "refillOn", label: "Refill by" },
+  { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.vaccination = (ctx) => [
+  { f: "name", label: "Vaccine", focus: true, wide: true },
+  { f: "date", label: "Date given" }, { f: "dose", label: "Dose", ph: "e.g. 2 of 2, booster" },
+  { f: "providerId", label: "Given by", opts: provOpts(ctx) }, { f: "lot", label: "Lot number (optional)" },
+  { f: "nextDue", label: "Next dose, if you were given a date" },
+  { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.medhistory = (ctx) => [
+  { f: "title", label: "What", focus: true, wide: true },
+  { f: "kind", label: "Kind", opts: [["condition", "Condition"], ["allergy", "Allergy"], ["surgery", "Surgery or procedure"], ["injury", "Injury"], ["symptom", "Symptom"], ["family", "Family history"], ["milestone", "Milestone"], ["other", "Other"]] },
+  { f: "date", label: "Since or on" }, { f: "end", label: "Until (if over)" },
+  { f: "status", label: "Status", opts: [["ongoing", "Ongoing"], ["monitoring", "Being monitored"], ["resolved", "Resolved"], ["historical", "In the past"]] },
+  { f: "bodyPart", label: "Where (optional)" }, { f: "severity", label: "In your words (optional)", ph: "mild, a nuisance…" },
+  { f: "providerId", label: "Looked after by", opts: provOpts(ctx) },
+  { f: "notes", label: "Notes", rows: 3 },
+];
+LAYOUTS.screening = () => [
+  { f: "title", label: "Reminder", focus: true, wide: true, ph: "Dental cleaning" },
+  { f: "everyMonths", label: "Every", unit: "months" }, { f: "last", label: "Last done" },
+  { f: "providerType", label: "Who does it", ph: "dentist, optometrist…" },
+  { f: "paused", label: "Paused" }, { f: "notes", label: "Notes", rows: 2 },
+];

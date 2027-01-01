@@ -15,6 +15,13 @@ const MAP = {
   task: { t: (r) => r.title, sub: (r) => `Task${r.due ? ` · due ${r.due}` : ""}${r.status === "done" ? " · done" : ""}`, href: () => "#/tasks", f: ["title", "notes", "category"] },
   event: { t: (r) => r.title, sub: (r) => `Event · ${r.start}${r.startTime ? ` ${r.startTime}` : ""}${r.feed ? ` · ${r.feed}` : ""}`, href: (r) => `#/calendar?v=day&d=${r.start}`, f: ["title", "location", "notes", "category"] },
   note: { t: (r) => r.title, sub: (r) => r.kind && r.kind !== "note" ? `Note · ${r.kind}` : "Note", href: (r) => `#/note?id=${encodeURIComponent(r.id)}`, f: ["title", "body", "summary", "author", "cite"] },
+  // Sprint 10: medical records (privacy group "medical": left out when private items are hidden from search)
+  provider: { t: (r) => r.name, sub: (r) => `Care team${r.specialty ? ` · ${r.specialty}` : ""}`, href: () => "#/medical?t=team", f: ["name", "specialty"] },
+  appointment: { t: (r) => r.reason || "Appointment", sub: (r) => `Appointment · ${r.date}`, href: () => "#/medical", f: ["reason"] },
+  labresult: { t: (r) => r.test, sub: (r) => `Lab result · ${r.date}`, href: (r) => `#/medical?t=labs&test=${encodeURIComponent(r.test)}`, f: ["test", "panel"] },
+  medication: { t: (r) => r.name, sub: (r) => (r.kind === "supplement" ? "Supplement" : "Medication"), href: () => "#/medical?t=meds", f: ["name"] },
+  vaccination: { t: (r) => r.name, sub: (r) => `Vaccination · ${r.date}`, href: () => "#/medical?t=vaccines", f: ["name"] },
+  medhistory: { t: (r) => r.title, sub: () => "Health history", href: () => "#/medical?t=history", f: ["title"] },
   study: { t: (r) => r.what || "Study session", sub: (r) => `Study session · ${r.date}`, href: () => "#/learning", f: ["what"] },
   goal: { t: (r) => r.title, sub: (r) => `Goal · ${r.status}`, href: () => "#/goals", f: ["title", "description"] },
   habit: { t: (r) => r.title, sub: () => "Habit", href: () => "#/habits", f: ["title"] },

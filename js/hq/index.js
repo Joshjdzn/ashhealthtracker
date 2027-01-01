@@ -47,6 +47,7 @@ import "./connectcentre.js"; // Sprint 09: every outside account, honest statuse
 import "./ecosystemview.js"; // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS)
 import "./peopleview.js"; // Sprint 10: People 3.0
 import "./knowledgeview.js"; // Sprint 10: Knowledge (notes, links, graph, quiz, study sessions)
+import "./medicalview.js"; // Sprint 10: long-term health records
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

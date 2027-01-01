@@ -25,6 +25,7 @@ const GROUP_INFO = {
   travel: ["Travel", "Trips, itineraries and reservations"],
   calendars: ["Outside calendars", "Events that came from a subscription, an .ics file or a connected calendar"],
   documents: ["Documents", "Your document records: titles, issuers, expiry dates and notes"],
+  medical: ["Medical records", "Appointments, lab results, medications, vaccinations, health history and care providers"],
 };
 const groupName = (g) => GROUP_INFO[g]?.[0] || SENSITIVE_GROUPS[g] || g;
 

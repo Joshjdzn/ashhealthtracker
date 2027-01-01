@@ -2770,3 +2770,49 @@ button.kn-wl.new { color: var(--t2); }
 .tpe-f input { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; min-width: 0; }
 @media (min-width: 700px) { .tpe-f input { font-size: 14px; } }
 @media (max-width: 600px) { .tps li { grid-template-columns: auto minmax(0, 1fr); } .tps li .btn { grid-column: 2; justify-self: start; } .tpe-f { grid-template-columns: 1fr 1fr; } .tpe-f input[name="name"] { grid-column: 1 / -1; } }
+
+/* ── Sprint 10: Medical records (#/medical; medicalview.js). Accent: Health. ── */
+.mdr-tabs { margin: 0 0 14px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.mdr-tabs .kx-sgb { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.mdr-tabs .i { width: 13px; height: 13px; }
+.mdr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: start; }
+.mdr-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.mdr-list li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
+.mdr-list li:first-child { border-top: 0; }
+.mdr-list li > span:last-child, .mdr-row > span:not(.mdr-i):not(.mdr-v):not(.dl-d):not(.mdr-dot) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mdr-list b { font-size: 14px; font-weight: 600; color: var(--t1); } .mdr-list b em { font-style: normal; font-weight: 450; color: var(--t2); font-size: 13px; margin-left: 4px; }
+.mdr-list small { font-size: 12px; color: var(--t3); }
+.mdr-list li.late small { color: var(--warn); }
+.mdr-list li.off b { color: var(--t3); }
+.mdr-row { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mdr-row.inl { display: inline; min-height: 0; padding: 0; color: var(--t1); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.mdr-i { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; background: color-mix(in srgb, var(--a-health) 13%, var(--s2)); color: var(--a-health); }
+.mdr-i .i { width: 15px; height: 15px; }
+.mdr-v { display: flex; flex-direction: column; align-items: flex-end; font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--t1); white-space: nowrap; }
+.mdr-v small { font-size: 11.5px; font-weight: 450; color: var(--t3); }
+.mdr-flag { font-style: normal; font-size: 11px; font-weight: 600; color: var(--t2); }
+.mdr-note { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12.5px; color: var(--t2); } .mdr-note .i { width: 13px; height: 13px; }
+.mdr-start { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.mdr-priv { display: flex; align-items: flex-start; gap: 6px; margin-top: 18px; } .mdr-priv .i { width: 13px; height: 13px; flex: none; margin-top: 2px; }
+.mdr-year h2 { margin: 18px 0 8px; font-family: var(--serif, var(--display)); font-weight: 400; font-size: 26px; color: var(--t1); }
+.mdr-tl { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--line); display: grid; gap: 2px; }
+.mdr-tl li { position: relative; }
+.mdr-tl .mdr-row { gap: 12px; }
+.mdr-dot { position: absolute; left: -26px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--s1); box-shadow: 0 0 0 2px var(--line); color: var(--t3); }
+.mdr-dot .i { width: 12px; height: 12px; }
+.mdr-tl li.k-appointment .mdr-dot { color: var(--a-health); } .mdr-tl li.k-labresult .mdr-dot { color: var(--a-mind); } .mdr-tl li.k-vaccination .mdr-dot { color: var(--ok); } .mdr-tl li.k-medication .mdr-dot { color: var(--a-wealth); }
+.mdr-tl .dl-d { min-width: 52px; }
+.mdr-labs { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; align-items: start; }
+.mdr-tests ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+.mdr-tests ul button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 12px; border-radius: 12px; border: 0; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font: inherit; text-align: left; cursor: pointer; }
+.mdr-tests ul button.on { box-shadow: inset 0 0 0 1.5px var(--a-health); background: color-mix(in srgb, var(--a-health) 8%, var(--s1)); }
+.mdr-tests b { font-size: 13.5px; } .mdr-tests small { font-size: 11.5px; color: var(--t3); }
+.mdr-ch { display: block; width: 100%; height: auto; margin: 0 0 8px; }
+.mdr-ch polyline { fill: none; stroke: var(--a-health); stroke-width: 2; stroke-linejoin: round; }
+.mdr-ch circle { fill: var(--s1); stroke: var(--a-health); stroke-width: 2; }
+.mdr-ch text { font-size: 12px; fill: var(--t2); font-variant-numeric: tabular-nums; }
+.mdr-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.mdr-t th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--t3); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); }
+.mdr-t td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--line); color: var(--t2); font-variant-numeric: tabular-nums; }
+@media (max-width: 800px) { .mdr-labs { grid-template-columns: minmax(0, 1fr); } .mdr-tests ul { display: flex; overflow-x: auto; scrollbar-width: none; } .mdr-tests li { flex: none; } }
+.mdr-t small { font-size: 11.5px; font-weight: 450; color: var(--t3); }
