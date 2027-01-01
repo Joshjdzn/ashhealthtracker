@@ -357,6 +357,8 @@ const DYN = {
   account: (ctx) => ({ institution: { type: "suggest", opts: [...new Set(lib(ctx, "account").map((x) => x.institution).filter(Boolean))], chips: 5 } }),
   holding: (ctx) => ({ accountId: { opts: lib(ctx, "account").filter((a) => ["investment", "retirement"].includes(a.type)).map((a) => [a.id, a.name]) } }),
 };
+/** Amounts and other figures are never pre-filled from last time, whatever a layout asks (tested in s8security). */
+export const NEVER_REMEMBER = /amount|price|cost|balance|target|payment|principal|fee|value|total|qty|quantity/i;
 function enhance(kind, list, ctx) {
   const e = ENHANCE[kind];
   if (!e) return list;
@@ -365,7 +367,7 @@ function enhance(kind, list, ctx) {
     const x = { ...L, ...(dyn[L.f] || {}) };
     if (e.adv?.includes(L.f)) x.adv = true;
     if (e.quick?.[L.f]) x.quick = e.quick[L.f];
-    if (e.remember?.includes(L.f)) x.remember = true;
+    if (e.remember?.includes(L.f) && !NEVER_REMEMBER.test(L.f) && L.type !== "money") x.remember = true;
     if (e.icons && L.f in e.icons && e.icons[L.f]) x.icons = e.icons[L.f];
     if (e.seg?.includes(L.f)) x.seg = true;
     if (e.presets?.[L.f]) x.presets = e.presets[L.f];

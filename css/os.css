@@ -623,7 +623,13 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
   .inp.sm input { font-size: 16px !important; }
   input[type="checkbox"]:not(.sr-only), input[type="radio"]:not(.sr-only) { min-width: 18px; min-height: 18px; }
   .ix-sel::after { content: ""; position: absolute; inset: -6px; }
+  /* Sprint 08: text links in the command centre and the calendar get a taller hit area without moving anything */
+  .cmd .linkbtn, .cal-side .linkbtn { padding-block: 10px; margin-block: -10px; }
+  .cmt-over, .cmn-more { padding-block: 10px; margin-top: 0; margin-bottom: -10px; } /* the padding takes the place of their 10px top margin */
+  .cmw-h { min-height: 40px; align-items: center; }
 }
+/* the calendar's arrows keep their size when the title is long (they were squeezed to 16px on phones) */
+.cal-nav .nav { flex: none; }
 
 /* ── Sprint 05.1: a denser command center ────────────────────────────────
    The hero is shorter, and a widget in a narrow cell (a quarter on desktop,

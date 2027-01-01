@@ -49,7 +49,7 @@ export const SAFE_FIELDS = { txn: ["category", "catBy", "billId", "tripId", "dup
 
 /** Keep only ops that change allowed fields of allowed kinds, with plain values. */
 export function safeOps(ops = []) {
-  return ops.filter((o) => o && SAFE_FIELDS[o.kind] && typeof o.id === "string" && o.set && typeof o.set === "object"
+  return ops.filter((o) => o && SAFE_FIELDS[o.kind] && typeof o.id === "string" && /^[\w-]{1,60}$/.test(o.id) && o.set && typeof o.set === "object"
     && Object.keys(o.set).length && Object.entries(o.set).every(([k, v]) => SAFE_FIELDS[o.kind].includes(k) && (v === null || ["string", "number", "boolean"].includes(typeof v))));
 }
 /** One key per change, so each is applied at most once (even after an undo). */
