@@ -63,13 +63,16 @@ export const DEPARTMENTS = [
   },
   {
     id: "mind", name: "Mind", icon: "mind", accent: "mind", home: "mind",
-    blurb: "Reading, learning, reflection",
+    blurb: "Reading, knowledge, learning, reflection",
     pages: [
       { id: "mind", label: "Dashboard", icon: "mind" },
       { id: "reading", label: "Reading", icon: "book", count: "readnav" },
       { id: "journal", label: "Journal", icon: "journal" },
-      { id: "learning", label: "Learning", icon: "bulb" },
+      { id: "knowledge", label: "Knowledge", icon: "brain" },
+      { id: "learning", label: "Study & review", icon: "bulb" },
       { id: "decisions", label: "Decisions", icon: "decision" },
+      { id: "kgraph", label: "Knowledge graph", icon: "network", hidden: true },
+      { id: "note", label: "Note", icon: "file", hidden: true }, // one note (#/note?id=…)
     ],
   },
   {

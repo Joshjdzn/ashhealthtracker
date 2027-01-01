@@ -36,8 +36,10 @@ const ROUTES = {
   // Sprint 09: checklists and plans get list editors (listedit.js)
   checklist: (rec, isNew) => openChecklist(rec, isNew),
   plan: (rec, isNew) => openPlan(rec, isNew),
+  // Sprint 10: notes open the Knowledge editor (knowledgeview.js)
+  note: (rec, isNew) => H.openPanel({ kind: "kn-edit", rec: isNew ? { kind: "note", title: "", ...rec } : structuredClone(rec) }),
 };
-const PANEL_OF = { trip: "tripedit", reservation: "resedit", bill: "billedit", loan: "loanedit", expense: "expedit", peer: "peeredit", place: "placeedit", autorule: "ruleedit", loyalty: "loyedit", checklist: "checkedit", plan: "planedit" };
+const PANEL_OF = { trip: "tripedit", reservation: "resedit", bill: "billedit", loan: "loanedit", expense: "expedit", peer: "peeredit", place: "placeedit", autorule: "ruleedit", loyalty: "loyedit", checklist: "checkedit", plan: "planedit", note: "kn-edit" };
 export const routedKinds = Object.keys(ROUTES);
 
 const baseNew = R.acts["hq-new"], baseEdit = R.acts["hq-edit"];

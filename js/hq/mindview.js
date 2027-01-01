@@ -13,6 +13,7 @@ import { journalOn, journalDays, searchJournal, mindfulTotals, dueForReview, rev
 import { addDays, parseKey, isKey, daysBetween, nowKey } from "./recur.js";
 import { readingDay } from "../reading.js";
 import { saveHQ } from "./overview.js";
+import { studyChart } from "./knowledgeview.js";
 
 const weekStart = (k) => addDays(k, -((weekdayOfKey(k) + 6) % 7));
 const weekdayOfKey = (k) => parseKey(k).getDay();
@@ -380,11 +381,16 @@ function topicActivity(ctx, t, notes) {
   const minutes = entries.reduce((n, e) => n + (e.end ? (Date.parse(e.end) - Date.parse(e.start)) / 60000 : 0), 0);
   const goal = t.goalId ? byId(st, "goal", t.goalId) : null;
   const added30 = mine.filter((n) => (n.createdAt || "").slice(0, 10) >= since).length;
+  const studied = list(st, "study").filter((x) => x.topicId === t.id && x.date >= since && x.date <= k).reduce((n, x) => n + (x.minutes || 0), 0);
+  const steps = t.steps || [];
   return `<div class="topic-act">
     ${t.objective ? `<p class="t-obj"><em>Aim</em>${esc(t.objective)}</p>` : ""}
     <div class="hq-stats"><div class="hq-stat"><span class="hs-l">Notes, last 30 days</span><b class="hs-v">${added30}</b><span class="hs-s">${plural(mine.length, "note")} in all</span></div>
       <div class="hq-stat"><span class="hs-l">In review</span><b class="hs-v">${reviewing.length}</b><span class="hs-s">${dueNow ? `${dueNow} due now` : "none due"}</span></div>
-      <div class="hq-stat"><span class="hs-l">Time recorded, 30 days</span><b class="hs-v">${minutes ? dur(Math.round(minutes)) : "—"}</b><span class="hs-s">${minutes ? "from your time log" : "name the topic in a timer's project to count it"}</span></div></div>
+      <div class="hq-stat"><span class="hs-l">Time recorded, 30 days</span><b class="hs-v">${minutes ? dur(Math.round(minutes)) : "—"}</b><span class="hs-s">${minutes ? "from your time log" : "name the topic in a timer's project to count it"}</span></div>
+      <div class="hq-stat"><span class="hs-l">Study sessions, 30 days</span><b class="hs-v">${studied ? dur(studied) : "—"}</b><span class="hs-s">${studied ? "sessions you logged" : "log one with “Log study”"}</span></div></div>
+    ${studyChart(st, k, t.id)}
+    ${steps.length ? `<ol class="kn-steps">${steps.map((x) => `<li class="${x.done ? "done" : ""}">${icon(x.done ? "check" : "dot")}<span>${esc(x.title || "")}</span></li>`).join("")}</ol><p class="hint small">Your roadmap for this subject: ${steps.filter((x) => x.done).length} of ${steps.length} steps done.</p>` : ""}
     ${goal ? `<p class="hint small">Part of the goal <a href="#/goals?s=${esc(goal.status)}">${esc(goal.title)}</a>.</p>` : ""}
   </div>`;
 }
@@ -453,7 +459,7 @@ R.pages.learning = {
     const nextDue = inReview.filter((n) => n.due > k).sort((a, b) => a.due.localeCompare(b.due))[0];
     const order = { active: 0, someday: 1, paused: 2, done: 3 };
     const books = list(st, "book");
-    return `${header(ctx, { title: "Learning", actions: `<button type="button" class="btn" data-act="hq-new" data-kind="topic">${icon("plus")}<span>Topic</span></button><button type="button" class="btn primary" data-act="hq-new" data-kind="note" data-preset='${esc(JSON.stringify(t ? { topicId: t.id } : {}))}'>${icon("plus")}<span>Note</span></button>` })}
+    return `${header(ctx, { title: "Study & review", actions: `<button type="button" class="btn ghost" data-act="kn-quiz"${t ? ` data-t="${esc(t.id)}"` : ""}>${icon("play")}<span>Quiz</span></button><button type="button" class="btn" data-act="kn-study"${t ? ` data-t="${esc(t.id)}"` : ""}>${icon("clock")}<span>Log study</span></button><button type="button" class="btn" data-act="hq-new" data-kind="topic">${icon("plus")}<span>Subject</span></button><button type="button" class="btn primary" data-act="hq-new" data-kind="note" data-preset='${esc(JSON.stringify(t ? { topicId: t.id } : {}))}'>${icon("plus")}<span>Note</span></button>` })}
     <section class="card rev-hero">
       <div><span class="hs-l">Spaced review</span><b class="rev-n">${due.length ? plural(due.length, "note") : "All caught up"}</b><span class="hs-s">${due.length ? "ready to review: a few minutes" : nextDue ? `next one ${relDays(nextDue.due, k)}` : inReview.length ? "" : "Tick “Help me remember this” on a note to add it"}</span></div>
       ${due.length ? `<button type="button" class="btn primary" data-act="rev-start">${icon("play")}<span>Start review</span></button>` : ""}
@@ -463,7 +469,7 @@ R.pages.learning = {
         <section class="card">
           <div class="cardhead"><h2 data-ico="bulb">${t ? esc(t.name) : "Notes"} <span class="sub">${plural(shown.length, "note")}</span></h2>${t ? `<button type="button" class="linkbtn" data-act="learn-topic" data-t="">All notes</button>` : ""}</div>
           ${t ? topicActivity(ctx, t, notes) : ""}
-          ${shown.length ? `<ul class="hq-list">${shown.map((n) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="note" data-id="${esc(n.id)}"><span class="rt"><b>${esc(n.title)}</b><span>${[NKIND[n.kind], !t && n.topicId ? byId(st, "topic", n.topicId)?.name : "", n.bookId ? `from ${books.find((b) => b.id === n.bookId)?.title || "a book"}` : "", n.review ? (n.due && n.due > k ? `review ${relDays(n.due, k)}` : "due for review") : ""].filter(Boolean).map(esc).join(" · ")}</span></span>${n.review ? icon("repeat") : ""}</button></li>`).join("")}</ul>`
+          ${shown.length ? `<ul class="hq-list">${shown.map((n) => `<li><a class="hq-row" href="#/note?id=${encodeURIComponent(n.id)}"><span class="rt"><b>${esc(n.title)}</b><span>${[NKIND[n.kind], !t && n.topicId ? byId(st, "topic", n.topicId)?.name : "", n.bookId ? `from ${books.find((b) => b.id === n.bookId)?.title || "a book"}` : "", n.review ? (n.due && n.due > k ? `review ${relDays(n.due, k)}` : "due for review") : ""].filter(Boolean).map(esc).join(" · ")}</span></span>${n.review ? icon("repeat") : ""}</a></li>`).join("")}</ul>`
             : empty({ ico: "bulb", title: "No notes yet", text: "Takeaways, questions and resources: whatever you want to keep." })}
         </section>
       </div>

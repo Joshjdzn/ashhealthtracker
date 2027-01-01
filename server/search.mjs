@@ -14,7 +14,8 @@ import { KINDS, KIND_IDS, cleanHQ } from "../js/hq/records.js";
 const MAP = {
   task: { t: (r) => r.title, sub: (r) => `Task${r.due ? ` · due ${r.due}` : ""}${r.status === "done" ? " · done" : ""}`, href: () => "#/tasks", f: ["title", "notes", "category"] },
   event: { t: (r) => r.title, sub: (r) => `Event · ${r.start}${r.startTime ? ` ${r.startTime}` : ""}${r.feed ? ` · ${r.feed}` : ""}`, href: (r) => `#/calendar?v=day&d=${r.start}`, f: ["title", "location", "notes", "category"] },
-  note: { t: (r) => r.title, sub: () => "Note", href: () => "#/learning", f: ["title", "body"] },
+  note: { t: (r) => r.title, sub: (r) => r.kind && r.kind !== "note" ? `Note · ${r.kind}` : "Note", href: (r) => `#/note?id=${encodeURIComponent(r.id)}`, f: ["title", "body", "summary", "author", "cite"] },
+  study: { t: (r) => r.what || "Study session", sub: (r) => `Study session · ${r.date}`, href: () => "#/learning", f: ["what"] },
   goal: { t: (r) => r.title, sub: (r) => `Goal · ${r.status}`, href: () => "#/goals", f: ["title", "description"] },
   habit: { t: (r) => r.title, sub: () => "Habit", href: () => "#/habits", f: ["title"] },
   chore: { t: (r) => r.title, sub: () => "Home care", href: () => "#/home", f: ["title", "area"] },

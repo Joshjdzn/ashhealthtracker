@@ -166,6 +166,8 @@ const P = {
   capture: '<path d="M10 3.2v7.6M6.4 7.4 10 11l3.6-3.6"/><path d="M3.2 12.4v2.4a2 2 0 0 0 2 2h9.6a2 2 0 0 0 2-2v-2.4"/>',
   layout: '<rect x="3" y="3" width="6" height="8" rx="1.4"/><rect x="11" y="3" width="6" height="5" rx="1.4"/><rect x="11" y="10" width="6" height="7" rx="1.4"/><rect x="3" y="13" width="6" height="4" rx="1.4"/>',
   brief: '<path d="M10 2.8v2M4.9 4.9l1.4 1.4M2.8 10h2M15.1 4.9l-1.4 1.4M17.2 10h-2"/><path d="M5.8 14a4.2 4.2 0 1 1 8.4 0"/><path d="M3 16.8h14"/>',
+  quote: '<path d="M4 14.5c0-3.6 1.2-6.2 3.8-8l.9 1.2C7.2 9 6.7 10 6.6 11.2H8.5v3.8H4zM11 14.5c0-3.6 1.2-6.2 3.8-8l.9 1.2c-1.5 1.3-2 2.3-2.1 3.5h1.9v3.8H11z"/>',
+  dot: '<circle cx="10" cy="10" r="2.6"/>',
 };
 
 /** An icon as inline SVG. */

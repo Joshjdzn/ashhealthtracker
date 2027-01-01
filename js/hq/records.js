@@ -258,16 +258,35 @@ export const KINDS = {
   },
   topic: {
     label: "Learning topic", dept: "mind",
-    fields: { name: t(120, { required: true }), kind: ch(["topic", "course", "skill", "project"]), status: ch(["active", "paused", "done", "someday"]), description: ta(4000), progress: { type: "int", min: 0, max: 100 }, url: { type: "url" }, objective: t(300), goalId: REF },
+    fields: {
+      name: t(120, { required: true }), kind: ch(["topic", "course", "skill", "project", "lecture", "research"]), status: ch(["active", "paused", "done", "someday"]), description: ta(4000), progress: { type: "int", min: 0, max: 100 }, url: { type: "url" }, objective: t(300), goalId: REF,
+      /* Sprint 10: a learning plan with steps, how confident you feel (your own rating, never graded), when to revisit */
+      steps: { type: "list", maxItems: 60, of: { title: t(200, { required: true }), done: B, due: D } },
+      confidence: { type: "int", min: 0, max: 100 }, revisitOn: D, color: t(20),
+    },
   },
   note: {
     label: "Note", dept: "mind",
     fields: {
-      title: t(300, { required: true }), body: ta(40000), kind: ch(["note", "takeaway", "question", "resource"]),
+      title: t(300, { required: true }), body: ta(40000),
+      kind: ch(["note", "takeaway", "question", "resource", "idea", "insight", "concept", "vocabulary", "belief", "article", "book", "course", "podcast", "video", "link", "research", "card"]),
       topicId: REF, bookId: REF, url: { type: "url" }, tags: { type: "tags" },
       review: B, due: D, interval: { type: "int", min: 0, max: 3650 }, ease: { type: "num", min: 1.3, max: 3, dp: 2 }, reps: { type: "int", min: 0, max: 10000 },
       private: B,
+      /* Sprint 10: the second brain */
+      summary: ta(4000), author: t(200), cite: t(300), // where it came from (a citation you wrote; "source" is every record's provenance)
+      related: { type: "refs", maxItems: 40 }, // notes it connects to (backlinks are worked out, not stored)
+      collection: t(80), // a named collection ("Stoicism reading", "Thesis sources")
+      confidence: { type: "int", min: 0, max: 100 }, // how well you know it (yours; for cards and concepts)
+      stance: ta(4000), // for beliefs and viewpoints: where you stand now; earlier stances stay in its history
+      aiDraft: B, // text drafted by Ask Ash (when you used it) is marked, so sourced knowledge stays apart from suggestions
     },
+  },
+  study: {
+    // one study session: what, how long, how it felt (your words); sessions add up to progress by subject
+    label: "Study session", dept: "mind",
+    fields: { date: { ...D, required: true }, minutes: { type: "int", min: 1, max: 1440 }, topicId: REF, what: t(300), notes: ta(4000), confidence: { type: "int", min: 0, max: 100 } },
+    required: ["date"],
   },
   decision: {
     label: "Decision", dept: "mind", sensitive: "private",

@@ -83,16 +83,32 @@ export function demoRecords(lib, today) {
   const mindfuls = [-6, -5, -3, -2, -1, 0].map((i) => ({ id: id("m"), date: d(i), at: "07:40", minutes: i === -3 ? 15 : 10, kind: "meditation", ...stamp(d(i)) }));
   const topicId = id("tp"), topic2 = id("tp");
   const topics = [
-    { id: topicId, name: "Negotiation", kind: "skill", status: "active", progress: 40, description: "Better commercial conversations." },
-    { id: topic2, name: "Spanish (A2 → B1)", kind: "course", status: "active", progress: 25 },
+    { id: topicId, name: "Negotiation", kind: "skill", status: "active", progress: 40, description: "Better commercial conversations.", confidence: 50,
+      steps: [{ title: "Read Never Split the Difference", done: true }, { title: "Write a BATNA template", done: true }, { title: "Role-play three pricing calls" }, { title: "Use a range on the next proposal" }] },
+    { id: topic2, name: "Spanish (A2 → B1)", kind: "course", status: "active", progress: 25, revisitOn: d(-1),
+      steps: [{ title: "Finish unit 4: past tenses", done: true }, { title: "Ten conversations with a tutor" }, { title: "Read a short novel" }] },
     { id: id("tp"), name: "Woodworking", kind: "project", status: "someday" },
   ].map((t) => ({ ...t, ...stamp(d(-40)) }));
   const notes = [
     { title: "Anchor with a range, not a number", kind: "takeaway", topicId, body: "Opening with a well-reasoned range gives room without looking soft.", review: true, due: d(0), interval: 3, ease: 2.5, reps: 2 },
     { title: "BATNA before every negotiation", kind: "takeaway", topicId, review: true, due: d(2), interval: 6, ease: 2.5, reps: 3 },
     { title: "Ser vs estar — when does it change meaning?", kind: "question", topicId: topic2, review: true, due: d(-1), interval: 1, ease: 2.3, reps: 1 },
-    { title: "Never Split the Difference — summary", kind: "resource", topicId, url: "https://example.com/never-split" },
+    { title: "Never Split the Difference", kind: "book", topicId, author: "Chris Voss", cite: "Portfolio, 2016", collection: "Negotiation library", summary: "Tactical empathy: label emotions, ask calibrated questions, and treat 'no' as the start of the conversation.", body: "Key ideas I want to use:\n- [[Calibrated questions]] instead of demands\n- [[Anchor with a range, not a number]]\n- Always know my [[BATNA before every negotiation]]", tags: ["negotiation", "books"] },
+    { title: "Calibrated questions", kind: "concept", topicId, body: "Open \"how\" and \"what\" questions that make the other side solve your problem.\nExample: \"How am I supposed to do that?\"", related: [], review: true, due: d(4), interval: 8, ease: 2.6, reps: 3, tags: ["negotiation"] },
+    { title: "BATNA", kind: "card", topicId, body: "Best alternative to a negotiated agreement: what you'll do if there's no deal.", review: true, due: d(6), interval: 9, ease: 2.6, reps: 3 },
+    { title: "Pretérito indefinido", kind: "card", topicId: topic2, body: "Finished actions at a specific time in the past (ayer comí).", review: true, due: d(1), interval: 3, ease: 2.4, reps: 2 },
+    { title: "Pretérito imperfecto", kind: "card", topicId: topic2, body: "Ongoing or habitual past actions (cuando era niño, comía…).", review: true, due: d(3), interval: 4, ease: 2.4, reps: 2 },
+    { title: "Leverage is mostly about time", kind: "insight", body: "Most of the approvals I do could be rules. See [[On delegation]] and [[Calibrated questions]] for handing work back.", collection: "Work ideas", tags: ["work", "leverage"] },
+    { title: "Price on value, not hours", kind: "belief", stance: "Fixed-scope pricing works for production work; hourly only for open-ended consulting.", body: "Revised after the spring campaign: clients preferred a fixed price with a clear change policy.", collection: "Work ideas", confidence: 70, tags: ["work", "pricing"] },
+    { title: "A studio that runs without me on Fridays", kind: "idea", body: "What would have to be true? Written [[Price on value, not hours]] rules, a shared calendar, and one ops lead.", collection: "Work ideas" },
   ].map((x) => ({ id: id("n"), ...x, ...stamp(d(-10)) }));
+  // related notes by title, resolved to ids once they exist
+  { const by = new Map(notes.map((n) => [n.title, n.id])); const cq = notes.find((n) => n.title === "Calibrated questions"); if (cq) cq.related = [by.get("Never Split the Difference"), by.get("BATNA")].filter(Boolean); }
+  const studys = [
+    { date: d(-20), minutes: 45, topicId: topic2, what: "Unit 4 exercises" }, { date: d(-13), minutes: 30, topicId: topic2, what: "Tutor call" },
+    { date: d(-12), minutes: 60, topicId, what: "Read chapters 3–5" }, { date: d(-6), minutes: 40, topicId: topic2, what: "Past tenses drill" },
+    { date: d(-5), minutes: 25, topicId, what: "Wrote the BATNA template" }, { date: d(-2), minutes: 35, topicId: topic2, what: "Podcast + shadowing" },
+  ].map((x) => ({ id: id("sy"), ...x, ...stamp(x.date) }));
   const decisions = [
     { title: "Hire an operations lead before a second salesperson", date: d(-21), area: "professional", context: "Ops work is eating founder time; pipeline is healthy.", options: ["Ops lead first", "Salesperson first", "Contractors for both"], chosen: "Ops lead first", expected: "Reclaim 8–10 hours a week within two months.", risks: "Slower revenue growth this quarter.", confidence: 70, reviewOn: d(40), status: "open" },
     { title: "Switch to a 4-day training split", date: d(-60), area: "health", chosen: "Mon/Wed/Fri/Sat", expected: "Better recovery, same progress.", confidence: 60, reviewOn: d(-5), status: "open" },
@@ -304,7 +320,7 @@ export function demoRecords(lib, today) {
   ];
   const out = {
     bridgeds, interactions,
-    tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
+    tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,
   };
