@@ -72,6 +72,7 @@ import "./wealth4view.js"; // Sprint 11 §11: rewards & benefits, owed to you, y
 import "./analyticsview.js"; // Sprint 11 §6/§20: life analytics and saved reports
 import "./mail2view.js"; // Sprint 11 §8: follow-ups and newsletters
 import "./datahealthview.js"; // Sprint 11 §23: the Data Health Centre
+import "./learnedview.js"; // Sprint 11 §15: what Ash has learned
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

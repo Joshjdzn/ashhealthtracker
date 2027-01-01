@@ -1211,7 +1211,7 @@ export const DEFAULT_HQ = {
   // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
   ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
-  recs: { items: {}, off: {} },
+  recs: { items: {}, off: {}, freq: {}, never: {}, learning: true },
   // Sprint 10 memory: kinds you let it draw from (finance, documents and private decisions only if you switch them on),
   // connections you said aren't related ("context|kind:id"), and records kept out of recall altogether ("kind:id")
   memory: { kinds: {}, hidden: [], restricted: [] },
@@ -1465,11 +1465,14 @@ export function cleanHQ(raw) {
       restricted: (strList(r.memory?.restricted, 100, 1000) || []).filter((x) => /^[a-z]+:[\w-]{1,80}$/.test(x)),
     },
     recs: (() => {
+      // Sprint 11 §15.3: feedback is helpful (useful), not helpful, incorrect, not relevant, later, dismiss; per kind: less or more often, or never
       const items = {};
-      for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };
+      for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant", "nothelpful", "incorrect"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined, at: DATE_RE.test(v.at) ? v.at : undefined };
       const off = {};
-      for (const c of ["time", "wealth", "mind", "lifestyle", "goals", "health", "insights"]) if (r.recs?.off?.[c] === true) off[c] = true;
-      return { items, off };
+      for (const c of ["time", "wealth", "mind", "lifestyle", "goals", "health", "insights", "people", "travel"]) if (r.recs?.off?.[c] === true) off[c] = true;
+      const freq = Object.fromEntries(Object.entries(r.recs?.freq && typeof r.recs.freq === "object" ? r.recs.freq : {}).filter(([k, v]) => SETUP_ID.test(k) && (v === "less" || v === "more")).slice(0, 60));
+      const never = Object.fromEntries(Object.entries(r.recs?.never && typeof r.recs.never === "object" ? r.recs.never : {}).filter(([k, v]) => SETUP_ID.test(k) && v === true).slice(0, 60));
+      return { items, off, freq, never, learning: r.recs?.learning !== false };
     })(),
   };
 }

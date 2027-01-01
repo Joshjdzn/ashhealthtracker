@@ -3688,3 +3688,16 @@ a.dcard { text-decoration: none; }
 .dhx-b { display: grid; gap: 2px; min-width: 0; } .dhx-b b { font-size: 14.5px; } .dhx-b small { font-size: 12.5px; color: var(--t3); }
 .dhx-a { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 @media (max-width: 700px) { .dhx-list li { grid-template-columns: minmax(0, 1fr); } .dhx-a { justify-content: flex-start; } }
+
+/* ── Sprint 11 §15/§16: suggestions' effort, sources and per-kind choices; the Personalization Centre (learnedview.js) ── */
+.rec-w { margin-left: auto; font-size: 11.5px; color: var(--t3); white-space: nowrap; }
+.rec-ev { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 8px; font-size: 12px; color: var(--t3); } .rec-ev span { display: inline-flex; gap: 5px; align-items: center; } .rec-ev .i { width: 13px; height: 13px; }
+.rec-k { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--t3); }
+.lrx-sw { margin-bottom: 14px; }
+.lrx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 14px; align-items: start; }
+.lrx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lrx-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } .lrx-list li:first-child { border-top: 0; }
+.lrx-b { display: grid; gap: 2px; min-width: 0; } .lrx-b b { font-size: 14px; } .lrx-b small { font-size: 12px; color: var(--t3); }
+.lrx-how { display: inline-block; padding: 1px 7px; border-radius: 99px; background: var(--s2); color: var(--t2); font-size: 11px; } .lrx-how.h-inferred { color: var(--a-overview); } .lrx-how.h-temporary { color: var(--a-time); }
+.lrx-never { margin-top: 14px; } .lrx-never p { margin: 6px 0 0; font-size: 13.5px; color: var(--t2); line-height: 1.55; }
+@media (max-width: 600px) { .lrx-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -20,6 +20,7 @@ export const DEPARTMENTS = [
       { id: "month", label: "Monthly review", icon: "calendar" },
       { id: "insights", label: "Insights", icon: "spark" },
       { id: "analytics", label: "Analytics", icon: "chart" }, // Sprint 11 §6: life analytics and saved reports
+      { id: "learned", label: "What Ash has learned", icon: "sliders" }, // Sprint 11 §15: the Personalization Centre
       { id: "autopilot", label: "Autopilot", icon: "bolt", count: "apnav" },
       { id: "datahealth", label: "Data health", icon: "shield" }, // Sprint 11 §23
     ],
