@@ -26,6 +26,7 @@
    Rules that watch your data live in notify-rules.mjs; one-off events
    (a failed sync, a password change) come in through event().
    ────────────────────────────────────────────────────────────────────────── */
+import { classOf, sourceOf } from "../js/hq/notifyclass.js";
 import { getWeekStart } from "../js/week.js";
 import { randomUUID } from "node:crypto";
 import { makeVapidKeys, sendPush } from "./webpush.mjs";
@@ -284,7 +285,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   async function list() {
     const st = await loadState();
     const nowIso = new Date(now()).toISOString();
-    const items = st.items.filter((i) => !i.dismissedAt && !i.held && !(i.snoozedUntil && i.snoozedUntil > nowIso));
+    const items = st.items.filter((i) => !i.dismissedAt && !i.held && !(i.snoozedUntil && i.snoozedUntil > nowIso)).map((i) => ({ ...i, cls: classOf(i), source: sourceOf(i) })); // Sprint 11 §17
     return { items, unread: items.filter((i) => !i.readAt).length, held: st.items.filter((i) => i.held && !i.dismissedAt).length, snoozed: st.items.filter((i) => !i.dismissedAt && i.snoozedUntil && i.snoozedUntil > nowIso).length };
   }
   const mark = (field) => (ids) => serial(async () => {
@@ -360,7 +361,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   /** Delivery history: what was sent, held for a digest, pushed, read or dismissed (newest first). */
   async function history(limit = 100) {
     const st = await loadState();
-    return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
+    return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, type: i.type || null, cls: classOf(i), createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
   }
   return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };
 }

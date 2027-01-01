@@ -3714,3 +3714,5 @@ a.dcard { text-decoration: none; }
 .cap-st { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: 99px; background: var(--s2); font-size: 12.5px; color: var(--t2); } .cap-st b { color: var(--t1); font-variant-numeric: tabular-nums; }
 .cap-st.s-failed b, .cap-st.s-correction b { color: var(--warn); } .cap-st.s-waiting b { color: var(--a-time); }
 @media (prefers-reduced-motion: reduce) { .cap-live i { animation: none; } .cap-mic { transition: none; } }
+/* Sprint 11 §17: a notification's class, beside its priority */
+.nf-meta .nf-cls { color: var(--t2); }
