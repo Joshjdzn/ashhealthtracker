@@ -45,7 +45,7 @@ import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
 import { subnav } from "./hq/kit.js";
 import { deptOf } from "./hq/depts.js";
 import { SENSITIVE_GROUPS } from "./hq/records.js";
-import { hqSettingsSection } from "./hq/settings.js";
+import { hqSettingsSection, hqSettingsSummary } from "./hq/settings.js";
 import { THEMES, themePref } from "./theme.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1064,6 +1064,7 @@ const ICONS = {
   trophy: `<svg viewBox="0 0 20 20"><path d="M6 3.5h8v4a4 4 0 0 1-8 0zM6 5H3.5v1.2A2.8 2.8 0 0 0 6.3 9M14 5h2.5v1.2A2.8 2.8 0 0 1 13.7 9M10 11.5v3M7 16.5h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
 };
 const SECTIONS = {
+  hq: { title: "Ash HQ", color: "#E8D5A8" },
   goals: { title: "Goals", color: "#F3E96C" },
   apple: { title: "Apple Health", color: "#F08A78" },
   sources: { title: "Data sources", color: "#8EDB57" },
@@ -1077,7 +1078,7 @@ const SECTIONS = {
   backups: { title: "Backups & rollback", color: "#56C990" },
   notifications: { title: "Notifications", color: "#F3E96C" },
 };
-const ICON_OF = { goals: "goals", apple: "apple", sources: "data", display: "sliders", training: "dumbbell", supplements: "pill", food: "search", achievements: "trophy", security: "lock", data: "data", backups: "shield", notifications: "bell" };
+const ICON_OF = { hq: "sliders", goals: "goals", apple: "apple", sources: "data", display: "sliders", training: "dumbbell", supplements: "pill", food: "search", achievements: "trophy", security: "lock", data: "data", backups: "shield", notifications: "bell" };
 
 function secHead(id, desc) {
   const s = SECTIONS[id];
@@ -1103,6 +1104,7 @@ function overview(ctx) {
   const count = (t) => (plan ? Object.values(plan.days).filter((x) => x === t).length : 0);
   const fl = st.food;
   const rows = [
+    ["hq", hqSettingsSummary(ctx)],
     ["goals", `${fmtInt(g.kcalTarget)} kcal · ${g.protein}g protein · ${fmt1(g.goalWeight)} lb · ${weeklyGoalsOf(g).filter((x) => x.on).length} weekly`],
     ["apple", sync],
     ["sources", "Food & sleep manual only"],
