@@ -29,7 +29,7 @@ before(async () => {
   base = `http://localhost:${server.address().port}`;
   await store.setMeta("notifySettings", { timeZone: "America/New_York" });
 });
-after(async () => { await new Promise((r) => server.close(r)); await rm(dir, { recursive: true, force: true }); });
+after(async () => { await server.shutdown(); await rm(dir, { recursive: true, force: true }); });
 const call = async (method, path, body) => {
   const res = await fetch(`${base}${path}`, { method, headers: body === undefined ? {} : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await res.text();

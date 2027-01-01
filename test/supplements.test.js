@@ -99,7 +99,7 @@ before(async () => {
   base = `http://localhost:${server.address().port}`;
 });
 after(async () => {
-  await new Promise((r) => server.close(r));
+  await server.shutdown();
   await rm(dir, { recursive: true, force: true });
 });
 const call = async (method, path, body) => {

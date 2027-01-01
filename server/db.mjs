@@ -81,6 +81,11 @@ async function openPg(url) {
       info jsonb not null,
       data bytea not null
     );
+    create table if not exists leases (
+      name text primary key,
+      holder text not null,
+      until bigint not null
+    );
   `);
 
   const tx = async (fn) => {
@@ -100,6 +105,31 @@ async function openPg(url) {
 
   return {
     kind: "postgres",
+    /**
+     * Several record writes that succeed or fail together (one transaction): an automation's changes and the history
+     * entry that records them can never be saved apart. entries: [{ kind, id, data } | { kind, id, del: true }]
+     */
+    async putItems(entries) {
+      await tx(async (c) => {
+        for (const e of entries) {
+          if (e.del) await c.query("delete from items where kind = $1 and id = $2", [e.kind, e.id]);
+          else await c.query(`insert into items (kind, id, data) values ($1, $2, $3::jsonb)
+            on conflict (kind, id) do update set data = excluded.data, updated_at = now()`, [e.kind, e.id, JSON.stringify(e.data)]);
+        }
+      });
+    },
+    /**
+     * A time-limited lease: true if `holder` now holds `name` (it was free, expired, or already this holder's).
+     * One statement, so two processes can't both win. Used so only one worker runs scheduled automation.
+     */
+    async lease(name, holder, ttlMs, at = Date.now()) {
+      const r = await pool.query(`insert into leases (name, holder, until) values ($1, $2, $3)
+        on conflict (name) do update set holder = excluded.holder, until = excluded.until
+        where leases.until < $4 or leases.holder = excluded.holder returning holder`, [name, holder, at + ttlMs, at]);
+      return r.rowCount === 1;
+    },
+    async releaseLease(name, holder) { await pool.query("delete from leases where name = $1 and holder = $2", [name, holder]); },
+    async leaseInfo(name) { const r = await pool.query("select holder, until from leases where name = $1", [name]); return r.rows[0] ? { holder: r.rows[0].holder, until: Number(r.rows[0].until) } : null; },
     async getAll() {
       const [d, m] = await Promise.all([
         pool.query("select key, data from days"),
@@ -382,6 +412,7 @@ async function openFile(file) {
   } catch (e) {
     if (e.code !== "ENOENT") throw e;
   }
+  const leases = new Map();
   // Writes queue behind each other so two saves can't interleave; one
   // failed write doesn't stop the ones after it.
   let chain = Promise.resolve();
@@ -418,7 +449,7 @@ async function openFile(file) {
   const pub = (r) => r && { id: r.id, sort: r.sort, tags: r.tags, data: structuredClone(r.data) };
   const extKey = (r) => `${r.sort}\u0000${r.id}`;
 
-  return {
+  const api = {
     kind: "file",
     async extPut(coll, rows) {
       if (!rows.length) return;
@@ -474,6 +505,24 @@ async function openFile(file) {
     },
     async getItem(kind, id) { return doc.items[kind]?.[id] ? structuredClone(doc.items[kind][id]) : null; },
     async putItem(kind, id, data) { (doc.items[kind] ||= {})[id] = data; await flush(); },
+    /** All or nothing, as on Postgres: one file write holds every change; if it fails, memory goes back as it was. */
+    async putItems(entries) {
+      const before = entries.map((e) => [e.kind, e.id, doc.items[e.kind]?.[e.id]]);
+      for (const e of entries) { if (e.del) { if (doc.items[e.kind]) delete doc.items[e.kind][e.id]; } else (doc.items[e.kind] ||= {})[e.id] = e.data; }
+      try { if (api.failWrite) api.failWrite(entries); await flush(); } catch (err) {
+        for (const [k, id, v] of before.reverse()) { if (v === undefined) { if (doc.items[k]) delete doc.items[k][id]; } else (doc.items[k] ||= {})[id] = v; }
+        throw err;
+      }
+    },
+    /** Leases within one process (the file store is for local, single-process use). */
+    async lease(name, holder, ttlMs, at = Date.now()) {
+      const l = leases.get(name);
+      if (l && l.until >= at && l.holder !== holder) return false;
+      leases.set(name, { holder, until: at + ttlMs });
+      return true;
+    },
+    async releaseLease(name, holder) { if (leases.get(name)?.holder === holder) leases.delete(name); },
+    async leaseInfo(name) { return leases.get(name) ? { ...leases.get(name) } : null; },
     async deleteItem(kind, id) { if (doc.items[kind]) delete doc.items[kind][id]; await flush(); },
     async putDay(key, data) { doc.days[key] = data; await flush(); },
     async deleteDay(key) { delete doc.days[key]; await flush(); },
@@ -567,6 +616,7 @@ async function openFile(file) {
       await extChain;
     },
   };
+  return api;
 
   async function readIndex() {
     try {

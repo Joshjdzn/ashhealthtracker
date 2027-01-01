@@ -820,7 +820,9 @@ export const DEFAULT_HQ = {
   // Action Center: items you snoozed (until a date) or let go of (on a date); keys say what and when, so a new occurrence comes back
   actions: { snooze: {}, dismiss: {}, mute: {} },
   // Autopilot (Sprint 08): detectors you trust to apply their small internal changes by themselves (off until you choose)
-  autopilot: { trust: {} },
+  autopilot: { trust: {}, levels: {} },
+  // Sprint 09: the server's background automation: pause all or one job; simulate (automatic runs only say what they'd do)
+  automation: { paused: false, simulate: false, jobs: {} },
   // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
   ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
@@ -902,6 +904,8 @@ function cleanScenarios(v) {
   return Object.keys(out).length ? out : null;
 }
 
+/** Autopilot detectors whose changes are reversible organising of your own records: the only ones that may act by themselves. */
+export const AP_TRUSTABLE = ["categorize", "subcharge", "tripexp"];
 const strList = (v, max, n) => (Array.isArray(v) ? [...new Set(v.map((x) => str(x, max)).filter(Boolean))].slice(0, n) : null);
 
 /** The HQ settings, checked; anything missing falls back to the default. */
@@ -1022,7 +1026,17 @@ export function cleanHQ(raw) {
       const mute = Object.fromEntries(Object.entries(r.actions?.mute && typeof r.actions.mute === "object" ? r.actions.mute : {}).filter(([k, v]) => MUTABLE.includes(k) && DATE_RE.test(v)));
       return { snooze: pick(r.actions?.snooze), dismiss: pick(r.actions?.dismiss), mute };
     })(),
-    autopilot: { trust: Object.fromEntries(["categorize", "subcharge", "tripexp"].filter((k) => r.autopilot?.trust?.[k] === true).map((k) => [k, true])) },
+    automation: {
+      paused: r.automation?.paused === true, simulate: r.automation?.simulate === true,
+      jobs: Object.fromEntries(Object.entries(r.automation?.jobs && typeof r.automation.jobs === "object" ? r.automation.jobs : {}).filter(([k]) => /^[a-z][a-z0-9-]{1,30}$/.test(k)).slice(0, 30).map(([k, v]) => [k, { paused: v?.paused === true }])),
+    },
+    // Autopilot: Sprint 08 trust switches (kept, read as "auto"), and Sprint 09 levels per detector. "auto" is only kept
+    // for the trustable detectors; nothing is ever set to auto here by default.
+    autopilot: {
+      trust: Object.fromEntries(AP_TRUSTABLE.filter((k) => r.autopilot?.trust?.[k] === true).map((k) => [k, true])),
+      levels: Object.fromEntries(Object.entries(r.autopilot?.levels && typeof r.autopilot.levels === "object" ? r.autopilot.levels : {})
+        .filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && ["off", "observe", "propose", "auto"].includes(v) && (v !== "auto" || AP_TRUSTABLE.includes(k))).slice(0, 60)),
+    },
     recs: (() => {
       const items = {};
       for (const [id, v] of Object.entries(r.recs?.items || {}).slice(-300)) if (SETUP_ID.test(id) && v && ["dismissed", "snoozed", "useful", "irrelevant"].includes(v.s)) items[id] = { s: v.s, sig: str(v.sig, 200), cat: str(v.cat, 20) || undefined, until: DATE_RE.test(v.until) ? v.until : undefined };

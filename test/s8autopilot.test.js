@@ -101,8 +101,8 @@ test("the history kind is private and backed up; trust settings accept only trus
   assert.equal(KINDS.autolog.sensitive, "finance");
   const r = cleanRecord("autolog", { at: "2027-01-15T10:00:00Z", det: "categorize", ops: [{ kind: "txn", id: "t1", field: "category", from: "", to: "Groceries", key: "k" }] });
   assert.equal(r.ops.length, 1);
-  assert.deepEqual(cleanHQ({ autopilot: { trust: { categorize: true, dupes: true, reimburse: true, subcharge: "yes" } } }).autopilot, { trust: { categorize: true } });
-  assert.deepEqual(cleanHQ({}).autopilot, { trust: {} });
+  assert.deepEqual(cleanHQ({ autopilot: { trust: { categorize: true, dupes: true, reimburse: true, subcharge: "yes" } } }).autopilot, { trust: { categorize: true }, levels: {} });
+  assert.deepEqual(cleanHQ({}).autopilot, { trust: {}, levels: {} }, "Sprint 09 adds levels, empty by default: nothing acts by itself");
 });
 
 test("the values Autopilot writes survive the record schema", () => {

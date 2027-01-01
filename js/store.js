@@ -135,6 +135,13 @@ export const api = {
   ask: (messages) => call("POST", "/api/ask", { messages }),
   askUsage: () => call("GET", "/api/ask/usage"),
   security: () => call("GET", "/api/security"),
+  // Sprint 09: background automation on the server
+  automation: () => call("GET", "/api/automation"),
+  automationHistory: (job, cursor) => call("GET", `/api/automation/history?${new URLSearchParams({ ...(job ? { job } : {}), ...(cursor ? { cursor } : {}) })}`),
+  automationRun: (job, dry = false) => call("POST", "/api/automation/run", { job, dry }),
+  automationProposals: () => call("GET", "/api/automation/proposals"),
+  automationApply: (det, key, pick, ops = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}) }),
+  automationUndo: (id) => call("POST", "/api/automation/undo", { id }),
   // Sprint 06: sign-in security
   secSessions: () => call("GET", "/api/security/sessions"),
   secEndSession: (id, wipe = false) => call("DELETE", `/api/security/sessions/${encodeURIComponent(id)}${wipe ? "?wipe=1" : ""}`),

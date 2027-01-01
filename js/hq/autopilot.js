@@ -25,6 +25,9 @@ import { subCandidates, loanView, peopleBalances } from "./wealth2.js";
 import { deadlines } from "./travel.js";
 import { addDays, daysBetween, occurrences } from "./recur.js";
 
+/** Autopilot 2.0: detectors are organised by department. */
+export const AP_DEPTS = [["health", "Health", "health"], ["time", "Time", "clock"], ["wealth", "Wealth", "coins"], ["travel", "Travel", "plane"], ["lifestyle", "Lifestyle", "home"], ["goals", "Goals", "goals"], ["inbox", "Inbox", "inbox"], ["relationships", "Relationships", "people"], ["admin", "Personal admin", "file"]];
+
 /** The detectors, in the order they're shown. trustable: its ops may run automatically once you allow it. */
 export const DETECTORS = {
   categorize: { label: "Categorise transactions you've categorised before", dept: "wealth", ico: "tag", trustable: true,
@@ -43,6 +46,25 @@ export const DETECTORS = {
   away: { label: "Things that land while you're away", dept: "travel", ico: "plane", trustable: false,
     does: "For a trip starting within a month: bills without autopay, open tasks and one-off appointments that fall during it, so you can pay, move or decline them before you go. Nothing is moved or declined for you." },
 };
+
+/**
+ * Autopilot 2.0 levels, per detector:
+ *   off      doesn't run;
+ *   observe  shows what it noticed, as a recommendation (no change offered);
+ *   propose  offers a change (or a next step) for you to approve;
+ *   auto     applies its changes by itself. Only trustable detectors (reversible organising of your own records) can be
+ *            set to auto, and none is unless you chose it. A Sprint 08 "trust" switch counts as auto.
+ */
+export const LEVELS = ["off", "observe", "propose", "auto"];
+export function levelOf(hq, det) {
+  const d = DETECTORS[det];
+  if (!d) return "off";
+  const lv = hq?.autopilot?.levels?.[det];
+  if (lv === "auto") return d.trustable ? "auto" : "propose";
+  if (LEVELS.includes(lv)) return lv;
+  if (hq?.autopilot?.trust?.[det] && d.trustable) return "auto";
+  return d.defaultLevel || "propose";
+}
 
 /** The only fields automation may change, per kind. Anything else in an op is refused. */
 export const SAFE_FIELDS = { txn: ["category", "catBy", "billId", "tripId", "dupOf"] };
@@ -142,7 +164,12 @@ export function proposals(input) {
   const { lists: L = {}, today, cur = "USD", rates = {}, money = (n) => String(n), date = (k) => k } = input;
   const txns = (L.txn || []).filter(live), bills = (L.bill || []).filter(live), trips = (L.trip || []).filter(live);
   const out = [];
-  const add = (p) => out.push({ ico: DETECTORS[p.det].ico, dept: DETECTORS[p.det].dept, ...p, ops: p.ops ? safeOps(p.ops) : undefined });
+  // with settings (hq) given, a detector that's off says nothing, and one that only observes offers no change
+  const add = (p) => {
+    const lv = input.hq ? levelOf(input.hq, p.det) : null;
+    if (lv === "off") return;
+    out.push({ ico: DETECTORS[p.det].ico, dept: DETECTORS[p.det].dept, ...p, level: lv, ops: p.ops && lv !== "observe" ? safeOps(p.ops) : undefined });
+  };
 
   const cs = categorySuggestions(txns, { today });
   if (cs.length) {

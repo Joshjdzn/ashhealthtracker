@@ -100,5 +100,5 @@ const port = Number(env.PORT) || 5173;
 app.listen(port, () => console.log(`[web] Ash HQ on :${port} — data in ${storage.where}`));
 
 for (const sig of ["SIGTERM", "SIGINT"]) {
-  process.on(sig, () => app.close(() => store.close().finally(() => process.exit(0))));
+  process.on(sig, () => { app.shutdown().catch((e) => console.error("[shutdown]", e.message)).finally(() => process.exit(0)); });
 }

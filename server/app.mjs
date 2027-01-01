@@ -103,6 +103,8 @@ import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
 import { withHistory } from "../js/hq/links.js";
+import { createJobs } from "./jobs.mjs";
+import { autopilotJob, applyOps, undoLog, serverProposals, mailBookings, appliedKeys } from "./autopilotsvc.mjs";
 import { cleanShare, shareHtml } from "../js/hq/share.js";
 import { sealExt, SEALED_COLLS } from "./sealext.mjs";
 import { createRekey } from "./rekey.mjs";
@@ -172,7 +174,7 @@ export const DEFAULT_PREFS = { weightRange: "90", trendRange: 30, trendMetric: "
 const ITEMS_CLEAN = { ...CLEAN, ...RECORD_CLEAN };
 const ITEM_KINDS = Object.keys(ITEMS_CLEAN);
 /** Who a history entry says made a change (the page sends _by for imports and automatic filing; anything else is "you"). */
-const HIST_BY = ["you", "import", "rule", "mail", "sync", "match"];
+const HIST_BY = ["you", "import", "rule", "mail", "sync", "match", "autopilot"];
 const BIN_DAYS = 30;
 /** What a day PUT (the log dialog) leaves alone unless it sends it: things edited elsewhere. */
 const KEPT_ON_PUT = ["foods", "lifts", "workouts", "meas", "bodyFat", "bodyFatMethod", "checkin", "groom", "look", "water", "lytes", "dayType", "reading"];
@@ -188,7 +190,7 @@ const FOOD_KEYS = ["usdaKey", "anthropicKey", "fatsecretId", "fatsecretSecret"];
 export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
-  calFetch, feedSchedule = true, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
+  calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
   publicUrl = "", securityReset = "",
 }) {
   const sess = sessions(secret);
@@ -309,8 +311,13 @@ export async function createApp({
     if (fresh && rec) rules.onItem(kind, rec).catch((e) => console.error("[rules]", e.message));
     return r;
   };
-  conns = createConnections({ onSynced: ({ service }) => { if (service === "mail") rules.onMail().catch((e) => console.error("[rules]", e.message)); }, store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
+  conns = createConnections({ onSynced: ({ service }) => { if (service === "mail") rules.onMail().catch((e) => console.error("[rules]", e.message)); jobs?.trigger("sync"); }, store, vault, google: googleCfg, adapters: { mail: gmail, calendar: gcal, finance: { sync: async (a) => { const hq = cleanHQ((await store.getMeta("hq")) || {}); return createFinanceSync({ store, tz: ownerTz, categorize: (t, hist) => categorize(t, hq.wealth.rules, hist) }).sync(a); } }, ...connAdapters }, ...(now ? { now } : {}) });
   if (connSchedule) conns.start();
+  // Sprint 09: background automation, in this process (no extra service): scheduled, after syncs, or run by you.
+  // Only one worker runs it at a time (leases in the database), and its changes are written atomically with their history.
+  var jobs = createJobs({ store, ...(now ? { now } : {}), tickMs: jobTickMs, settings: async () => cleanHQ((await store.getMeta("hq")) || {}).automation });
+  jobs.register(autopilotJob({ store, mail, ...(now ? { now } : {}) }));
+  if (jobSchedule) jobs.start({ firstMs: Math.min(15_000, jobTickMs) });
   // whatever is still sealed with the older key (or not sealed yet) moves to the key in use, in the background
   const rekey = createRekey({ store, vault, mail, conns, feeds });
   /** What's protected how, and the key's state: never a key, a token or a secret address. */
@@ -1003,6 +1010,51 @@ export async function createApp({
         throw e;
       }
     }
+    /* ── Sprint 09: background automation (status, history, run now / dry run, apply after review, undo) ── */
+    if (path === "/api/automation" && method === "GET") {
+      return json(res, 200, { ...(await jobs.status()), summary: (await store.getMeta("autopilot.summary")) || null });
+    }
+    if (path === "/api/automation/history" && method === "GET") {
+      const q = new URL(req.url, "http://x").searchParams;
+      return json(res, 200, await jobs.history({ job: q.get("job") || undefined, cursor: q.get("cursor") || undefined, limit: Number(q.get("limit")) || 50 }));
+    }
+    if (path === "/api/automation/run" && method === "POST") {
+      const body = await readJson(req);
+      if (!jobs.defs.has(String(body?.job || ""))) return json(res, 404, { error: "No such job" });
+      return json(res, 200, await jobs.run(body.job, { trigger: "manual", dry: body.dry === true }));
+    }
+    if (path === "/api/automation/proposals" && method === "GET") {
+      // what Autopilot sees on the server, including bookings found in the Inbox (which the page can't read itself)
+      const { props } = await serverProposals({ store, mail, at: now ? now() : Date.now() });
+      return json(res, 200, { proposals: props, mailBookings: props.filter((p) => p.det === "bookings") });
+    }
+    if (path === "/api/automation/apply" && method === "POST") {
+      // a change you reviewed and approved: applied with its history entry in one transaction
+      const body = await readJson(req);
+      const det = String(body?.det || "");
+      const { props } = await serverProposals({ store, mail, at: now ? now() : Date.now() });
+      const prop = props.find((p) => p.key === body?.key && p.det === det);
+      let ops;
+      if (det === "dupes" && prop && Array.isArray(body?.ops)) {
+        // a duplicate pair you chose in the sheet: only pairs this suggestion lists, only the "copy of" mark
+        const pairs = new Set(prop.key.slice(6).split(","));
+        ops = body.ops.filter((o) => o?.kind === "txn" && typeof o.id === "string" && typeof o.set?.dupOf === "string" && Object.keys(o.set).length === 1 && pairs.has(`${o.set.dupOf}~${o.id}`));
+        if (!ops.length) return json(res, 409, { error: "That pair isn't a current suggestion." });
+      } else {
+        if (!prop?.ops?.length) return json(res, 409, { error: "That suggestion has changed or gone; look again." });
+        const pick = Array.isArray(body?.pick) ? new Set(body.pick.map(Number)) : null;
+        ops = prop.ops.filter((_, i) => !pick || pick.has(i));
+      }
+      const r = await applyOps({ store, det, ops, title: prop.title, at: now ? now() : Date.now(), applied: appliedKeys(await store.listItems("autolog")) });
+      return json(res, 200, { ok: true, log: r.log, items: r.items, skipped: r.skipped.map((x) => ({ id: x.op.id, why: x.why })) });
+    }
+    if (path === "/api/automation/undo" && method === "POST") {
+      const body = await readJson(req);
+      const r = await undoLog({ store, id: String(body?.id || ""), at: now ? now() : Date.now() });
+      if (r.error === "not-found") return json(res, 404, { error: "No such change" });
+      if (r.error === "already-undone") return json(res, 409, { error: "Already undone", log: r.log });
+      return json(res, 200, { ok: true, log: r.log, items: r.items, restored: r.restored });
+    }
     if (path === "/api/hq" && method === "PUT") {
       // Ash HQ settings: departments, overview widgets, time categories, prompts, areas, budgets, privacy…
       const hq = cleanHQ(await readJson(req));
@@ -1429,7 +1481,22 @@ export async function createApp({
       else res.end();
     });
   });
-  server.on("close", () => { backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); });
+  const stopTimers = () => { jobs?.stop(); backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); };
+  server.on("close", stopTimers);
+  server.shutdownHooks = [() => jobs.stop()];
+  server.jobs = jobs;
+  /**
+   * Stop cleanly (Railway restarts, tests): no new scheduled work, wait a bounded time for work already running
+   * (a notification check, background jobs), stop accepting requests, then flush and close the store so nothing
+   * queued for writing is lost or written after the store's folder is gone.
+   */
+  server.shutdown = async ({ timeoutMs = 8000 } = {}) => {
+    stopTimers();
+    const settle = Promise.allSettled([notifyRunning, ...(server.shutdownHooks || []).map((f) => f())]);
+    await Promise.race([settle, new Promise((r) => setTimeout(r, timeoutMs).unref?.())]);
+    if (server.listening) { const closed = new Promise((r) => server.close(() => r())); server.closeIdleConnections?.(); await Promise.race([closed, new Promise((r) => setTimeout(r, timeoutMs).unref?.())]); }
+    await store.close?.();
+  };
   server.backups = backups;
   server.notifier = notifier;
   server.conns = conns; // tests reach the stand-in accounts through this
@@ -1541,6 +1608,10 @@ export function exposureWidened(prev, next) {
   if (next.ai?.on && !prev.ai?.on) out.push({ what: "Ask Ash", now: "on" });
   for (const [c, on] of Object.entries(next.ai?.allow || {})) if (on && !prev.ai?.allow?.[c]) out.push({ what: "Ask Ash category", group: c, now: "allowed" });
   if (next.mail?.ai?.on && !prev.mail?.ai?.on) out.push({ what: "AI email sorting", now: "on" });
+  // Autopilot acting by itself is a new autonomous action: it needs you to confirm it's you, like widening what leaves
+  const autoOf = (h) => new Set([...Object.entries(h.autopilot?.levels || {}).filter(([, v]) => v === "auto").map(([k]) => k), ...Object.keys(h.autopilot?.trust || {}).filter((k) => h.autopilot.trust[k] && !h.autopilot?.levels?.[k])]);
+  const was = autoOf(prev);
+  for (const d of autoOf(next)) if (!was.has(d)) out.push({ what: "Autopilot acting by itself", group: d, now: "on" });
   return out;
 }
 function exposureNarrowed(prev, next) {

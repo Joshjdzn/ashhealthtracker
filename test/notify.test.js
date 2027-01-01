@@ -16,9 +16,11 @@ import { encrypt, vapidHeader, makeVapidKeys } from "../server/webpush.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let dir;
 before(async () => { dir = await mkdtemp(join(tmpdir(), "ash-notify-")); });
-after(async () => { await rm(dir, { recursive: true, force: true }); });
+// every store opened here is closed (flushing its delayed writes) before the folder is removed: see s7share
+const opened = [];
+after(async () => { for (const st of opened) await st.close?.(); await rm(dir, { recursive: true, force: true }); });
 let n = 0;
-const freshStore = () => openStore({ file: join(dir, `s${n++}.json`) });
+const freshStore = async () => { const st = await openStore({ file: join(dir, `s${n++}.json`) }); opened.push(st); return st; };
 const H = 3600_000;
 
 test("local time follows your time zone", () => {
@@ -206,7 +208,7 @@ test("over HTTP: list, read, dismiss, settings, push sign-up and delivery; forgo
     const st = (await call("GET", "/api/state")).body;
     assert.ok(!JSON.stringify(st).includes(s.push.publicKey.slice(0, 20)) || !JSON.stringify(st).includes("privateKey"));
   } finally {
-    await new Promise((r) => server.close(r));
+    await server.shutdown();
   }
 });
 

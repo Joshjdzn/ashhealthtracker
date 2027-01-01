@@ -122,7 +122,7 @@ before(async () => {
   const r = await fetch(`${base}/login`, { method: "POST", body: `password=${encodeURIComponent(PASSWORD)}`, redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" } });
   cookie = r.headers.get("set-cookie").split(";")[0];
 });
-after(async () => { await new Promise((r) => server.close(r)); await rm(dir, { recursive: true, force: true }); });
+after(async () => { await server.shutdown(); await rm(dir, { recursive: true, force: true }); });
 const call = async (method, path, body) => {
   const res = await fetch(`${base}${path}`, { method, headers: { cookie, ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { status: res.status, body: await res.json().catch(() => null) };

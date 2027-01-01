@@ -104,6 +104,8 @@ export function sealRecords(store, vault, { kinds }) {
   store.listItems = async (kind) => (await raw.listItems(kind)).map((d) => openItem(kind, d)).filter((d) => d !== UNREAD);
   store.getItem = async (kind, id) => { const d = openItem(kind, await raw.getItem(kind, id)); return d === UNREAD ? null : d; };
   store.putItem = (kind, id, data, ...rest) => raw.putItem(kind, id, on ? sealItem(kind, data) : data, ...rest);
+  // several writes at once (automation changes + their history): sealed the same way, still one transaction
+  if (store.putItems) { const rawMany = store.putItems.bind(store); store.putItems = (entries) => rawMany(entries.map((e) => (e.del || !on ? e : { ...e, data: sealItem(e.kind, e.data) }))); }
   store.dump = async () => {
     const d = await raw.dump();
     const days = {}, meta = {}, items = {};

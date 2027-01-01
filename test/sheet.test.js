@@ -27,7 +27,7 @@ before(async () => {
   cookie = r.headers.get("set-cookie").split(";")[0];
 });
 after(async () => {
-  await new Promise((r) => server.close(r));
+  await server.shutdown();
   await rm(dir, { recursive: true, force: true });
 });
 
