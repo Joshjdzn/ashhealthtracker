@@ -15,6 +15,7 @@ import { R, H, list, byId, saveRecord } from "./registry.js";
 import { hue, initials, tiles, people as pickPeople, toggle, more } from "./ix.js";
 import { ageOf, nextYearly, relationsOf, relationLine, lastContact, catchUps, upcomingFor, prepFor, circlesOf, mapLayout, sharedAmong, openItems, giftPlan, interactionsWith, INTEREST_FIELDS, REL_LABEL, TYPE_LABEL, daysBetween } from "./people.js";
 import { hqOf } from "./records.js";
+import { personGifts, sharedExperiences } from "./giftsview.js"; // Sprint 11 §13
 
 const TABS = [["overview", "Overview"], ["timeline", "Timeline"], ["about", "About"], ["interests", "Interests"], ["talk", "Talk"], ["connections", "Connections"], ["private", "Private"]];
 const TYPE_ICO = { meeting: "users", call: "phone", message: "send", outing: "compass", meal: "utensils", trip: "plane", conversation: "quote", gift: "gift", celebration: "sparkles", project: "folder", event: "calendar", other: "spark" };
@@ -122,7 +123,7 @@ R.pages.person = {
         <div>${section("Before you see them", prepHtml(prep, k) || `<p class="hint">Add what they've shared, questions for next time, or log a moment together, and this fills in.</p>`, { ico: "spark", sub: "What you recorded, with where it came from and when. Suggestions are marked." })}</div>
         <div role="complementary">${section("Quick note", `<form class="prs-quick" data-form="pp-quick" data-id="${esc(p.id)}"><div class="kx-seg sm" role="radiogroup" aria-label="Kind of note">${[["questions", "Ask next time"], ["updates", "They shared"], ["remember", "Remember"], ["promises", "I'll do"]].map(([v, l], i) => `<label class="kx-sgo"><input type="radio" name="f" value="${v}"${i === 0 ? " checked" : ""}><span>${l}</span></label>`).join("")}</div><span class="kx-sv wide"><input name="text" maxlength="300" placeholder="Type and press Enter" aria-label="Note"></span></form>`, { ico: "edit" })}
           ${p.howMet || p.work || (p.languages || []).length || p.diet ? section("Key facts", `<dl class="prs-kv">${p.howMet ? `<div><dt>How you met</dt><dd>${esc(p.howMet)}${p.metOn ? ` <small>${esc(p.metOn.slice(0, 4) === k.slice(0, 4) ? shortDate(p.metOn) : `${shortDate(p.metOn)}, ${p.metOn.slice(0, 4)}`)}</small>` : ""}</dd></div>` : ""}${p.work ? `<div><dt>Work</dt><dd>${esc(p.work)}</dd></div>` : ""}${(p.languages || []).length ? `<div><dt>Languages</dt><dd>${esc(p.languages.join(", "))}</dd></div>` : ""}${p.diet ? `<div><dt>Food</dt><dd>${esc(p.diet)}</dd></div>` : ""}</dl>`, { ico: "user" }) : ""}
-          ${(p.gifts || []).length ? section("Gift ideas", `<ul class="prs-chipl">${p.gifts.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>`, { ico: "gift" }) : ""}
+          ${personGifts(ctx, p)}${sharedExperiences(ctx, p)}
         </div></div>`;
     } else if (tab === "timeline") {
       const mine = interactionsWith(p.id, ix);

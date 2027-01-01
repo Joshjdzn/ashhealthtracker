@@ -42,7 +42,13 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - The map plots only coordinates you entered, equirectangular and corrected for latitude, with no tiles, no mapping service and no device location. Places without coordinates are counted, never guessed. "Open in maps" is an OpenStreetMap link you tap.
   - "Where to go?" (`recommendPlaces`) filters by kind, occasion, budget, city, who's coming, somewhere new, or a radius around a recorded point. Each result has its reasons. An unknown price is kept and said so, and opening hours are never claimed.
   - The profile shows visits, who you usually go with, what to order, trips, and moments that mention the place (labelled as a word match). Search covers places, and restaurants now open their place profile.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4).
+- [x] B7 Gifts and shared experiences (`js/hq/gifts.js` pure, `js/hq/giftsview.js`, `#/gifts` in People). Kind `gift` (relationships group, private by default).
+  - A gift records who it's for or from, the occasion and its date, category, budget, cost, store and link. Its status runs idea → planned → bought → wrapped → given (or received, or dropped). Delivery comes from a linked purchase, or is noted by hand.
+  - `occasionsAhead` lists birthdays, anniversaries and saved dates in the next 90 days with where each gift is up to; "Plan a gift" prefills one. In progress shows a step track, budget against cost ("over budget") and delivery. "Mark …" moves a gift one step, with Undo.
+  - `ideasFor`: your ideas, then the person's gift-idea list, then suggestions from their recorded interests, each with its source. A title already given isn't suggested again (a broad interest can be). The relationship type is never used, and the test proves changing it changes nothing.
+  - History merges gift records with moments logged with a gift. "Past 12 months" counts only recorded costs.
+  - The person page now has a Gifts card (in progress, ideas, recent history) and "Shared experiences": counts of what you've done together by kind, from memory's `recallPerson`, with the places, and never a ranking.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started

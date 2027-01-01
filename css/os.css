@@ -3498,3 +3498,44 @@ a.dcard { text-decoration: none; }
 @media (max-width: 1100px) { .plx-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .plx-rg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .plx-q input { width: 100%; } .plx-fl, .plx-q { flex: 1 1 100%; } .plx-list { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .plx-c, .plx-halo { transition: none; } .plx-c:active { transform: none; } }
+
+/* ── Sprint 11 §13: gifts (giftsview.js). People accent; the step track shows where a gift is up to. ── */
+.gfx-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 14px; align-items: start; }
+.gfx-main, .gfx-side { display: grid; gap: 14px; min-width: 0; }
+.gfx-occ { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.gfx-occ li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.gfx-occ li:first-child { border-top: 0; }
+.gfx-ob { display: grid; gap: 1px; min-width: 0; } .gfx-ob b { font-size: 14.5px; } .gfx-ob small { font-size: 12.5px; color: var(--t3); }
+.gfx-os { display: grid; justify-items: end; gap: 1px; } .gfx-os em { font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--t2); } .gfx-os small { font-size: 11.5px; color: var(--t3); }
+.gfx-occ .st-none .gfx-os em { color: var(--t3); font-weight: 500; } .gfx-occ .st-bought .gfx-os em, .gfx-occ .st-wrapped .gfx-os em, .gfx-occ .st-given .gfx-os em { color: var(--a-people, var(--a-lifestyle)); }
+.gfx-prog { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.gfx-prog > li { display: grid; gap: 10px; padding: 14px; border-radius: 14px; background: var(--s2); }
+.gfx-prog > li.late { box-shadow: inset 3px 0 0 var(--warn); }
+.gfx-ph { display: grid; gap: 2px; } .gfx-ph b { font-size: 15px; } .gfx-ph small { font-size: 12.5px; color: var(--t3); }
+.gfx-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.gfx-steps li { position: relative; padding-top: 10px; font-size: 11.5px; color: var(--t3); text-align: center; }
+.gfx-steps li::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 4px; background: var(--s3); transition: background-color 200ms ease; }
+.gfx-steps li.on { color: var(--t1); } .gfx-steps li.on::before { background: var(--a-people, var(--a-lifestyle)); }
+.gfx-pm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12.5px; color: var(--t2); } .gfx-pm .over { color: var(--warn); } .gfx-pm .i { width: 13px; height: 13px; vertical-align: -2px; }
+.gfx-pa { display: flex; gap: 6px; margin-left: auto; }
+.gfx-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.gfx-ip { display: grid; gap: 8px; align-content: start; padding: 12px; border-radius: 14px; background: var(--s2); }
+.gfx-ipn { display: flex; align-items: center; gap: 8px; color: var(--t1); text-decoration: none; } .gfx-ipn b { font-size: 14px; }
+.gfx-ip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.gfx-ip li { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .gfx-ip li > span { display: grid; gap: 1px; min-width: 0; }
+.gfx-ip li b { font-size: 13.5px; font-weight: 560; } .gfx-ip li small { font-size: 11.5px; color: var(--t3); }
+.gfx-ip li.k-suggestion b { font-weight: 450; color: var(--t2); }
+.gfx-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .gfx-sum div { display: grid; gap: 2px; } .gfx-sum b { font-size: 22px; font-variant-numeric: tabular-nums; } .gfx-sum small { font-size: 12px; color: var(--t3); }
+.gfx-by { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; } .gfx-by li { display: flex; justify-content: space-between; font-size: 13px; color: var(--t2); } .gfx-by b { color: var(--t1); font-variant-numeric: tabular-nums; }
+.gfx-hist { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 10px; }
+.gfx-hist li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; }
+.gfx-hist li > span:first-child { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: var(--a-people, var(--a-lifestyle)); background: color-mix(in srgb, var(--a-people, var(--a-lifestyle)) 14%, var(--s2)); }
+.gfx-hist li.in > span:first-child { color: var(--a-time); background: color-mix(in srgb, var(--a-time) 14%, var(--s2)); }
+.gfx-hist .i { width: 14px; height: 14px; } .gfx-hist b { display: block; font-size: 14px; } .gfx-hist small { font-size: 12px; color: var(--t3); }
+.gfx-pl { margin: 0 0 8px; font-size: 14px; } .gfx-pl small { font-size: 12.5px; color: var(--t3); }
+.gfx-shared { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gfx-shared li { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 99px; background: var(--s2); font-size: 13px; color: var(--t2); }
+.gfx-shared b { color: var(--t1); font-variant-numeric: tabular-nums; } .gfx-shared .i { width: 14px; height: 14px; color: var(--t3); }
+@media (max-width: 980px) { .gfx-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .gfx-occ li { grid-template-columns: auto minmax(0, 1fr) auto; } .gfx-occ .gfx-os { display: none; } .gfx-pa { margin-left: 0; } }
+@media (prefers-reduced-motion: reduce) { .gfx-steps li::before { transition: none; } }

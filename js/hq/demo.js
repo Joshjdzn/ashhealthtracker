@@ -523,7 +523,14 @@ export function demoRecords(lib, today) {
     { id: id("ap"), title: "Car service", category: "vehicle", date: d(9), time: "08:30", location: "Sample Motors service centre", travelMin: 25, prep: [{ id: id("pp"), text: "Service book", done: false }, { id: id("pp"), text: "Spare key", done: false }], status: "booked", ...stamp(d(-4)) },
     { id: id("ap"), title: "Tailor fitting", category: "other", date: d(-2), time: "17:30", location: "Stitch & Co", status: "booked", ...stamp(d(-14)) },
   ];
+  // Sprint 11 §13.2: gifts (a plan for Sam's birthday, one given, one received)
+  const gifts = [
+    { id: id("gi"), title: "Film camera strap", people: [sam], occasion: "birthday", occasionDate: d(12), status: "bought", budget: 60, cost: 48, currency: "USD", store: "Camera shop", delivery: "shipped", fromPref: "hobbies", ...stamp(d(-6)) },
+    { id: id("gi"), title: "Pottery class voucher", people: [priya], occasion: "thank-you", status: "given", givenOn: d(-24), cost: 75, currency: "USD", notes: "For helping with the move", ...stamp(d(-30)) },
+    { id: id("gi"), title: "Handmade mug", dir: "received", people: [priya], status: "received", givenOn: d(-20), ...stamp(d(-20)) },
+  ];
   const out = {
+    gifts,
     admincases, appts,
     emergencys, sopruns,
     scenarios, retros,

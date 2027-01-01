@@ -17,6 +17,7 @@ const MAP = {
   note: { t: (r) => r.title, sub: (r) => r.kind && r.kind !== "note" ? `Note · ${r.kind}` : "Note", href: (r) => `#/note?id=${encodeURIComponent(r.id)}`, f: ["title", "body", "summary", "author", "cite"] },
   // Sprint 10: food, experiments, opportunities
   restaurant: { t: (r) => r.name, sub: (r) => `Restaurant${r.city ? ` · ${r.city}` : ""}`, href: (r) => `#/places?id=${encodeURIComponent(r.id)}&k=restaurant`, f: ["name", "cuisine", "city", "area", "dishes"] },
+  gift: { t: (r) => r.title, sub: (r) => `Gift · ${r.status || "idea"}${r.occasion ? ` · ${r.occasion}` : ""}`, href: () => "#/gifts", f: ["title", "store", "notes", "category"] },
   // Sprint 11 §9: places open their profile in the places library
   place: { t: (r) => r.name, sub: (r) => `Place${r.city ? ` · ${r.city}` : ""}${r.status === "wishlist" ? " · want to visit" : ""}`, href: (r) => `#/places?id=${encodeURIComponent(r.id)}&k=place`, f: ["name", "city", "country", "address", "notes", "review", "favItems"] },
   experiment: { t: (r) => r.title, sub: () => "Experiment", href: () => "#/experiments", f: ["title", "hypothesis"] },

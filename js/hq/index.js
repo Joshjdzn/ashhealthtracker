@@ -65,7 +65,8 @@ import "./modesview.js"; // Sprint 11 A: life modes (Sprint 10 §28)
 import "./orchestrateview.js"; // Sprint 11 §4: the life orchestrator
 import "./sopsview.js"; // Sprint 11 §7: personal procedures
 import "./adminview.js";
-import "./placesview.js"; // Sprint 11 §10, §14: cases and appointments
+import "./placesview.js";
+import "./giftsview.js"; // Sprint 11 §10, §14: cases and appointments
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

@@ -91,6 +91,7 @@ export const DEPARTMENTS = [
       { id: "people", label: "People", icon: "people" },
       { id: "circles", label: "Circles & map", icon: "network" },
       { id: "social", label: "Plans & follow-ups", icon: "calendar", count: "socialnav" },
+      { id: "gifts", label: "Gifts", icon: "gift" }, // Sprint 11 §13.2
       { id: "person", label: "Person", icon: "user", hidden: true }, // one person's workspace (#/person?id=…)
     ],
   },

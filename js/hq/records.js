@@ -744,6 +744,18 @@ export const KINDS = {
       private: B, favorite: B,
     },
   },
+  /* ── Sprint 11 §13.2: gifts you give and receive (gifts.js). Private by default, like everything about people. ── */
+  gift: {
+    label: "Gift", dept: "lifestyle", sensitive: "relationships",
+    fields: {
+      title: t(200, { required: true }), dir: ch(["give", "received"], "give"), people: { type: "refs", maxItems: 10 },
+      occasion: ch(["", "birthday", "anniversary", "holiday", "wedding", "graduation", "baby", "thank-you", "housewarming", "just because", "other"], ""), occasionDate: D,
+      category: t(60), status: ch(["idea", "planned", "bought", "wrapped", "given", "received", "dropped"], "idea"),
+      budget: pos(1e7), cost: pos(1e7), currency: t(3), store: t(160), url: { type: "url" },
+      purchaseId: REF, txnId: REF, delivery: ch(["", "ordered", "shipped", "delivered"], ""), givenOn: D, notes: ta(2000),
+      fromPref: t(60), // the interest on their record it came from, when it was a suggestion you kept
+    },
+  },
   interaction: {
     // one moment with people you know: a call, a meal, a trip, a gift… the People timeline is made of these
     label: "Interaction", dept: "lifestyle", sensitive: "relationships",
