@@ -15,7 +15,7 @@ import { withHistory } from "../js/hq/links.js";
 import { bookingsFrom, proposalPlan } from "../js/hq/bookings.js";
 import { ownerDay } from "./notify.mjs";
 
-export const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc", "task", "event", "account", "fgoal", "goal", "habit", "renewal", "purchase", "chore"];
+export const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc", "task", "event", "account", "fgoal", "goal", "habit", "renewal", "purchase", "chore", "asset", "supply"];
 
 const fmtDate = (k) => { const d = new Date(`${k}T12:00:00Z`); return Number.isNaN(+d) ? String(k) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); };
 const fmtMoney = (cur) => (n) => { try { return new Intl.NumberFormat("en-US", { style: "currency", currency: cur || "USD" }).format(Number(n) || 0); } catch { return `${cur} ${Number(n).toFixed(2)}`; } };
@@ -63,7 +63,8 @@ export async function serverProposals({ store, mail, at = Date.now() } = {}) {
   const cur = hq.wealth.currency;
   const notDupes = new Set(Object.keys(hq.actions?.dismiss || {}).filter((k) => k.startsWith("dupe:")).map((k) => k.slice(5)));
   const mb = levelOf(hq, "bookings") === "off" ? [] : await mailBookings({ mail, reservations: lists.reservation, trips: lists.trip, today });
-  const props = proposals({ lists, today, cur, rates: hq.wealth.fx || {}, money: fmtMoney(cur), date: fmtDate, notDupes, mailBookings: mb, hq });
+  const ls = await store.getMeta("lastSync").catch(() => null);
+  const props = proposals({ lists, today, cur, rates: hq.wealth.fx || {}, money: fmtMoney(cur), date: fmtDate, notDupes, mailBookings: mb, hq, now: at, healthSync: ls?.at ? { last: ls.at, source: ls.source } : null });
   return { hq, lists, today, props };
 }
 

@@ -15,9 +15,13 @@ import { toGoogle, fromGoogle } from "../js/hq/gcalmap.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const src = (p) => readFile(join(root, p), "utf8");
 
-test("Autopilot can only touch a transaction's category, links and duplicate mark", () => {
+test("Autopilot can only touch a transaction's category, links, duplicate mark and transfer/payment kind", () => {
   assert.deepEqual(Object.keys(SAFE_FIELDS), ["txn"]);
-  assert.deepEqual(SAFE_FIELDS.txn.sort(), ["billId", "catBy", "category", "dupOf", "tripId"]);
+  // Sprint 09 added kind (only "transfer" or "payment", for transfers between your own accounts) and toAccountId
+  assert.deepEqual(SAFE_FIELDS.txn.slice().sort(), ["billId", "catBy", "category", "dupOf", "kind", "toAccountId", "tripId"]);
+  assert.equal(safeOps([{ kind: "txn", id: "t9", set: { kind: "income" } }]).length, 0, "kind can only become transfer or payment");
+  assert.equal(safeOps([{ kind: "txn", id: "t9", set: { kind: "transfer" } }]).length, 1);
+  assert.equal(safeOps([{ kind: "txn", id: "t9", set: { amount: 5, kind: "transfer" } }]).length, 0, "never an amount");
   const ops = safeOps([
     { kind: "txn", id: "t1", set: { category: "Groceries" } },
     { kind: "txn", id: "t2", set: { amount: 0 } }, // an amount: refused

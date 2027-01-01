@@ -18,7 +18,7 @@ import { hqOf, KINDS } from "./records.js";
 import { proposals, DETECTORS, AP_DEPTS, levelOf, logOps, undoPatches, safeOps, opKey } from "./autopilot.js";
 import { esc, icon, header, section, empty, money, shortDate, relDays, plural, timeText } from "./kit.js";
 
-const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc", "task", "event", "account", "fgoal", "goal", "habit", "renewal", "purchase", "chore"];
+const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc", "task", "event", "account", "fgoal", "goal", "habit", "renewal", "purchase", "chore", "asset", "supply"];
 const real = (st) => st && !st.demo && !st.explore;
 
 /* ── what the server knows (engine state, job history, the Inbox's bookings) ── */
@@ -47,6 +47,7 @@ export function currentProposals(ctx, { all = false } = {}) {
   const props = proposals({
     lists: Object.fromEntries(KINDS_IN.map((k) => [k, list(st, k)])), today: ctx.today, cur, rates: hq.wealth.fx || {},
     money: (n) => money(n, cur), date: shortDate, notDupes, hq, mailBookings: real(st) ? SRV.bookings : [],
+    now: Date.now(), healthSync: real(st) && st.lastSync?.at ? { last: st.lastSync.at, source: st.lastSync.source } : null,
   });
   const k = ctx.today, a = hq.actions;
   const visible = props.filter((p) => !a.dismiss[`ap:${p.key}`] && !(a.snooze[`ap:${p.key}`] > k));
