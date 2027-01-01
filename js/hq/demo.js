@@ -7,6 +7,7 @@
    Nothing here describes the owner: names, amounts and plans are invented.
    ────────────────────────────────────────────────────────────────────────── */
 import { addDays, weekdayOf } from "./recur.js";
+import { SOP_TEMPLATES, startRun } from "./sops.js";
 
 const iso = (k, hhmm = "12:00") => new Date(`${k}T${hhmm}:00`).toISOString();
 let n = 0;
@@ -491,8 +492,16 @@ export function demoRecords(lib, today) {
     vehicle: { provider: "Sample Roadside", phone: "+1 555 0199", member4: "5510" },
     instructions: "Spare key is with Sam. The cat is fed twice a day; food is in the hall cupboard.",
     checklist: PREP_SAMPLE.map((text, i) => ({ id: id("ek"), text, done: i < 4 })), ...stamp(d(-30)) }];
+  // Sprint 11: an international-travel procedure already under way for the sample Athens trip
+  const athens = trips.find((t) => /Athens/.test(t.name));
+  const sopruns = [];
+  if (athens?.start) {
+    const run = startRun(SOP_TEMPLATES.find((x) => x.id === "intl-travel"), athens.start, { today, link: { k: "trip", id: athens.id, rel: "for" } });
+    run.steps = run.steps.map((x, i) => (i < 3 ? { ...x, done: true, doneOn: d(-2) } : x));
+    sopruns.push({ id: id("sr"), ...run, started: d(-5), ...stamp(d(-5)) });
+  }
   const out = {
-    emergencys,
+    emergencys, sopruns,
     scenarios, retros,
     restaurants, cooks, menus, experiments, opportunitys,
     projects, collections, collectibles, digitals,

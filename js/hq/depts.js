@@ -61,6 +61,7 @@ export const DEPARTMENTS = [
       { id: "tracking", label: "Time log", icon: "timer" },
       { id: "hours", label: "168 hours", icon: "grid" }, // Sprint 10: where the week went
       { id: "planning", label: "Plan & review", icon: "plan" },
+      { id: "procedures", label: "Procedures", icon: "list" }, // Sprint 11 §7: personal SOPs
       { id: "leverage", label: "Leverage", icon: "leverage" },
     ],
   },

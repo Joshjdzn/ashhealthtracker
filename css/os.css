@@ -3363,3 +3363,43 @@ a.dcard { text-decoration: none; }
 .bfd-row .kx-tog { flex: 1; min-width: 200px; }
 .bfd-row input[type="time"], .bfd-row select { min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); font: inherit; font-size: 16px; }
 @media (min-width: 700px) { .bfd-row input[type="time"], .bfd-row select { font-size: 14px; } }
+
+/* ── Sprint 11 §7: Procedures (sopsview.js). Accent: Time. ── */
+.sop-ring { --p: 0; position: relative; display: grid; place-items: center; width: 52px; height: 52px; flex: none; border-radius: 50%; background: conic-gradient(var(--a-time) calc(var(--p) * 1%), var(--s3) 0); }
+.sop-ring::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; background: var(--s1); }
+.sop-ring b { position: relative; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--t1); }
+.sop-active { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-bottom: 14px; }
+.sop-run { display: flex; gap: 14px; align-items: center; color: var(--t1); text-decoration: none; transition: transform 160ms var(--ease-out, ease); }
+.sop-run:active { transform: scale(.99); } .sop-run.paused { opacity: .75; }
+.sop-rb { display: grid; gap: 2px; min-width: 0; } .sop-rb b { font-size: 15px; } .sop-rb small { font-size: 12.5px; color: var(--t3); } .sop-rb em { font-style: normal; color: var(--warn); }
+.sop-next { font-size: 13px; color: var(--t2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sop-lib { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 8px; }
+.sop-t { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 12px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.sop-ti { grid-row: 1 / 3; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: hsl(var(--h) 60% 70%); background: hsl(var(--h) 45% 50% / .14); } .sop-ti .i { width: 17px; height: 17px; }
+:root[data-theme="light"] .sop-ti { color: hsl(var(--h) 55% 38%); }
+.sop-tb { display: grid; } .sop-tb b { font-size: 14px; font-weight: 600; } .sop-tb small { font-size: 12px; color: var(--t3); }
+.sop-ta { grid-column: 2; display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.sop-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.sop-head > div { flex: 1; min-width: 200px; display: grid; } .sop-head b { font-size: 16px; } .sop-head small { font-size: 12.5px; color: var(--t3); }
+.sop-ha { display: flex; gap: 8px; align-items: center; } .sop-done { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ok); } .sop-done .i { width: 15px; height: 15px; }
+.sop-stages { display: grid; gap: 14px; margin-bottom: 14px; }
+.sop-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.sop-st { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 6px; border-radius: 12px; }
+.sop-box { display: grid; place-items: center; width: 26px; height: 26px; margin-top: 1px; border-radius: 8px; border: 1.5px solid var(--line3); background: transparent; color: var(--t1); cursor: pointer; transition: background-color 160ms var(--ease-out, ease), border-color 160ms var(--ease-out, ease), transform 160ms var(--ease-out, ease); }
+.sop-box:active { transform: scale(.92); } .sop-box .i { width: 15px; height: 15px; }
+.sop-box:disabled { cursor: not-allowed; opacity: .5; border-style: dashed; }
+.sop-st.done .sop-box { background: var(--a-time); border-color: var(--a-time); color: var(--s1); }
+.sop-st.done .sop-sb b { color: var(--t3); text-decoration: line-through; text-decoration-color: var(--line3); }
+.sop-st.skip { opacity: .55; } .sop-st.late .sop-sb small { color: var(--warn); }
+.sop-sb { display: grid; gap: 2px; min-width: 0; } .sop-sb b { font-size: 14.5px; font-weight: 560; } .sop-sb small { font-size: 12.5px; color: var(--t3); }
+.sop-docs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12.5px; color: var(--t2); } .sop-docs .i { width: 13px; height: 13px; color: var(--t3); }
+.sop-docs select { min-height: 32px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 13px; }
+.sop-rows { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; counter-reset: none; }
+.sop-rows li { display: grid; grid-template-columns: 26px repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; align-items: end; padding: 10px; border-radius: 12px; background: var(--s1); }
+.sop-rows li > input:first-of-type { grid-column: 2 / -1; }
+.sop-n { grid-row: 1; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; font-size: 12px; font-weight: 700; color: var(--a-time); background: color-mix(in srgb, var(--a-time) 14%, var(--s2)); }
+.sop-rows input, .sop-rows select { width: 100%; min-width: 0; min-height: 38px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .sop-rows input, .sop-rows select { font-size: 13.5px; } }
+.sop-rows label { display: grid; gap: 2px; } .sop-rows label span { font-size: 10.5px; color: var(--t4); }
+.sop-rows .sop-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t2); } .sop-rows .sop-opt input { width: auto; min-height: 0; }
+@media (prefers-reduced-motion: reduce) { .sop-box, .sop-run { transition: none; } .sop-box:active, .sop-run:active { transform: none; } }

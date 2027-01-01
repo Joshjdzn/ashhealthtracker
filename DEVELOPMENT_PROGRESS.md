@@ -24,7 +24,12 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - `proposeSchedules()` offers "As soon as possible", "Spread out" (at most two blocks a day) and "Evenings protected" (personal work before 6 PM). Prep and travel time are added, trips are skipped and deadlines are respected. Apply adds tentative local events that link back to their task or goal, with Undo; other calendars are never touched.
 - [x] B2 Chief of staff (`js/hq/chiefofstaff.js` pure): the Briefing page shows "Worth your attention" (orchestrator), "Free time today" or "tomorrow", and People (promises and plans due), only when there's something to say. Short or full detail.
   - Delivery: `hq.briefing` {morningAt, eveningAt, weeklyDay, weeklyAt, deliver, detail} is off until chosen. The server rule `hq.briefing` (notify-hq) sends counts only, never names or amounts, through the notifier (quiet hours, digests, modes). The evening briefing stays silent when tomorrow is empty.
-- Tests: `s11orchestrator` (4), `s11chief` (3).
+- [x] B3 Personal procedures (`js/hq/sops.js` pure, `js/hq/sopsview.js`, `#/procedures` in Time). Kind `sop` (stages; steps with a day offset from an anchor, minutes, optional, a `when` condition, `needs` prerequisites, `docs` to have ready) and kind `soprun` (a dated workspace).
+  - 17 built-in templates from the brief; "Copy and edit" makes them yours.
+  - `startRun` dates every step and marks conditional steps not applicable, never hidden. `runState` gives progress (optional steps counted apart), next steps, blocked steps with what they wait for, overdue steps and minutes left. `tickStep` refuses a blocked step, finishes the run and reopens it when a step is unticked.
+  - `suggestSops` draws on trips (international or domestic), appointments, renewals, birthdays with gift ideas, the end of the month and the reset day, each with a reason, and doesn't repeat one already running.
+  - Runs support pause, resume and stop, linking documents to a step, notes and earlier runs. The builder has exact fields and steps you can add or remove. Sample: an international-travel run for the Athens trip.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3).
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started

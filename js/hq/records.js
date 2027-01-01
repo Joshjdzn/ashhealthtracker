@@ -379,6 +379,25 @@ export const KINDS = {
       origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
     },
   },
+  /* ── Sprint 11 §7: personal procedures (SOPs) and their runs (sops.js). Steps are things you do; nothing external. ── */
+  sop: {
+    label: "Procedure", dept: "time",
+    fields: {
+      title: t(160, { required: true }), category: ch(["travel", "finance", "health", "home", "admin", "people", "goals", "other"]), description: t(1000),
+      anchor: t(60), tpl: t(40), // the built-in template it began from
+      stages: { type: "strings", max: 60, maxItems: 10 },
+      steps: { type: "list", maxItems: 80, of: { title: t(200, { required: true }), stage: { type: "int", min: 0, max: 9 }, offset: { type: "int", min: -730, max: 730 }, minutes: { type: "int", min: 0, max: 1440 }, optional: B, when: t(40), needs: { type: "strings", max: 20, maxItems: 10 }, docs: { type: "strings", max: 80, maxItems: 10 } } },
+      criteria: t(500),
+    },
+  },
+  soprun: {
+    label: "Procedure run", dept: "time",
+    fields: {
+      title: t(160, { required: true }), sopId: REF, tpl: t(40), anchor: D, anchorLabel: t(60), status: ch(["active", "paused", "done", "cancelled"]), started: D, completed: D,
+      conditions: { type: "strings", max: 40, maxItems: 10 }, notes: t(2000),
+      steps: { type: "list", maxItems: 80, of: { stepId: t(20), title: t(200, { required: true }), stage: t(60), due: D, minutes: { type: "int", min: 0, max: 1440 }, optional: B, needs: { type: "strings", max: 20, maxItems: 10 }, docs: { type: "strings", max: 80, maxItems: 10 }, docIds: { type: "refs", maxItems: 10 }, done: B, doneOn: D, skipped: B, skipWhy: t(120), note: t(500) } },
+    },
+  },
   /* ── Sprint 10 §30 (built in Sprint 11): the Emergency Centre. One record; medical group, because it can hold medical facts. ── */
   emergency: {
     label: "Emergency information", dept: "lifestyle", sensitive: "medical",

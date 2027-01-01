@@ -63,6 +63,7 @@ import "./capturereview.js"; // Sprint 10: Capture 2.0 review sheet
 import "./emergencyview.js"; // Sprint 11 A: Emergency Centre (Sprint 10 §30)
 import "./modesview.js"; // Sprint 11 A: life modes (Sprint 10 §28)
 import "./orchestrateview.js"; // Sprint 11 §4: the life orchestrator
+import "./sopsview.js"; // Sprint 11 §7: personal procedures
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form
