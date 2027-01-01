@@ -67,6 +67,7 @@ R.pages.wealth = {
     const stale = accts.filter((a) => !a.exclude && (!balanceOn(a, k) || daysBetween(balanceOn(a, k).date, k) > 45));
     const biz = list(st, "bizmetric").sort((a, b) => b.period.localeCompare(a.period));
     return `${header(ctx, { title: "Wealth", sub: `${icon("lock")} From balances and transactions you record or import. Left out of the off-site backup link unless you allow it.`, actions: `<button type="button" class="btn" data-act="csv-open">${icon("upload")}<span>Import CSV</span></button><button type="button" class="btn primary" data-act="hq-new" data-kind="txn" data-preset='${esc(JSON.stringify({ kind: "expense", date: k }))}'>${icon("plus")}<span>Transaction</span></button>` })}
+    ${R.wealthTiles ? R.wealthTiles(ctx) : ""}
     ${accts.length ? `<section class="card nw">
       <div class="nw-l">
         <span class="hs-l">Net worth <em class="calc">calculated</em></span>
@@ -91,6 +92,7 @@ R.pages.wealth = {
         ${section("Bills in the next two weeks", bills.length ? `<ul class="hq-list">${bills.map((x) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="bill" data-id="${esc(x.b.id)}"><span class="rt"><b>${esc(x.b.name)}</b><span>${x.inDays === 0 ? "Today" : relDays(x.due, k)}${x.b.autopay ? " · autopay" : ""}</span></span><span class="rv">${x.b.amount ? M(x.b.amount, c) : "—"}</span></button></li>`).join("")}</ul><p class="hint small">About ${M(monthlyCommitments(list(st, "bill")), c)} a month in recurring bills (calculated).</p>` : `<p class="hint">Nothing due in the next 14 days.</p>`, { ico: "calendar", action: `<a class="linkbtn" href="#/budget">Budget & bills</a>` })}
       </div>
       <div class="col">
+        ${R.wealthObs ? R.wealthObs(ctx) : ""}
         ${goals.length ? section("Savings goals", `<ul class="gp-list">${goals.map((g) => { const p = goalProgress(g, accts, k); return `<li class="gp"><a href="#/savings"><b>${esc(g.name)}</b><span>${goalLine(p, g, c)}</span></a>${bar(p.frac, g.name)}</li>`; }).join("")}</ul>`, { ico: "piggy", action: `<a class="linkbtn" href="#/savings">Savings</a>` }) : ""}
         ${stale.length && accts.length ? section("Balances to update", `<ul class="hq-list">${stale.slice(0, 6).map((a) => { const b = balanceOn(a, k); return `<li><a class="hq-row" href="#/accounts"><span class="rt"><b>${esc(a.name)}</b><span>${b ? `last recorded ${relDays(b.date, k)}` : "no balance recorded"}</span></span></a></li>`; }).join("")}</ul><p class="hint small">Net worth only uses the balances you've recorded. Older ones are still used, as of their date.</p>`, { ico: "history" }) : ""}
         ${section("Business (Specular)", biz.length ? `<ul class="hq-list">${biz.slice(0, 5).map((b) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="bizmetric" data-id="${esc(b.id)}"><span class="rt"><b>${esc(b.label || b.metric)}</b><span>${monthLabel(b.period)}${b.source ? ` · ${esc(b.source)}` : ""} · recorded</span></span><span class="rv">${b.metric === "hours" || b.metric === "reclaimed" ? `${b.value}h` : b.value != null ? M(b.value, c) : ""}</span></button></li>`).join("")}</ul>` : `<p class="hint">A few headline numbers from the business, entered by hand. The business platform stays separate.</p>`, { ico: "trend", action: `<button type="button" class="linkbtn" data-act="hq-new" data-kind="bizmetric" data-preset='${esc(JSON.stringify({ period: monthStart(k), metric: "revenue" }))}'>Add</button>` })}
@@ -317,15 +319,20 @@ R.pages.transactions = {
     const st = ctx.state, k = ctx.today, c = cur(ctx);
     const m = isMonth(ctx.params?.m) ? ctx.params.m : k.slice(0, 7);
     const a = `${m}-01`, z = monthEnd(a);
-    const acctF = ctx.params?.a || "", catF = ctx.params?.c || "", q = (ctx.params?.q || "").toLowerCase(), dupF = ctx.params?.dup === "1";
+    const acctF = ctx.params?.a || "", catF = ctx.params?.c || "", q = (ctx.params?.q || "").toLowerCase(), dupF = ctx.params?.dup === "1", tagF = ctx.params?.t || "";
     const accts = list(st, "account");
     const hq = hqOf(st);
     const dupIds = duplicateIds(list(st, "txn"));
-    let tx = dupF ? list(st, "txn").filter((t) => dupIds.has(t.id)) : list(st, "txn").filter((t) => t.date >= a && t.date <= z);
-    const flow = cashFlow(tx, a, z, moneyOpts(st));
+    const monthTx = list(st, "txn").filter((t) => t.date >= a && t.date <= z);
+    // a search or a tag looks through every month; the month's totals stay the month's
+    let tx = dupF ? list(st, "txn").filter((t) => dupIds.has(t.id)) : q || tagF ? list(st, "txn") : monthTx;
+    const flow = cashFlow(monthTx, a, z, moneyOpts(st));
+    const nameOf = (kind, id) => (id ? list(st, kind).find((x) => x.id === id)?.name || "" : "");
+    const linkChips = (t) => [t.tripId && nameOf("trip", t.tripId) ? `<span class="txk">${icon("travel")}${esc(nameOf("trip", t.tripId))}</span>` : "", t.billId && nameOf("bill", t.billId) ? `<span class="txk">${icon("repeat")}${esc(nameOf("bill", t.billId))}</span>` : "", t.loanId && nameOf("loan", t.loanId) ? `<span class="txk">${icon("handshake")}${esc(nameOf("loan", t.loanId))}</span>` : "", t.purchaseId && nameOf("purchase", t.purchaseId) ? `<span class="txk">${icon("bag")}${esc(nameOf("purchase", t.purchaseId))}</span>` : "", ...(t.tags || []).map((g) => `<span class="txk tag">#${esc(g)}</span>`)].filter(Boolean).join("");
     if (acctF) tx = tx.filter((t) => t.accountId === acctF || t.toAccountId === acctF);
     if (catF) tx = tx.filter((t) => (t.category || "Uncategorised") === catF);
-    if (q) tx = tx.filter((t) => `${t.merchant || ""} ${t.note || ""} ${t.category || ""}`.toLowerCase().includes(q));
+    if (tagF) tx = tx.filter((t) => (t.tags || []).includes(tagF));
+    if (q) tx = tx.filter((t) => `${t.merchant || ""} ${t.note || ""} ${t.category || ""} ${(t.tags || []).join(" ")} ${nameOf("trip", t.tripId)}`.toLowerCase().includes(q));
     tx.sort((x, y) => y.date.localeCompare(x.date) || (y.createdAt || "").localeCompare(x.createdAt || ""));
     const days = [...new Set(tx.map((t) => t.date))];
     const cats = Object.entries(flow.byCat).sort((x, y) => y[1] - x[1]);
@@ -341,6 +348,8 @@ R.pages.transactions = {
           <div class="hq-filter">
             <span class="inp"><select data-tx-filter="a" aria-label="Account"><option value="">All accounts</option>${accts.map((x) => `<option value="${esc(x.id)}"${x.id === acctF ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span>
             ${catF ? `<button type="button" class="hq-chip acc" data-act="tx-cat" data-c="">${esc(catF)} ×</button>` : ""}
+            ${tagF ? `<button type="button" class="hq-chip acc" data-act="tx-tag" data-t="">#${esc(tagF)} ×</button>` : ""}
+            ${q || tagF ? `<span class="hs-s">All months</span>` : ""}
             ${dupIds.size ? `<button type="button" class="hq-chip${dupF ? " acc" : " warn"}" data-act="tx-dup" data-on="${dupF ? "" : "1"}">${dupF ? "Possible duplicates ×" : `${plural(dupIds.size, "possible duplicate")}`}</button>` : ""}
             <span class="hs-s">${plural(tx.length, "transaction")}</span>
           </div>
@@ -358,17 +367,18 @@ R.pages.transactions = {
             const counted = f.in || f.out;
             const why = { rule: "by your rule", history: "suggested from your history", bank: "bank's category" }[t.catBy];
             return `<li class="txrow"><label class="tx-sel"><input type="checkbox" data-tx-sel value="${esc(t.id)}" aria-label="Select ${esc(t.merchant || "transaction")}"></label><button type="button" class="tx${counted ? "" : " nc"}${dupIds.has(t.id) ? " dup" : ""}" data-act="hq-edit" data-kind="txn" data-id="${esc(t.id)}">
-              <span class="tx-b"><b>${esc(t.merchant || t.category || "Transaction")}</b><span>${[t.category || (counted ? "Uncategorised" : ""), KL[t.kind], accts.find((x) => x.id === t.accountId)?.name, t.exceptional ? "one-off" : "", t.importId ? "imported" : "", dupF ? shortDate(t.date) : ""].filter(Boolean).map(esc).join(" · ")}${why ? ` <em class="cat-why">${why}</em>` : ""}</span></span>
+              <span class="tx-b"><b>${esc(t.merchant || t.category || "Transaction")}</b><span>${[t.category || (counted ? "Uncategorised" : ""), KL[t.kind], accts.find((x) => x.id === t.accountId)?.name, t.exceptional ? "one-off" : "", t.importId ? "imported" : "", dupF || q || tagF ? shortDate(t.date) : ""].filter(Boolean).map(esc).join(" · ")}${why ? ` <em class="cat-why">${why}</em>` : ""}</span>${linkChips(t) ? `<span class="txks">${linkChips(t)}</span>` : ""}</span>
               <span class="tx-a ${t.amount > 0 ? "pos" : ""}">${money(t.amount, (accts.find((x) => x.id === t.accountId)?.currency) || c, { sign: true })}</span>
             </button></li>`;
           }).join("")}</ul>`).join("")
-            : empty({ ico: "receipt", title: q || acctF || catF ? "Nothing matches" : "No transactions this month", text: q || acctF || catF ? "Try another filter." : "Import a CSV export from your bank or card, or add one by hand." })}
+            : empty({ ico: "receipt", title: q || acctF || catF || tagF ? "Nothing matches" : "No transactions this month", text: q || acctF || catF || tagF ? "Try another filter." : "Import a CSV export from your bank or card, or add one by hand." })}
         </section>
       </div>
       <div class="col">
         ${section("The month", flow.n ? `<div class="hq-stats"><div class="hq-stat"><span class="hs-l">In</span><b class="hs-v">${M(flow.income, c)}</b></div><div class="hq-stat"><span class="hs-l">Out</span><b class="hs-v">${M(flow.spending, c)}</b><span class="hs-s">${flow.exceptional ? `${M(flow.usual, c)} usual · ${M(flow.exceptional, c)} one-off` : ""}</span></div></div>
           <ul class="catlist">${cats.map(([cat, v]) => `<li><button type="button" class="linkish" data-act="tx-cat" data-c="${esc(cat)}">${esc(cat)}</button>${bar(flow.spending ? Math.max(0, v) / flow.spending : null, "")}<b>${M(v, c)}</b></li>`).join("")}</ul>
           <p class="hint small">Spending by category, calculated. Transfers and card payments are left out; refunds reduce it.</p>` : `<p class="hint">Nothing recorded this month.</p>`, { ico: "pie" })}
+        ${(() => { const tags = {}; for (const t of list(st, "txn")) for (const g of t.tags || []) tags[g] = (tags[g] || 0) + 1; const e = Object.entries(tags).sort((x, y) => y[1] - x[1]).slice(0, 24); return e.length ? section("Tags", `<div class="txtg">${e.map(([g, n]) => `<button type="button" class="hq-chip${g === tagF ? " acc" : ""}" data-act="tx-tag" data-t="${g === tagF ? "" : esc(g)}">#${esc(g)} <em>${n}</em></button>`).join("")}</div>`, { ico: "tag" }) : ""; })()}
         ${rulesCard(ctx)}
         ${imports.length ? section("Import history", `<ul class="hq-list">${imports.map((im) => `<li class="hq-row"><span class="rt"><b>${esc(im.file || plural(im.n, "transaction"))}</b><span>${[im.file ? plural(im.n, "transaction") : "", accts.find((x) => x.id === im.accountId)?.name, im.from && im.to ? `${shortDate(im.from)} – ${shortDate(im.to)}` : "", im.at ? `imported ${relDays(im.at.slice(0, 10), k)}` : "", im.skipped ? `${im.skipped} duplicates skipped` : "", im.rules ? `${im.rules} by rules` : "", im.history ? `${im.history} from history` : "", im.transfers ? `${im.transfers} transfers matched` : "", im.refunds ? `${im.refunds} refunds` : ""].filter(Boolean).map(esc).join(" · ")}</span></span><button type="button" class="btn sm ghost" data-act="csv-undo" data-id="${esc(im.id)}">Undo</button></li>`).join("")}</ul><p class="hint small">Undo removes that import's transactions and puts back anything it matched as a transfer.</p>`, { ico: "upload" }) : ""}
       </div>
@@ -476,6 +486,7 @@ R.acts["rules-apply"] = () => {
 };
 R.acts["tx-go"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), m: el.dataset.m }); return false; };
 R.acts["tx-cat"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), c: el.dataset.c }); return false; };
+R.acts["tx-tag"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), t: el.dataset.t }); return false; };
 R.forms["tx-search"] = (f) => { H.setRouteParams({ ...(H.ctx().params || {}), q: f.elements.q.value.trim() }); };
 
 /* the kind decides the sign: an expense is money out, income money in */
@@ -855,4 +866,4 @@ R.pages.scenarios = {
 };
 R.acts["sc-reset"] = () => { const hq = hqOf(H.state()); saveHQ({ ...hq, wealth: { ...hq.wealth, scenarios: null } }); return false; };
 
-export { isDemo, patchRecord, LIQUID_TYPES };
+export { isDemo, patchRecord, LIQUID_TYPES, scopedAccounts, scopedTxns };

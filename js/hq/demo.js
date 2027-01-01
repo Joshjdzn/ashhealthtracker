@@ -209,7 +209,8 @@ export function demoRecords(lib, today) {
   const accounts = [
     { id: chk, name: "Everyday checking", type: "checking", institution: "Sample Bank", liquid: true, balances: bal([[-150, 5200], [-120, 6100], [-90, 5800], [-60, 6400], [-30, 6900], [0, 7350]]) },
     { id: sav, name: "High-yield savings", type: "savings", institution: "Sample Bank", liquid: true, balances: bal([[-150, 18000], [-120, 19200], [-90, 20500], [-60, 21600], [-30, 22800], [0, 24100]]) },
-    { id: card, name: "Rewards card", type: "credit", institution: "Sample Card Co.", balances: bal([[-60, -1450], [-30, -1890], [0, -1320]]) },
+    { id: card, name: "Rewards card", type: "credit", institution: "Sample Card Co.", last4: "4242", limit: 8000, apr: 23.99, dueDay: 25, minPay: 40, autopay: "statement", annualFee: 95, feeMonth: 3, rewardsProgram: "Sample Points", balances: bal([[-60, -1450], [-30, -1890], [0, -1320]]), statements: [{ id: id("st"), close: d(-35), balance: 1890, min: 40, due: d(-10), paid: 1890, interest: 0 }, { id: id("st"), close: d(-5), balance: 1320, min: 40, due: d(20) }] },
+    { id: id("ac"), name: "Our apartment's car", type: "asset", subtype: "vehicle", ownership: 50, acquired: d(-900), cost: 26000, valueSource: "Your estimate from listings", balances: bal([[-80, 19500]]) },
     { id: inv, name: "Brokerage", type: "investment", institution: "Sample Invest", balances: bal([[-150, 41000], [-90, 43800], [-30, 45200], [0, 46900]]) },
     { id: ret, name: "Retirement (401k)", type: "retirement", institution: "Sample Invest", balances: bal([[-150, 88000], [-90, 92500], [-30, 95600], [0, 98200]]) },
     { id: loan, name: "Car loan", type: "loan", institution: "Sample Auto", balances: bal([[-150, -16400], [-90, -15100], [-30, -13800], [0, -13150]]) },
@@ -218,24 +219,35 @@ export function demoRecords(lib, today) {
   const spendCats = [["Groceries", -86, "Fresh Market"], ["Dining", -42, "Corner Bistro"], ["Transport", -18, "Rideshare"], ["Shopping", -64, "Online store"], ["Groceries", -54, "Fresh Market"], ["Dining", -27, "Coffee & Co"], ["Entertainment", -15, "Streaming"]];
   for (let i = -58; i <= 0; i += 1) {
     const k = d(i);
-    if (i % 2 === 0) { const [cat, amt, m] = spendCats[(i + 70) % spendCats.length]; tx.push({ date: k, amount: amt - ((i * 7) % 11), kind: "expense", category: cat, merchant: m, accountId: card }); }
+    if (i % 2 === 0) { const [cat, amt, m] = spendCats[(i + 70) % spendCats.length]; tx.push({ date: k, amount: amt - ((i * 7) % 11), kind: "expense", category: cat, merchant: m, accountId: card, ...(m === "Coffee & Co" ? { tags: ["work"] } : {}) }); }
     if (k.endsWith("-01")) { tx.push({ date: k, amount: -2100, kind: "expense", category: "Housing", merchant: "Rent", accountId: chk }); tx.push({ date: k, amount: -65, kind: "expense", category: "Subscriptions", merchant: "Gym", accountId: card }); }
     if (k.endsWith("-15") || k.endsWith("-01")) tx.push({ date: k, amount: 4200, kind: "income", category: "Owner pay", merchant: "Sample Studio LLC", accountId: chk });
     if (k.endsWith("-20")) { tx.push({ date: k, amount: -1500, kind: "payment", category: "Card payment", merchant: "Rewards card", accountId: chk, toAccountId: card }); tx.push({ date: k, amount: -1000, kind: "transfer", category: "Savings", merchant: "To savings", accountId: chk, toAccountId: sav }); }
     if (k.endsWith("-08")) tx.push({ date: k, amount: -140, kind: "expense", category: "Utilities", merchant: "City Power", accountId: chk });
   }
-  tx.push({ date: d(-12), amount: -640, kind: "expense", category: "Travel", merchant: "Airline", accountId: card, exceptional: true, note: "Lisbon flights" });
+  tx.push({ date: d(-12), amount: -640, kind: "expense", category: "Travel", merchant: "Airline", accountId: card, exceptional: true, note: "Lisbon flights", tripId: lis, tags: ["vacation"] });
   const txns = tx.map((t) => ({ id: id("x"), ...t, ...stamp(t.date) }));
   const bills = [
     { name: "Rent", amount: 2100, kind: "bill", due: nextDom(today, 1), recur: { freq: "monthly", interval: 1, day: 1 }, category: "Housing", accountId: chk, autopay: true },
     { name: "Electricity", amount: 140, kind: "bill", due: nextDom(today, 8), recur: { freq: "monthly", interval: 1, day: 8 }, category: "Utilities", accountId: chk },
-    { name: "Streaming bundle", amount: 15, kind: "subscription", due: nextDom(today, 12), recur: { freq: "monthly", interval: 1, day: 12 }, category: "Subscriptions", accountId: card, autopay: true },
+    { name: "Streaming bundle", amount: 17.99, kind: "subscription", due: nextDom(today, 12), recur: { freq: "monthly", interval: 1, day: 12 }, category: "Video", accountId: card, autopay: true, prices: [{ id: id("pr"), date: d(-400), amount: 15 }, { id: id("pr"), date: d(-20), amount: 17.99 }], cancelUrl: "https://example.com/account/cancel", started: d(-700) },
+    { name: "Music plus", amount: 10.99, kind: "subscription", due: nextDom(today, 3), recur: { freq: "monthly", interval: 1 }, category: "Music", accountId: card },
+    { name: "Cloud drive", amount: 99.99, kind: "subscription", due: d(140), recur: { freq: "yearly", interval: 1 }, category: "Cloud storage", accountId: card, scope: "business" },
+    { name: "FilmBox", amount: 8.99, kind: "subscription", status: "trial", trialEnds: d(5), due: d(5), recur: { freq: "monthly", interval: 1 }, category: "Video", accountId: card },
+    { name: "Old gym", amount: 45, kind: "subscription", status: "cancelled", due: d(-60), recur: { freq: "monthly", interval: 1 }, category: "Fitness", cancelledOn: d(-60) },
     { name: "Car loan payment", amount: 410, kind: "debt", due: nextDom(today, 20), recur: { freq: "monthly", interval: 1, day: 20 }, category: "Transport", accountId: chk, autopay: true },
   ].map((b) => ({ id: id("bl"), status: "active", ...b, ...stamp(d(-100)) }));
   const fgoals = [
     { name: "Emergency reserve (6 months)", kind: "emergency", target: 30000, accountId: sav, status: "active", monthly: 1000 },
     { name: "Lisbon trip", kind: "purchase", target: 1800, deadline: d(20), contributions: [{ id: id("fc"), date: d(-40), amount: 600 }, { id: id("fc"), date: d(-10), amount: 600 }], status: "active" },
   ].map((g) => ({ id: id("fg"), ...g, ...stamp(d(-120)) }));
+  const loans = [
+    { name: "Car help for Sam", dir: "lent", type: "informal", person: people[0].id, principal: 3000, currency: "USD", method: "zero", rateType: "none", start: d(-150), payment: 250, firstDue: d(-120), perYear: 12, status: "active",
+      events: [{ id: id("le"), date: d(-119), type: "payment", amount: 250, note: "Venmo" }, { id: id("le"), date: d(-90), type: "payment", amount: 250 }, { id: id("le"), date: d(-58), type: "payment", amount: 100, note: "Partial: rest next month" }] },
+    { name: "Car loan", dir: "borrowed", type: "vehicle", counterparty: "Sample Auto", principal: 18000, currency: "USD", ratePct: 5.9, rateType: "fixed", method: "amortizing", start: d(-540), payment: 410, firstDue: d(-510), perYear: 12, n: 48, status: "active", accountId: loan,
+      events: Array.from({ length: 17 }, (_, i) => ({ id: id("le"), date: d(-510 + i * 30), type: "payment", amount: 410 })) },
+  ].map((x) => ({ id: id("ln"), ...x, ...stamp(d(-150)) }));
+  const loyaltys = [{ id: id("ly"), program: "Sample Points", type: "points", accountId: card, valuePer: 1, valueSource: "Statement credit rate", balances: [{ id: id("lb"), date: d(-35), amount: 41200 }, { id: id("lb"), date: d(-5), amount: 43850 }] }].map((x) => ({ ...x, ...stamp(d(-60)) }));
   const bizmetrics = [
     { period: d(-60).slice(0, 8) + "01", metric: "revenue", value: 48000, label: "Monthly revenue", source: "Sample monthly report" },
     { period: d(-30).slice(0, 8) + "01", metric: "revenue", value: 52500, label: "Monthly revenue", source: "Sample monthly report" },
@@ -261,10 +273,12 @@ export function demoRecords(lib, today) {
     { title: "Call family", area: "lifestyle", kind: "check", freq: "perWeek", times: 1, log: habitLog((i) => (i % 7 === 2 ? 1 : 0)) },
   ].map((h) => ({ id: id("h"), ...h, ...stamp(d(-60)), start: d(-60) }));
 
+  // monthly contributions into the brokerage (facts); growth is what's left of the change, calculated
+  const trades = [-120, -90, -60, -30].map((n) => ({ date: d(n), accountId: inv, action: "deposit", amount: 500, text: "Monthly contribution" })).map((x) => ({ id: id("tr"), ...x, ...stamp(x.date) }));
   const out = {
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
-    accounts, txns, bills, fgoals, bizmetrics, goals, habits,
+    accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,
   };
   // Never mix samples into a kind that already has real records.
   for (const k of Object.keys(out)) if ((lib?.[k] || []).length) delete out[k];

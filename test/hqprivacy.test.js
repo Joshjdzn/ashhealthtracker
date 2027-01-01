@@ -9,6 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openStore } from "../server/db.mjs";
 import { createApp } from "../server/app.mjs";
+import { ownerDay } from "../server/notify.mjs";
 import { writeZip, readZip } from "../server/ziparchive.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -187,7 +188,8 @@ test("Ask Ash: limits on the server, a sealed record of exactly what was sent, a
   assert.ok(u.models.some((m) => m.id === "claude-opus-5-5"));
   // a monthly token limit, and switching the record off
   await e.store.setMeta("hq", { ai: { on: true, allow: { time: true }, log: false, limits: { daily: 50, monthlyTokens: 10000 } } });
-  await e.store.setMeta("aiusage", { days: {}, months: { [today.slice(0, 7)]: { requests: 9, tokens: 10000 } } });
+  const ownerMonth = (await ownerDay(e.store)).key.slice(0, 7); // the server counts by your day, not the UTC date
+  await e.store.setMeta("aiusage", { days: {}, months: { [ownerMonth]: { requests: 9, tokens: 10000 } } });
   assert.match((await e.call("POST", "/api/ask", { messages: [{ role: "user", text: "Hi" }] })).body.error, /month's limit/);
   await e.store.setMeta("aiusage", { days: {}, months: {} });
   const before = (await e.call("GET", "/api/ask/log")).body.entries.length;

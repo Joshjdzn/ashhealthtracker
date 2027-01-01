@@ -872,7 +872,10 @@ function cleanWealthExtras(w) {
   }));
   const dismissed = {};
   if (w.dismissed && typeof w.dismissed === "object") for (const [k, v] of Object.entries(w.dismissed).slice(-300)) if (typeof k === "string" && k.length <= 80 && DATE_RE.test(v)) dismissed[k] = v;
-  return { rules, mappings, imports, dismissed, includeBusiness: w.includeBusiness === true, scenarios: cleanScenarios(w.scenarios) };
+  // money you expect (pay, a refund): shown as expected on the financial calendar, never as received
+  const expected = (Array.isArray(w.expected) ? w.expected : []).filter((x) => x && DATE_RE.test(x.date) && Number(x.amount) > 0 && Number(x.amount) < 1e9).slice(-60)
+    .map((x) => ({ date: x.date, title: str(x.title, 80) || "Expected income", amount: Math.round(Number(x.amount) * 100) / 100, kind: "income" }));
+  return { rules, mappings, imports, dismissed, expected, includeBusiness: w.includeBusiness === true, scenarios: cleanScenarios(w.scenarios) };
 }
 const SCEN_KEYS = { start: [-1e10, 1e10], income: [0, 1e8], business: [0, 1e8], spending: [0, 1e8], contribution: [0, 1e8], returnPct: [-20, 30], inflationPct: [-5, 30], years: [1, 60], purchase: [0, 1e10], purchaseYear: [0, 60], debt: [0, 1e10], debtRatePct: [0, 60], debtPayment: [0, 1e8] };
 /** Your what-if numbers: three named scenarios of plain numbers (hypothetical, yours to change). */

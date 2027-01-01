@@ -279,7 +279,7 @@ export function schedule({ principal, ratePct = 0, perYear = 12, n, method = "am
   const stepN = perYear === 26 ? 2 : 1;
   let bal = P, totI = 0, totPaid = 0, date = start || null;
   const rows = [];
-  const cap = Math.max(n || 0, 1) * 4 + 12;
+  const cap = n ? n * 4 + 12 : 1200; // with only a payment amount, run until it's paid (or 100 years of months)
   for (let k = 1; k <= cap && bal > 0; k++) {
     if (date) date = stepDate(date, stepUnit, stepN);
     const interest = method === "zero" ? 0 : Math.round(bal * i);
