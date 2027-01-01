@@ -128,10 +128,15 @@ export const LAYOUTS = {
     { f: "purchased", label: "Purchased" }, { f: "price", label: "Price", unit: "$" },
     { f: "warrantyUntil", label: "Warranty until" },
     { f: "notes", label: "Notes", rows: 2 },
+    // Sprint 10: vehicles
+    { f: "plate", label: "Plate (vehicles)" }, { f: "distUnit", label: "Distance in", opts: [["mi", "Miles"], ["km", "Kilometres"]] }, { f: "volUnit", label: "Fuel in", opts: [["gal", "Gallons"], ["l", "Litres"]] },
+    { f: "regDue", label: "Registration due" }, { f: "insDue", label: "Insurance renews" }, { f: "insurer", label: "Insurer" },
+    { f: "docIds", label: "Linked documents (manuals, receipts, insurance)", opts: lib(ctx, "doc").map((d) => [d.id, d.title]) },
   ],
   supply: (ctx) => [
     { f: "name", label: "Item", focus: true, wide: true, ph: "e.g. Dish soap" },
     { f: "category", label: "Category", type: "suggest", opts: [...new Set(lib(ctx, "supply").map((s) => s.category).filter(Boolean))] },
+    { f: "area", label: "Kept in (room)", opts: [["", "—"], ...hqOf(ctx.state).lifestyle.areas.map((a) => [a, a])] },
     { f: "status", label: "Stock", opts: [["ok", "Stocked"], ["low", "Running low"], ["out", "Out"]] },
     { f: "onList", label: "On the shopping list" },
     { f: "purchased", label: "Last bought" }, { f: "everyDays", label: "Usually lasts", unit: "days" },

@@ -378,8 +378,14 @@ export const KINDS = {
     fields: {
       name: t(200, { required: true }), category: ch(["appliance", "electronics", "furniture", "equipment", "vehicle", "system", "other"]),
       area: t(40), brand: t(80), model: t(80), purchased: D, price: pos(1e8), warrantyUntil: D, notes: ta(4000),
-      tasks: { type: "list", maxItems: 30, of: { title: t(200, { required: true }), everyDays: { type: "int", min: 1, max: 3650 }, last: D, notes: t(300) } },
-      service: { type: "list", maxItems: 200, of: { date: { ...D, required: true }, what: t(300, { required: true }), cost: pos(1e7), by: t(100) } },
+      tasks: { type: "list", maxItems: 30, of: { title: t(200, { required: true }), everyDays: { type: "int", min: 1, max: 3650 }, last: D, notes: t(300), everyDist: { type: "int", min: 1, max: 1000000 }, lastOdo: pos(1e7) } },
+      service: { type: "list", maxItems: 200, of: { date: { ...D, required: true }, what: t(300, { required: true }), cost: pos(1e7), by: t(100), odometer: pos(1e7) } },
+      /* Sprint 10: vehicles (category "vehicle") and links. Readings and fill-ups are facts with dates; distance-based
+         maintenance ("every 5,000") uses `everyDist` + `lastOdo`; registration and insurance are dates you entered. */
+      odometer: { type: "list", maxItems: 1000, of: { date: { ...D, required: true }, reading: pos(1e7, { required: true }) } },
+      fuel: { type: "list", maxItems: 1000, of: { date: { ...D, required: true }, cost: pos(1e6), volume: pos(1e4, { dp: 2 }), odometer: pos(1e7) } },
+      distUnit: ch(["mi", "km"]), volUnit: ch(["gal", "l"]), plate: t(20), regDue: D, insDue: D, insurer: t(120),
+      docIds: { type: "refs", maxItems: 30 }, // manuals, receipts, warranties, insurance: linked, not copied
     },
   },
   supply: {
@@ -387,7 +393,7 @@ export const KINDS = {
     fields: {
       name: t(120, { required: true }), category: t(40), qty: pos(100000, { dp: 2 }), unit: t(20),
       purchased: D, everyDays: { type: "int", min: 1, max: 3650 }, preferred: t(200),
-      status: ch(["ok", "low", "out"]), onList: B, note: t(300), who: t(40),
+      status: ch(["ok", "low", "out"]), onList: B, note: t(300), who: t(40), area: t(40), // Sprint 10: where it's kept (a room)
     },
   },
   renewal: {

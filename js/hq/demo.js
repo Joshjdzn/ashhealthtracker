@@ -132,10 +132,17 @@ export function demoRecords(lib, today) {
     { name: "Dishwasher", category: "appliance", area: "Kitchen", brand: "Bosch", purchased: d(-700), warrantyUntil: d(30), tasks: [{ id: id("at"), title: "Clean filter", everyDays: 30, last: d(-34) }] },
     { name: "HVAC system", category: "system", area: "General", tasks: [{ id: id("at"), title: "Replace air filter", everyDays: 90, last: d(-80) }], service: [{ id: id("sv"), date: d(-200), what: "Annual service", cost: 140, by: "CoolAir" }] },
     { name: "Road bike", category: "equipment", area: "Storage", purchased: d(-900), tasks: [{ id: id("at"), title: "Chain clean & lube", everyDays: 21, last: d(-10) }] },
+    // Sprint 10: a vehicle with readings, fill-ups and service (distance-based maintenance)
+    { name: "Hatchback", category: "vehicle", brand: "Sample Motors", model: "Compact", plate: "SAMPLE1", distUnit: "mi", volUnit: "gal", purchased: d(-900), regDue: d(48), insDue: d(75), insurer: "Sample Insurance",
+      odometer: [{ id: id("od"), date: d(-120), reading: 31200 }, { id: id("od"), date: d(-2), reading: 34650 }],
+      fuel: [{ id: id("fu"), date: d(-60), cost: 82.4, volume: 24.1, odometer: 32900 }, { id: id("fu"), date: d(-31), cost: 79.9, volume: 23.6, odometer: 33760 }, { id: id("fu"), date: d(-5), cost: 84.1, volume: 24.0, odometer: 34590 }],
+      tasks: [{ id: id("at"), title: "Oil change", everyDist: 5000, lastOdo: 30500 }, { id: id("at"), title: "Tyre rotation", everyDist: 7500, lastOdo: 28000 }, { id: id("at"), title: "Wiper blades", everyDays: 365, last: d(-300) }],
+      service: [{ id: id("sv"), date: d(-130), what: "Oil change and inspection", cost: 89, by: "Sample Garage", odometer: 30500 }] },
+    { name: "Sofa", category: "furniture", area: "Living room", purchased: d(-500), price: 1400 },
   ].map((a) => ({ id: id("as"), ...a, ...stamp(d(-100)) }));
   const supplys = [
-    { name: "Dish soap", category: "Kitchen", status: "low", everyDays: 45, purchased: d(-40) },
-    { name: "Paper towels", category: "Kitchen", status: "ok", everyDays: 30, purchased: d(-8) },
+    { name: "Dish soap", category: "Kitchen", area: "Kitchen", status: "low", everyDays: 45, purchased: d(-40) },
+    { name: "Paper towels", category: "Kitchen", area: "Kitchen", status: "ok", everyDays: 30, purchased: d(-8) },
     { name: "Laundry detergent", category: "Laundry", status: "out", onList: true },
     { name: "Trash bags", category: "General", status: "ok", everyDays: 60, purchased: d(-20) },
     { name: "Coffee beans", category: "Kitchen", status: "low", onList: true, preferred: "Medium roast, whole bean" },
