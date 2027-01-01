@@ -194,3 +194,39 @@ R.pages["travel-history"] = {
     ${section("Past trips", `<div class="tc-grid">${past.map((tr) => `<a class="trc" href="#/trip?id=${encodeURIComponent(tr.id)}&tab=memories" style="${coverStyle(tr)}"><span class="tc-cover${tr.cover ? " img" : ""}" aria-hidden="true"></span><span class="tc-b"><b class="tc-n">${esc(tr.name)}</b><span class="tc-w">${esc((tr.destinations || []).map((d) => d.name).join(" · ") || tr.destination || "")}</span><span class="tc-m"><span>${icon("calendar")}${esc(tr.start ? `${shortDate(tr.start)} ${tr.start.slice(0, 4)}` : "")}</span>${(tr.highlights || []).length ? `<span>${icon("spark")}${plural(tr.highlights.length, "highlight")}</span>` : ""}${tr.wouldReturn === "yes" ? `<span>Would go back</span>` : ""}</span></span></a>`).join("")}</div>`, { ico: "camera" })}`;
   },
 };
+
+/* ══ the Travel widget on the Overview (Sprint 07, milestone 31): Travel Mode during a trip, countdown before ══ */
+import { frame } from "./widgets.js";
+import { travelModeNow } from "./tripplan.js";
+import { bookingProgress, packProgress, deadlines as tripDeadlines2 } from "./travel.js";
+import { resItems } from "./calitems.js";
+import { daysBetween as daysB, addDays as addD } from "./recur.js";
+import { timeText } from "./kit.js";
+R.widgets.travel = {
+  label: "Travel", dept: "travel", ico: "travel", sizes: [1, 2, 4],
+  render: (ctx, w) => {
+    const st = ctx.state, today = ctx.today;
+    const res = list(st, "reservation");
+    const g = tripGroups(list(st, "trip"), today);
+    const mode = travelModeNow(st, today);
+    const t = mode?.trip || g.active[0] || g.upcoming[0];
+    if (!t) return frame("travel", w, { label: "Travel", ico: "travel", href: "#/travel", body: `<p class="w-empty">${icon("travel")}<span>No trips planned. ${g.ideas.length ? `${plural(g.ideas.length, "idea")} waiting on the Travel page.` : "Ideas live on the Travel page."}</span></p>` });
+    const active = t.start <= today && (t.end || t.start) >= today;
+    const len = daysB(t.start, t.end || t.start) + 1;
+    const mine = res.filter((r) => r.tripId === t.id && r.status !== "cancelled");
+    const bp = bookingProgress(t, res), pp = packProgress(t);
+    const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+    const next = mine.flatMap((r) => resItems(r).map((x) => ({ ...x, r }))).filter((x) => x.date > today || (x.date === today && (x.s == null || x.s >= nowMin))).sort((a, b) => a.date.localeCompare(b.date) || (a.s ?? 1441) - (b.s ?? 1441))[0]; // timed things first on a day (the flight before the stay)
+    const dl = tripDeadlines2(t, res, today, { docs: list(st, "doc") }).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const n = daysB(today, t.start);
+    const body = `<a class="tw2" href="#/trip?id=${encodeURIComponent(t.id)}" style="${coverStyle(t)}">
+        <span class="tw2-n">${active ? `<b>Day ${daysB(t.start, today) + 1}</b><span>of ${len}</span>` : `<b data-count>${n}</b><span>${n === 1 ? "day to go" : "days to go"}</span>`}</span>
+        <span class="tw2-t"><b>${esc(t.name || "Trip")}</b><em>${esc(shortDate(t.start))}${t.end && t.end !== t.start ? ` – ${esc(shortDate(t.end))}` : ""}${(t.destinations || [])[0]?.name ? ` · ${esc(t.destinations[0].name)}` : ""}</em></span>
+      </a>
+      ${next ? `<p class="w-line tw2-next">${icon(next.ico || "ticket")}<span>${active ? "Next" : "First"}: <b>${esc(next.title)}</b> · ${esc(relDays(next.date, today))}${next.s != null ? `, ${esc(timeText(`${String(Math.floor(next.s / 60)).padStart(2, "0")}:${String(next.s % 60).padStart(2, "0")}`))}` : ""}</span></p>` : ""}
+      ${!active && w >= 2 ? `<div class="tw2-prog">${bp.total ? ring(bp.frac, "Booked", `${bp.confirmed} of ${bp.total}`) : ""}${pp.total ? ring(pp.frac, "Packed", `${pp.done} of ${pp.total}`) : ""}</div>` : ""}
+      ${dl && !active ? `<p class="w-line">${icon("alert")}<span>${esc(dl.text)} · ${esc(relDays(dl.date, today))}</span></p>` : ""}
+      ${mode && active ? `<p class="w-src">${icon("travel")} Travel Mode is on</p>` : ""}`;
+    return frame("travel", w, { label: active ? "On your trip" : "Travel", ico: "travel", href: `#/trip?id=${encodeURIComponent(t.id)}`, body });
+  },
+};

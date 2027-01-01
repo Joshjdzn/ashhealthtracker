@@ -347,7 +347,7 @@ export const WIDGET_DEFS = {
   spending: { label: "Spending", dept: "wealth", ico: "wallet", sizes: [1, 2], render: spendingWidget },
   bills: { label: "Upcoming bills", dept: "wealth", ico: "receipt", sizes: [1, 2], render: billsWidget },
   inbox: { label: "Inbox", dept: "overview", ico: "mail", sizes: [1, 2], render: inboxWidget },
-  travel: { label: "Travel", dept: "lifestyle", ico: "plane", sizes: [1, 2], render: travelWidget },
+  travel: { label: "Travel", dept: "travel", ico: "plane", sizes: [1, 2], render: travelWidget }, // replaced by travelmore.js's (Travel Mode, bookings, countdown)
   reflection: { label: "Reflection", dept: "mind", ico: "journal", sizes: [1, 2], render: reflectionWidget },
   business: { label: "Business", dept: "wealth", ico: "briefcase", sizes: [1, 2], render: businessWidget },
 };
@@ -358,11 +358,13 @@ export const RECOMMENDED = {
     { id: "brief", w: 4 }, { id: "agenda", w: 2 }, { id: "hydration", w: 2 }, { id: "priorities", w: 1 }, { id: "habits", w: 1 }, { id: "steps", w: 1 }, { id: "sleep", w: 1 },
     { id: "goals", w: 2 }, { id: "nutrition", w: 1 }, { id: "training", w: 1 }, { id: "inbox", w: 2 }, { id: "focus", w: 1 }, { id: "bills", w: 1 },
     { id: "insights", w: 2 }, { id: "spending", w: 1 }, { id: "travel", w: 1 }, { id: "attention", w: 2 }, { id: "reflection", w: 2 },
+    { id: "subscriptions", w: 1 }, { id: "networth", w: 1 }, { id: "owed", w: 1 }, { id: "loans", w: 1 }, { id: "moneyalerts", w: 2 },
   ],
   // phones: the things you tap most come first; quick numbers sit side by side as half-width tiles (w: 1)
   mobile: [
     { id: "brief", w: 4 }, { id: "hydration", w: 4 }, { id: "steps", w: 1 }, { id: "sleep", w: 1 }, { id: "habits", w: 4 }, { id: "agenda", w: 4 },
     { id: "priorities", w: 4 }, { id: "focus", w: 1 }, { id: "training", w: 1 }, { id: "nutrition", w: 4 }, { id: "inbox", w: 4 }, { id: "goals", w: 4 },
     { id: "bills", w: 4 }, { id: "attention", w: 4 }, { id: "insights", w: 4 }, { id: "reflection", w: 4 },
+    { id: "travel", w: 4 }, { id: "subscriptions", w: 4 }, { id: "owed", w: 4 }, { id: "networth", w: 4 },
   ],
 };

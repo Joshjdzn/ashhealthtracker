@@ -12,8 +12,8 @@ const CATS = [
   ["time", "Tasks and calendar", "Task titles, due dates and status; event titles, times and places."],
   ["goals", "Goals and habits", "Goal titles, status and target dates; habit names."],
   ["lifestyle", "Home, supplies, renewals and purchases", "Titles, due dates and status."],
-  ["travel", "Trips", "Trip names, dates, reservations' titles and times."],
-  ["finance", "Money", "Monthly totals by category, bill names and amounts. Never account numbers."],
+  ["travel", "Trips", "Trip names, dates and destinations; bookings' type, name, time and status; preparation left, packing progress, budget and recorded costs. Never confirmation codes, seats, notes or travel documents."],
+  ["finance", "Money", "Monthly totals by category; bills and subscriptions with amounts and dates; card, loan and expected payments for the next 30 days; loan balances; who owes whom from shared costs. Never account numbers or connection details, and Ask Ash can't move money or cancel anything."],
   ["mail", "Email", "Only the subject, sender, date and short preview of matching email, marked as untrusted."],
 ];
 const chat = { turns: [], busy: false, error: null };

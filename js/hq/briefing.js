@@ -16,7 +16,10 @@ import { eventsOn, eventsBetween, conflictsOn, taskBuckets, timeTotals } from ".
 import { habitStatus, habitScheduled, goalProgress } from "./goals.js";
 import { cashFlow, billsSoon } from "./wealth.js";
 import { renewalsSoon } from "./lifestyle.js";
-import { addDays, weekdayOf, toMin } from "./recur.js";
+import { addDays, weekdayOf, toMin, daysBetween } from "./recur.js";
+import { tripGroups, bookingProgress, deadlines as tripDeadlines } from "./travel.js";
+import { resItems } from "./calitems.js";
+import { finCalendar } from "./wealth2.js";
 
 const t12 = (hhmm, clock) => { if (!hhmm) return ""; const [h, m] = hhmm.split(":").map(Number); if (clock === "24") return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`; return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
 const fmtDur = (min) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? ` ${m}m` : ""}` : `${m}m`; };
@@ -30,6 +33,47 @@ const fmtInt = (n) => Math.round(n).toLocaleString("en-US");
  * data: { today, nowMin, events, tasks, habits, goals, bills, renewals, txns, accounts, entries, captures, plan (today's day plan),
  *         days (resolved Health days), g (Health goals), hq, src (bridge sources), mail (inbox summary or null), sleepOf(day) }
  */
+/**
+ * Travel (Sprint 07): on a trip, the day's bookings and where you are in it; before one, the countdown, what's booked and
+ * the next deadline. No trips recorded: no section (travel is optional, so it doesn't nag).
+ * data: { trips, reservations, docs, today, nowMin, hq }
+ */
+export function travelSection(d, { horizon = 21 } = {}) {
+  if (!d.trips?.length) return null;
+  const k = d.today, g = tripGroups(d.trips, k), res = d.reservations || [];
+  const t = g.active[0] || g.upcoming.find((x) => x.start && daysBetween(k, x.start) <= horizon);
+  if (!t) return null;
+  const items = [];
+  const href = `#/trip?id=${encodeURIComponent(t.id)}`;
+  const mine = res.filter((r) => r.tripId === t.id && r.status !== "cancelled" && !r.archived).flatMap((r) => resItems(r));
+  if (g.active.includes(t)) {
+    items.push(item(`Day ${daysBetween(t.start, k) + 1} of ${daysBetween(t.start, t.end || t.start) + 1}: ${t.name}`, { href }));
+    for (const x of mine.filter((x) => x.date === k).sort((a, b) => (a.s ?? 1441) - (b.s ?? 1441)).slice(0, 4)) items.push(item(`${x.s != null ? `${t12(`${String(Math.floor(x.s / 60)).padStart(2, "0")}:${String(x.s % 60).padStart(2, "0")}`, d.hq?.display?.clock)} ` : ""}${x.title}`, { href, basis: "your booking" }));
+  } else {
+    const n = daysBetween(k, t.start), bp = bookingProgress(t, res);
+    items.push(item(`${t.name} ${n === 0 ? "starts today" : n === 1 ? "starts tomorrow" : `in ${n} days`}`, { href }));
+    if (bp.total) items.push(item(`${bp.confirmed} of ${plural(bp.total, "booking")} confirmed`, { href, basis: "reservations you recorded" }));
+  }
+  const dl = tripDeadlines(t, res, k, { docs: d.docs || [] }).filter((x) => daysBetween(k, x.date) <= 7).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (dl) items.push(item(`${dl.text} ${dl.date === k ? "today" : `by ${dayName(dl.date, k)}`}`, { href, tag: "deadline" }));
+  return sec("travel", g.active.includes(t) ? "On your trip" : "Travel", "ok", items);
+}
+/**
+ * Money dates other than bills (Sprint 07): card payments, loan payments in and out, trial ends and expected income in the
+ * next `days`. Expected money is labelled expected; nothing here is a balance. None recorded: no section.
+ */
+export function moneyDatesSection(d, { days = 7 } = {}) {
+  const k = d.today;
+  const trials = (d.bills || []).filter((b) => b.status === "trial");
+  if (!trials.length && !(d.accounts || []).some((a) => a.type === "credit" && a.dueDay) && !(d.loans || []).length && !(d.hq?.wealth?.expected || []).length) return null;
+  const cur = d.hq?.wealth?.currency || "USD";
+  const amt = (m) => (m.amount != null ? ` · ${new Intl.NumberFormat("en-US", { style: "currency", currency: m.currency || cur, maximumFractionDigits: 0 }).format(m.amount)}` : "");
+  const rows = finCalendar({ bills: trials, accounts: d.accounts || [], loans: d.loans || [], expected: d.hq?.wealth?.expected || [] }, k, addDays(k, days))
+    .filter((m) => !m.undated && m.kind !== "bill" && m.kind !== "subscription");
+  if (!rows.length) return sec("moneydates", "Money dates", "empty", [], `No card, loan or expected payments in the next ${days} days.`);
+  return sec("moneydates", "Money dates", "ok", rows.slice(0, 5).map((m) => item(`${dayName(m.date, k)}: ${m.title}${amt(m)}${m.minimum ? " (minimum)" : ""}`, { href: m.ref?.k === "loan" ? `#/loans?id=${encodeURIComponent(m.ref.id)}` : "#/bills", tag: m.expected ? "expected" : m.autopay ? "autopay" : "" })), "From the due dates, terms and expected payments you recorded.");
+}
+
 export function morningBriefing(d) {
   const k = d.today, out = [];
   // the day's schedule
@@ -88,6 +132,10 @@ export function morningBriefing(d) {
     ...bills.slice(0, 3).map((x) => item(`${x.b.name}: ${x.inDays < 0 ? "overdue" : x.inDays === 0 ? "due today" : `due in ${plural(x.inDays, "day")}`}${x.b.autopay ? " (autopay)" : ""}`, { href: "#/bills" })),
     ...ren.slice(0, 2).map((x) => item(`${x.r.title} renews ${x.inDays <= 0 ? "now" : `in ${plural(x.inDays, "day")}`}`, { href: "#/admin" })),
   ], bills.length || ren.length ? "" : "Nothing due this week."));
+  const md = moneyDatesSection(d);
+  if (md) out.push(md);
+  const tr = travelSection(d);
+  if (tr) out.splice(1, 0, tr); // right after the schedule: a trip shapes the day
   return out;
 }
 
@@ -185,6 +233,10 @@ export function weeklyReview(d) {
     ...next.slice(0, 3).map((o) => item(`${dayName(o.date, k)}: ${o.ev.title}`)),
     ...nb.slice(0, 2).map((x) => item(`Bill: ${x.b.name}`)),
   ].filter(Boolean)));
+  const md = moneyDatesSection({ ...d, today: addDays(ws, 7) }, { days: 6 });
+  if (md && md.status === "ok") out.push({ ...md, title: "Money dates next week" });
+  const tr = travelSection(d, { horizon: 14 });
+  if (tr) out.push(tr);
   return out;
 }
 

@@ -362,20 +362,21 @@ export function rewardView(r) {
  * Things worth knowing, each with its basis (the records it comes from) and a link. No advice, no scores.
  * inputs: { subs (subsView), cards ([cardView with account]), loans ([{ l, v }]), people (peopleBalances), flows: { this, last }, freshness, trips }
  */
-export function observations({ subs, cards = [], loans = [], people = {}, names = {}, flows = null, stale = [], unmatched = 0, uncategorized = 0, cur = "USD", today } = {}) {
+export function observations({ subs, cards = [], loans = [], people = {}, names = {}, flows = null, stale = [], unmatched = 0, uncategorized = 0, cur = "USD", today, fmt = {} } = {}) {
   const out = [];
+  const M = fmt.money || ((n) => n), D = fmt.date || ((k) => k); // the page passes formatters; raw values otherwise
   const add = (o) => out.push(o);
-  for (const r of subs?.increases || []) if (r.priceUp && daysBetween(r.priceUp.date, today) <= 90) add({ id: `subup:${r.b.id}`, kind: "subscription", weight: 3, title: `${r.b.name} went up to ${r.priceUp.to}`, basis: `From ${r.priceUp.from} on ${r.priceUp.date} (${r.history.all.find((h) => h.date === r.priceUp.date)?.source === "charged" ? "a matched charge" : "price history you recorded"})`, href: "#/subscriptions" });
-  for (const r of subs?.trials || []) if (r.trialIn != null && r.trialIn >= 0 && r.trialIn <= 7) add({ id: `trial:${r.b.id}`, kind: "subscription", weight: 4, title: `${r.b.name} trial ends ${r.trialIn === 0 ? "today" : `in ${r.trialIn} days`}`, basis: `Trial end date you recorded (${r.b.trialEnds})`, href: "#/subscriptions" });
+  for (const r of subs?.increases || []) if (r.priceUp && daysBetween(r.priceUp.date, today) <= 90) add({ id: `subup:${r.b.id}`, kind: "subscription", weight: 3, title: `${r.b.name} went up to ${M(r.priceUp.to)}`, basis: `From ${M(r.priceUp.from)} on ${D(r.priceUp.date)} (${r.history.all.find((h) => h.date === r.priceUp.date)?.source === "charged" ? "a matched charge" : "price history you recorded"})`, href: "#/subscriptions" });
+  for (const r of subs?.trials || []) if (r.trialIn != null && r.trialIn >= 0 && r.trialIn <= 7) add({ id: `trial:${r.b.id}`, kind: "subscription", weight: 4, title: `${r.b.name} trial ends ${r.trialIn === 0 ? "today" : `in ${r.trialIn} days`}`, basis: `Trial end date you recorded (${D(r.b.trialEnds)})`, href: "#/subscriptions" });
   for (const c of cards) {
-    if (c.v.util != null && c.v.util >= 0.5) add({ id: `util:${c.a.id}`, kind: "card", weight: 2, title: `${c.a.name} is at ${Math.round(c.v.util * 100)}% of its limit`, basis: `Balance ${c.v.owed} on ${c.v.asOf} against a limit of ${c.v.limit}`, href: "#/bills" });
+    if (c.v.util != null && c.v.util >= 0.5) add({ id: `util:${c.a.id}`, kind: "card", weight: 2, title: `${c.a.name} is at ${Math.round(c.v.util * 100)}% of its limit`, basis: `Balance ${M(c.v.owed)} on ${D(c.v.asOf)} against a limit of ${M(c.v.limit)}`, href: "#/bills" });
     if (c.v.dueIn != null && c.v.dueIn >= 0 && c.v.dueIn <= 5 && !c.a.autopay) add({ id: `due:${c.a.id}`, kind: "card", weight: 4, title: `${c.a.name} payment due ${c.v.dueIn === 0 ? "today" : `in ${c.v.dueIn} days`}`, basis: `Due day ${c.a.dueDay} you recorded; no autopay set`, href: "#/bills" });
   }
-  for (const { l, v } of loans) if (v.late.length) add({ id: `late:${l.id}`, kind: "loan", weight: 4, title: `${l.name}: ${l.dir === "lent" ? "a repayment to you looks late" : "a payment looks late"}`, basis: `Scheduled ${l.payment} from ${l.firstDue}; ${v.late[0].short} short as of ${v.late[0].date}`, href: `#/loans?id=${encodeURIComponent(l.id)}` });
-  for (const [id, p] of Object.entries(people)) if (p.owesMe >= 1) add({ id: `owed:${id}`, kind: "shared", weight: 1, title: `${names[id] || "Someone"} owes you ${p.owesMe}`, basis: `Shared expenses and repayments recorded with them`, href: `#/shared?p=${encodeURIComponent(id)}` });
+  for (const { l, v } of loans) if (v.late.length) add({ id: `late:${l.id}`, kind: "loan", weight: 4, title: `${l.name}: ${l.dir === "lent" ? "a repayment to you looks late" : "a payment looks late"}`, basis: `${M(l.payment)} a payment from ${D(l.firstDue)}; ${M(v.late[0].short)} short as of ${D(v.late[0].date)}`, href: `#/loans?id=${encodeURIComponent(l.id)}` });
+  for (const [id, p] of Object.entries(people)) if (p.owesMe >= 1) add({ id: `owed:${id}`, kind: "shared", weight: 1, title: `${names[id] || "Someone"} owes you ${M(p.owesMe)}`, basis: `Shared expenses and repayments recorded with them`, href: `#/shared?p=${encodeURIComponent(id)}` });
   if (flows?.this && flows?.last && flows.last.n && flows.this.n) {
     const a = flows.this.spending, b = flows.last.spending;
-    if (b > 0 && a > b * 1.25 && a - b > 100) add({ id: "spend-up", kind: "spending", weight: 2, title: `Spending this month is ${Math.round((a / b - 1) * 100)}% above last month so far`, basis: `${a} so far against ${b} for all of last month, transfers and card payments left out`, href: "#/cashflow" });
+    if (b > 0 && a > b * 1.25 && a - b > 100) add({ id: "spend-up", kind: "spending", weight: 2, title: `Spending this month is ${Math.round((a / b - 1) * 100)}% above last month so far`, basis: `${M(a)} so far against ${M(b)} for all of last month, transfers and card payments left out`, href: "#/cashflow" });
   }
   if (stale.length) add({ id: "stale", kind: "sync", weight: 1, title: `${stale.length} account${stale.length === 1 ? "" : "s"} without a recent balance`, basis: "Balances older than 45 days, or none recorded", href: "#/accounts" });
   if (uncategorized) add({ id: "uncat", kind: "records", weight: 1, title: `${uncategorized} transaction${uncategorized === 1 ? "" : "s"} without a category`, basis: "Transactions in the last 90 days", href: "#/transactions?f=uncat" });
@@ -397,4 +398,68 @@ export function contribVsGrowth(accounts, trades, today) {
     const r = investReturn({ start: s?.amount ?? null, end: e?.amount ?? null, startDate: s?.date, endDate: e?.date, flows }, a.currency || "USD");
     return { a, r, from: s?.date || null, to: e?.date || null, flowsN: flows.length };
   });
+}
+
+/* ── reconciliation (milestone 26): what needs a look, each with why; nothing is changed here ── */
+import { matchTxns, nameScore } from "./links.js";
+const LIAB = new Set(["credit", "loan", "liability"]);
+/**
+ * Buckets of things to check: { groups: [{ id, title, why, items: [{ id, k, text, sub, href, suggest? }] }], total }.
+ * inputs: { accounts, txns, purchases, peers, docs, people (peopleBalances().people), names, today, balanceOf, cur, dupIds (Set) }
+ */
+export function reconcile({ accounts = [], txns = [], purchases = [], peers = [], docs = [], bills = [], people = {}, names = {}, today, balanceOf = () => null, cur = "USD", dupIds = new Set(), largeAt = 250, fmt = {} } = {}) {
+  const live = txns.filter((t) => !t.archived && !t.dupOf);
+  const M = fmt.money || ((n) => String(n)), D = fmt.date || ((k) => k); // the page formats; raw values otherwise
+  const since = (n) => addDays(today, -n);
+  const g = [];
+  const add = (id, title, why, items) => { if (items.length) g.push({ id, title, why, items }); };
+  add("uncat", "Transactions without a category", "Spending and income in the last 90 days with no category. Transfers and card payments don't need one.",
+    live.filter((t) => t.date >= since(90) && !t.category && !t.splits?.length && t.kind !== "transfer" && t.kind !== "payment").slice(0, 50)
+      .map((t) => ({ id: t.id, k: "txn", text: t.merchant || t.note || "Transaction", sub: `${D(t.date)} · ${M(t.amount)}`, href: "#/transactions?c=Uncategorised" })));
+  add("dups", "Possible duplicates", "The same amount, date and description on one account: often an overlapping import. Mark the copy so it isn't counted twice.",
+    live.filter((t) => dupIds.has(t.id)).slice(0, 40).map((t) => ({ id: t.id, k: "txn", text: t.merchant || "Transaction", sub: `${D(t.date)} · ${M(t.amount)}`, href: "#/transactions?dup=1" })));
+  const hist = [];
+  for (const a of accounts.filter((x) => !x.archived && !x.exclude)) {
+    const b = balanceOf(a, today);
+    const mine = live.filter((t) => t.accountId === a.id).sort((x, y) => x.date.localeCompare(y.date));
+    if (!b) hist.push({ id: a.id, k: "account", text: a.name, sub: "No balance recorded yet", href: "#/accounts" });
+    else if (daysBetween(b.date, today) > 45) hist.push({ id: a.id, k: "account", text: a.name, sub: `Last balance ${D(b.date)} (${daysBetween(b.date, today)} days ago)`, href: "#/accounts" });
+    if (mine.length && mine.at(-1).date < since(45) && ["checking", "credit"].includes(a.type)) hist.push({ id: `${a.id}-t`, k: "account", text: a.name, sub: `No transactions since ${D(mine.at(-1).date)}: an import may be missing`, href: "#/transactions" });
+  }
+  add("history", "Gaps in account history", "Balances older than 45 days, or everyday accounts with no recent transactions.", hist);
+  // a recorded balance change that the transactions between don't explain
+  const bad = [];
+  for (const a of accounts.filter((x) => !x.archived && (x.balances || []).length >= 2)) {
+    const bs = (a.balances || []).slice().sort((x, y) => x.date.localeCompare(y.date));
+    const [b1, b2] = bs.slice(-2);
+    const between = live.filter((t) => t.accountId === a.id && t.date > b1.date && t.date <= b2.date);
+    if (!between.length) continue; // nothing recorded between: nothing to compare (missing isn't zero)
+    const norm = (v) => toMinor(LIAB.has(a.type) ? -Math.abs(v) : v, a.currency || cur); // liabilities are kept negative (wealth.js signed)
+    const delta = norm(b2.amount) - norm(b1.amount);
+    const flow = between.reduce((s, t) => s + (toMinor(t.amount, a.currency || cur) || 0), 0);
+    if (Math.abs(delta - flow) > 1) bad.push({ id: a.id, k: "account", text: a.name, sub: `Balance moved ${M(fromMinor(delta, cur))} from ${D(b1.date)} to ${D(b2.date)}; the ${between.length} transactions between add to ${M(fromMinor(flow, cur))} (off by ${M(fromMinor(delta - flow, cur))})`, href: "#/accounts" });
+  }
+  add("balances", "Balances that don't match their transactions", "Either a transaction is missing, or a balance was entered for a different day.", bad);
+  const obl = [];
+  for (const [id, p] of Object.entries(people)) {
+    const net = (p.owesMe + p.loanOwesMe) - (p.iOwe + p.loanIOwe);
+    if (Math.abs(net) >= 1) obl.push({ id, k: "person", text: names[id] || "Someone", sub: net > 0 ? `Owes you ${M(net)}` : `You owe ${M(-net)}`, href: `#/shared?p=${encodeURIComponent(id)}` });
+  }
+  for (const x of peers.filter((x) => x.status === "pending")) obl.push({ id: x.id, k: "peer", text: x.purpose || "A payment", sub: `Still pending since ${x.date ? D(x.date) : "an unknown date"}`, href: "#/shared" });
+  add("owed", "Unsettled between people", "Shared costs, repayments and loans that haven't evened out.", obl);
+  add("refunds", "Refunds and disputes in progress", "Pending refunds are kept apart from completed ones until the money arrives.",
+    purchases.filter((p) => p.refund === "pending" || p.disputed).map((p) => ({ id: p.id, k: "purchase", text: p.item, sub: [p.refund === "pending" ? `Refund pending${p.refundAmount != null ? ` (${M(p.refundAmount)})` : ""}` : "", p.disputed ? "Disputed with the bank" : ""].filter(Boolean).join(" · "), href: "#/purchases" })));
+  const taken = new Set(purchases.map((p) => p.txnId).filter(Boolean));
+  const unmatched = [];
+  for (const p of purchases.filter((x) => !x.txnId && x.amount && x.date && x.date >= since(120) && !["wishlist", "cancelled"].includes(x.status))) {
+    const m = matchTxns(p, live, { amount: p.amount, currency: p.currency || cur, date: p.date, name: p.merchant || p.item, window: 10, taken });
+    unmatched.push({ id: p.id, k: "purchase", text: p.item, sub: `${D(p.date)} · ${M(p.amount)}${m[0] ? ` · possible match: ${m[0].why.join(", ")}` : " · no matching bank transaction found"}`, href: "#/purchases", suggest: m[0] && m[0].score >= 0.55 ? { txnId: m[0].id, why: m[0].why, score: m[0].score } : null });
+  }
+  add("unmatched", "Purchases not linked to a bank transaction", "Suggestions need your review; nothing is linked automatically here.", unmatched.slice(0, 30));
+  const receipted = new Set([...purchases.map((p) => p.txnId), ...docs.flatMap((d) => [...(d.links || []).filter((l) => l.k === "txn").map((l) => l.id), d.txnId])].filter(Boolean));
+  add("receipts", "Missing receipts", `Business expenses, and anything over ${M(largeAt)} that isn't a tracked bill, in the last 180 days with no receipt or purchase linked. Keeping receipts is your call; this only lists them.`,
+    live.filter((t) => t.date >= since(180) && t.amount < 0 && (t.scope === "business" || -t.amount >= largeAt) && t.kind !== "transfer" && t.kind !== "payment" && !receipted.has(t.id)
+      && !t.billId && !t.loanId && !t.recurring && !bills.some((b) => b.name && nameScore(b.name, t.merchant) >= 0.5)).slice(0, 40)
+      .map((t) => ({ id: t.id, k: "txn", text: t.merchant || "Transaction", sub: `${D(t.date)} · ${M(t.amount)}${t.scope === "business" ? " · business" : ""}`, href: "#/docs" })));
+  return { groups: g, total: g.reduce((n, x) => n + x.items.length, 0) };
 }

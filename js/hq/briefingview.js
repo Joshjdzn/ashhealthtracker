@@ -23,7 +23,7 @@ export function briefData(ctx) {
   return {
     today: ctx.today, nowMin: dayMinutes(), hq, src: sourcesFor(ctx), days: ctx.days, g: ctx.g, mail,
     events: list(st, "event"), tasks: list(st, "task"), habits: list(st, "habit"), goals: list(st, "goal"), bills: list(st, "bill"),
-    renewals: list(st, "renewal"), txns: list(st, "txn"), accounts: list(st, "account"), entries: list(st, "timeentry"), captures: list(st, "capture"),
+    renewals: list(st, "renewal"), txns: list(st, "txn"), accounts: list(st, "account"), trips: list(st, "trip"), reservations: list(st, "reservation"), docs: list(st, "doc"), loans: list(st, "loan"), entries: list(st, "timeentry"), captures: list(st, "capture"),
     plan: byId(st, "plan", `d-${ctx.today}`), sleepOf: (day) => (day ? sleepMinutes(day) : null), trainingToday: plannedFor(ctx.g?.plan, ctx.today),
     stepTarget: (() => { try { return stepsNow(ctx).target; } catch { return null; } })(), dayOf: (iso) => dayKey(iso),
   };
@@ -41,7 +41,7 @@ export function sections(list, { compact = false } = {}) {
 const KINDS = { morning: ["Morning briefing", morningBriefing, "sun"], evening: ["Evening review", eveningReview, "moon"], week: ["The week", weeklyReview, "review"] };
 const timeKind = () => (dayMinutes() >= (hqOf(H.state()).briefing?.evening ?? 16) * 60 ? "evening" : "morning");
 /** Which department each section comes from: a department you switched off, or left out of briefings, isn't shown. */
-const SEC_DEPT = { schedule: "time", conflicts: "time", soon: "time", priorities: "time", reminders: "time", done: "time", left: "time", tomorrow: "time", time: "time", next: "time", health: "health", activity: "health", money: "wealth", habits: "goals", goals: "goals" };
+const SEC_DEPT = { schedule: "time", conflicts: "time", soon: "time", priorities: "time", reminders: "time", done: "time", left: "time", tomorrow: "time", time: "time", next: "time", health: "health", activity: "health", money: "wealth", moneydates: "wealth", travel: "travel", habits: "goals", goals: "goals" };
 const shownSecs = (ctx, secs) => { const hq = hqOf(ctx.state); return secs.filter((s) => { const d = SEC_DEPT[s.id]; return !d || (hq.departments?.[d] !== false && hq.briefing?.depts?.[d] !== false); }); };
 
 R.pages.briefing = {

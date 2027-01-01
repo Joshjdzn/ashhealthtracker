@@ -178,3 +178,37 @@ test("investments: contributions are split from growth, and unrecorded contribut
   assert.equal(b.r.change, 5900);
   assert.equal(rows[1].r.missing, true, "one balance only: no invented starting value");
 });
+
+test("reconciliation lists what needs a look, with why, and never links or changes anything itself", async () => {
+  const { reconcile } = await import("../js/hq/wealth2.js");
+  const { balanceOn } = await import("../js/hq/wealth.js");
+  const today = "2027-01-01";
+  const accounts = [
+    { id: "chk", name: "Checking", type: "checking", balances: [{ date: "2026-12-01", amount: 1000 }, { date: "2026-12-31", amount: 850 }] },
+    { id: "card", name: "Card", type: "credit", balances: [{ date: "2026-12-01", amount: -200 }, { date: "2026-12-31", amount: 300 }] }, // typed positive: still a debt
+    { id: "old", name: "Old savings", type: "savings", balances: [{ date: "2026-09-01", amount: 50 }] },
+  ];
+  const txns = [
+    { id: "t1", accountId: "chk", date: "2026-12-10", amount: -100, merchant: "Groceries", category: "Groceries" },
+    { id: "t2", accountId: "chk", date: "2026-12-12", amount: -30, merchant: "Cafe" }, // no category
+    { id: "t3", accountId: "card", date: "2026-12-15", amount: -100, merchant: "Store", category: "Shopping" },
+    { id: "t4", accountId: "chk", date: "2026-12-20", amount: -400, merchant: "Laptop shop", category: "Shopping", scope: "business" },
+    { id: "t5", accountId: "chk", date: "2026-12-21", amount: -400, merchant: "Laptop shop", category: "Shopping" },
+  ];
+  const purchases = [{ id: "p1", item: "Laptop", merchant: "Laptop shop", date: "2026-12-20", amount: 400, status: "delivered" }, { id: "p2", item: "Jacket", date: "2026-12-05", amount: 80, refund: "pending", refundAmount: 80, status: "returned", txnId: "x" }];
+  const r = reconcile({ accounts, txns, purchases, today, balanceOf: balanceOn, people: { sam: { owesMe: 50, loanOwesMe: 0, iOwe: 0, loanIOwe: 0 } }, names: { sam: "Sam" }, dupIds: new Set(["t4", "t5"]) });
+  const grp = (id) => r.groups.find((x) => x.id === id);
+  assert.deepEqual(grp("uncat").items.map((i) => i.id), ["t2"]);
+  assert.equal(grp("dups").items.length, 2);
+  assert.ok(grp("history").items.some((i) => i.text === "Old savings"), "a balance over 45 days old");
+  const bal = grp("balances").items;
+  assert.ok(bal.some((i) => i.text === "Checking" && /off by 780/.test(i.sub)), "1000 → 850 is -150, but the transactions between add to -930");
+  assert.ok(!bal.some((i) => i.text === "Card"), "a debt typed as 300 is -300: -200 → -300 is the -100 purchase, so it matches");
+  assert.equal(grp("owed").items[0].text, "Sam");
+  assert.match(grp("refunds").items[0].sub, /Refund pending \(80\)/);
+  const un = grp("unmatched").items[0];
+  assert.equal(un.id, "p1");
+  assert.ok(un.suggest && ["t4", "t5"].includes(un.suggest.txnId), "a suggestion to review, not a link");
+  assert.ok(grp("receipts").items.some((i) => i.id === "t4"), "a business expense with no receipt");
+  assert.equal(purchases[0].txnId, undefined, "nothing was linked");
+});

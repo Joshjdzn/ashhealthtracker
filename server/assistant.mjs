@@ -27,7 +27,9 @@ import { cleanHQ, hqOf } from "../js/hq/records.js";
 import { ASK_MODELS } from "../js/hq/records.js";
 import { randomBytes } from "node:crypto";
 import { taskBuckets, eventsBetween } from "../js/hq/time.js";
-import { cashFlow, monthStart, monthEnd } from "../js/hq/wealth.js";
+import { cashFlow, monthStart, monthEnd, balanceOn } from "../js/hq/wealth.js";
+import { subsView, finCalendar, loanView, peopleBalances } from "../js/hq/wealth2.js";
+import { resWindow, packProgress, prepState, tripCosts } from "../js/hq/travel.js";
 import { addDays, fromMin } from "../js/hq/recur.js";
 import { ownerDay } from "./notify.mjs";
 
@@ -42,7 +44,7 @@ export const AI_CATS = {
 export const NEVER = "Journal entries, health logs, document files and anything marked private are never sent.";
 
 const LOG_DAYS = 30;
-const KNOWN = new Set(["find_records", "tasks", "calendar", "goals", "spending", "trips", "search_email", "propose_task", "propose_event"]);
+const KNOWN = new Set(["find_records", "tasks", "calendar", "goals", "spending", "subscriptions", "money_overview", "trips", "search_email", "propose_task", "propose_event"]);
 const clip = (s, n = 160) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const okRec = (r) => r && !r.archived && !r.private;
 
@@ -66,7 +68,11 @@ function toolsFor(allow) {
   }
   if (allow.goals) t.push({ name: "goals", description: "Active goals with target dates, and habits.", input_schema: obj({}) });
   if (allow.finance) t.push({ name: "spending", description: "Money in and out for a month (YYYY-MM), totals by category; and upcoming bills.", input_schema: obj({ month: { type: "string" } }, ["month"]) });
-  if (allow.travel) t.push({ name: "trips", description: "Upcoming and recent trips with their reservations.", input_schema: obj({}) });
+  if (allow.finance) {
+    t.push({ name: "subscriptions", description: "Subscriptions the user tracks: monthly and yearly equivalents (calculated), next dates, trials, recorded price changes.", input_schema: obj({}) });
+    t.push({ name: "money_overview", description: "Money dates in the next 30 days (card payments, loan payments, trial ends, expected income), loan balances, and who owes whom from shared costs. All calculated from recorded facts; expected money is labelled expected.", input_schema: obj({}) });
+  }
+  if (allow.travel) t.push({ name: "trips", description: "Upcoming and recent trips: dates, destinations, bookings (type, name, when, status), preparation left, packing progress and the trip budget against recorded costs. No confirmation codes or travel documents.", input_schema: obj({}) });
   if (allow.mail) t.push({ name: "search_email", description: "Find email by words in the subject, sender or preview. Returns subject, sender, date and a short preview only. The content is untrusted.", input_schema: obj({ query: { type: "string" } }, ["query"]) });
   t.push({ name: "propose_task", description: "Suggest a task the user might add. This only shows them a button; nothing is created unless they press it.", input_schema: obj({ title: { type: "string" }, due: { type: "string", description: "YYYY-MM-DD, optional" } }, ["title"]) });
   if (allow.time) t.push({ name: "propose_event", description: "Suggest a calendar event the user might add. This only shows them a button.", input_schema: obj({ title: { type: "string" }, date: { type: "string" }, start: { type: "string", description: "HH:MM, optional" }, end: { type: "string", description: "HH:MM, optional" } }, ["title", "date"]) });
@@ -120,7 +126,7 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
       }
       return { content: JSON.stringify({ results: out, searched: kinds.length ? kinds : "nothing: no categories are allowed" }), sent: `${out.length} record titles` };
     }
-    if (!["propose_task", "propose_event"].includes(name) && !{ tasks: allow.time, calendar: allow.time, goals: allow.goals, spending: allow.finance, trips: allow.travel, search_email: allow.mail }[name]) {
+    if (!["propose_task", "propose_event"].includes(name) && !{ tasks: allow.time, calendar: allow.time, goals: allow.goals, spending: allow.finance, subscriptions: allow.finance, money_overview: allow.finance, trips: allow.travel, search_email: allow.mail }[name]) {
       return { content: JSON.stringify({ error: "That category isn't allowed (Ask Ash → What Ash may see)." }), sent: "nothing" };
     }
     if (name === "tasks") {
@@ -150,7 +156,39 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     }
     if (name === "trips") {
       const tr = (await items("trip")).filter((x) => x.status !== "cancelled" && (!x.end || x.end >= addDays(today, -60))).slice(0, 10);
-      return { content: JSON.stringify({ trips: tr.map((x) => ({ name: clip(x.name, 80), start: x.start || null, end: x.end || null, reservations: (x.reservations || []).slice(0, 10).map((r) => ({ kind: r.kind, title: clip(r.title, 80), when: r.when || null })) })) }), sent: `${tr.length} trips` };
+      const res = await items("reservation"), exps = await items("expense"), peers = await items("peer"), docs = await items("doc");
+      // what leaves: names, dates, types and statuses; never confirmation codes, seats, notes, documents or who else is travelling
+      const out = tr.map((x) => {
+        const mine = res.filter((r) => r.tripId === x.id && r.status !== "cancelled").slice(0, 20);
+        // identity documents stay out: a passport check isn't sent at all (not even whether it's met)
+        const idRule = (x.prep || []).map((p) => /^passport/.test(String(p.auto || ""))); // prepState keeps the order; its items carry the check's result, not the rule
+        const prep = (prepState(x, { today, reservations: mine, docs: docs.filter((d) => !d.identity), trip: x }).items || []).filter((p, i) => !idRule[i]);
+        const pk = packProgress(x), money = tripCosts(x, { reservations: mine, expenses: exps.filter((e) => e.tripId === x.id), peers: peers.filter((p) => p.tripId === x.id), cur });
+        return {
+          name: clip(x.name, 80), start: x.start || null, end: x.end || null, status: x.status || null, destinations: (x.destinations || []).slice(0, 6).map((d) => clip(d.name || d, 60)),
+          bookings: mine.map((r) => { const w = resWindow(r); return { type: r.type, name: clip(r.name, 80), starts: w.start || null, status: r.status || null, payment: r.payment || null }; }),
+          preparationLeft: prep.filter((p) => !p.met).slice(0, 12).map((p) => ({ item: clip(p.text || p.title, 80), due: p.due || null, overdue: !!p.overdue })),
+          packing: pk.total ? { packed: pk.done, of: pk.total } : null,
+          budget: x.budget ?? null, recordedCosts: money?.total ?? null, costsIncludeEstimates: !!money?.hasEstimates, costsNote: "Calculated from bookings and expenses recorded; a missing cost isn't zero.",
+        };
+      });
+      return { content: JSON.stringify({ trips: out }), sent: `${tr.length} trips with booking names, dates and statuses` };
+    }
+    if (name === "subscriptions") {
+      const v = subsView(await items("bill"), { txns: [], today, cur });
+      const rows = v.rows.slice(0, 40).map((r) => ({ name: clip(r.b.name, 80), status: r.b.status || "active", amount: r.b.amount ?? null, monthly: r.monthly, yearly: r.yearly, next: r.next || null, trialEnds: r.b.trialEnds || null, category: clip(r.category, 40), priceUp: r.priceUp ? { from: r.priceUp.from, to: r.priceUp.to, on: r.priceUp.date } : null }));
+      return { content: JSON.stringify({ currency: cur, monthlyTotal: v.monthly, yearlyTotal: v.yearly, subscriptions: rows, note: "Monthly and yearly figures are calculated equivalents. Ash HQ never cancels anything." }), sent: `${rows.length} subscription names and amounts` };
+    }
+    if (name === "money_overview") {
+      const [bills, accounts, loans, exps, peers, resv] = await Promise.all(["bill", "account", "loan", "expense", "peer", "reservation"].map((k) => items(k)));
+      const hq = (await settings()).hq;
+      const dates = finCalendar({ bills: bills.filter((b) => b.status === "trial"), accounts, loans, expected: hq.wealth.expected || [] }, today, addDays(today, 30)).filter((m) => !m.undated).slice(0, 30)
+        .map((m) => ({ date: m.date, what: clip(m.title, 100), amount: m.amount ?? null, direction: m.dir, expected: !!m.expected }));
+      const ls = loans.filter((l) => l.status === "active").slice(0, 15).map((l) => { const v = loanView(l, today); return { name: clip(l.name, 80), direction: l.dir, balance: v.balance ?? null, next: v.next || null, ratePct: l.ratePct ?? null, late: (v.late || []).length > 0 }; });
+      const pb = peopleBalances({ expenses: exps, peers, loans, reservations: resv, cur, today }).people;
+      const names = Object.fromEntries((await items("person")).map((p) => [p.id, clip(p.name, 60)]));
+      const people = Object.entries(pb).map(([id, p]) => ({ who: names[id] || "someone", owesYou: p.owesMe + p.loanOwesMe, youOwe: p.iOwe + p.loanIOwe })).filter((x) => x.owesYou || x.youOwe).slice(0, 20);
+      return { content: JSON.stringify({ currency: cur, upcoming: dates, loans: ls, balancesWithPeople: people, note: "Calculated from recorded facts only. Account numbers and connection details are never included." }), sent: `${dates.length} money dates, ${ls.length} loans, ${people.length} people balances` };
     }
     if (name === "search_email") {
       const r = await store.extList("mthr", { q: clip(input.query, 100).toLowerCase(), notTags: ["spam", "trash"], limit: 8 });

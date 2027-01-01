@@ -129,3 +129,26 @@ test("calendar display settings are cleaned, and old settings keep working", () 
   assert.equal(x.calendar.show.money, false);
   assert.equal(x.calendar.show.tasks, true, "a source you never touched keeps its default");
 });
+
+test("briefings: a trip and money dates appear only when there's something recorded, and expected money says so", async () => {
+  const { travelSection, moneyDatesSection, morningBriefing } = await import("../js/hq/briefing.js");
+  const hq = hqOf({ wealth: { expected: [{ title: "Client invoice", date: "2027-01-04", amount: 1200 }] } });
+  assert.equal(travelSection({ today: "2027-01-01", trips: [], hq }), null, "no trips: no travel section");
+  assert.equal(moneyDatesSection({ today: "2027-01-01", hq: hqOf(), bills: [], accounts: [], loans: [] }), null, "nothing money-dated recorded: no section");
+  const trips = [{ id: "t1", name: "Lisbon", start: "2027-01-10", end: "2027-01-14", status: "booked" }];
+  const reservations = [{ id: "r1", tripId: "t1", type: "lodging", name: "Apartment", status: "confirmed", start: "2027-01-10T16:00", end: "2027-01-14T11:00", cancelBy: "2027-01-05" }, { id: "r2", tripId: "t1", type: "activity", name: "Tour", status: "pending", start: "2027-01-11T10:00" }];
+  const t = travelSection({ today: "2027-01-01", trips, reservations, hq });
+  assert.equal(t.items[0].text, "Lisbon in 9 days");
+  assert.equal(t.items[1].text, "1 of 2 bookings confirmed");
+  assert.ok(t.items.some((i) => i.tag === "deadline" && /Free cancellation/.test(i.text)), "a deadline this week");
+  const on = travelSection({ today: "2027-01-11", trips, reservations, hq });
+  assert.equal(on.title, "On your trip");
+  assert.match(on.items[0].text, /^Day 2 of 5/);
+  assert.ok(on.items.some((i) => /10 AM Tour/.test(i.text)), "today's booking with its time");
+  const m = moneyDatesSection({ today: "2027-01-01", hq, bills: [], accounts: [{ id: "c", name: "Card", type: "credit", dueDay: 3, minPay: 35 }], loans: [] });
+  assert.equal(m.status, "ok");
+  assert.ok(m.items.some((i) => /Card payment due/.test(i.text) && /minimum/.test(i.text)));
+  assert.ok(m.items.some((i) => /Client invoice/.test(i.text) && i.tag === "expected"), "expected income is tagged expected");
+  const mb = morningBriefing({ today: "2027-01-11", nowMin: 480, hq, events: [], tasks: [], bills: [], renewals: [], trips, reservations, days: {}, g: {} });
+  assert.equal(mb[1].id, "travel", "a trip comes right after the schedule");
+});

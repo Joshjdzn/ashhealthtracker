@@ -399,7 +399,7 @@ R.pages.transactions = {
   },
 };
 /** Ids of transactions that look like the same one twice (same account, date, amount and merchant). */
-function duplicateIds(txns) {
+export function duplicateIds(txns) {
   const seen = new Map();
   for (const t of txns) { const key = `${t.accountId || ""}|${t.hash || txnHash(t)}`; if (!seen.has(key)) seen.set(key, []); seen.get(key).push(t.id); }
   return new Set([...seen.values()].filter((ids) => ids.length > 1).flat());

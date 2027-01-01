@@ -89,6 +89,7 @@ export const DEPARTMENTS = [
       { id: "tax", label: "Tax records", icon: "file" },
       { id: "scenarios", label: "Planning", icon: "target" },
       { id: "reports", label: "Reports", icon: "spark" },
+      { id: "reconcile", label: "Reconcile", icon: "check", count: "recon" },
       { id: "cashflow", label: "Cash flow", icon: "trend", hidden: true },
     ],
   },

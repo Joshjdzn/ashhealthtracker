@@ -95,15 +95,18 @@ R.forms.docedit = async (f) => {
 };
 
 /* ── purchases ── */
-const STATUS = { ordered: ["Ordered", "calm"], shipped: ["Shipped", "warn"], delivered: ["Delivered", "ok"], returned: ["Returned", "calm"], cancelled: ["Cancelled", "calm"], unknown: ["Status unknown", "calm"] };
+const STATUS = { ordered: ["Ordered", "calm"], shipped: ["Shipped", "warn"], delivered: ["Delivered", "ok"], returned: ["Returned", "calm"], cancelled: ["Cancelled", "calm"], unknown: ["Status unknown", "calm"], wishlist: ["Wishlist", "calm"] };
 R.pages.purchases = {
   title: "Purchases",
   render: (ctx) => {
     const k = ctx.today, cur = hqOf(ctx.state).wealth.currency;
     const ps = list(ctx.state, "purchase").sort((a, b) => ((b.date || "") > (a.date || "") ? 1 : -1));
-    const open = ps.filter((p) => p.status === "ordered" || p.status === "shipped");
-    const windows = ps.filter((p) => p.status === "delivered" && p.returnBy && p.returnBy >= k);
-    const rest = ps.filter((p) => !open.includes(p) && !windows.includes(p));
+    const wish = ps.filter((p) => p.status === "wishlist").sort((a, b) => ({ high: 0, medium: 1, low: 2, "": 3 }[a.priority || ""] - { high: 0, medium: 1, low: 2, "": 3 }[b.priority || ""]));
+    const refunds = ps.filter((p) => p.status !== "wishlist" && (p.refund === "pending" || p.disputed));
+    const open = ps.filter((p) => (p.status === "ordered" || p.status === "shipped") && !refunds.includes(p));
+    const windows = ps.filter((p) => p.status === "delivered" && p.returnBy && p.returnBy >= k && !refunds.includes(p));
+    const rest = ps.filter((p) => !open.includes(p) && !windows.includes(p) && !wish.includes(p) && !refunds.includes(p));
+    const refundDone = ps.filter((p) => p.refund === "completed");
     const row = (p) => {
       const [label, cls] = STATUS[p.status] || STATUS.unknown;
       const link = trackingLink(p.carrier, p.tracking);
@@ -119,9 +122,12 @@ R.pages.purchases = {
     };
     return `${header(ctx, { title: "Purchases", sub: "What you've bought and where it stands, as far as your emails say. Ash HQ doesn't track parcels, place orders or start returns.", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="purchase" data-preset='${esc(JSON.stringify({ date: k, status: "ordered" }))}'>${icon("plus")}<span>Add a purchase</span></button>` })}
       ${ps.length ? "" : `<section class="card">${empty({ ico: "box", title: "No purchases yet", text: "Open an order or shipping email in the Inbox and choose “Track this order”, or add one by hand. Return windows show up in the Action Center before they close." })}</section>`}
+      ${refunds.length ? section("Refunds and disputes in progress", `<p class="hint small">A pending refund isn't counted as money back until it's marked completed.</p><ul class="pu-list">${refunds.map(row).join("")}</ul>`, { ico: "undo" }) : ""}
       ${open.length ? section("On the way", `<ul class="pu-list">${open.map(row).join("")}</ul>`, { ico: "box" }) : ""}
       ${windows.length ? section("Can still be returned", `<ul class="pu-list">${windows.map(row).join("")}</ul>`, { ico: "history" }) : ""}
-      ${rest.length ? section("Earlier", `<ul class="pu-list">${rest.slice(0, 60).map(row).join("")}</ul>`, { ico: "receipt" }) : ""}`;
+      ${rest.length ? section("Earlier", `<ul class="pu-list">${rest.slice(0, 60).map(row).join("")}</ul>`, { ico: "receipt" }) : ""}
+      ${refundDone.length ? `<p class="hint small">${plural(refundDone.length, "completed refund")}: ${esc(money(refundDone.reduce((a, p) => a + (p.refundAmount || 0), 0), cur))} back (the amounts you recorded).</p>` : ""}
+      ${wish.length ? section("Wishlist", `<p class="hint small">Things you might buy. Nothing is bought, tracked for price or counted as spending.</p><ul class="pu-list">${wish.map(row).join("")}</ul>`, { ico: "star" }) : ""}`;
   },
 };
 R.acts["pu-status"] = (el) => {

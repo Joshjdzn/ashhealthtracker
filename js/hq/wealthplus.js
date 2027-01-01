@@ -8,14 +8,15 @@
 import { esc, icon, header, section, empty, money, shortDate, plural, relDays, bar, MO } from "./kit.js";
 import { R, H, list, byId, saveRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
-import { contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations } from "./wealth2.js";
+import { reconcile, contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations } from "./wealth2.js";
 import { balanceOn, netWorthSeries, cashFlow, monthStart, monthEnd, prevMonth } from "./wealth.js";
 import { monthlyFlow, merchantKey } from "./wealthintel.js";
-import { scopedAccounts, scopedTxns } from "./wealthview.js";
+import { scopedAccounts, scopedTxns, duplicateIds } from "./wealthview.js";
 import { equivalents, nextDate, toMinor, fromMinor, goalOverlap } from "./money.js";
 import { tripCosts, deadlines as tripDeadlines, tripGroups } from "./travel.js";
 import { tiles, segmented, chips, more, toggle, preview, previews, stepper } from "./ix.js";
 import { addDays, daysBetween } from "./recur.js";
+import { frame } from "./widgets.js";
 
 /* ── shared context ── */
 export function wctx(ctx) {
@@ -61,8 +62,8 @@ function buildObs(w) {
   const stale = w.accounts.filter((a) => !a.exclude && !a.archived && (!balanceOn(a, k) || daysBetween(balanceOn(a, k).date, k) > 45)).map((a) => a.id);
   const uncategorized = w.txns.filter((t) => t.date >= addDays(k, -90) && !t.category && t.kind !== "transfer" && t.kind !== "payment").length;
   const unmatched = w.peers.filter((p) => p.status === "completed" && !p.txnId && p.platform !== "cash").length;
-  return observations({ subs: sv, cards, loans, people: pb, names: Object.fromEntries(w.people.map((p) => [p.id, p.name])), flows, stale, unmatched, uncategorized, cur: w.cur, today: k })
-    .map((o) => ({ ...o, title: o.title.replace(/(\d+\.\d+|\d{3,})/g, (n) => (Number.isFinite(Number(n)) && o.kind !== "card" ? M(Number(n), w.cur, { cents: Number(n) % 1 !== 0 }) : n)) }));
+  return observations({ subs: sv, cards, loans, people: pb, names: Object.fromEntries(w.people.map((p) => [p.id, p.name])), flows, stale, unmatched, uncategorized, cur: w.cur, today: k,
+    fmt: { money: (n) => (n == null ? "—" : M(Number(n), w.cur, { cents: Number(n) % 1 !== 0 })), date: (d) => (d ? shortDate(d) : "—") } });
 }
 
 /* ══ Subscriptions ══════════════════════════════════════════════════════ */
@@ -391,3 +392,113 @@ if (R.pages.savings) {
     return base(ctx) + extra;
   };
 }
+
+/* ══ Overview widgets (Sprint 07, milestone 31): each says what it's based on; missing is never shown as zero ══ */
+const wEmpty = (ico, text, href = "", label = "") => `<p class="w-empty">${icon(ico)}<span>${esc(text)}${href ? ` <a class="linkbtn" href="${href}">${esc(label)}</a>` : ""}</span></p>`;
+const wSrc = (t) => `<p class="w-src">${esc(t)}</p>`;
+R.widgets.subscriptions = {
+  label: "Subscriptions", dept: "wealth", ico: "repeat", sizes: [1, 2],
+  render: (ctx, w) => {
+    const x = wctx(ctx);
+    const sv = subsView(x.bills, { txns: x.txns, today: x.today, cur: x.cur, rates: x.rates });
+    if (!sv.rows.length) return wframe("subscriptions", w, { label: "Subscriptions", ico: "repeat", href: "#/subscriptions", body: wEmpty("repeat", "No subscriptions tracked yet.", "#/subscriptions", "Add one") });
+    const trial = sv.trials.find((r) => r.trialIn != null && r.trialIn >= 0 && r.trialIn <= 14);
+    const next = sv.upcoming.slice(0, w >= 2 ? 3 : 1);
+    const body = `<div class="ws">
+      <p class="ws-big"><b>${M(sv.monthly, x.cur)}</b><span>a month · ${M(sv.yearly, x.cur)} a year</span></p>
+      ${trial ? `<a class="ws-alert" href="#/subscriptions">${icon("hourglass")}<span><b>${esc(trial.b.name)}</b> trial ends ${esc(relDays(trial.b.trialEnds, x.today))}</span></a>` : ""}
+      ${next.length ? `<ul class="ws-list">${next.map((r) => `<li><span>${esc(r.b.name)}</span><em>${esc(relDays(r.next, x.today))}</em><b>${r.b.amount != null ? M(r.b.amount, r.b.currency || x.cur, { cents: true }) : "—"}</b></li>`).join("")}</ul>` : ""}
+      ${wSrc(`${plural(sv.live.length, "active subscription")}${sv.missingRate ? ` · ${sv.missingRate} in another currency not counted (no rate)` : ""}${sv.live.some((r) => r.estimated) ? " · monthly equivalents are calculated" : ""}`)}
+    </div>`;
+    return wframe("subscriptions", w, { label: "Subscriptions", ico: "repeat", href: "#/subscriptions", body });
+  },
+};
+R.widgets.networth = {
+  label: "Net worth", dept: "wealth", ico: "trend", sizes: [1, 2],
+  render: (ctx, w) => {
+    const x = wctx(ctx);
+    const nw = netWorth2({ accounts: x.allAccounts, loans: x.loans, balanceOf: balanceOn, today: x.today, cur: x.cur, rates: x.rates, scope: "personal" });
+    if (!nw.rows.length) return wframe("networth", w, { label: "Net worth", ico: "trend", href: "#/networth", body: wEmpty("trend", "Record an account balance to see this.", "#/accounts", "Accounts") });
+    const before = netWorth2({ accounts: x.allAccounts, loans: x.loans, balanceOf: balanceOn, today: addDays(x.today, -30), cur: x.cur, rates: x.rates, scope: "personal" });
+    const change = before.rows.length ? Math.round((nw.total - before.total) * 100) / 100 : null;
+    const tot = Math.max(1, nw.assets + nw.liabilities);
+    const body = `<div class="ws">
+      <p class="ws-big"><b>${M(nw.total, x.cur)}</b><span>${change != null ? `<span class="${change >= 0 ? "pos" : "neg"}">${M(change, x.cur, { sign: true })}</span> in 30 days` : "no balance from 30 days ago to compare"}</span></p>
+      <span class="ws-bar" role="img" aria-label="${esc(`Assets ${M(nw.assets, x.cur)}, liabilities ${M(nw.liabilities, x.cur)}`)}"><i class="a" style="--w:${(nw.assets / tot) * 100}%"></i><i class="l" style="--w:${(nw.liabilities / tot) * 100}%"></i></span>
+      ${w >= 2 ? `<p class="ws-kv"><span>Assets <b>${M(nw.assets, x.cur)}</b></span><span>Liabilities <b>${M(nw.liabilities, x.cur)}</b></span></p>` : ""}
+      ${wSrc(`Calculated from recorded balances${nw.estimated.length ? ", some estimated values" : ""}${nw.stale.length ? ` · ${plural(nw.stale.length, "balance")} over 45 days old` : ""}${nw.missing.length ? ` · ${plural(nw.missing.length, "account")} with no balance left out` : ""}`)}
+    </div>`;
+    return wframe("networth", w, { label: "Net worth", ico: "trend", href: "#/networth", body });
+  },
+};
+R.widgets.owed = {
+  label: "Shared & owed", dept: "wealth", ico: "handshake", sizes: [1, 2],
+  render: (ctx, w) => {
+    const x = wctx(ctx);
+    const pb = peopleBalances({ expenses: x.expenses, peers: x.peers, loans: x.loans, reservations: x.reservations, cur: x.cur, rates: x.rates, today: x.today }).people;
+    const rows = Object.entries(pb).map(([id, p]) => ({ id, name: nameOf(x, id), net: (p.owesMe + p.loanOwesMe) - (p.iOwe + p.loanIOwe), p })).filter((r) => Math.abs(r.net) >= 0.01).sort((a, b) => Math.abs(b.net) - Math.abs(a.net));
+    if (!rows.length) return wframe("owed", w, { label: "Shared & owed", ico: "handshake", href: "#/shared", body: wEmpty("check", "All square with everyone you've shared costs with.") });
+    const owed = rows.filter((r) => r.net > 0).reduce((a, r) => a + r.net, 0), owe = rows.filter((r) => r.net < 0).reduce((a, r) => a - r.net, 0);
+    const body = `<div class="ws">
+      <p class="ws-big"><b>${M(owed, x.cur)}</b><span>owed to you${owe ? ` · you owe ${M(owe, x.cur)}` : ""}</span></p>
+      <ul class="ws-list">${rows.slice(0, w >= 2 ? 4 : 2).map((r) => `<li><a href="#/shared?p=${encodeURIComponent(r.id)}">${esc(r.name)}</a><em>${r.net > 0 ? "owes you" : "you owe"}</em><b class="${r.net > 0 ? "pos" : ""}">${M(Math.abs(r.net), x.cur)}</b></li>`).join("")}</ul>
+      ${wSrc("From shared trip costs, expenses, repayments and loans you've recorded (calculated)")}
+    </div>`;
+    return wframe("owed", w, { label: "Shared & owed", ico: "handshake", href: "#/shared", body });
+  },
+};
+R.widgets.loans = {
+  label: "Loans", dept: "wealth", ico: "bank", sizes: [1, 2],
+  render: (ctx, w) => {
+    const x = wctx(ctx);
+    const live = x.loans.filter((l) => l.status === "active").map((l) => ({ l, v: loanView(l, x.today) }));
+    if (!live.length) return wframe("loans", w, { label: "Loans", ico: "bank", href: "#/loans", body: wEmpty("bank", "No loans tracked.", "#/loans", "Add one") });
+    const next = live.filter((r) => r.v.next).sort((a, b) => a.v.next.localeCompare(b.v.next));
+    const body = `<div class="ws"><ul class="ws-list">${live.slice(0, w >= 2 ? 4 : 2).map((r) => `<li><a href="#/loans?id=${encodeURIComponent(r.l.id)}">${esc(r.l.name)}</a><em>${r.l.dir === "lent" ? "owed to you" : "you owe"}${r.v.late?.length ? " · late" : ""}</em><b>${r.v.balance != null ? M(r.v.balance, r.l.currency || x.cur) : "—"}</b></li>`).join("")}</ul>
+      ${next[0] ? `<p class="w-line">${icon("calendar")} Next: ${esc(next[0].l.name)} ${esc(relDays(next[0].v.next, x.today))}${next[0].l.payment ? ` · ${M(next[0].l.payment, next[0].l.currency || x.cur)}` : ""}</p>` : ""}
+      ${wSrc("Balances from the terms and payments you've recorded (calculated)")}</div>`;
+    return wframe("loans", w, { label: "Loans", ico: "bank", href: "#/loans", body });
+  },
+};
+R.widgets.moneyalerts = {
+  label: "Money: worth knowing", dept: "wealth", ico: "spark", sizes: [2, 4],
+  render: (ctx, w) => {
+    const obs = buildObs(wctx(ctx));
+    if (!obs.length) return wframe("moneyalerts", w, { label: "Money: worth knowing", ico: "spark", href: "#/reports", body: wEmpty("check", "Nothing stands out in what's recorded.") });
+    return wframe("moneyalerts", w, { label: "Money: worth knowing", ico: "spark", href: "#/reports", body: `<ul class="wo-list">${obs.slice(0, w >= 4 ? 6 : 3).map((o) => `<li><a href="${esc(o.href)}"><b>${esc(o.title)}</b><small>${esc(o.basis)}</small></a></li>`).join("")}</ul>` });
+  },
+};
+function wframe(id, w, o) { return frame(id, w, o); }
+
+/* ══ Reconcile (milestone 26): what needs a look; links only when you press Link ══ */
+function reconOf(ctx) {
+  const x = wctx(ctx);
+  const pb = peopleBalances({ expenses: x.expenses, peers: x.peers, loans: x.loans, reservations: x.reservations, cur: x.cur, rates: x.rates, today: x.today }).people;
+  return { x, r: reconcile({ accounts: x.accounts, txns: x.txns, purchases: list(x.st, "purchase"), peers: x.peers, docs: x.docs, people: pb, names: Object.fromEntries(x.people.map((p) => [p.id, p.name])), today: x.today, balanceOf: balanceOn, cur: x.cur, dupIds: duplicateIds(x.txns), bills: x.bills,
+    fmt: { money: (n) => M(Number(n), x.cur, { cents: Number(n) % 1 !== 0 }), date: (d) => shortDate(d) } }) };
+}
+const RC_ICO = { uncat: "tag", dups: "copy", history: "history", balances: "scale", owed: "handshake", refunds: "undo", unmatched: "link", receipts: "receipt" };
+R.pages.reconcile = {
+  title: "Reconcile",
+  render: (ctx) => {
+    const { x, r } = reconOf(ctx);
+    const fmtSub = (s) => esc(s);
+    const body = r.groups.length ? r.groups.map((g) => section(`${g.title} · ${g.items.length}`, `<p class="hint small">${esc(g.why)}</p><ul class="rc-list">${g.items.map((i) => `<li><a href="${esc(i.href)}"><b>${esc(i.text)}</b><small>${fmtSub(i.sub)}</small></a>${i.suggest ? `<button type="button" class="btn sm" data-act="rc-link" data-p="${esc(i.id)}" data-t="${esc(i.suggest.txnId)}" title="${esc(i.suggest.why.join(", "))}">${icon("link")}<span>Link to ${esc(byId(x.st, "txn", i.suggest.txnId)?.merchant || "transaction")}</span></button>` : ""}</li>`).join("")}</ul>`, { ico: RC_ICO[g.id] || "check", id: `rc-${g.id}` })).join("")
+      : section("", empty({ ico: "check", title: "Nothing to reconcile", text: "Categories, balances, links and receipts all line up with what's recorded." }));
+    return `${header(ctx, { title: "Reconcile", sub: "Loose ends in your money records, each with why it's listed. Nothing here changes on its own: you fix what you want, and links are made only when you press Link." })}
+      <div class="rc-sum">${r.groups.map((g) => `<button type="button" class="rc-chip" data-act="rc-go" data-g="${g.id}">${icon(RC_ICO[g.id] || "check")}<b>${g.items.length}</b><span>${esc(g.title)}</span></button>`).join("")}</div>
+      ${body}`;
+  },
+};
+R.acts["rc-go"] = (el) => { document.getElementById(`rc-${el.dataset.g}`)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); return false; };
+R.counts.recon = (ctx) => { try { return reconOf(ctx).r.total || 0; } catch { return 0; } };
+R.acts["rc-link"] = (el) => {
+  const st = H.state();
+  const p = byId(st, "purchase", el.dataset.p), t = byId(st, "txn", el.dataset.t);
+  if (!p || !t) return false;
+  const before = { p: { ...p }, t: { ...t } };
+  saveRecord("purchase", { ...p, txnId: t.id }, { silent: true });
+  saveRecord("txn", { ...t, purchaseId: p.id }, { silent: true });
+  H.toast(`Linked ${p.item} to ${t.merchant || "the transaction"}`, { label: "Undo", run: () => { saveRecord("purchase", before.p, { silent: true }); saveRecord("txn", before.t, { silent: true }); } });
+  return false;
+};
