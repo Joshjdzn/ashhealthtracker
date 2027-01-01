@@ -2,9 +2,16 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign), is **done**: report `docs/SPRINT_07_REPORT.md`, review archive `ASH_HQ_SPRINT_07_REVIEW.zip` (132 screenshots, 2 recordings). Tests: 622 (615 with every write encrypted, 7 not applicable). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
+- **Sprint:** 08, "Experience, Intelligence & Automation", is in progress (below). Sprint 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign), is **done**: report `docs/SPRINT_07_REPORT.md`, review archive `ASH_HQ_SPRINT_07_REVIEW.zip` (132 screenshots, 2 recordings). Tests: 622 (615 with every write encrypted, 7 not applicable). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 08 status (in progress): experience, intelligence and automation
+
+Brief: make Ash HQ feel like a premium, intelligent personal OS rather than dashboards and database forms. Checkpoints:
+- **CP0 (done):** before screenshots of 42 pages and 28 editors (scratchpad `before8/`, script `shots8.mjs`).
+- **CP1 motion (done, more later):** `js/motion.js` adds page cross-fades (View Transitions, only for navigation between pages; same-page redraws stay synchronous), dialog exits for every dialog (`HTMLDialogElement.close` is wrapped; `open` reads false while leaving so "if (!dlg.open) showModal()" reopens), swipe-to-dismiss sheets on phones (touch events, non-passive only while a finger is on a sheet), FLIP for lists (`[data-flip]`, `[data-flip-list]`, `.hq-list`, `.tlist`, `.ac-list`, `.txl`, `.ix-list`, `.tv-grid`), success-toast check (`toast()` in app.js), chart line draw-in (`pathLength="1"`), skeletons (`skeleton()` in kit.js, boot skeleton in index.html).
+- **CP2 editors (part 1 done):** `recordForm` in kit.js is kit-powered: `adv` fields under More details, segmented/tiles/switch/stepper/duration/time/date-chip controls, `when` (show a field only for some answers; ix.js `paintWhen`), `remember` (localStorage `ash-last:<kind>:<field>`, never amounts), suggestion chips, tag chips, `data-fill` autofill (a known merchant fills category/account; ix.js `autofill`). Per-kind behaviour is the `ENHANCE`/`DYN` layer at the end of forms.js. Live previews in `recprev.js` (`previews["rec-<kind>"]`). Fixed: `ref` and fixed-list text fields rendered as text boxes. `editors.js` routes `autorule` to the Rules editor and `loyalty` to a new rewards editor (`loyedit`).
 
 ## Sprint 07 status (done)
 
