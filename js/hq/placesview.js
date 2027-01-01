@@ -120,10 +120,11 @@ function profile(ctx, all, id, k) {
   </div></div>`;
 }
 
-R.acts["pl-f"] = (el) => { H.setRouteParams({ [el.dataset.key]: el.dataset.v || null }); return false; };
-R.acts["pl-fs"] = (el) => { H.setRouteParams({ [el.dataset.key]: el.value || null }); return false; };
-R.acts["pl-clear"] = () => { H.setRouteParams({ g: null, st: null, c: null, q: null }); return false; };
-R.forms["pl-q"] = (f) => { H.setRouteParams({ q: f.elements.q.value.trim() || null }); };
+const setP = (patch) => H.setRouteParams({ ...(H.ctx().params || {}), ...patch }); // setRouteParams replaces; keep the other filters
+R.acts["pl-f"] = (el) => { setP({ [el.dataset.key]: el.dataset.v || null }); return false; };
+R.acts["pl-fs"] = (el) => { setP({ [el.dataset.key]: el.value || null }); return false; };
+R.acts["pl-clear"] = () => { H.setRouteParams({}); return false; };
+R.forms["pl-q"] = (f) => { setP({ q: f.elements.q.value.trim() || null }); };
 R.forms["pl-rec"] = (f) => {
   const fd = new FormData(f);
   H.ui.plRec = { group: fd.get("group") || "", occasion: fd.get("occasion") || "", city: fd.get("city") || "", budget: Number(fd.get("budget")) || 0, people: fd.getAll("people"), fresh: !!f.elements.fresh?.checked };

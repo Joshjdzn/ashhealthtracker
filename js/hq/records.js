@@ -1217,6 +1217,8 @@ export const DEFAULT_HQ = {
   memory: { kinds: {}, hidden: [], restricted: [] },
   // Sprint 11: life modes you switch on yourself (modes.js); your changes per mode; suggestions you set aside for a day
   modes: { active: null, since: null, until: null, custom: {}, suggest: true, dismissed: {} },
+  // Sprint 11 §6/§20: life analytics: saved reports and named periods of your life
+  analytics: { saved: [], periods: [] },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
   mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false },
@@ -1447,6 +1449,14 @@ export function cleanHQ(raw) {
       for (const [k, v] of Object.entries(m.dismissed || {})) if (MODES[k] && DATE_RE.test(String(v))) dismissed[k] = v;
       return { active: id(m.active), since: m.active && typeof m.since === "string" && !Number.isNaN(Date.parse(m.since)) ? m.since : null, until: m.active && DATE_RE.test(String(m.until || "")) ? m.until : null, custom, suggest: m.suggest !== false, dismissed };
     })(),
+    analytics: {
+      saved: (Array.isArray(r.analytics?.saved) ? r.analytics.saved : []).slice(0, 40).map((x) => (x && typeof x === "object" ? {
+        id: str(x.id, 40) || null, name: str(x.name, 80) || "Report", metrics: (strList(x.metrics, 40, 6) || []).filter((m) => /^[a-z]+\.[a-z]+$/.test(m)),
+        kind: ["week", "month", "quarter", "year", "custom", "life"].includes(x.kind) ? x.kind : "month", vs: ["prev", "year", "none"].includes(x.vs) ? x.vs : "prev",
+        a: DATE_RE.test(String(x.a || "")) ? x.a : null, b: DATE_RE.test(String(x.b || "")) ? x.b : null, viz: ["trend", "bars", "heatmap", "distribution"].includes(x.viz) ? x.viz : "trend", grain: ["auto", "day", "week", "month"].includes(x.grain) ? x.grain : "auto",
+      } : null)).filter((x) => x && x.id && x.metrics.length),
+      periods: (Array.isArray(r.analytics?.periods) ? r.analytics.periods : []).slice(0, 40).map((x) => (x && typeof x === "object" && DATE_RE.test(String(x.a || "")) && DATE_RE.test(String(x.b || "")) && x.a <= x.b ? { id: str(x.id, 40) || `lp${x.a}`, name: str(x.name, 80) || "A period", a: x.a, b: x.b } : null)).filter(Boolean),
+    },
     memory: {
       kinds: Object.fromEntries(Object.entries(r.memory?.kinds || {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "boolean").slice(0, 80)),
       hidden: (strList(r.memory?.hidden, 200, 500) || []).filter((x) => /^[a-z]+:[^|]{1,160}\|[a-z]+:[\w-]{1,80}$/.test(x)),
