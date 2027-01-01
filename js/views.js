@@ -45,6 +45,7 @@ import { headIcon, dots, pillBars, plusIcon } from "./hud.js";
 import { subnav } from "./hq/kit.js";
 import { deptOf } from "./hq/depts.js";
 import { SENSITIVE_GROUPS } from "./hq/records.js";
+import { appleSettingsCard } from "./hq/ios.js";
 import { hqSettingsSection, hqSettingsSummary } from "./hq/settings.js";
 import { THEMES, themePref } from "./theme.js";
 
@@ -1655,7 +1656,7 @@ function dataSection(ctx) {
    from the index) opens its group. "Everything" keeps the single long page. */
 let settingsJumped = "";
 export const SETTINGS_GROUPS = [
-  ["general", "General", ["hq", "display"]], // your name, departments, privacy, theme and dashboard defaults
+  ["general", "General", ["hq", "display", "appleweb"]], // your name, departments, privacy, theme, dashboard defaults, this device
   ["health", "Health", ["goals", "apple", "sources", "food", "training", "supplements", "achievements"]],
   ["alerts", "Notifications", ["notifications"]],
   ["safety", "Security & data", ["security", "backups", "data", "review"]],
@@ -1672,9 +1673,10 @@ export function settings(ctx) {
   const secs = {
     hq: () => hqSettingsSection(ctx), goals: () => goalsSection(ctx), apple: () => appleSection(ctx), sources: () => sourcesSection(ctx), food: () => foodSection(ctx),
     training: () => trainingSection(ctx), supplements: () => supplementsSection(ctx), achievements: () => achievementsSection(ctx), display: () => displaySection(ctx),
+    appleweb: () => appleSettingsCard(),
     security: () => securitySection(ctx), notifications: () => notificationsSection(ctx, secHead), backups: () => backupsSection(ctx), data: () => dataSection(ctx), review: () => reviewSection(ctx),
   };
-  const order = ["hq", "display", "goals", "apple", "sources", "food", "training", "supplements", "achievements", "notifications", "security", "backups", "data", "review"];
+  const order = ["hq", "display", "appleweb", "goals", "apple", "sources", "food", "training", "supplements", "achievements", "notifications", "security", "backups", "data", "review"];
   const tabs = `<nav class="setg" aria-label="Settings groups">${[...SETTINGS_GROUPS.map(([k, l]) => [k, l]), ["all", "Everything"]].map(([k, l]) => `<a href="#/settings?g=${k}" class="setg-t${g === k ? " on" : ""}"${g === k ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("")}</nav>`;
   return `<div class="settingsgrid">
     ${overview(ctx)}

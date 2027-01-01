@@ -46,6 +46,7 @@ import "./connectcentre.js"; // Sprint 09: every outside account, honest statuse
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form
+import "./ios.js"; // Sprint 09: iPhone/iPad touches, Shortcuts actions, share target, camera, badge
 import "./editors.js"; // last: routes the generic new/edit actions to the purpose-built editors
 
 /* Quick actions that point at features Health already has. Department modules add their own. */

@@ -9,6 +9,7 @@
    or what you set. Ash HQ doesn't track parcels, order or start returns.
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, money, plural, shortDate, relDays } from "./kit.js";
+import { cameraButton } from "./ios.js";
 import { R, H, list, byId, saveRecord } from "./registry.js";
 import { hqOf, newId } from "./records.js";
 import { addDays, daysBetween } from "./recur.js";
@@ -64,7 +65,7 @@ R.panels.docedit = (ctx, p) => {
       <label class="field"><span>Expires</span><span class="inp"><input type="date" name="expires" value="${esc(d.expires || "")}"></span></label>
       <label class="field"><span>Remind me (days before)</span><span class="inp"><input type="number" name="remindDays" min="0" max="365" value="${esc(d.remindDays ?? 60)}"></span></label>
       <label class="chk hq-chk wide"><input type="checkbox" name="identity"${d.identity ? " checked" : ""}${idOk || d.identity ? "" : " disabled"}><i></i>Identity document (passport, licence, ID card)${idOk ? "" : " · needs TOKEN_KEY on the server before a file can be added"}</label>
-      <label class="field wide"><span>${d.file ? `File: ${esc(d.fileName || "")} (${kb(d.size || 0)}). Choose another to replace it` : "File (optional): PDF, PNG, JPEG, WebP or HEIC, up to 15 MB"}</span><span class="inp"><input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,.heic"></span></label>
+      <label class="field wide"><span>${d.file ? `File: ${esc(d.fileName || "")} (${kb(d.size || 0)}). Choose another to replace it` : "File (optional): PDF, PNG, JPEG, WebP or HEIC, up to 15 MB"}</span><span class="inp"><input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,.heic"></span></label><div class="cam-row wide">${cameraButton("file")}<span class="hint small">On a phone or tablet: the photo goes into the file field above, then Save.</span></div>
       <label class="field wide"><span>Notes</span><span class="inp ta"><textarea name="notes" rows="3" maxlength="4000">${esc(d.notes || "")}</textarea></span></label>
     </div>
     <p class="hint small">Don't put full ID or account numbers in the notes: the last four digits are enough to recognise it.</p>
