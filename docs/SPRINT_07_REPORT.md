@@ -84,7 +84,7 @@ Legend: **Done**; **Partial** (what's missing is stated); **Blocked externally**
 - The Ask Ash trips tool read the pre-Sprint 07 booking list.
 - Category bars on Wealth pages had no colour.
 - The Ask Ash monthly-limit test depended on UTC's month.
-- Found while taking the review screenshots: editing a planned trip expense showed an empty amount (its estimate sat in the collapsed section) and a split of nothing. The big amount is now the estimate while an expense is planned, and the actual cost once it's paid or due; the estimate is kept alongside. Compact tiles (expense category, loan kind, trip purpose, place kind) clipped long labels; they're wider now, two to a row on phones.
+- Found while taking the review screenshots: editing a planned trip expense showed an empty amount (its estimate sat in the collapsed section) and a split of nothing. The big amount is now the estimate while an expense is planned, and the actual cost once it's paid or due; the estimate is kept alongside. Compact tiles (expense category, loan kind, trip purpose, place kind) clipped long labels; they're wider now, two to a row on phones. The event editor's category tiles cut off longer names (Operational work, Relationships, Entertainment); they're four across on desktop and two on phones, with the full name as a tooltip for any custom name that still doesn't fit.
 
 ## Where to look
 `TRAVEL_ARCHITECTURE.md`, `WEALTH_ARCHITECTURE.md`, `FINANCIAL_CALCULATIONS.md`, `RECORD_LINKING.md`, `INTERACTION_DESIGN.md`, `SECURITY_REGRESSION_REPORT.md`, `TEST_REPORT.md`, `OWNER_SETUP.md` (the Sprint 07 section lists what to do, in order).
