@@ -796,7 +796,7 @@ function cleanLayout(v) {
 export const DEFAULT_HQ = {
   profile: { name: "" },
   departments: Object.fromEntries(DEPT_IDS.map((d) => [d, true])),
-  overview: { order: OVERVIEW_WIDGETS, hidden: [], layouts: { desktop: null, mobile: null } },
+  overview: { order: OVERVIEW_WIDGETS, hidden: [], layouts: { desktop: null, mobile: null }, command: { today: true, needs: true, week: true } },
   time: {
     categories: DEFAULT_TIME_CATEGORIES,
     workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:30",
@@ -956,6 +956,7 @@ export function cleanHQ(raw) {
     overview: {
       order: order?.length ? [...order, ...OVERVIEW_WIDGETS.filter((x) => !order.includes(x))] : d.overview.order, hidden: (strList(ov.hidden, 30, 20) || []).filter((x) => OVERVIEW_WIDGETS.includes(x)),
       layouts: { desktop: cleanLayout(ov.layouts?.desktop), mobile: cleanLayout(ov.layouts?.mobile) },
+      command: { today: ov.command?.today !== false, needs: ov.command?.needs !== false, week: ov.command?.week !== false },
     },
     time: {
       categories: cats?.length ? cats : d.time.categories,

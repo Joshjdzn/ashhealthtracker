@@ -235,7 +235,7 @@ function attentionWidget(ctx) {
   return section("Needs attention", body, { cls: "ov-att", ico: "bell" });
 }
 
-function prioritiesWidget(ctx) {
+export function prioritiesWidget(ctx) {
   const k = ctx.today;
   const plan = byId(ctx.state, "plan", `d-${k}`) || byId(ctx.state, "plan", `demo_d-${k}`);
   const pr = plan?.priorities || [];
@@ -377,6 +377,7 @@ function tray(ctx, layout) {
   return `<section class="card cc-tray" aria-label="Customize the overview">
     <div class="cardhead"><h2 data-ico="layout">Customize ${isPhone() ? "the phone layout" : "the desktop layout"}</h2><div class="cc-tray-a"><button type="button" class="btn ghost" data-act="cc-reset">Reset to recommended</button><button type="button" class="btn primary" data-act="ov-edit">Done</button></div></div>
     <p class="hint small">Drag a widget by its handle, or use the arrows. ${isPhone() ? "The phone keeps its own order, separate from a desktop's." : "S, M, L and XL set the width. The phone keeps its own layout."} Departments you switch off in Personalize leave the overview too.</p>
+    <div class="cc-cmd"><span class="cc-cmd-l">At the top</span>${[["today", "Today: timeline and priorities"], ["needs", "Needs you"], ["week", "Coming up this week"]].map(([k, l]) => `<label class="kx-chip"><input type="checkbox" data-act="cmd-sec" data-k="${k}"${hq.overview.command?.[k] !== false ? " checked" : ""}><span>${l}</span></label>`).join("")}</div>
     ${off.length ? `<div class="cc-add">${off.map(([id, d]) => `<button type="button" class="cap-chip" data-act="cc-add" data-w="${id}" style="--acc:var(--a-${deptAccent(d.dept)})">${icon("plus")}<span>${esc(d.label)}</span></button>`).join("")}</div>` : `<p class="hint small">Every widget is on the overview.</p>`}
   </section>`;
 }
@@ -420,9 +421,11 @@ R.pages.overview = {
   render: (ctx) => {
     const hq = hqOf(ctx.state);
     const editing = !!ctx.ui.ovEdit;
-    const layout = layoutOf(hq);
+    const covered = R.commandCovers?.(ctx) || new Set(); // the command centre already shows these
+    const layout = layoutOf(hq).filter((x) => !covered.has(x.id));
     const cells = layout.map((x, i) => cell(ctx, x, i, layout.length, editing)).join("");
-    return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}
+    return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}${R.command?.(ctx) || ""}
+      ${cells ? `<h2 class="cc-h">At a glance</h2>` : ""}
       <div class="cc-grid${editing ? " editing" : ""}">${cells || `<section class="card">${empty({ ico: "layout", title: "The overview is empty", text: "Add the widgets you want to see first.", action: `<button type="button" class="btn" data-act="ov-edit">Customize</button>` })}</section>`}</div>`;
   },
   mount: (view) => { mountGrid(view); mountClocks(view); mountResize(); mountCapture(view); },
@@ -488,6 +491,7 @@ R.forms["w-reflect"] = (f) => {
 
 export { saveHQ };
 
+R.acts["cmd-sec"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, overview: { ...hq.overview, command: { ...(hq.overview.command || {}), [el.dataset.k]: el.checked } } }); };
 R.acts["ov-edit"] = () => { snapshot(gridEl()); H.ui.ovEdit = !H.ui.ovEdit; };
 R.acts["quick-run"] = (el) => {
   const q = R.quick.find((x) => x.id === el.dataset.q);
