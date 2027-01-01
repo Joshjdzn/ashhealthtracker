@@ -36,7 +36,13 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
 - [x] B5 Appointments (`#/appointments` in Time). Kind `appt` covers non-medical appointments: prep list, documents, cost, travel minutes, status, outcome and follow-up. Medical appointments stay kind `appointment` and appear in the list as "Health appointment" with no details.
   - Shows a leave-by time and asks "How did it go?" after the date. Saving links the appointment to a matching calendar event (`eventFor`: same day and time, or a matching title). An unlinked appointment appears on the calendar by itself, so nothing shows twice.
   - Samples: four cases (a refund with a matching incoming transaction, an overdue claim, a passport renewal waiting past its date, a resolved dispute) and three appointments.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5).
+- [x] B6 Places library (`js/hq/places.js` pure, `js/hq/placesview.js`, `#/places` in Lifestyle).
+  - One list from Travel's `place` records and Food's `restaurant` records, read where they live. When a place and a restaurant have exactly the same name in the same city, they show once with both visit lists; the two records are never merged.
+  - The `place` kind gains everyday categories (restaurant, café, bar, gym, park, museum, entertainment venue, work-friendly, study, social; the original eleven keep their meaning), plus price, "good for" occasions, favourite items, linked people, a review and `visits` with who came. `visited` stays the list of dates Travel reads, and logging a visit adds to both. Travel → Destinations now hides everyday places unless they're linked to a trip.
+  - The map plots only coordinates you entered, equirectangular and corrected for latitude, with no tiles, no mapping service and no device location. Places without coordinates are counted, never guessed. "Open in maps" is an OpenStreetMap link you tap.
+  - "Where to go?" (`recommendPlaces`) filters by kind, occasion, budget, city, who's coming, somewhere new, or a radius around a recorded point. Each result has its reasons. An unknown price is kept and said so, and opening hours are never claimed.
+  - The profile shows visits, who you usually go with, what to order, trips, and moments that mention the place (labelled as a word match). Search covers places, and restaurants now open their place profile.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started

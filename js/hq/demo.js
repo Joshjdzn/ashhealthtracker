@@ -254,6 +254,13 @@ export function demoRecords(lib, today) {
     { name: "Kyoto", category: "city", country: "Japan", status: "wishlist" }, { name: "Patagonia", category: "other", status: "wishlist" }, { name: "Amalfi Coast", category: "other", country: "Italy", status: "wishlist" },
     { name: "Breckenridge", category: "city", country: "United States", status: "favorite", verified: true, tripIds: [ski] }, { name: "Mexico", category: "country", status: "visited" },
     { name: "Miradouro da Graça", category: "sight", city: "Lisbon", country: "Portugal", status: "saved", tripIds: [lis] },
+    // Sprint 11 §9: everyday places for the library (invented names; coordinates placed around one city)
+    { name: "Lakeside Climbing Gym", category: "gym", city: "Oakland", address: "Lakeshore", lat: 37.8087, lng: -122.26, status: "favorite", rating: 4, price: 2, occasions: ["Catch-up", "Weekend"], favItems: ["Bouldering wall", "Thursday social climb"], visited: [d(-3), d(-10)], visits: [{ date: d(-3), people: [sam] }, { date: d(-10), people: [sam, priya], note: "Priya's first time" }] },
+    { name: "Redwood Ridge Park", category: "park", city: "Oakland", address: "The hills", lat: 37.8105, lng: -122.17, status: "visited", rating: 5, occasions: ["Outdoors", "Weekend", "Solo"], favItems: ["Stream trail loop"], visited: [d(-17)], visits: [{ date: d(-17), note: "Loop in 2 hours" }] },
+    { name: "City Art Museum", category: "museum", city: "Oakland", address: "Downtown", lat: 37.7986, lng: -122.264, status: "wishlist", price: 2, occasions: ["Rainy day"] },
+    { name: "Quiet Pages Café", category: "study", city: "Oakland", address: "Rockridge", lat: 37.833, lng: -122.263, status: "visited", rating: 4, price: 1, occasions: ["Work session", "Solo"], favItems: ["Oat flat white"], visited: [d(-6)], visits: [{ date: d(-6), cost: 7 }] },
+    { name: "Blue Room", category: "venue", city: "Oakland", address: "Uptown", lat: 37.8044, lng: -122.2712, status: "visited", rating: 5, price: 2, occasions: ["Late", "Catch-up"], visited: [d(-150)], visits: [{ date: d(-150), people: [sam] }] },
+    { name: "Coffee & Co", category: "cafe", city: "Oakland", address: "Temescal", lat: 37.838, lng: -122.262, status: "visited", occasions: ["Work session", "Quick bite"] },
   ].map((x) => ({ id: id("pl"), ...x, ...stamp(d(-90)) }));
   const experiences = [
     { title: "Sunrise hike at the reservoir", kind: "activity", status: "planned", date: d(5) },

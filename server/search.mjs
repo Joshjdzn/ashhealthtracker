@@ -16,7 +16,9 @@ const MAP = {
   event: { t: (r) => r.title, sub: (r) => `Event · ${r.start}${r.startTime ? ` ${r.startTime}` : ""}${r.feed ? ` · ${r.feed}` : ""}`, href: (r) => `#/calendar?v=day&d=${r.start}`, f: ["title", "location", "notes", "category"] },
   note: { t: (r) => r.title, sub: (r) => r.kind && r.kind !== "note" ? `Note · ${r.kind}` : "Note", href: (r) => `#/note?id=${encodeURIComponent(r.id)}`, f: ["title", "body", "summary", "author", "cite"] },
   // Sprint 10: food, experiments, opportunities
-  restaurant: { t: (r) => r.name, sub: (r) => `Restaurant${r.city ? ` · ${r.city}` : ""}`, href: () => "#/food", f: ["name", "cuisine", "city", "area"] },
+  restaurant: { t: (r) => r.name, sub: (r) => `Restaurant${r.city ? ` · ${r.city}` : ""}`, href: (r) => `#/places?id=${encodeURIComponent(r.id)}&k=restaurant`, f: ["name", "cuisine", "city", "area", "dishes"] },
+  // Sprint 11 §9: places open their profile in the places library
+  place: { t: (r) => r.name, sub: (r) => `Place${r.city ? ` · ${r.city}` : ""}${r.status === "wishlist" ? " · want to visit" : ""}`, href: (r) => `#/places?id=${encodeURIComponent(r.id)}&k=place`, f: ["name", "city", "country", "address", "notes", "review", "favItems"] },
   experiment: { t: (r) => r.title, sub: () => "Experiment", href: () => "#/experiments", f: ["title", "hypothesis"] },
   opportunity: { t: (r) => r.title, sub: (r) => `Opportunity · ${r.type || "other"}`, href: () => "#/radar", f: ["title", "site"] },
   // Sprint 10: simulator scenarios and saved reviews (review text is searched by title only; it's journal-group)
@@ -82,7 +84,7 @@ export function createSearch({ store }) {
       for (const r of await store.listItems(kind)) {
         if (r.archived || (r.private && !sensitiveOk)) continue;
         if (kind === "doc" && r.identity && !sensitiveOk) continue;
-        const hay = m.f.map((f) => r[f]).filter((v) => typeof v === "string").join(" ").toLowerCase();
+        const hay = m.f.map((f) => r[f]).flat().filter((v) => typeof v === "string").join(" ").toLowerCase();
         if (!ws.every((w) => hay.includes(w))) continue;
         const title = String(m.t(r) || "").slice(0, 200);
         const score = ws.reduce((n, w) => n + (title.toLowerCase().startsWith(w) ? 6 : title.toLowerCase().includes(w) ? 3 : 1), 0);

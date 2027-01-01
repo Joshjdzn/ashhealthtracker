@@ -140,6 +140,7 @@ export const DEPARTMENTS = [
       { id: "rooms", label: "Rooms", icon: "home" }, // Sprint 10: room by room
       { id: "vehicles", label: "Vehicles", icon: "car" },
       { id: "food", label: "Food", icon: "utensils" }, // Sprint 10: places, cooking, the week's menu
+      { id: "places", label: "Places", icon: "pin" }, // Sprint 11 §9: the places library (Travel places + Food restaurants)
       { id: "radar", label: "Opportunities", icon: "bookmark" }, // Sprint 10: the opportunity radar
       { id: "collections", label: "Collections", icon: "gem" }, // Sprint 10
       { id: "digital", label: "Digital life", icon: "cloud" }, // Sprint 10

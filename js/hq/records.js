@@ -665,11 +665,16 @@ export const KINDS = {
   place: {
     label: "Place", dept: "travel", sensitive: "travel",
     fields: {
-      name: t(160, { required: true }), category: ch(["sight", "food", "stay", "airport", "station", "car", "activity", "shopping", "city", "country", "other"]),
+      name: t(160, { required: true }), category: ch(["sight", "food", "stay", "airport", "station", "car", "activity", "shopping", "city", "country", "other", "restaurant", "cafe", "bar", "gym", "park", "museum", "venue", "work", "study", "social"]), // Sprint 11: everyday categories added; the first eleven keep their meaning
       address: t(300), city: t(120), region: t(120), country: t(80), code: t(8),
       lat: { type: "num", min: -90, max: 90, dp: 6 }, lng: { type: "num", min: -180, max: 180, dp: 6 }, tz: t(60),
       status: ch(["saved", "wishlist", "visited", "favorite"]), visited: { type: "dates", maxItems: 200 }, verified: B, // verified: a trip or booking shows you went
       tripIds: { type: "refs", maxItems: 50 }, url: { type: "url" }, rating: { type: "int", min: 0, max: 5 }, notes: ta(2000),
+      /* Sprint 11 §9, the places library: price level, what you'd order or do again, occasions you tag it for, people it's
+         linked to, and visits with who came. `visited` stays the list of dates Travel reads; `visits` holds the detail. */
+      price: { type: "int", min: 1, max: 4 }, favItems: { type: "strings", max: 100, maxItems: 20 }, occasions: { type: "strings", max: 40, maxItems: 12 }, tags: { type: "tags" },
+      personIds: { type: "refs", maxItems: 30 }, review: ta(4000), cover: { type: "url" },
+      visits: { type: "list", maxItems: 300, of: { date: { ...D, required: true }, people: { type: "refs", maxItems: 20 }, note: t(300), cost: pos(1e6), currency: t(3), rating: { type: "int", min: 0, max: 5 } } },
     },
   },
   // a reusable packing or preparation list

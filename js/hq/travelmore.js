@@ -10,6 +10,7 @@ import { tripGroups, tripState, tripLength, travelStats, DEFAULT_KITS, RES_TYPES
 import { tctx, costsOf, coverStyle, ring } from "./travelview.js";
 import { tripPeople, personName } from "./resedit.js";
 import { placeCats } from "./tripplan.js";
+const EVERYDAY = new Set(["restaurant", "cafe", "bar", "gym", "park", "museum", "venue", "work", "study", "social"]);
 import { SHARE_PARTS, buildShare, shareBody, shareText, shareIcs, shareHtml } from "./share.js";
 import { segmented, toggle, tiles, chips, avatar } from "./ix.js";
 
@@ -86,7 +87,8 @@ R.acts["share-revoke"] = async (el) => {
 R.pages.destinations = {
   title: "Destinations",
   render: (ctx) => {
-    const t = tctx(ctx);
+    // Sprint 11: everyday places (cafés, gyms, parks…) live in Lifestyle → Places; here only travel ones, or any linked to a trip
+    const t0 = tctx(ctx), t = { ...t0, places: t0.places.filter((p) => !EVERYDAY.has(p.category) || (p.tripIds || []).length) };
     const f = ctx.params?.f || "";
     const st = tripGroups(t.trips, t.today);
     const fromTrips = new Map();

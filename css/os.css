@@ -3441,3 +3441,60 @@ a.dcard { text-decoration: none; }
 .apt-m { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--t2); } .apt-m > span { white-space: nowrap; } .apt-m .i { width: 13px; height: 13px; vertical-align: -2px; color: var(--t3); }
 .apt-after { margin-bottom: 14px; box-shadow: inset 3px 0 0 var(--a-time), inset 0 0 0 1px var(--line); }
 @media (prefers-reduced-motion: reduce) { .csx-c { transition: none; } .csx-c:active { transform: none; } }
+
+/* ── Sprint 11 §9: the places library (placesview.js). Status hues: favourite gold, been there in the department accent, want-to-visit a dashed ring. ── */
+.plx-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 0 0 14px; }
+.plx-fl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plx-fl select, .plx-q input, .plx-rf select, .plx-vf input { min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+.plx-q input { width: 220px; max-width: 100%; }
+@media (min-width: 700px) { .plx-fl select, .plx-q input, .plx-rf select, .plx-vf input { font-size: 13.5px; } }
+.plx-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 14px; align-items: start; }
+.plx-side { display: grid; gap: 14px; }
+.plx-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.plx-c { --st: var(--line2); position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px; align-items: start; height: 100%; color: var(--t1); text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); transition: transform 160ms var(--ease-out, ease), box-shadow 160ms ease; }
+.plx-c:active { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) { .plx-c:hover { box-shadow: inset 0 0 0 1px var(--st); } }
+.plx-c.s-favorite, .plx-hero.s-favorite { --st: var(--a-wealth); } .plx-c.s-visited, .plx-hero.s-visited { --st: var(--a-lifestyle); } .plx-c.s-wishlist, .plx-hero.s-wishlist { --st: var(--a-time); }
+.plx-i, .plx-hi { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--st); background: color-mix(in srgb, var(--st) 14%, var(--s2)); }
+.plx-c.s-saved .plx-i { color: var(--t2); } .plx-i .i { width: 17px; height: 17px; }
+.plx-b { display: grid; gap: 2px; min-width: 0; } .plx-b b { font-size: 15px; padding-right: 18px; } .plx-b small { font-size: 12.5px; color: var(--t3); }
+.plx-m { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; font-size: 12px; color: var(--t2); } .plx-m em { font-style: normal; white-space: nowrap; }
+.plx-st { display: inline-flex; align-items: center; gap: 4px; color: var(--st); } .plx-st .i { width: 12px; height: 12px; }
+.plx-stars { color: var(--a-wealth); letter-spacing: 1px; } .plx-stars i { font-style: normal; color: var(--line2); }
+.plx-src { position: absolute; top: 12px; right: 12px; color: var(--t3); } .plx-src .i { width: 14px; height: 14px; }
+/* the plot: coordinates only, no tiles */
+.plx-svg { display: block; width: 100%; height: auto; border-radius: 14px; background: color-mix(in srgb, var(--a-lifestyle) 5%, var(--s2)); }
+.plx-gl { stroke: var(--line); stroke-width: 1; } .plx-bg { opacity: .7; }
+.plx-pt { --st: var(--t2); cursor: pointer; } .plx-pt.s-favorite { --st: var(--a-wealth); } .plx-pt.s-visited { --st: var(--a-lifestyle); } .plx-pt.s-wishlist { --st: var(--a-time); }
+.plx-dot { fill: var(--st); stroke: var(--s1); stroke-width: 2; } .plx-halo { fill: color-mix(in srgb, var(--st) 22%, transparent); transition: r 160ms var(--ease-out, ease); }
+.plx-pt.s-wishlist .plx-dot { fill: var(--s1); stroke: var(--st); stroke-width: 2.5; stroke-dasharray: 3 2; }
+.plx-pt text { font-size: 11px; fill: var(--t2); paint-order: stroke; stroke: color-mix(in srgb, var(--s2) 90%, transparent); stroke-width: 3px; }
+.plx-pt:focus-visible .plx-halo { r: 14; outline: none; } @media (hover: hover) and (pointer: fine) { .plx-pt:hover .plx-halo { r: 13; } .plx-pt:hover text { fill: var(--t1); } }
+.plx-leg { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 10px 0 4px; font-size: 12px; color: var(--t2); }
+.plx-leg span { display: inline-flex; align-items: center; gap: 6px; } .plx-leg i { width: 9px; height: 9px; border-radius: 50%; background: var(--t2); }
+.plx-leg .s-favorite i { background: var(--a-wealth); } .plx-leg .s-visited i { background: var(--a-lifestyle); } .plx-leg .s-wishlist i { background: transparent; box-shadow: inset 0 0 0 2px var(--a-time); }
+.plx-leg .plx-miss { color: var(--t3); }
+/* where to go */
+.plx-rf { display: grid; gap: 10px; }
+.plx-rg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .plx-rg label { display: grid; gap: 4px; font-size: 12px; color: var(--t3); } .plx-rg select { width: 100%; }
+.plx-rf > .btn { justify-self: start; }
+.plx-res { list-style: none; margin: 12px 0 8px; padding: 0; display: grid; gap: 8px; counter-reset: plx; }
+.plx-res a { display: grid; gap: 2px; padding: 10px 12px 10px 40px; position: relative; border-radius: 12px; background: var(--s2); color: var(--t1); text-decoration: none; counter-increment: plx; }
+.plx-res a::before { content: counter(plx); position: absolute; left: 12px; top: 10px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; color: var(--a-lifestyle); background: color-mix(in srgb, var(--a-lifestyle) 16%, var(--s1)); }
+.plx-res b { font-size: 14.5px; } .plx-res small { font-size: 12px; color: var(--t3); }
+.plx-res span { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; } .plx-res em { font-style: normal; font-size: 11.5px; padding: 2px 8px; border-radius: 99px; background: var(--s3); color: var(--t2); }
+/* a place */
+.plx-hero { --st: var(--line2); display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px; margin-bottom: 14px; box-shadow: inset 3px 0 0 var(--st), inset 0 0 0 1px var(--line); }
+.plx-hi { width: 50px; height: 50px; border-radius: 15px; } .plx-hi .i { width: 22px; height: 22px; }
+.plx-hb { display: grid; gap: 10px; min-width: 0; } .plx-hb .plx-m { margin: 0; font-size: 13px; }
+.plx-tags { display: flex; flex-wrap: wrap; gap: 6px; } .plx-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.plx-vis { list-style: none; margin: 0 0 12px; padding: 0 0 0 14px; display: grid; gap: 10px; border-left: 2px solid var(--line2); }
+.plx-vis li { position: relative; display: grid; gap: 2px; } .plx-vis li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--a-lifestyle); box-shadow: 0 0 0 3px var(--s1); }
+.plx-vis time { font-size: 12px; color: var(--t3); } .plx-vis span { font-size: 14px; } .plx-vis small { display: block; font-size: 12.5px; color: var(--t2); }
+.plx-vf { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-start; } .plx-vf input[name="note"] { flex: 1; min-width: 160px; } .plx-vf .plx-cost { width: 90px; }
+.plx-who { flex-basis: 100%; } .plx-who summary { cursor: pointer; font-size: 13px; color: var(--t2); display: inline-flex; gap: 6px; align-items: center; padding: 4px 0; } .plx-who summary .i { width: 14px; height: 14px; }
+.plx-co { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .plx-co li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; } .plx-co small { color: var(--t3); font-size: 12px; }
+.plx-note { margin: 0; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; }
+@media (max-width: 1100px) { .plx-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .plx-rg { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .plx-q input { width: 100%; } .plx-fl, .plx-q { flex: 1 1 100%; } .plx-list { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .plx-c, .plx-halo { transition: none; } .plx-c:active { transform: none; } }
