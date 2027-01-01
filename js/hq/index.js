@@ -52,6 +52,7 @@ import "./wardrobeview.js"; // Sprint 10: wardrobe, outfits, wear log, hair
 import "./homeplusview.js"; // Sprint 10: rooms and vehicles
 import "./archiveview.js"; // Sprint 10: life archive
 import "./goalsplus.js"; // Sprint 10: goal hierarchy, commitments, lessons
+import "./hoursview.js"; // Sprint 10: 168 hours, planned vs recorded, heatmap
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form
