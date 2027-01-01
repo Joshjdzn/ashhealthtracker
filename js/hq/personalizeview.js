@@ -84,7 +84,7 @@ R.pages.personalize = {
       ${row("Water unit", `Now ${esc(unit)}. Change it, and the daily target, under Settings → Goals.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Currency", `Now ${esc(hq.wealth.currency)}. Set in Wealth settings.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Notifications", "What reaches your phone, quiet hours and the daily digest.", `<a class="btn sm" href="#/notifications">Notifications</a>`)}`);
-    return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records." })}
+    return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records.", actions: `<a class="btn ghost" href="#/dashboards">${icon("layout")}<span>Dashboards</span></a><a class="btn ghost" href="#/fields">${icon("sliders")}<span>Your fields</span></a>` })}
       <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}</div>`;
   },
   mount: (view) => {

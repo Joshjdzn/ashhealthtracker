@@ -26,6 +26,7 @@
 import { looksSecret } from "./secretscan.js";
 import { MODES } from "./modes.js";
 import { cleanDashboards } from "./dashboards.js";
+import { cleanCustom, cleanFieldDefs, NO_CUSTOM } from "./customfields.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -1124,6 +1125,12 @@ export function cleanRecord(kind, raw, now = new Date()) {
   const links = cleanField(GENERIC.links, raw.links); if (links) out.links = links.map((l) => ({ k: l.k, id: l.id, ...(l.rel ? { rel: l.rel } : {}) }));
   const prov = cleanField(GENERIC.prov, raw.prov); if (prov) out.prov = prov;
   const hist = cleanField(GENERIC.hist, raw.hist); if (hist) out.hist = hist.map(({ id: _row, ...h }) => h);
+  // Sprint 11: your own fields (customfields.js), shape-checked here; a kind that refuses secrets refuses them there too
+  if (!NO_CUSTOM.includes(kind)) {
+    const x = cleanCustom(raw.x);
+    if (x && def.noSecrets && Object.values(x).some((v) => typeof v === "string" && looksSecret(v))) return null; // refused whole, like its own fields
+    if (x) out.x = x;
+  }
   return out;
 }
 
@@ -1234,6 +1241,7 @@ export const DEFAULT_HQ = {
   // Sprint 11 §6/§20: life analytics: saved reports and named periods of your life
   analytics: { saved: [], periods: [] },
   dashboards: [], // Sprint 11 §19: named dashboards beside the Overview (dashboards.js)
+  fields: {}, // Sprint 11 §21: your own fields per record kind (customfields.js); the values live on each record (x)
   dataHealth: { dismissed: {} }, // Sprint 11 §23: issues you looked at and left as they are (key → the day you dismissed it)
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
@@ -1469,6 +1477,7 @@ export function cleanHQ(raw) {
     })(),
     dataHealth: { dismissed: Object.fromEntries(Object.entries(r.dataHealth?.dismissed && typeof r.dataHealth.dismissed === "object" ? r.dataHealth.dismissed : {}).filter(([k, v]) => /^[a-z]+:[\w:|.\- ]{1,200}$/i.test(k) && DATE_RE.test(String(v))).slice(-1000)) },
     dashboards: cleanDashboards(r.dashboards),
+    fields: cleanFieldDefs(r.fields, Object.keys(KINDS)),
     analytics: {
       saved: (Array.isArray(r.analytics?.saved) ? r.analytics.saved : []).slice(0, 40).map((x) => (x && typeof x === "object" ? {
         id: str(x.id, 40) || null, name: str(x.name, 80) || "Report", metrics: (strList(x.metrics, 40, 6) || []).filter((m) => /^[a-z]+\.[a-z]+$/.test(m)),

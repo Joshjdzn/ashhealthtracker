@@ -3899,3 +3899,38 @@ ul.ask-pv li + li { margin-top: 2px; }
   .anx-c * { color: #111 !important; }
   .anx-c svg * { stroke: #333; }
 }
+
+/* Sprint 11 · your own fields (#/fields, and "Your fields" in editors) */
+.yf-block { margin: 12px 0 4px; border-radius: var(--r-md, 12px); background: var(--s1, transparent); box-shadow: inset 0 0 0 1px var(--line); padding: 0 12px; }
+.yf-block > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 14px; }
+.yf-block > summary::-webkit-details-marker { display: none; }
+.yf-block > summary svg { width: 15px; height: 15px; color: var(--t3); }
+.yf-block > summary em { margin-left: auto; font-style: normal; font-weight: 500; font-size: 12px; color: var(--t4); }
+.yf-block[open] { padding-bottom: 10px; }
+.yf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; }
+.yf-grid .wide { grid-column: 1 / -1; }
+.yf-f .kxf-l em { font-style: normal; font-weight: 400; color: var(--t4); }
+.yf-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.yf-rate { display: flex; gap: 2px; align-items: center; }
+.yf-rate input { position: absolute; opacity: 0; pointer-events: none; }
+.yf-rate label { cursor: pointer; font-size: 20px; line-height: 1; padding: 4px 3px; color: var(--warn, #db3); border-radius: 6px; }
+.yf-rate label:focus-within { outline: 2px solid var(--accent, var(--line3)); }
+.yf-rate .yf-clear { font-size: 12px; color: var(--t4); margin-left: 6px; }
+.yf-rate .yf-clear input:checked + span { color: var(--t1); }
+.yf-cur { display: flex; align-items: center; gap: 6px; }
+.yf-cur i { font-style: normal; font-size: 12px; color: var(--t4); }
+.yf-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.yf-list li { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.yf-list li:first-child { border-top: 0; }
+.yf-list li > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 240px; }
+.yf-list small { color: var(--t3); font-size: 12.5px; }
+.yf-acts { display: flex; gap: 4px; align-items: center; }
+.yf-form { margin-top: 12px; padding: 12px; border-radius: var(--r-md, 12px); background: var(--s2); }
+.yf-kinds { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.yf-kinds a { display: grid; gap: 1px; padding: 6px 0; color: inherit; text-decoration: none; }
+.yf-kinds small { color: var(--t3); font-size: 12.5px; }
+.yf-pick { max-width: 360px; }
+.yf-table { overflow-x: auto; }
+.yf-table table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.yf-table th, .yf-table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.yf-table thead th { font-size: 12px; color: var(--t3); font-weight: 600; }

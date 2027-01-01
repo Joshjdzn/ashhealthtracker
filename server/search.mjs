@@ -11,6 +11,7 @@
 import { KINDS, KIND_IDS, cleanHQ } from "../js/hq/records.js";
 import { APPS, CATEGORIES, bridgedSummary } from "../js/hq/ecosystem.js";
 import { cleanPeers } from "./ecosystem.mjs";
+import { customHay } from "../js/hq/customfields.js";
 
 // what each kind is called, where it opens, and which of its fields are searched
 const MAP = {
@@ -88,7 +89,7 @@ export function createSearch({ store }) {
       for (const r of await store.listItems(kind)) {
         if (r.archived || (r.private && !sensitiveOk)) continue;
         if (kind === "doc" && r.identity && !sensitiveOk) continue;
-        const hay = m.f.map((f) => r[f]).flat().filter((v) => typeof v === "string").join(" ").toLowerCase();
+        const hay = `${m.f.map((f) => r[f]).flat().filter((v) => typeof v === "string").join(" ")} ${customHay(r)}`.toLowerCase(); // your own fields are searched with the record
         if (!ws.every((w) => hay.includes(w))) continue;
         const title = String(m.t(r) || "").slice(0, 200);
         const score = ws.reduce((n, w) => n + (title.toLowerCase().startsWith(w) ? 6 : title.toLowerCase().includes(w) ? 3 : 1), 0);

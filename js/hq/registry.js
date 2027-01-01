@@ -22,6 +22,7 @@ export const R = {
   hooks: {},   // record kind → fn(rec, prev, ctx) before saving (may return a changed rec, or false to take the save over)
   external: {}, // record kind → { owns(rec, prev), save(rec, prev, opts), remove(rec) } for records another service holds
   after: {},   // record kind → fn(rec, prev) after saving
+  saveMergers: [], // fn(kind, raw, prev) → raw: adds what an open editor holds outside its own form (your own fields, customfieldsview.js)
   quick: [],   // quick actions: { id, label, icon, dept, act, data, when?(ctx) }
   summaries: {}, // dept id → fn(ctx) → { value, label, detail, items… } for the Overview
   counts: {},  // nav count element id → fn(ctx) → number or "" (the small numbers in the rail)
@@ -67,6 +68,7 @@ export function saveRecord(kind, raw, { silent = false, quiet = false, onSaved =
   if (st.explore && !isDemo(raw)) raw = { ...raw, id: `demo_${raw.id || newId(kind.slice(0, 2))}` };
   else if (st.demo && !isDemo(raw)) H.leaveDemo();
   const prev = byId(H.state(), kind, raw.id);
+  for (const m of R.saveMergers) { try { raw = m(kind, raw, prev) || raw; } catch (e) { console.warn("saveMerger", e); } }
   let rec = cleanRecord(kind, { ...raw, createdAt: prev?.createdAt || raw.createdAt });
   if (!rec) { H.toast(`That ${KINDS[kind].label.toLowerCase()} is missing something it needs.`); return null; }
   // a record that lives in another service (a Google Calendar event) is changed there first and only

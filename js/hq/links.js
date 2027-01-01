@@ -56,6 +56,8 @@ export function linksOf(kind, rec) {
   // split.among on an expense lives one level down
   if (kind === "expense") for (const id of asList(rec.split?.among)) if (id && id !== "me") out.push({ k: "person", id, rel: "among", via: "split" });
   for (const l of asList(rec.links)) if (l?.k && l?.id) out.push({ k: l.k, id: l.id, rel: l.rel || "related", via: "links" });
+  // Sprint 11: a custom field that points at another record (customfields.js: { k, id })
+  for (const [key, v] of Object.entries(rec.x || {})) if (v && typeof v === "object" && !Array.isArray(v) && v.k && v.id) out.push({ k: v.k, id: v.id, rel: key, via: "x" });
   const seen = new Set();
   return out.filter((l) => { const key = `${l.k}:${l.id}:${l.rel}`; if (seen.has(key)) return false; seen.add(key); return true; });
 }
@@ -266,6 +268,7 @@ export function unlinkPatch(kind, rec, gone) {
     else if (rec[f] === gone.id) patch[f] = undefined;
   }
   if (Array.isArray(rec.links) && rec.links.some((l) => l.k === gone.k && l.id === gone.id)) patch.links = rec.links.filter((l) => !(l.k === gone.k && l.id === gone.id));
+  if (rec.x && Object.values(rec.x).some((v) => v && typeof v === "object" && v.k === gone.k && v.id === gone.id)) { const x = Object.fromEntries(Object.entries(rec.x).filter(([, v]) => !(v && typeof v === "object" && v.k === gone.k && v.id === gone.id))); patch.x = Object.keys(x).length ? x : undefined; }
   if (kind === "expense" && gone.k === "person" && rec.split?.among?.includes(gone.id)) patch.split = { ...rec.split, among: rec.split.among.filter((x) => x !== gone.id) };
   return patch;
 }

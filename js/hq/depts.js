@@ -192,6 +192,7 @@ export const GLOBAL_PAGES = [
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "personalize", label: "Personalize", icon: "layout" },
   { id: "setup", label: "Setup Center", icon: "sliders" },
+  { id: "fields", label: "Your fields", icon: "sliders" }, // Sprint 11 §21: your own fields on any kind of record
   { id: "automation", label: "Automation", icon: "bolt" },
   { id: "rules", label: "Rules", icon: "bolt" },
   { id: "connect", label: "Connections Centre", icon: "link" },
