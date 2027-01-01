@@ -64,7 +64,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Charts: a trend line (gaps are gaps), bars, a calendar heatmap and a spread. Tapping a day, week or month lists the records behind it. `sideBySide` describes two metrics on the same days (above or below the median), needs 10 days with both, and always says it doesn't show cause. There is no overall score.
   - Saved reports (`hq.analytics.saved`, cleaned in `cleanHQ`; unknown metrics are dropped when opened) and named life periods. Like other settings, they're saved in sample mode too (by design; see the registry note).
   - Fixed: the new pages now merge their address parameters (`setRouteParams` replaces them), so the places search keeps its filter and analytics keeps its view.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete. Milestone C: `s11datahealth` (4), `s11recommend` (3), `s11capture3` (2), `s11notify` (1), `s11automation` (4), `s11ask` (4), `s11eco` (4), `s11timeline` (4).
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete. Milestone C: `s11datahealth` (4), `s11recommend` (3), `s11capture3` (2), `s11notify` (1), `s11automation` (4), `s11ask` (4), `s11eco` (4), `s11timeline` (4), `s11dashboards` (4).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 - [x] B11 Email Intelligence 2.0. Gmail accounts, OAuth, sync and duplicate-send protection are unchanged.
   - `mail.js` gains six built-in categories. Family and Friends come only from the relation you gave a person you saved, matched by their saved email (server `mailstore.mjs` builds `rel`); words in an email never make someone family. Security alerts only come from services, and phishing always goes to Possible spam. Subscriptions, Reservations (not travel) and Admin are also new. New categories apply as threads re-sync.
@@ -124,7 +124,18 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - New searchable kinds: projects, procedures (with a "Start: …" action that opens the start panel), places, cases, gifts, purchase research and rules.
   - Browser-checked at 1440 and 390.
 - **Milestone C complete.** The Google live checks remain owner actions (no credentials in this environment).
-**Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): next
+**Milestone D/E** (in progress)
+- [x] D1 Dashboards (§19; `js/hq/dashboards.js` pure, `js/hq/dashview.js` at `#/dashboards` in Overview; `hq.dashboards` cleaned by `cleanDashboards`).
+  - The Overview is unchanged and needs no setup. Dashboards are extra named boards, up to 12, each with up to 24 widgets.
+  - Templates: Daily, Financial, Travel, Projects, Weekly review, Health, Growth and Business awareness, or a blank board.
+  - Editing: the widget library with a live preview; drag by the handle (ccgrid's drag); arrow buttons and width buttons as the accessible alternative; remove with Undo; rename, duplicate, and delete with Undo.
+  - A phone gets its own layout on its first change there ("Use the desktop layout on phones" resets it); the desktop layout is untouched.
+  - Unknown widgets, and widgets from a switched-off department, are skipped when drawn.
+  - New widgets, also usable on the Overview:
+    - Timeline: today and the next two days.
+    - Projects: active ones with their next milestone.
+    - Metric, dashboards only (`dashOnly`, with a parameter): any Analytics metric, this week against last (via `compare`, which says when the two aren't comparable) and the last 14 days as bars, where a day with no data is a gap, not zero.
+  - Tests: `s11dashboards` (4). Browser check at 1440 and 390: templates, create, edit, add metric, move, remove, change the metric, and the Overview still draws. No console errors.
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
 
 ## Sprint 10 checklist (resumable)

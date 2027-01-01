@@ -25,6 +25,7 @@
 
 import { looksSecret } from "./secretscan.js";
 import { MODES } from "./modes.js";
+import { cleanDashboards } from "./dashboards.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -1232,6 +1233,7 @@ export const DEFAULT_HQ = {
   modes: { active: null, since: null, until: null, custom: {}, suggest: true, dismissed: {} },
   // Sprint 11 §6/§20: life analytics: saved reports and named periods of your life
   analytics: { saved: [], periods: [] },
+  dashboards: [], // Sprint 11 §19: named dashboards beside the Overview (dashboards.js)
   dataHealth: { dismissed: {} }, // Sprint 11 §23: issues you looked at and left as they are (key → the day you dismissed it)
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
@@ -1466,6 +1468,7 @@ export function cleanHQ(raw) {
       return { active: id(m.active), since: m.active && typeof m.since === "string" && !Number.isNaN(Date.parse(m.since)) ? m.since : null, until: m.active && DATE_RE.test(String(m.until || "")) ? m.until : null, custom, suggest: m.suggest !== false, dismissed };
     })(),
     dataHealth: { dismissed: Object.fromEntries(Object.entries(r.dataHealth?.dismissed && typeof r.dataHealth.dismissed === "object" ? r.dataHealth.dismissed : {}).filter(([k, v]) => /^[a-z]+:[\w:|.\- ]{1,200}$/i.test(k) && DATE_RE.test(String(v))).slice(-1000)) },
+    dashboards: cleanDashboards(r.dashboards),
     analytics: {
       saved: (Array.isArray(r.analytics?.saved) ? r.analytics.saved : []).slice(0, 40).map((x) => (x && typeof x === "object" ? {
         id: str(x.id, 40) || null, name: str(x.name, 80) || "Report", metrics: (strList(x.metrics, 40, 6) || []).filter((m) => /^[a-z]+\.[a-z]+$/.test(m)),

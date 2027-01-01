@@ -376,7 +376,7 @@ function tray(ctx, layout) {
   const hq = hqOf(ctx.state);
   const all = allWidgets();
   const on = new Set(layout.map((x) => x.id));
-  const off = Object.entries(all).filter(([id, d]) => !on.has(id) && hq.departments[d.dept || "overview"] !== false);
+  const off = Object.entries(all).filter(([id, d]) => !on.has(id) && !d.dashOnly && hq.departments[d.dept || "overview"] !== false); // dashOnly: needs a setting only a dashboard keeps (the metric widget)
   return `<section class="card cc-tray" aria-label="Customize the overview">
     <div class="cardhead"><h2 data-ico="layout">Customize ${isPhone() ? "the phone layout" : "the desktop layout"}</h2><div class="cc-tray-a"><button type="button" class="btn ghost" data-act="cc-reset">Reset to recommended</button><button type="button" class="btn primary" data-act="ov-edit">Done</button></div></div>
     <p class="hint small">Drag a widget by its handle, or use the arrows. ${isPhone() ? "The phone keeps its own order, separate from a desktop's." : "S, M, L and XL set the width. The phone keeps its own layout."} Departments you switch off in Personalize leave the overview too.</p>
