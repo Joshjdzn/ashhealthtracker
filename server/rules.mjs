@@ -18,7 +18,7 @@
    The run log lives in the ext store ("rulelog"): it isn't a backup item. */
 
 import { randomBytes } from "node:crypto";
-import { cleanRule, viewOf, ruleMatches, fill, ACTIONS, TRIGGERS } from "../js/hq/rules.js";
+import { cleanRule, viewOf, ruleMatches, fill, ACTIONS, TRIGGERS, scheduleDue } from "../js/hq/rules.js";
 import { cleanRecord } from "../js/hq/records.js";
 import { addDays } from "../js/hq/recur.js";
 import { ownerDay } from "./notify.mjs";
@@ -38,14 +38,24 @@ export function createRules({ store, putItem, mail, gmail, conns, notifier, now 
   const doneKey = (rule, kind, id) => `${rule.id}:${kind}:${id}`;
 
   /** One rule on one item. dry: plan only. → { matched, why, actions: [{ type, ok, note, external }] } */
-  async function apply(rule, kind, item, { dry = false, backfill = false, ctx } = {}) {
+  async function apply(rule, kind, item, { dry = false, backfill = false, ctx, approved = false } = {}) {
     const r = { ...cleanRule(rule), id: rule.id, name: rule.name, external: rule.external === true };
     if (r.trigger !== kind) return { matched: false };
     const view = viewOf(kind, item, ctx || await ctxFor());
     const m = ruleMatches(r, view);
-    if (!m.ok) return { matched: false, why: m.why };
+    // Sprint 11 §22: the "otherwise" branch runs when the conditions don't hold (it never changes another service)
+    const branch = m.ok ? "then" : r.elseActs.length ? "otherwise" : null;
+    if (!branch) return { matched: false, why: m.why };
+    const acts = branch === "then" ? r.acts : r.elseActs;
+    // review first: nothing is done; the plan waits for your OK (approve runs it, skip drops it)
+    if (r.review && !dry && !approved) {
+      const plan = acts.map((a) => ({ type: a.type, value: a.value || undefined, external: !!ACTIONS[a.type]?.external, ok: false, note: "Waiting for your OK" }));
+      await store.extPut("rulelog", [{ id: doneKey(r, kind, item.id), sort: new Date(now()).toISOString(), tags: [`rule:${r.id}`, `kind:${kind}`, "review:pending"], search: `${r.name} ${view._label}`.toLowerCase().slice(0, 400), data: { at: new Date(now()).toISOString(), rule: r.id, name: r.name, kind, item: item.id, label: String(view._label).slice(0, 200), backfill, why: m.why, branch, review: "pending", actions: plan } }]);
+      await notifier?.emit({ type: "automation.review", category: "automation", priority: "info", key: `rulereview:${r.id}:${item.id}`, fp: "1", title: `Your rule “${r.name}” is waiting for your OK`, body: "Open Rules to approve or skip it. Nothing has been done yet.", link: "#/rules" });
+      return { matched: true, why: m.why, branch, review: true, actions: plan, label: view._label };
+    }
     const out = [];
-    for (const a of r.acts) {
+    for (const a of acts) {
       const d = ACTIONS[a.type];
       const step = { type: a.type, value: a.value || undefined, external: !!d.external, ok: false, note: "" };
       out.push(step);
@@ -90,9 +100,10 @@ export function createRules({ store, putItem, mail, gmail, conns, notifier, now 
       } catch (e) { step.note = String(e.message || e).slice(0, 200); }
     }
     if (!dry) {
-      await store.extPut("rulelog", [{ id: `${doneKey(r, kind, item.id)}`, sort: new Date(now()).toISOString(), tags: [`rule:${r.id}`, `kind:${kind}`], search: `${r.name} ${view._label}`.toLowerCase().slice(0, 400), data: { at: new Date(now()).toISOString(), rule: r.id, name: r.name, kind, item: item.id, label: String(view._label).slice(0, 200), backfill, why: m.why, actions: out } }]);
+      if (approved) await store.extDelete("rulelog", [doneKey(r, kind, item.id)]); // the pending row is replaced by what happened
+      await store.extPut("rulelog", [{ id: `${doneKey(r, kind, item.id)}`, sort: new Date(now()).toISOString(), tags: [`rule:${r.id}`, `kind:${kind}`], search: `${r.name} ${view._label}`.toLowerCase().slice(0, 400), data: { at: new Date(now()).toISOString(), rule: r.id, name: r.name, kind, item: item.id, label: String(view._label).slice(0, 200), backfill, why: m.why, branch, ...(approved ? { review: "approved" } : {}), actions: out } }]);
     }
-    return { matched: true, why: m.why, actions: out, label: view._label };
+    return { matched: true, why: m.why, branch, actions: out, label: view._label };
   }
 
   /** A new item arrived. Every live rule that hasn't seen it, and was on before it arrived, gets one look. */
@@ -176,9 +187,38 @@ export function createRules({ store, putItem, mail, gmail, conns, notifier, now 
       return { scanned: items.length, applied: done, skipped };
     });
   }
+  /** Sprint 11 §22: scheduled rules due on your day run once that day (the run log keeps it to once). */
+  function onSchedule(day) {
+    return serial(async () => {
+      const rules = (await live()).filter((r) => r.trigger === "schedule" && scheduleDue(cleanRule(r), day));
+      let ran = 0;
+      for (const rule of rules) {
+        if (await store.extGet("rulelog", doneKey(rule, "schedule", day))) continue;
+        const res = await apply(rule, "schedule", { id: day, createdAt: new Date(now()).toISOString() });
+        if (res.matched) ran += 1;
+      }
+      return { ran };
+    });
+  }
+  /** Approve a run that was waiting for your OK: it runs now (once); skip drops it. Both are kept in the log. */
+  async function decide(logId, verdict) {
+    return serial(async () => {
+      const row = await store.extGet("rulelog", logId);
+      const d = row?.data || row;
+      if (!d || d.review !== "pending") return { error: "That isn't waiting any more" };
+      if (verdict === "skip") { await store.extDelete("rulelog", [logId]); await store.extPut("rulelog", [{ id: logId, sort: new Date(now()).toISOString(), tags: [`rule:${d.rule}`, `kind:${d.kind}`, "review:skipped"], search: `${d.name} ${d.label}`.toLowerCase().slice(0, 400), data: { ...d, review: "skipped", decidedAt: new Date(now()).toISOString(), actions: d.actions.map((a) => ({ ...a, note: "Skipped by you" })) } }]); return { ok: true, skipped: true }; }
+      const rule = await store.getItem("autorule", d.rule);
+      if (!rule) return { error: "The rule has been deleted" };
+      const item = d.kind === "schedule" ? { id: d.item } : d.kind === "mail" ? (await store.extGet("mthr", d.item))?.data : await store.getItem(d.kind, d.item);
+      if (!item) return { error: "The item isn't there any more" };
+      const res = await apply(rule, d.kind, d.kind === "mail" ? { ...item, createdAt: item.date } : item, { approved: true });
+      await flushGmail();
+      return { ok: true, actions: res.actions || [] };
+    });
+  }
   async function history({ rule, cursor, limit = 40 } = {}) {
     const r = await store.extList("rulelog", { tags: rule ? [`rule:${rule}`] : [], cursor, limit: Math.min(100, limit) });
     return { rows: r.rows.map((x) => x.data), next: r.next || null };
   }
-  return { onItem, onMail, dryRun, backfill, history, apply };
+  return { onItem, onMail, onSchedule, decide, dryRun, backfill, history, apply };
 }

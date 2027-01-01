@@ -946,9 +946,12 @@ export const KINDS = {
   autorule: {
     label: "Rule", dept: "overview",
     fields: {
-      name: t(120, { required: true }), on: B, trigger: ch(["mail", "txn", "event", "task"]), match: ch(["all", "any"]),
+      name: t(120, { required: true }), on: B, trigger: ch(["mail", "txn", "event", "task", "schedule"]), match: ch(["all", "any"]),
       conds: { type: "list", maxItems: 8, of: { field: t(30, { required: true }), op: t(12, { required: true }), value: t(200) } },
       acts: { type: "list", maxItems: 5, of: { type: t(30, { required: true }), value: t(200), days: { type: "int", min: 0, max: 365 } } },
+      // Sprint 11 §22: what to do when the conditions don't hold, review-first, and the schedule of a scheduled rule
+      elseActs: { type: "list", maxItems: 5, of: { type: t(30, { required: true }), value: t(200), days: { type: "int", min: 0, max: 365 } } },
+      review: B, every: ch(["", "daily", "weekly", "monthly"], ""), day: { type: "int", min: 0, max: 28 },
       external: B, // you allowed this rule to change things in another service (Gmail), where that service's permission allows
       since: { type: "instant" }, // it only sees items that arrive after this (set when you turn it on)
       paused: t(200), template: t(40), notes: t(500),

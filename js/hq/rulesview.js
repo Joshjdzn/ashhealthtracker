@@ -7,7 +7,7 @@
 import { esc, icon, header, section, empty, plural, shortDate, relDays } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf, newId } from "./records.js";
-import { TRIGGERS, OPS, opsFor, ACTIONS, cleanRule, describe, externalActs, TEMPLATES, MAX_CONDS, MAX_ACTS } from "./rules.js";
+import { TRIGGERS, OPS, opsFor, ACTIONS, cleanRule, describe, externalActs, TEMPLATES, MAX_CONDS, MAX_ACTS, EVERY, scheduleText } from "./rules.js";
 import { MAIL_CATS } from "./mail.js";
 
 const logs = new Map(); // rule id → recent runs (loaded when the page shows)
@@ -31,6 +31,9 @@ function ruleCard(r, ctx) {
     ${r.paused ? `<p class="ru-warn">${icon("pause")}${esc(r.paused)}</p>` : ""}
     ${ext.length ? `<p class="ru-ext ${r.external ? "ok" : ""}">${icon(r.external ? "shield" : "lock")}${r.external ? "Allowed to change Gmail (archive, mark read, star) where the account permits it." : "Its Gmail steps are skipped until you allow them in the rule."}</p>` : ""}
     <p class="ru-meta">${r.on && !r.paused ? (r.since ? `On since ${esc(shortDate(r.since.slice(0, 10)))}: only items from then on` : "On: acts on what arrives from now") : "Off"}${last ? ` · last ran ${esc(relDays(last.at.slice(0, 10), ctx.today))} on “${esc(last.label)}”` : runs ? " · hasn't run yet" : ""}</p>
+    ${(() => { const rows = runs || []; const pend = rows.filter((x) => x.review === "pending"); const ok = rows.reduce((a, x) => a + (x.actions || []).filter((s2) => s2.ok).length, 0), failed = rows.reduce((a, x) => a + (x.actions || []).filter((s2) => !s2.ok && s2.note && !/^Skipped|Waiting|Kept/.test(s2.note)).length, 0), skipped = rows.filter((x) => x.review === "skipped").length;
+      return `${pend.length ? `<ul class="ru-rev">${pend.slice(0, 5).map((x) => `<li><span><b>${esc(x.label)}</b><small>Waiting for your OK: ${esc((x.actions || []).map((a) => a.type === "task.create" ? `task “${a.value}”` : a.type === "notify" ? "a notification" : a.type).join(", "))}</small></span><button type="button" class="btn sm primary" data-act="ru-decide" data-id="${esc(`${x.rule}:${x.kind}:${x.item}`)}" data-rule="${esc(r.id)}" data-v="approve">Approve</button><button type="button" class="btn sm ghost" data-act="ru-decide" data-id="${esc(`${x.rule}:${x.kind}:${x.item}`)}" data-rule="${esc(r.id)}" data-v="skip">Skip</button></li>`).join("")}</ul>` : ""}
+      ${rows.length ? `<p class="ru-eff">${icon("chart")} Recent runs: ${plural(rows.length, "match", "matches")} · ${plural(ok, "step")} done${failed ? ` · ${plural(failed, "failure")}` : ""}${skipped ? ` · ${skipped} skipped by you` : ""}${r.trigger === "schedule" ? ` · runs ${esc(scheduleText(cleanRule(r)))}` : ""}</p>` : r.trigger === "schedule" && r.on ? `<p class="ru-eff">${icon("calendar")} Runs ${esc(scheduleText(cleanRule(r)))}</p>` : ""}`; })()}
     <div class="ru-a"><button type="button" class="btn sm" data-act="ru-edit" data-id="${esc(r.id)}">${icon("edit")}<span>Edit</span></button><button type="button" class="btn sm ghost" data-act="ru-log" data-id="${esc(r.id)}">${icon("history")}<span>History</span></button><button type="button" class="btn sm ghost" data-act="ru-back" data-id="${esc(r.id)}">Apply to older items…</button></div>
   </article>`;
 }
@@ -103,24 +106,29 @@ R.panels.ruleedit = (ctx, p) => {
     <header><div><div class="eyebrow">${r.id ? "Edit rule" : "New rule"}</div><h2>${esc(r.name || "Untitled rule")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <label class="field wide"><span>Name</span><span class="inp"><input data-rn value="${esc(r.name)}" maxlength="120" placeholder="What it's for"></span></label>
     <div class="re-sec"><span class="re-k">When</span><span class="inp"><select data-rt>${Object.entries(TRIGGERS).map(([k, x]) => `<option value="${k}"${r.trigger === k ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></span></div>
-    <div class="re-sec"><span class="re-k">If</span><span class="inp"><select data-rm><option value="all"${r.match !== "any" ? " selected" : ""}>all of these</option><option value="any"${r.match === "any" ? " selected" : ""}>any of these</option></select></span></div>
+    ${r.trigger === "schedule" ? `<div class="re-sec"><span class="re-k">Runs</span><span class="inp"><select data-rev>${Object.entries(EVERY).map(([k, l]) => `<option value="${k}"${(r.every || "weekly") === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></span>${(r.every || "weekly") === "weekly" ? `<span class="inp"><select data-rday>${["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => `<option value="${i}"${Number(r.day ?? 1) === i ? " selected" : ""}>on ${d}</option>`).join("")}</select></span>` : (r.every || "weekly") === "monthly" ? `<span class="inp"><select data-rday>${Array.from({ length: 28 }, (_, i) => `<option value="${i + 1}"${Number(r.day || 1) === i + 1 ? " selected" : ""}>on day ${i + 1}</option>`).join("")}</select></span>` : ""}</div>
+    <p class="hint small">It runs once on that day, early in your day. A scheduled rule can create a task or notify you; nothing else.</p>` : `<div class="re-sec"><span class="re-k">If</span><span class="inp"><select data-rm><option value="all"${r.match !== "any" ? " selected" : ""}>all of these</option><option value="any"${r.match === "any" ? " selected" : ""}>any of these</option></select></span></div>
     <ul class="re-list">${r.conds.map(condRow).join("")}</ul>
-    ${r.conds.length < MAX_CONDS ? `<button type="button" class="linkbtn" data-act="re-add" data-what="conds">+ Add a condition</button>` : ""}
+    ${r.conds.length < MAX_CONDS ? `<button type="button" class="linkbtn" data-act="re-add" data-what="conds">+ Add a condition</button>` : ""}`}
     <div class="re-sec"><span class="re-k">Then</span></div>
     <ul class="re-list">${r.acts.map(actRow).join("")}</ul>
     ${r.acts.length < MAX_ACTS ? `<button type="button" class="linkbtn" data-act="re-add" data-what="acts">+ Add an action</button>` : ""}
+    ${r.trigger !== "schedule" && r.conds.length ? `<div class="re-sec"><span class="re-k">Otherwise</span><span class="hint small">when the conditions don't hold (optional; never changes Gmail)</span></div>
+    <ul class="re-list">${(r.elseActs || []).map((a, i) => actRow(a, i).replace(/data-ra="/g, 'data-re="').replace('data-what="acts"', 'data-what="elseActs"')).join("")}</ul>
+    ${(r.elseActs || []).length < MAX_ACTS ? `<button type="button" class="linkbtn" data-act="re-add" data-what="elseActs">+ Add an “otherwise” action</button>` : ""}` : ""}
+    <label class="hq-check"><input type="checkbox" data-rrev${r.review ? " checked" : ""}> <span><b>Ask me first</b><em>Each time it matches, it waits for your OK (approve or skip under the rule) instead of acting.</em></span></label>
     <datalist id="re-cats">${cats.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</datalist>
     ${ext.length ? `<label class="hq-check gcp-send"><input type="checkbox" data-rx${r.external ? " checked" : ""}> <span><b>Allow this rule to change Gmail</b><em>${esc(ext.map((a) => ACTIONS[a.type].label.toLowerCase()).join(", "))}, on accounts where you've allowed “Organise your email”. Never send or delete.</em></span></label>` : ""}
     <p class="re-say">${icon("spark")}<span>${esc(describe(r))}</span></p>
     <div class="re-test">
-      <button type="button" class="btn sm" data-act="re-test"${p.testing ? " disabled" : ""}>${p.testing ? "Testing…" : "Test on the last 30 days"}</button>
+      ${r.trigger === "schedule" ? `<span class="hint small">Scheduled rules have nothing to test: they run on their day.</span>` : ""}<button type="button" class="btn sm" data-act="re-test"${p.testing ? " disabled" : ""}${r.trigger === "schedule" ? " hidden" : ""}>${p.testing ? "Testing…" : "Test on the last 30 days"}</button>
       ${t ? `<span class="hint small">${t.matched ? `Would act on ${plural(t.matched, "item")} of ${t.scanned}. Nothing was changed.` : `Nothing in the last 30 days matches (${plural(t.scanned, "item")} looked at).`}</span>` : `<span class="hint small">A test changes nothing.</span>`}
     </div>
     ${t?.examples?.length ? `<ul class="re-res">${t.examples.slice(0, 8).map((x) => `<li><b>${esc(x.label)}</b><span>${x.actions.map((a) => esc(a.note)).join(" · ")}</span></li>`).join("")}</ul>` : ""}
     <div class="formfoot">${r.id ? `<button type="button" class="btn danger ghost" data-act="re-delete">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button>${r.id ? `<button type="button" class="btn primary" data-act="re-save">Save</button>` : `<button type="button" class="btn" data-act="re-save">Save, off</button><button type="button" class="btn primary" data-act="re-save" data-on="1">Save and turn on</button>`}</div>
   </div>`;
 };
-const blankCond = (trigger) => { const f = Object.keys(TRIGGERS[trigger].fields)[0]; return { field: f, op: opsFor(f)[0], value: "" }; };
+const blankCond = (trigger) => { const f = Object.keys(TRIGGERS[trigger].fields)[0]; return f ? { field: f, op: opsFor(f)[0], value: "" } : null; };
 const blankAct = (trigger) => { const [type, d] = Object.entries(ACTIONS).find(([, x]) => x.on.includes(trigger)); return { type, value: d.options ? d.options[0] : "", days: 0 }; };
 function onEdit(e) {
   const p = H.panel?.();
@@ -128,8 +136,17 @@ function onEdit(e) {
   const t = e.target, r = p.rule;
   let redraw = e.type === "change";
   if (t.matches("[data-rn]")) { r.name = t.value; redraw = false; }
-  else if (t.matches("[data-rt]")) { r.trigger = t.value; r.conds = [blankCond(t.value)]; r.acts = [blankAct(t.value)]; p.test = null; }
+  else if (t.matches("[data-rt]")) { r.trigger = t.value; r.conds = t.value === "schedule" ? [] : [blankCond(t.value)]; r.acts = [blankAct(t.value)]; r.elseActs = []; if (t.value === "schedule") { r.every = r.every || "weekly"; r.day = r.day ?? 1; } p.test = null; }
   else if (t.matches("[data-rm]")) r.match = t.value;
+  else if (t.matches("[data-rev]")) { r.every = t.value; r.day = t.value === "monthly" ? 1 : 1; }
+  else if (t.matches("[data-rday]")) r.day = Number(t.value);
+  else if (t.matches("[data-rrev]")) { r.review = t.checked; redraw = false; }
+  else if (t.dataset.re != null) {
+    const a = (r.elseActs ||= [])[Number(t.dataset.re)]; if (!a) return;
+    a[t.dataset.k] = t.dataset.k === "days" ? Number(t.value) || 0 : t.value;
+    if (t.dataset.k === "type") a.value = ACTIONS[t.value]?.options ? ACTIONS[t.value].options[0] : "";
+    if (t.dataset.k !== "type") redraw = false;
+  }
   else if (t.matches("[data-rx]")) r.external = t.checked;
   else if (t.dataset.rc != null) {
     const c = r.conds[Number(t.dataset.rc)]; c[t.dataset.k] = t.value;
@@ -147,7 +164,7 @@ function onEdit(e) {
 }
 document.addEventListener("input", onEdit);
 document.addEventListener("change", onEdit);
-R.acts["re-add"] = (el) => { const p = H.panel(); if (!p) return false; p.rule[el.dataset.what].push(el.dataset.what === "conds" ? blankCond(p.rule.trigger) : blankAct(p.rule.trigger)); H.refreshPanel(); return false; };
+R.acts["re-add"] = (el) => { const p = H.panel(); if (!p) return false; (p.rule[el.dataset.what] ||= []).push(el.dataset.what === "conds" ? blankCond(p.rule.trigger) : blankAct(p.rule.trigger)); H.refreshPanel(); return false; };
 R.acts["re-del"] = (el) => { const p = H.panel(); if (!p) return false; p.rule[el.dataset.what].splice(Number(el.dataset.i), 1); p.test = null; H.refreshPanel(); return false; };
 R.acts["re-test"] = () => {
   const p = H.panel(); if (!p) return false;
@@ -161,7 +178,7 @@ R.acts["re-save"] = (el) => {
   const c = cleanRule(r);
   if (!r.name.trim()) { H.toast("Give the rule a name"); return false; }
   if (!c.acts.length) { H.toast("Add at least one action it can do"); return false; }
-  if (r.conds.length !== c.conds.length) { H.toast("A condition is missing its value"); return false; }
+  if (r.trigger !== "schedule" && (r.conds || []).filter(Boolean).length !== c.conds.length) { H.toast("A condition is missing its value"); return false; }
   H.leaveDemo?.();
   const on = r.id ? !!r.on : el.dataset.on === "1";
   const rec = saveRecord("autorule", { ...r, ...c, id: r.id || newId("ru"), name: r.name.trim(), on, external: r.external === true && externalActs(c).length > 0 }, { silent: true });
@@ -205,5 +222,12 @@ R.acts["rb-go"] = (el) => {
   const p = H.panel(); if (!p) return false;
   el.disabled = true;
   H.api.backfillRule(p.id, p.days).then(async (res) => { H.closePanel(); H.toast(`Applied to ${plural(res.applied, "older item")}${res.skipped ? ` (${res.skipped} it had already handled)` : ""}`); logs.delete(p.id); await H.refresh(); }).catch((e) => { H.toast(e.message); el.disabled = false; });
+  return false;
+};
+
+/* Sprint 11 §22: approve or skip a run that waited for your OK */
+R.acts["ru-decide"] = (el) => {
+  const id = el.dataset.id, v = el.dataset.v;
+  H.api.decideRule(id, v).then((r) => { H.toast(v === "skip" ? "Skipped: nothing was done" : `Done: ${(r.actions || []).filter((a) => a.ok).length} step${(r.actions || []).filter((a) => a.ok).length === 1 ? "" : "s"}`); return loadLog(el.dataset.rule); }).catch((e) => H.toast(e.message)).finally(() => H.render());
   return false;
 };

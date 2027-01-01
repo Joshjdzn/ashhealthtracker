@@ -194,6 +194,7 @@ export const api = {
   search: (q, scope = "all", cursor) => call("GET", `/api/search?${new URLSearchParams({ q, scope, ...(cursor ? { cursor } : {}) })}`),
   deleteDocFile: (id) => call("DELETE", `/api/docs/file/${encodeURIComponent(id)}`),
   testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),
+  decideRule: (id, verdict) => call("POST", "/api/rules/decide", { id, verdict }), // Sprint 11 §22: approve or skip a run waiting for your OK
   backfillRule: (id, days) => call("POST", `/api/rules/${encodeURIComponent(id)}/backfill`, { days, confirm: true }),
   ruleLog: (id) => call("GET", `/api/rules/log${id ? `?rule=${encodeURIComponent(id)}` : ""}`),
   putConnection: (id, body) => call("PUT", `/api/connections/${id}`, body),

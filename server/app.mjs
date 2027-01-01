@@ -375,6 +375,8 @@ export async function createApp({
   const checkNotifications = () => {
     if (!notifyRunning) {
       notifyRunning = runRules(notifier, notifyBase()).then(() => notifier.digest())
+        // Sprint 11 §22: scheduled rules due on your day (each runs once that day; the run log keeps it to once)
+        .then(async () => { try { await rules.onSchedule((await ownerDay(store)).key); } catch (e) { console.error("[rules] schedule:", e.message); } })
         .catch((e) => console.error("[notify] check failed:", e.message))
         .finally(() => { notifyRunning = null; });
     }
@@ -900,6 +902,13 @@ export async function createApp({
       if (path === "/api/rules/log" && method === "GET") {
         const u = new URL(req.url, "http://x");
         return json(res, 200, await rules.history({ rule: u.searchParams.get("rule") || undefined, cursor: u.searchParams.get("cursor") || undefined }));
+      }
+      // Sprint 11 §22: approve or skip a run that was waiting for your OK
+      if (path === "/api/rules/decide" && method === "POST") {
+        const b = await readJson(req);
+        if (!["approve", "skip"].includes(b?.verdict) || typeof b?.id !== "string" || b.id.length > 200) return json(res, 400, { error: "Say approve or skip" });
+        const r = await rules.decide(b.id, b.verdict);
+        return json(res, r.error ? 409 : 200, r);
       }
       const bm = path.match(/^\/api\/rules\/([\w-]{1,60})\/backfill$/);
       if (bm && method === "POST") {
