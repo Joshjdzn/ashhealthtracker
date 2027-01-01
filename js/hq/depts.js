@@ -144,6 +144,7 @@ export const DEPARTMENTS = [
     pages: [
       { id: "goals", label: "Goals", icon: "goals" },
       { id: "habits", label: "Habits", icon: "repeat" },
+      { id: "goaltree", label: "Goal map", icon: "network" }, // Sprint 10: hierarchy, commitments, lessons
       { id: "lifemap", label: "Life Map", icon: "map" },
       { id: "plan", label: "Year plan", icon: "target" },
       { id: "achievements", label: "Achievements", icon: "trophy", count: "achnav" },

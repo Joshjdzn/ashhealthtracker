@@ -319,7 +319,10 @@ export function demoRecords(lib, today) {
     { id: g3, title: "Read 24 books this year", area: "mind", horizon: "year", measure: "linked", link: "books-done", startValue: 0, targetValue: 24, start: d(-300), priority: "medium" },
     { id: g4, title: "Hand off operations to a lead", area: "professional", horizon: "quarter", measure: "milestones", start: d(-30), target: d(60), priority: "high", milestones: [{ id: id("ms"), title: "Write role scorecard", done: true, doneOn: d(-20) }, { id: id("ms"), title: "Hire ops lead", due: d(20) }, { id: id("ms"), title: "First month handover", due: d(55) }] },
     { id: id("g"), title: "Run a half marathon", area: "health", horizon: "year", measure: "done", status: "planned", target: d(180) },
+    // Sprint 10: a vision the others sit under, and what each asks of a week
+    { id: "demo_vision_g", title: "A calm, creative, healthy life", area: "personal", horizon: "vision", measure: "done", motivation: "Time for the studio, the people I love, and my health." },
   ].map((g) => ({ status: "active", ...g, ...stamp(g.start || d(-30)) }));
+  for (const [gid, h, parent] of [[g1, 4, "demo_vision_g"], [g3, 3.5, "demo_vision_g"], [g4, 5, "demo_vision_g"], [g2, 0.5, null]]) { const gg = goals.find((x) => x.id === gid); if (gg) { gg.hoursPerWeek = h; if (parent) gg.parent = parent; } }
   const habitLog = (pattern) => Object.fromEntries(Array.from({ length: 21 }, (_, i) => [d(-20 + i), pattern(i)]).filter(([, v]) => v));
   const habits = [
     { title: "Read 20 minutes", area: "mind", link: "reading", kind: "duration", target: 20, unit: "min", freq: "daily" },

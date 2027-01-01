@@ -741,11 +741,12 @@ export const KINDS = {
     fields: {
       title: t(300, { required: true }), description: ta(8000), motivation: ta(4000),
       area: ch(GOAL_AREAS.map((a) => a.id), "personal"),
-      horizon: ch(["week", "month", "quarter", "year", "multi-year", "open"], "quarter"),
+      horizon: ch(["week", "month", "quarter", "year", "multi-year", "open", "5-year", "vision", "lifetime"], "quarter"), // Sprint 10 adds 5-year, vision and lifetime
       parent: REF, // a subgoal of another goal (its id)
       related: { type: "strings", max: 60, maxItems: 12 }, // goals this one connects to on the Life Map (ids), either way
-      status: ch(["planned", "active", "paused", "completed", "archived"], "active"), priority: ch(["low", "medium", "high"], "medium"),
+      status: ch(["planned", "active", "paused", "completed", "archived", "abandoned"], "active"), priority: ch(["low", "medium", "high"], "medium"),
       start: D, target: D,
+      hoursPerWeek: { type: "num", min: 0, max: 168, dp: 1 }, budget: money(), lessons: ta(8000), // Sprint 10: what it asks of you, and what you learned (kept when abandoned too)
       measure: ch(["milestones", "number", "linked", "done"], "milestones"),
       unit: t(30), startValue: money(), targetValue: money(), link: t(60), // link: a metric another department keeps
       log: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, value: money(), note: t(500) } },
@@ -959,7 +960,7 @@ export const DEFAULT_HQ = {
     categories: DEFAULT_TIME_CATEGORIES,
     workDays: [1, 2, 3, 4, 5], workStart: "09:00", workEnd: "17:30",
     blocks: [], // time-block template: [{ days, start, end, label, kind }]
-    focusGoalMin: 0, hourValue: 0,
+    focusGoalMin: 0, hourValue: 0, goalHours: 0, // Sprint 10: hours a week you have for goals (0 = not set)
   },
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0, templates: [], reminder: { journal: "", meditate: "" } },
   lifestyle: { areas: DEFAULT_AREAS },
@@ -1133,6 +1134,7 @@ export function cleanHQ(raw) {
       focusGoalMin: Math.max(0, Math.min(1440, Math.round(Number(time.focusGoalMin)) || 0)),
       // an hourly value you choose, only to put a price on reclaimed time (labelled as your assumption); 0 = none
       hourValue: Math.max(0, Math.min(100000, Math.round(Number(time.hourValue) * 100) / 100 || 0)),
+      goalHours: Math.max(0, Math.min(168, Math.round(Number(time.goalHours) * 10) / 10 || 0)),
     },
     mind: {
       prompts, promptsOn: bool(mind.promptsOn, true), meditationGoalMin: Math.max(0, Math.min(10000, Math.round(Number(mind.meditationGoalMin)) || 0)),
