@@ -264,12 +264,12 @@ R.panels.expedit = (ctx, p) => {
   const res = t ? list(st, "reservation").filter((r) => r.tripId === t.id) : [];
   return `<form class="rse" data-form="expedit" data-kind="expense" data-id="${esc(d.id || "")}">
     <header class="rse-h"><div><div class="eyebrow">${esc(t?.name || "Shared expense")}</div><h2>${d._new ? "New expense" : esc(d.title)}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
-    <div class="exp-amt"><label><span class="sr">Amount</span><input type="number" name="f.actual" value="${esc(d.actual ?? "")}" step="any" min="0" inputmode="decimal" placeholder="0.00" data-focus></label><input name="f.currency" value="${esc(d.currency || "USD")}" maxlength="3" aria-label="Currency" autocapitalize="characters"></div>
+    <div class="exp-amt"><label><span class="sr">Amount (the estimate while it's planned)</span><input type="number" name="amt" value="${esc(((d.paid || "paid") === "planned" ? d.estimate ?? d.actual : d.actual) ?? "")}" step="any" min="0" inputmode="decimal" placeholder="0.00" data-focus></label><input name="f.currency" value="${esc(d.currency || "USD")}" maxlength="3" aria-label="Currency" autocapitalize="characters"></div>
     <label class="kxf"><span class="kxf-l">What for</span><span class="kx-sv wide"><input name="f.title" value="${esc(d.title || "")}" required maxlength="200" placeholder="Dinner at the market"></span></label>
     ${tiles({ name: "f.category", value: d.category, compact: true, label: "Category", options: cats.map((c) => ({ v: c, label: c, ico: catIco[c] || "tag" })) })}
-    <div class="rse-g"><label class="kxf"><span class="kxf-l">Date</span><span class="kx-sv"><input type="date" name="f.date" value="${esc(d.date || "")}"></span></label>
+    <div class="rse-g exp-dp"><label class="kxf"><span class="kxf-l">Date</span><span class="kx-sv"><input type="date" name="f.date" value="${esc(d.date || "")}"></span></label>
       ${segmented({ name: "f.paid", value: d.paid || "paid", label: "Payment", options: [["paid", "Paid"], ["due", "Still to pay"], ["planned", "Planned (estimate)"]] })}</div>
-    ${splitEditor({ name: "f.split", split: d.split, people: ppl, currency: d.currency || "USD", totalFrom: "f.actual", payerName: "f.paidBy", paidBy: d.paidBy || "me", label: "Who paid and who it's for" })}
+    ${splitEditor({ name: "f.split", split: d.split, people: ppl, currency: d.currency || "USD", totalFrom: "amt", payerName: "f.paidBy", paidBy: d.paidBy || "me", label: "Who paid and who it's for" })}
     ${more("Estimate, links and notes", `<div class="rse-g"><label class="kxf"><span class="kxf-l">Estimate (before you know the real cost)</span><span class="kx-sv"><input type="number" step="any" min="0" name="f.estimate" value="${esc(d.estimate ?? "")}" inputmode="decimal"></span></label>
       <label class="kxf"><span class="kxf-l">Charged to your card in ${esc(hqOf(st).wealth.currency)}</span><span class="kx-sv"><input type="number" step="any" min="0" name="f.actualBase" value="${esc(d.actualBase ?? "")}" inputmode="decimal"></span></label>
       ${res.length ? `<label class="kxf"><span class="kxf-l">For a booking</span><span class="kx-sv wide"><select name="f.reservationId"><option value="">None</option>${res.map((r) => `<option value="${esc(r.id)}"${r.id === d.reservationId ? " selected" : ""}>${esc(r.name)}</option>`).join("")}</select></span></label>` : ""}
@@ -285,8 +285,13 @@ R.forms.expedit = async (f) => {
   const { _new, ...base } = p.draft;
   const raw = readRecordForm(f, base);
   if (raw.currency) raw.currency = String(raw.currency).toUpperCase();
+  // The big amount is the real cost, or the estimate while the expense is only planned (then nothing's been spent yet).
+  const typed = String(f.elements.amt?.value ?? "").trim();
+  const amt = typed === "" ? undefined : Number(typed);
+  if (amt != null && !(amt >= 0)) { H.toast("The amount needs to be a number"); return; }
+  if (raw.paid === "planned") { if (amt != null) raw.estimate = amt; raw.actual = undefined; }
+  else raw.actual = amt;
   if (raw.actual == null && raw.estimate == null) { H.toast("Add the amount (or an estimate)"); return; }
-  if (raw.paid === "planned" && raw.actual != null && raw.estimate == null) { raw.estimate = raw.actual; raw.actual = undefined; }
   if (raw.split?.mode === "payer") raw.split = { mode: "payer", among: [raw.paidBy || "me"] };
   const { shares } = await import("./money.js");
   const chk = shares(raw.actual ?? raw.estimate, raw.currency, { ...raw.split, payer: raw.paidBy });

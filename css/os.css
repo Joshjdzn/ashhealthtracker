@@ -917,7 +917,7 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 @media (hover: hover) and (pointer: fine) { .kx-sgo:hover span, .kx-sgb:hover { color: var(--t1); } }
 /* tiles */
 .kx-tiles { display: grid; grid-template-columns: repeat(var(--cols, auto-fill), minmax(104px, 1fr)); gap: 8px; }
-.kx-tiles.compact { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.kx-tiles.compact { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .kx-tile { position: relative; --tc: var(--acc); display: block; }
 .kx-tile input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .kx-tile.btn-tile { border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
@@ -1028,6 +1028,7 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
   .kx-sv input, .kxf textarea, .kx-cal-in input, .kx-payer select { font-size: 16px; }
   .kx-spr { grid-template-columns: minmax(0, 1fr) auto; } .kx-sp-pct, .kx-sp-amt { grid-column: 1 / -1; }
   .kx-tiles { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .kx-tiles.compact { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .kx-step.bump .kx-sv input { animation: none; }
@@ -1300,6 +1301,8 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 .tm-bulkbar select { min-height: 34px; padding: 0 8px; border: 0; border-radius: 9px; background: var(--s2); color: var(--t1); font: inherit; box-shadow: inset 0 0 0 1px var(--line2); }
 .tm-cand { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--acc) 8%, var(--s2)); }
 .exp-amt { display: flex; align-items: stretch; gap: 8px; }
+.rse-g.exp-dp { grid-template-columns: minmax(160px, 210px) minmax(0, 1fr); }
+@media (max-width: 640px) { .rse-g.exp-dp { grid-template-columns: minmax(0, 1fr); } }
 .exp-amt label { flex: 1; } .exp-amt label input { width: 100%; box-sizing: border-box; min-height: 64px; padding: 0 16px; border: 0; border-radius: 16px; background: var(--s2); color: var(--t1); font: inherit; font-size: 32px; font-weight: 680; letter-spacing: -.02em; font-variant-numeric: tabular-nums; box-shadow: inset 0 0 0 1px var(--line2); -moz-appearance: textfield; }
 .exp-amt label input::-webkit-inner-spin-button { -webkit-appearance: none; }
 .exp-amt > input { width: 84px; text-align: center; border: 0; border-radius: 16px; background: var(--s2); color: var(--t2); font: inherit; font-size: 16px; font-weight: 650; box-shadow: inset 0 0 0 1px var(--line2); text-transform: uppercase; }
