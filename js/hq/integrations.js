@@ -69,6 +69,7 @@ export const CATALOG = [
 ];
 
 const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
+const n = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /**
  * One provider's status from real facts. facts: { conns: [public connections], apple: lastSync, ai: { key, on },
@@ -88,7 +89,7 @@ export function integrationStatus(entry, facts = {}) {
     out.last = rows.map((x) => x.v.lastOk).filter(Boolean).sort().at(-1) || null;
     out.coverage = rows.map((x) => `${x.c.account || x.c.name}${x.c.kind === "business" ? " (business)" : ""}`);
     if (bad) { out.state = "attention"; out.label = bad.c.status === "auth" ? "Reconnect needed" : "Last sync failed"; out.error = bad.v.lastError || bad.c.statusText || "Google asked you to sign in again"; out.manual = "Reconnect on the Connections page"; return out; }
-    out.state = "live"; out.label = `Connected (${rows.length} account${rows.length === 1 ? "" : "s"})`; return out;
+    out.state = "live"; out.label = `Connected (${n(rows.length, "account")})`; return out;
   }
   if (entry.id === "apple") {
     const a = facts.apple;
@@ -107,7 +108,7 @@ export function integrationStatus(entry, facts = {}) {
     if (!sf.length) { out.manual = entry.needs; out.label = "Not connected"; return out; }
     const bad = sf.find((c) => c.status === "auth" || svc(c, "finance")?.status === "error" || (svc(c, "finance")?.lastError && (!svc(c, "finance")?.lastOk || svc(c, "finance").lastTry > svc(c, "finance").lastOk)));
     out.last = sf.map((c) => svc(c, "finance")?.lastOk).filter(Boolean).sort().at(-1) || null;
-    out.coverage = sf.map((c) => `${c.name || "Bridge"}${svc(c, "finance")?.found?.length ? ` · ${svc(c, "finance").found.length} accounts` : ""}`);
+    out.coverage = sf.map((c) => `${c.name || "Bridge"}${svc(c, "finance")?.found?.length ? ` · ${n(svc(c, "finance").found.length, "account")}` : ""}`);
     if (bad) { out.state = "attention"; out.label = "Last sync failed"; out.error = svc(bad, "finance")?.lastError || bad.statusText || "The Bridge refused the access address"; out.manual = "Reconnect with a new setup token"; return out; }
     out.state = "live"; out.label = "Connected"; return out;
   }
@@ -119,8 +120,8 @@ export function integrationStatus(entry, facts = {}) {
   const holdings = (facts.holdings || []).filter((h) => ids.has(h.accountId));
   const peers = entry.id === "venmo" ? (facts.peers || []).filter((p) => p.platform === "venmo" || /venmo/i.test(p.prov?.label || "")) : [];
   const last = [...txns.map((t) => t.date), ...holdings.map((h) => h.asOf), ...peers.map((p) => p.date)].filter(Boolean).sort().at(-1) || null;
-  if (accts.length) out.coverage.push(`${accts.length} account${accts.length === 1 ? "" : "s"}${txns.length ? ` · ${txns.length} transactions` : ""}${holdings.length ? ` · ${holdings.length} holdings` : ""}`);
-  if (peers.length) out.coverage.push(`${peers.length} payments with people`);
+  if (accts.length) out.coverage.push(`${n(accts.length, "account")}${txns.length ? ` · ${n(txns.length, "transaction")}` : ""}${holdings.length ? ` · ${n(holdings.length, "holding")}` : ""}`);
+  if (peers.length) out.coverage.push(`${n(peers.length, "payment")} with people`);
   out.last = last;
   if (viaBridge) { out.state = "live"; out.label = "Syncing through SimpleFIN"; return out; }
   if (accts.length || peers.length) { out.state = "files"; out.label = last ? `From files, up to ${day(last)}` : "Account added, no data yet"; out.manual = `Import a newer ${entry.name} file when you want it current`; return out; }

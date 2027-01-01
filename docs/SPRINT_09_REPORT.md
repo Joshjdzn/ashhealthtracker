@@ -143,7 +143,7 @@ Also measured: repeated automation makes no writes; idle scheduler ticks make no
 - **Health log dialog:** reviewed on phone and left as is (it already meets the bar).
 - **Travel:** readiness and the offline copy.
 - **Wealth:** de-duplicated alerts.
-- **Bugs found on the way:** the achievement toast was 120 px tall and untappable on phones (a class-name collision), and the Export list's Travel choice had no label.
+- **Bugs found on the way:** the achievement toast was 120 px tall and untappable on phones (a class-name collision), the Export list's Travel choice had no label, and the Connections Centre said "1 payments" (counts there now use the singular for one; tested).
 
 ## 13. Security
 

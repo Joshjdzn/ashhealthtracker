@@ -63,6 +63,7 @@ test("banks and brokers: SimpleFIN data is live; files show how current they are
   assert.equal(integrationStatus(by("vanguard"), { today: T, accounts }).state, "off");
   const v = integrationStatus(by("venmo"), { today: T, peers: [{ id: "p", platform: "venmo", date: "2027-01-03" }] });
   assert.equal(v.state, "files");
+  assert.deepEqual(v.coverage, ["1 payment with people"], "one of a thing is singular");
   const sf = integrationStatus(by("simplefin"), { today: T, conns: [{ provider: "simplefin", name: "Bridge", status: "ok", services: { finance: { allowed: true, status: "ok", lastOk: "2027-01-15T05:00:00Z", found: [1, 2, 3] } } }] });
   assert.equal(sf.state, "live");
   assert.match(sf.coverage[0], /3 accounts/);
