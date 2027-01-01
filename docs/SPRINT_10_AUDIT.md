@@ -10,7 +10,7 @@ This audit was done at the start of Sprint 11, against the Sprint 10 brief and t
 | `ASH_TEST_SEAL_RECORDS=1 npm test` (every write sealed) | 821 pass, 0 fail, 8 skipped. The skipped tests are the ones that check plain-text storage. |
 | Postgres suites (`TEST_DATABASE_URL=…`, `--test-concurrency=1`, 10 files) | 90 pass, 0 fail |
 | `npm run smoke` (107 pages × 1440 dark, 1280 light, 390 dark and light, 360 light, 430 dark) | All pages passed. Median draw 26 ms; slowest is Health's forecast at about 290 ms. |
-| Intermittent failure | One run out of 11 failed while a Playwright browser check ran at the same time. It didn't reproduce in 10 further runs. It's recorded as a load-sensitive existing test; see TEST_REPORT. |
+| Intermittent failure | One run out of 11 failed. It wasn't load. Root cause (found in Sprint 11 B): `s10ecosystem` pulled the key's secret out with `split("_")[2]`, but the secret is base64url and can contain `_` itself. About one key in nine gave a short fragment, or an empty string, which the overview JSON always "contained". The test now takes everything after the second `_`. No product change was needed: keys and fingerprints were never exposed. |
 
 ## By Sprint 10 section
 

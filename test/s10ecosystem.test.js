@@ -105,7 +105,7 @@ test("source: keys, source-side permissions, nothing private leaves, pagination,
     // a key for Specular HQ; nothing shared yet
     const k = (await a.call("POST", "/api/ecosystem/keys", { app: "specular-hq" })).body;
     assert.match(k.key, /^ebk1_[a-f0-9]{12}_/);
-    assert.ok(!JSON.stringify(await a.store.getMeta("eco.keys")).includes(k.key.split("_")[2]), "only a fingerprint is kept");
+    assert.ok(!JSON.stringify(await a.store.getMeta("eco.keys")).includes(k.key.split("_").slice(2).join("_")), "only a fingerprint is kept");
     const spq = a.asPeer(k.key);
     let caps = (await spq("/api/ecosystem/v1/capabilities")).body;
     assert.deepEqual(caps.offers, [], "all sharing starts off");
@@ -184,7 +184,7 @@ test("source: revocation, rotation with a grace period, expiry and rate limits",
     // the overview never shows a key or a fingerprint
     const ov = (await a.call("GET", "/api/ecosystem")).body;
     const s = JSON.stringify(ov);
-    assert.ok(!s.includes(k4.key.split("_")[2]) && !/"hash"/.test(s));
+    assert.ok(!s.includes(k4.key.split("_").slice(2).join("_")) && !/"hash"/.test(s));
     assert.deepEqual(ov.peers["specular-hq"].keys.map((k) => k.state), ["expired", "revoked", "expired", "active"], "the rotated key has since passed its expiry too");
   } finally { await a.close(); }
 });

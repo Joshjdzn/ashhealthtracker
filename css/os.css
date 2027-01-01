@@ -3403,3 +3403,41 @@ a.dcard { text-decoration: none; }
 .sop-rows label { display: grid; gap: 2px; } .sop-rows label span { font-size: 10.5px; color: var(--t4); }
 .sop-rows .sop-opt { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t2); } .sop-rows .sop-opt input { width: auto; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .sop-box, .sop-run { transition: none; } .sop-box:active, .sop-run:active { transform: none; } }
+
+/* ── Sprint 11 §10: Cases (adminview.js). Accent: Lifestyle; late in warm, waiting in calm. ── */
+.csx-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.csx-c { --lv: var(--line2); display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; color: var(--t1); text-decoration: none; box-shadow: inset 3px 0 0 var(--lv), inset 0 0 0 1px var(--line); transition: transform 160ms var(--ease-out, ease); }
+.csx-c:active { transform: scale(.99); } .csx-c.late { --lv: var(--warn); } .csx-c.due { --lv: var(--a-time); }
+.csx-i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; color: var(--a-lifestyle); background: color-mix(in srgb, var(--a-lifestyle) 13%, var(--s2)); } .csx-i .i { width: 17px; height: 17px; }
+.csx-b { display: grid; gap: 1px; min-width: 0; } .csx-b b { font-size: 15px; } .csx-b small { font-size: 12.5px; color: var(--t3); } .csx-b em { font-style: normal; font-size: 12.5px; color: var(--t2); }
+.csx-c.late .csx-b em { color: var(--warn); }
+.csx-amt { display: grid; text-align: right; } .csx-amt b { font-size: 15px; font-variant-numeric: tabular-nums; } .csx-amt small { font-size: 11px; color: var(--t3); }
+.csx-head { display: grid; gap: 12px; margin-bottom: 14px; } .csx-head.late { box-shadow: inset 3px 0 0 var(--warn), inset 0 0 0 1px var(--line); }
+.csx-status { display: flex; flex-wrap: wrap; gap: 6px; }
+.csx-dates { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 0; }
+.csx-dates dt { font-size: 11.5px; color: var(--t3); } .csx-dates dd { margin: 0; font-size: 14px; } .csx-dates small { margin-left: 4px; font-size: 11.5px; color: var(--t3); } .csx-dates .late dd { color: var(--warn); }
+.csx-next { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13.5px; color: var(--t2); } .csx-next .i { width: 15px; height: 15px; }
+.csx-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 14px; align-items: start; }
+.csx-side { display: grid; gap: 14px; }
+.csx-tl { list-style: none; margin: 0 0 12px; padding: 0 0 0 14px; display: grid; gap: 10px; border-left: 2px solid var(--line2); }
+.csx-tl li { position: relative; display: grid; gap: 2px; } .csx-tl li::before { content: ""; position: absolute; left: -20px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--a-lifestyle); box-shadow: 0 0 0 3px var(--s1); }
+.csx-tl li.in::before { background: var(--a-time); } .csx-tl time { font-size: 12px; color: var(--t3); } .csx-tl span { font-size: 14px; } .csx-tl small { display: block; font-size: 11.5px; color: var(--t3); }
+.csx-log, .csx-res { display: flex; flex-wrap: wrap; gap: 6px; }
+.csx-log input, .csx-log select, .csx-res input, .csx-res select, .csx-side select { min-height: 38px; padding: 0 9px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+.csx-log input[name="summary"], .csx-res input { flex: 1; min-width: 180px; }
+@media (min-width: 700px) { .csx-log input, .csx-log select, .csx-res input, .csx-res select, .csx-side select { font-size: 13.5px; } }
+.csx-draft { width: 100%; padding: 10px; border-radius: 11px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: 13px/1.5 var(--mono, ui-monospace, monospace); resize: vertical; }
+.csx-da { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+@media (max-width: 980px) { .csx-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Sprint 11 §14: Appointments (adminview.js) ── */
+.apt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.apt-c { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; }
+.apt-c.apt-med { opacity: .85; }
+.apt-d { display: grid; place-items: center; width: 50px; height: 54px; border-radius: 14px; background: color-mix(in srgb, var(--a-time) 13%, var(--s2)); }
+.apt-d b { font-size: 20px; line-height: 1; color: var(--t1); } .apt-d small { font-size: 11px; color: var(--a-time); text-transform: uppercase; letter-spacing: .04em; }
+.apt-c.apt-med .apt-d { background: color-mix(in srgb, var(--a-health) 13%, var(--s2)); } .apt-c.apt-med .apt-d small { color: var(--a-health); }
+.apt-b { display: grid; gap: 2px; min-width: 0; } .apt-b b { font-size: 15px; } .apt-b small { font-size: 12.5px; color: var(--t3); }
+.apt-m { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12.5px; color: var(--t2); } .apt-m > span { white-space: nowrap; } .apt-m .i { width: 13px; height: 13px; vertical-align: -2px; color: var(--t3); }
+.apt-after { margin-bottom: 14px; box-shadow: inset 3px 0 0 var(--a-time), inset 0 0 0 1px var(--line); }
+@media (prefers-reduced-motion: reduce) { .csx-c { transition: none; } .csx-c:active { transform: none; } }

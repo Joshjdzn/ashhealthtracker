@@ -20,6 +20,8 @@ const MAP = {
   experiment: { t: (r) => r.title, sub: () => "Experiment", href: () => "#/experiments", f: ["title", "hypothesis"] },
   opportunity: { t: (r) => r.title, sub: (r) => `Opportunity · ${r.type || "other"}`, href: () => "#/radar", f: ["title", "site"] },
   // Sprint 10: simulator scenarios and saved reviews (review text is searched by title only; it's journal-group)
+  admincase: { t: (r) => r.title, sub: (r) => `Case · ${r.status || "open"}${r.ref ? ` · ${r.ref}` : ""}`, href: (r) => `#/cases?id=${encodeURIComponent(r.id)}`, f: ["title", "org", "ref"] },
+  appt: { t: (r) => r.title, sub: (r) => `Appointment · ${r.date}`, href: () => "#/appointments", f: ["title", "provider", "location"] },
   sop: { t: (r) => r.title, sub: () => "Procedure", href: () => "#/procedures", f: ["title", "description"] },
   soprun: { t: (r) => r.title, sub: (r) => `Procedure run · ${r.anchor || ""}`, href: (r) => `#/procedures?run=${encodeURIComponent(r.id)}`, f: ["title", "notes"] },
   emergency: { t: () => "Emergency information", sub: () => "Who to call, instructions", href: () => "#/emergency", f: ["instructions"] },

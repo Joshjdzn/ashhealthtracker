@@ -291,6 +291,8 @@ export function demoRecords(lib, today) {
   }
   tx.push({ date: d(-12), amount: -640, kind: "expense", category: "Travel", merchant: "Airline", accountId: card, exceptional: true, note: "Lisbon flights", tripId: lis, tags: ["vacation"] });
   tx.push({ date: d(-33), amount: 1800, kind: "income", category: "Freelance", merchant: "Sample client", accountId: chk, scope: "business" }, { date: d(-31), amount: -240, kind: "expense", category: "Software", merchant: "Design tools", accountId: card, scope: "business" });
+  // Sprint 11 §10: the refund for the sample returned headphones has arrived (the Cases page offers to link it)
+  tx.push({ date: d(-1), amount: 129, kind: "refund", category: "Shopping", merchant: "Online store refund", accountId: card });
   const txns = tx.map((t) => ({ id: id("x"), ...t, ...stamp(t.date) }));
   const bills = [
     { name: "Rent", amount: 2100, kind: "bill", due: nextDom(today, 1), recur: { freq: "monthly", interval: 1, day: 1 }, category: "Housing", accountId: chk, autopay: true },
@@ -500,7 +502,22 @@ export function demoRecords(lib, today) {
     run.steps = run.steps.map((x, i) => (i < 3 ? { ...x, done: true, doneOn: d(-2) } : x));
     sopruns.push({ id: id("sr"), ...run, started: d(-5), ...stamp(d(-5)) });
   }
+  // Sprint 11 §10 and §14: life-admin cases and appointments (invented organizations and numbers)
+  const admincases = [
+    { id: id("ac"), title: "Refund: wireless headphones", category: "refund", status: "waiting", priority: "normal", org: "Online store", ref: "RF-88231", submitted: d(-9), expectedBy: d(3), followUp: d(2), amount: 129, currency: "USD", amountKind: "expected",
+      correspondence: [{ id: id("cc"), date: d(-9), dir: "out", via: "portal", summary: "Started the return online and printed the label" }, { id: id("cc"), date: d(-6), dir: "out", via: "letter", summary: "Dropped the parcel at the post office" }, { id: id("cc"), date: d(-3), dir: "in", via: "email", summary: "Return received; refund in 5 to 7 working days" }], ...stamp(d(-9)) },
+    { id: id("ac"), title: "Insurance claim: cracked phone screen", category: "claim", status: "open", priority: "high", org: "Sample Insurance", ref: "CLM-20417", submitted: d(-20), deadline: d(-1), amount: 240, currency: "USD", amountKind: "claimed",
+      correspondence: [{ id: id("cc"), date: d(-20), dir: "out", via: "phone", summary: "Reported the damage; asked for the repair quote" }], ...stamp(d(-20)) },
+    { id: id("ac"), title: "Passport renewal", category: "government", status: "waiting", priority: "normal", org: "Passport office", submitted: d(-38), expectedBy: d(-4), ...stamp(d(-38)) },
+    { id: id("ac"), title: "Internet bill overcharge", category: "dispute", status: "resolved", org: "Sample Fibre", amount: 35, currency: "USD", amountKind: "refunded", resolvedOn: d(-12), resolution: "Credited on the next bill", outcome: "won", ...stamp(d(-40)) },
+  ];
+  const appts = [
+    { id: id("ap"), title: "Haircut", category: "haircut", date: d(2), time: "10:00", endTime: "10:45", location: "Corner Barbers", provider: "Corner Barbers", travelMin: 15, prep: [{ id: id("pp"), text: "Reference photo", done: true }], status: "booked", cost: 45, currency: "USD", ...stamp(d(-10)) },
+    { id: id("ap"), title: "Car service", category: "vehicle", date: d(9), time: "08:30", location: "Sample Motors service centre", travelMin: 25, prep: [{ id: id("pp"), text: "Service book", done: false }, { id: id("pp"), text: "Spare key", done: false }], status: "booked", ...stamp(d(-4)) },
+    { id: id("ap"), title: "Tailor fitting", category: "other", date: d(-2), time: "17:30", location: "Stitch & Co", status: "booked", ...stamp(d(-14)) },
+  ];
   const out = {
+    admincases, appts,
     emergencys, sopruns,
     scenarios, retros,
     restaurants, cooks, menus, experiments, opportunitys,

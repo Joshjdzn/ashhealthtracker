@@ -379,6 +379,32 @@ export const KINDS = {
       origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
     },
   },
+  /* ── Sprint 11 §10: life administration cases (lifeadmin.js). Nothing is ever submitted for you. ── */
+  admincase: {
+    label: "Admin case", dept: "lifestyle", sensitive: "documents", // correspondence, references and amounts: kept off-site unless allowed
+    fields: {
+      title: t(200, { required: true }), category: ch(["return", "refund", "support", "claim", "dispute", "application", "government", "renewal", "warranty", "response", "delivery", "request", "account", "contract", "other"]),
+      status: ch(["open", "waiting", "followup", "resolved", "closed"]), priority: ch(["normal", "high", "low"]),
+      org: t(160), contacts: { type: "strings", max: 160, maxItems: 10 }, ref: t(80),
+      submitted: D, deadline: D, expectedBy: D, followUp: D,
+      amount: money(), currency: t(3), amountKind: ch(["", "claimed", "expected", "disputed", "refunded"], ""),
+      correspondence: { type: "list", maxItems: 200, of: { date: { ...D, required: true }, dir: ch(["out", "in"]), via: ch(["email", "phone", "letter", "portal", "chat", "in person"]), summary: t(500, { required: true }), threadId: t(120) } },
+      docIds: { type: "refs", maxItems: 20 }, notes: ta(8000), resolution: ta(4000), outcome: ch(["", "won", "partial", "lost", "withdrawn"], ""), resolvedOn: D,
+      purchaseId: REF, txnId: REF, fromMail: t(120),
+    },
+  },
+  /* ── Sprint 11 §14: appointments beyond the medical ones (those stay kind `appointment`, medical group) ── */
+  appt: {
+    label: "Appointment", dept: "time",
+    fields: {
+      title: t(200, { required: true }), category: ch(["haircut", "service", "business", "vehicle", "government", "financial", "consultation", "reservation", "other"]),
+      date: { ...D, required: true }, time: T, endTime: T, location: t(300), provider: t(160), personId: REF, phone: t(40),
+      prep: { type: "list", maxItems: 40, of: { text: t(200, { required: true }), done: B } }, docs: { type: "strings", max: 80, maxItems: 10 }, docIds: { type: "refs", maxItems: 10 },
+      cost: pos(1e7), currency: t(3), travelMin: { type: "int", min: 0, max: 600 }, notes: ta(4000),
+      status: ch(["booked", "done", "cancelled", "missed"]), outcome: ta(4000), followUp: D, eventId: REF, assetId: REF,
+    },
+    required: ["title", "date"],
+  },
   /* ── Sprint 11 §7: personal procedures (SOPs) and their runs (sops.js). Steps are things you do; nothing external. ── */
   sop: {
     label: "Procedure", dept: "time",

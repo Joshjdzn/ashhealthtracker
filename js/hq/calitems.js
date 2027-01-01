@@ -97,6 +97,12 @@ export function calendarItems(st, a, b, show = hqOf(st).calendar.show, { calColo
     if (g.status === "abandoned") continue;
     for (const m of g.milestones || []) if (m.due && m.due >= a && m.due <= b && !m.done) out.push({ key: `ms-${g.id}-${m.id || m.title}`, kind: "milestone", date: m.due, end: m.due, s: null, f: null, title: m.title, sub: g.title, color: KIND_COLOR.milestone, ico: KIND_STYLE.milestone.ico, rk: "goal", id: g.id, rec: g, href: "#/goals" });
   }
+  // Sprint 11: an appointment shows by itself only when it isn't linked to a calendar event (then the event is the one entry)
+  for (const ap of list(st, "appt")) {
+    if (ap.eventId || ap.status === "cancelled" || !ap.date || ap.date < a || ap.date > b) continue;
+    const s = ap.time ? toMin(ap.time) : null;
+    out.push({ key: `ap-${ap.id}`, kind: "renewal", date: ap.date, end: ap.date, s, f: s == null ? null : (ap.endTime ? toMin(ap.endTime) : s + 60), title: ap.title, sub: ap.provider || ap.location || "Appointment", color: KIND_COLOR.renewal, ico: "calendar", rk: "appt", id: ap.id, rec: ap, href: "#/appointments" });
+  }
   if (show.linked !== false) for (const r of list(st, "bridged")) {
     const x = bridgedCalItem(r);
     if (x && x.date <= b && x.end >= a) out.push(x);

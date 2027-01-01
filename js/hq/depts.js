@@ -61,6 +61,7 @@ export const DEPARTMENTS = [
       { id: "tracking", label: "Time log", icon: "timer" },
       { id: "hours", label: "168 hours", icon: "grid" }, // Sprint 10: where the week went
       { id: "planning", label: "Plan & review", icon: "plan" },
+      { id: "appointments", label: "Appointments", icon: "calendar" }, // Sprint 11 §14
       { id: "procedures", label: "Procedures", icon: "list" }, // Sprint 11 §7: personal SOPs
       { id: "leverage", label: "Leverage", icon: "leverage" },
     ],
@@ -145,6 +146,7 @@ export const DEPARTMENTS = [
       { id: "supplies", label: "Supplies", icon: "box" },
       { id: "admin", label: "Admin & renewals", icon: "file" },
       { id: "emergency", label: "Emergency", icon: "siren" }, // Sprint 10 §30 (built in Sprint 11)
+      { id: "cases", label: "Cases", icon: "list" }, // Sprint 11 §10: life administration cases
       { id: "documents", label: "Documents", icon: "file" },
       { id: "purchases", label: "Purchases", icon: "box" },
     ],

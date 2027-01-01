@@ -29,7 +29,15 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - `startRun` dates every step and marks conditional steps not applicable, never hidden. `runState` gives progress (optional steps counted apart), next steps, blocked steps with what they wait for, overdue steps and minutes left. `tickStep` refuses a blocked step, finishes the run and reopens it when a step is unticked.
   - `suggestSops` draws on trips (international or domestic), appointments, renewals, birthdays with gift ideas, the end of the month and the reset day, each with a reason, and doesn't repeat one already running.
   - Runs support pause, resume and stop, linking documents to a step, notes and earlier runs. The builder has exact fields and steps you can add or remove. Sample: an international-travel run for the Athens trip.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3).
+- [x] B4 Cases (`js/hq/lifeadmin.js` pure, `js/hq/adminview.js`, `#/cases` in Lifestyle). Kind `admincase` (documents group, kept off-site unless allowed): returns, refunds, claims, disputes, applications and the like.
+  - Each case keeps its organization, reference, submitted date, deadline, reply-expected date, follow-up date, an amount with its kind (claimed, expected, disputed or refunded; never mixed), correspondence (from you or from them, and how), documents, a resolution and an outcome.
+  - `caseQueue` puts overdue cases first, then follow-ups due, then those waiting past their promised date. `suggestCases` draws on purchases (a pending refund, a return window closing), warranties expiring and email subjects (untrusted text: only the subject is matched and nothing in it is followed). Each suggestion only prefills a new case.
+  - `followUpDraft` is built only from the case's own fields, to copy into your own email; nothing is sent. `refundMatches` suggests incoming transactions with the exact amount after submission; linking is one click and never automatic.
+- [x] B5 Appointments (`#/appointments` in Time). Kind `appt` covers non-medical appointments: prep list, documents, cost, travel minutes, status, outcome and follow-up. Medical appointments stay kind `appointment` and appear in the list as "Health appointment" with no details.
+  - Shows a leave-by time and asks "How did it go?" after the date. Saving links the appointment to a matching calendar event (`eventFor`: same day and time, or a matching title). An unlinked appointment appears on the calendar by itself, so nothing shows twice.
+  - Samples: four cases (a refund with a matching incoming transaction, an overdue claim, a passport renewal waiting past its date, a resolved dispute) and three appointments.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5).
+- Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
