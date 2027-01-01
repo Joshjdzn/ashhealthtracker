@@ -2,7 +2,7 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign) is in progress: checkpoints 1–3 done (below). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
+- **Sprint:** 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign), is **done**: report `docs/SPRINT_07_REPORT.md`, review archive `ASH_HQ_SPRINT_07_REVIEW.zip` (132 screenshots, 2 recordings). Tests: 622 (615 with every write encrypted, 7 not applicable). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
