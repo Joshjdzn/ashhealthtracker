@@ -12,13 +12,14 @@ import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner, sett
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate, pageTransition } from "./motion.js";
 import { decorateHeads } from "./hud.js";
-import { R, initHQ, rememberStamps, putRecord } from "./hq/registry.js";
+import { R, initHQ, rememberStamps, putRecord, stamps } from "./hq/registry.js";
+import { keepUnsent, dropUnsent, pruneUnsent, mayKeep, OUTBOX_PREF } from "./hq/outbox.js";
 import { paintIx } from "./hq/ix.js";
 import { rail, initShell } from "./hq/shell.js";
 import { deptOf, ALIASES, DEPARTMENTS } from "./hq/depts.js";
 import { soonPage, setPageNotices, setPageHints } from "./hq/kit.js";
 import { pageHint } from "./hq/setupview.js";
-import { KIND_IDS, cleanHQ, stripPrivate, SENSITIVE_GROUPS } from "./hq/records.js";
+import { KIND_IDS, KINDS, cleanHQ, stripPrivate, SENSITIVE_GROUPS, groupOf } from "./hq/records.js";
 import { demoRecords } from "./hq/demo.js";
 import "./hq/index.js";
 import { resolveDay, cleanLift, applyDayBoundary, cleanManualWorkout, setAppleSleep } from "./sources.js";
@@ -528,10 +529,43 @@ function keepConflict(c) {
 function dropConflict(kind, id) {
   try { localStorage.setItem(CONFLICTS_KEY, JSON.stringify(conflicts().filter((x) => !(x.kind === kind && x.rec.id === id)))); } catch { /* fine */ }
 }
+/* Sprint 11 §28: an edit that has to wait is also kept in this browser's storage (hq/outbox.js), so closing the
+   tab doesn't lose it; private groups only if allowed on this device, never for samples. */
+function persistUnsent(c) {
+  if (!c?.kind || !c.rec?.id) return;
+  try {
+    const keep = localStorage.getItem(OUTBOX_PREF) !== "0";
+    if (!mayKeep(groupOf(c.kind, c.rec), cleanHQ(state.hq).privacy.local, keep)) return;
+    keepUnsent(localStorage, { kind: c.kind, rec: c.rec, base: stamps.get(`${c.kind}:${c.rec.id}`) ?? null });
+  } catch { /* storage blocked: it still waits in memory */ }
+}
+/** The server already holds exactly this edit (a save that landed but whose reply was lost): not a conflict. */
+const stable = (v) => (Array.isArray(v) ? `[${v.map(stable).join(",")}]` : v && typeof v === "object" ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${stable(v[k])}`).join(",")}}` : JSON.stringify(v));
+const content = (r) => { const { updatedAt: _u, createdAt: _c, hist: _h, _base: _b, _by: _y, ...rest } = r || {}; return stable(rest); };
+const alreadyThere = (mine, theirs) => !!(mine && theirs && content(mine) === content(theirs));
+const forgetUnsent = (c) => { if (c?.kind && c.rec?.id) { try { dropUnsent(localStorage, c.kind, c.rec.id); } catch { /* fine */ } } };
+/** At start: send what an earlier visit couldn't, each against the version it was based on (never overwriting a newer one). */
+function replayUnsent() {
+  let list;
+  try { const r = pruneUnsent(localStorage); list = r.kept; if (r.expired) toast(`${r.expired} unsent change${r.expired === 1 ? " was" : "s were"} more than 7 days old and ${r.expired === 1 ? "was" : "were"} dropped.`); } catch { return; }
+  list = list.filter((e) => { if (KIND_IDS.includes(e.kind) && !String(e.rec.id).startsWith("demo_")) return true; forgetUnsent(e); return false; });
+  if (!list.length) return;
+  for (const e of list) {
+    const key = `${e.kind}:${e.rec.id}`, l = state.library?.[`${e.kind}s`] || [];
+    state.library = { ...state.library, [`${e.kind}s`]: l.some((r) => r.id === e.rec.id) ? l.map((r) => (r.id === e.rec.id ? e.rec : r)) : [...l, e.rec] }; // show your unsent version meanwhile
+    saving.waiting = saving.waiting.filter((w) => w.key !== key);
+    const conflict = { kind: e.kind, rec: e.rec, label: KINDS[e.kind]?.label };
+    saving.waiting.push({ key, conflict, send: async () => { const r = await api.putItem(e.kind, { ...e.rec, ...(e.base ? { _base: e.base } : {}) }); if (r?.item?.updatedAt) stamps.set(key, r.item.updatedAt); return r; } });
+  }
+  showSaving();
+  toast(`${list.length} change${list.length === 1 ? "" : "s"} made offline on this device ${list.length === 1 ? "is" : "are"} being sent`);
+  if (navigator.onLine !== false) sendWaiting();
+}
 async function deliverNow(send, { loud = false, key = null, conflict = null } = {}) {
   saving.pending += 1; showSaving();
   try {
     await send();
+    forgetUnsent(conflict);
     queueCopy();
     announce();
     return "saved";
@@ -548,10 +582,17 @@ async function deliverNow(send, { loud = false, key = null, conflict = null } = 
       // one entry per record: a newer edit to the same record replaces the older one in the queue
       if (key) saving.waiting = saving.waiting.filter((w) => w.key !== key);
       saving.waiting.push({ send, key, conflict });
+      persistUnsent(conflict);
       toast("You're offline: that change isn't saved yet. It's sent as soon as you're back online.");
       return "queued";
     }
+    if (err.status === 409 && err.data?.conflict && conflict && alreadyThere(conflict.rec, err.data.current)) {
+      forgetUnsent(conflict);
+      if (err.data.current?.updatedAt) stamps.set(`${conflict.kind}:${conflict.rec.id}`, err.data.current.updatedAt);
+      return "saved";
+    }
     if (err.status === 409 && err.data?.conflict && conflict) {
+      forgetUnsent(conflict);
       keepConflict({ kind: conflict.kind, rec: conflict.rec, label: conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
       toast(`That ${String(conflict.label || "record").toLowerCase()} changed somewhere else, so your edit wasn't applied. It's kept in the Action Center for you to apply or let go.`);
       await refresh().catch(() => {});
@@ -574,9 +615,16 @@ async function sendWaiting() {
   const list = saving.waiting.splice(0);
   let sent = 0, clashed = 0;
   for (const w of list) {
-    try { await w.send(); sent += 1; } catch (err) {
+    try { await w.send(); sent += 1; forgetUnsent(w.conflict); } catch (err) {
       if (offline(err) || err.signedOut) { saving.waiting.push(w); continue; }
+      if (err.status === 409 && err.data?.conflict && w.conflict && alreadyThere(w.conflict.rec, err.data.current)) {
+        forgetUnsent(w.conflict);
+        if (err.data.current?.updatedAt) stamps.set(`${w.conflict.kind}:${w.conflict.rec.id}`, err.data.current.updatedAt);
+        sent += 1;
+        continue;
+      }
       if (err.status === 409 && err.data?.conflict && w.conflict) {
+        forgetUnsent(w.conflict);
         keepConflict({ kind: w.conflict.kind, rec: w.conflict.rec, label: w.conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
         clashed += 1;
         continue;
@@ -3104,6 +3152,7 @@ let booted = false;
 try {
   await refresh();
   booted = true;
+  replayUnsent(); // Sprint 11 §28: edits an earlier visit couldn't send
 } catch (err) {
   if (err.message !== "Signed out") view.innerHTML = `<div class="banner"><span><b>Couldn't reach the server.</b> ${esc(err.message)}</span></div>`;
 }

@@ -10,6 +10,7 @@
    starts the same way.
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, setClockSource, timeText, WD } from "./kit.js";
+import { OUTBOX_PREF, unsent, clearUnsent } from "./outbox.js";
 import { R, H, saveHQ } from "./registry.js";
 import { hqOf, DEFAULT_HQ } from "./records.js";
 import { DEPARTMENTS } from "./depts.js";
@@ -85,12 +86,23 @@ R.pages.personalize = {
       ${row("Currency", `Now ${esc(hq.wealth.currency)}. Set in Wealth settings.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Notifications", "What reaches your phone, quiet hours and the daily digest.", `<a class="btn sm" href="#/notifications">Notifications</a>`)}`);
     return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records.", actions: `<a class="btn ghost" href="#/dashboards">${icon("layout")}<span>Dashboards</span></a><a class="btn ghost" href="#/fields">${icon("sliders")}<span>Your fields</span></a>` })}
-      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}</div>`;
+      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}${offlineCard()}</div>`;
   },
   mount: (view) => {
     for (const s of view.querySelectorAll("[data-ps-sel]")) s.addEventListener("change", () => setHQ(s.dataset.psSel, Number(s.value)));
   },
 };
+
+/* Sprint 11 §28: unsent changes kept on this device (hq/outbox.js) */
+function offlineCard() {
+  let keep = true, n = 0;
+  try { keep = localStorage.getItem(OUTBOX_PREF) !== "0"; n = unsent(localStorage).length; } catch { /* storage blocked */ }
+  return `<section class="card ps-card"><div class="cardhead"><h2 data-ico="cloud">Offline on this device</h2></div>
+    <label class="hq-check"><input type="checkbox" data-act-change="ps-outbox"${keep ? " checked" : ""}> <span><b>Keep unsent changes on this device</b><em>If you're offline, what you save waits here until it can be sent, even if you close the app: up to 7 days, cleared when you sign out. Private groups (journal, money, people, trips, documents, medical) only if you allow them on this browser in Privacy &amp; security; otherwise they wait only while the app stays open. A record changed elsewhere meanwhile is never overwritten: your edit goes to the Action Center instead.</em></span></label>
+    <p class="hint small">${n ? `${n} change${n === 1 ? "" : "s"} waiting on this device. <button type="button" class="linkbtn danger" data-act="ps-outbox-clear">Discard them</button>` : "Nothing waiting on this device."}</p></section>`;
+}
+R.acts["ps-outbox"] = (el) => { try { localStorage.setItem(OUTBOX_PREF, el.checked ? "1" : "0"); if (!el.checked) clearUnsent(localStorage); } catch {} H.toast(el.checked ? "Unsent changes will be kept on this device" : "Unsent changes will wait only while the app is open"); return true; };
+R.acts["ps-outbox-clear"] = () => { if (!confirm("Discard the changes waiting on this device? They haven't reached the server and can't be recovered.")) return false; try { clearUnsent(localStorage); } catch {} H.toast("Discarded"); return true; };
 
 R.acts["ps-motion"] = (el) => { setMotion(el.dataset.v); H.render(); return false; };
 R.acts["ps-demo"] = () => { demo.v = demo.v > 0.6 ? 0.42 : 0.86; H.render(); return false; };
