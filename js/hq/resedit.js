@@ -269,7 +269,7 @@ R.panels.resedit = (ctx, p) => {
         ${more("Booking link, cancellation and notes", `<div class="rse-g">${inp("r.url", d.url, "Booking link (https)", ' type="url"')}<label class="kxf"><span class="kxf-l">Booked on</span><span class="kx-sv"><input type="date" name="r.bookedOn" value="${esc(d.bookedOn || "")}"></span></label><label class="kxf"><span class="kxf-l">Free cancellation until</span><span class="kx-sv"><input type="date" name="r.cancelBy" value="${esc(d.cancelBy || "")}"></span></label></div>${ta("r.cancelPolicy", d.cancelPolicy, "Cancellation policy")}${ta("r.changePolicy", d.changePolicy, "Change policy")}${ta("r.notes", d.notes, "Notes", 3)}`)}
         ${dupes.length ? `<p class="rse-dup">${icon("alert")} This looks like ${esc(byId(st, "reservation", dupes[0].id)?.name || "another booking")} (${esc(dupes[0].why.join(", ").toLowerCase())}). Saving adds a second one.</p>` : ""}
       </div>
-      <aside class="rse-side">${preview("res", resPreview(d, st, cur))}</aside>
+      <div class="rse-side" role="complementary" aria-label="Preview">${preview("res", resPreview(d, st, cur))}</div>
     </div>
     <footer class="rse-f">${!isNew ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="reservation" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">${isNew ? "Add reservation" : "Save"}</button></footer>
   </form>`;

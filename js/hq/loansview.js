@@ -141,7 +141,7 @@ R.panels.loanedit = (ctx, p) => {
         <label class="kxf wide"><span class="kxf-l">Fees in the agreement</span><span class="kx-sv wide"><input name="f.fees" value="${esc(d.fees || "")}" maxlength="500"></span></label>
         <label class="kxf wide"><span class="kxf-l">Notes</span><textarea name="f.notes" rows="3">${esc(d.notes || "")}</textarea></label>
         <p class="hint small">Only the terms you enter are used: nothing is assumed about a loan's interest method. A rate change is recorded from its date (Edit, then add it under the loan's history).</p>`)}
-    </div><aside class="rse-side">${preview("loan", loanPreview(d))}</aside></div>
+    </div><div class="rse-side" role="complementary" aria-label="Preview">${preview("loan", loanPreview(d))}</div></div>
     <footer class="rse-f">${!d._new ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="loan" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${d._new ? "Add loan" : "Save"}</button></footer></form>`;
 };
 function loanPreview(d) {

@@ -798,7 +798,7 @@ export const DEFAULT_HQ = {
   lifestyle: { areas: DEFAULT_AREAS },
   travel: { mode: null },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
-  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" } },
+  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, reservations: true, money: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" }, density: "cozy", colorBy: "category", allDayMax: 3, scope: "all", shade: true },
   // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
   display: { clock: "12" },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
@@ -972,9 +972,16 @@ export function cleanHQ(raw) {
     calendar: (() => {
       const from = Math.max(0, Math.min(20, Math.round(Number(r.calendar?.from)) || 0));
       const to = Math.max(from + 4, Math.min(24, Math.round(Number(r.calendar?.to)) || 24));
-      const V = ["day", "week", "month", "agenda"];
+      const V = ["day", "3day", "week", "month", "agenda"];
       const view = { desktop: V.includes(r.calendar?.view?.desktop) ? r.calendar.view.desktop : "week", phone: V.includes(r.calendar?.view?.phone) ? r.calendar.view.phone : "agenda" };
-      return { show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(r.calendar?.workweek, false), view };
+      const c = r.calendar || {};
+      return {
+        show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(c.workweek, false), view,
+        density: ["compact", "cozy", "roomy"].includes(c.density) ? c.density : "cozy", colorBy: c.colorBy === "calendar" ? "calendar" : "category",
+        allDayMax: intIn(c.allDayMax, 0, 20, 3), scope: ["all", "personal", "work"].includes(c.scope) ? c.scope : "all", shade: bool(c.shade, true),
+        // "show events named like this as…": a local layer for events that aren't yours to edit (never written to Google)
+        rules: (Array.isArray(c.rules) ? c.rules : []).map((x) => ({ m: str(x?.m, 60), c: str(x?.c, 40) })).filter((x) => x.m && x.c).slice(0, 60),
+      };
     })(),
     display: { clock: r.display?.clock === "24" ? "24" : "12" },
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },

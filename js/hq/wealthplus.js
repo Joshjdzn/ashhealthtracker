@@ -155,7 +155,7 @@ R.panels.billedit = (ctx, p) => {
           <div class="kxf"><span class="kxf-l">Price history</span>${ph.length ? `<ul class="bie-ph">${ph.map((x) => `<li><span>${esc(shortDate(x.date))} ${x.date.slice(0, 4)}</span><b>${money(x.amount, d.currency || "USD")}</b></li>`).join("")}</ul>` : `<p class="kxf-h">Changing the amount and saving records the old price here, dated today.</p>`}</div>
           ${d.cancelUrl ? `<p><a class="linkish" href="${esc(d.cancelUrl)}" target="_blank" rel="noopener noreferrer nofollow">Open the service's cancellation page ${icon("link")}</a></p>` : ""}`)}
       </div>
-      <aside class="rse-side">${preview("bill", billPreview(d))}</aside>
+      <div class="rse-side" role="complementary" aria-label="Preview">${preview("bill", billPreview(d))}</div>
     </div>
     <footer class="rse-f">${!d._new ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="bill" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${d._new ? "Add" : "Save"}</button></footer>
   </form>`;

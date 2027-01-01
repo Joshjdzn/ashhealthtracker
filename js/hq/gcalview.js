@@ -32,6 +32,8 @@ export function loadGcals(force = false) {
 export const writableCals = () => (gc || []).flatMap((a) => (a.writable ? a.calendars.filter((c) => c.writable && c.on).map((c) => ({ key: `${a.id}|${c.id}`, conn: a.id, cal: c.id, name: c.name, account: a.account, synthetic: a.synthetic, primary: c.primary })) : []));
 const calOf = (rec) => { const r = gcalRef(rec); if (!r || !gc) return null; const a = gc.find((x) => x.id === r.conn); const c = a?.calendars.find((x) => x.id === r.cal); return a && c ? { acct: a, cal: c, writable: !!c.writable } : null; };
 const guests = (rec) => (rec?.attendees || []).filter((a) => !a.self);
+/** The colour of the Google calendar an event lives in, for "colour by calendar" (shown here only; nothing is written to Google). */
+R.calColor = (ev) => (ev?.gcal ? calOf(ev)?.cal?.color || null : null);
 const lastCal = () => { try { return localStorage.getItem("ash-gcal-target") || ""; } catch { return ""; } };
 const rememberCal = (k) => { try { localStorage.setItem("ash-gcal-target", k); } catch { /* private mode */ } };
 

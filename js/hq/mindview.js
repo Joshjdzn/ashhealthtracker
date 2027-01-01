@@ -282,7 +282,7 @@ R.pages.journal = {
         ${promptsCard(hq)}
         ${templatesCard(hq)}
       </div>
-      <aside class="jside">
+      <div class="jside" role="complementary" aria-label="Find and browse entries">
         <form class="hq-search card" data-form="journal-search" role="search">${icon("search")}<input name="q" value="${esc(q)}" placeholder="Search your journal" aria-label="Search your journal">${q ? `<button type="button" class="linkbtn" data-act="journal-clear">Clear</button>` : ""}</form>
         ${journalCalendar(all, jm, ctx.today, open?.date)}
         ${journalTags(all).length ? `<div class="jtags">${journalTags(all).slice(0, 16).map(([t, n]) => `<button type="button" class="hq-chip${t === tag ? " acc" : ""}" data-act="j-tag" data-t="${esc(t === tag ? "" : t)}">${esc(t)} <em>${n}</em></button>`).join("")}</div>` : ""}
@@ -290,7 +290,7 @@ R.pages.journal = {
           ${found.length ? [...groups].map(([m, js]) => `<h3>${MO_LONG[Number(m.slice(5)) - 1]} ${m.slice(0, 4)}</h3><ul>${js.map((j) => `<li><a class="jl${open?.id === j.id ? " on" : ""}" href="#/journal?id=${esc(j.id)}"><span class="jl-d"><b>${parseKey(j.date).getDate()}</b><em>${WD[parseKey(j.date).getDay()]}</em></span><span class="jl-b"><b>${esc(j.title || MODES[j.mode] || "Entry")}</b><span>${preview(j)}</span></span></a></li>`).join("")}</ul>`).join("")
             : q ? `<p class="hint">Nothing matches “${esc(q)}”.</p>` : `<p class="hint">Your entries appear here, newest first.</p>`}
         </section>
-      </aside>
+      </div>
     </div>`;
   },
   mount: (view) => {

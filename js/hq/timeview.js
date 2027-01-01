@@ -5,6 +5,7 @@
    recorded (the time log) and estimated (task estimates, leverage savings).
    Each is labelled where it's shown.
    ────────────────────────────────────────────────────────────────────────── */
+import { catStyle, CAT_DEFAULTS, GROUP_STYLE } from "./calstyle.js";
 import { esc, icon, header, section, empty, chip, bar, dur, hours, money, timeText, shortDate, relDays, plural, WD, WD_LONG, MO, MO_LONG } from "./kit.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
 import { hqOf, TIME_CLASSES } from "./records.js";
@@ -19,7 +20,7 @@ import { seriesChart } from "./chart.js";
 const GROUPS = [["work", "Work", "#72BBFF"], ["growth", "Growth", "#B09EFF"], ["health", "Health", "#FF8A7A"], ["personal", "Personal", "#62D4AE"]];
 const groupColor = (g) => GROUPS.find((x) => x[0] === g)?.[2] || "#8A91A1";
 const catOf = (hq, id) => hq.time.categories.find((c) => c.id === id);
-const catColor = (hq, id) => { const c = catOf(hq, id); return c?.color || groupColor(c?.group); };
+const catColor = (hq, id) => (catOf(hq, id) ? catStyle(hq, id).color : groupColor());
 const weekStart = (k) => addDays(k, -((weekdayOf(k) + 6) % 7));
 const hhmm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const clock = (min) => { const s = Math.max(0, Math.round(min * 60)); return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
@@ -331,7 +332,7 @@ R.acts["tl-day"] = (el) => { H.setRouteParams({ d: el.dataset.d }); return false
 
 function categoriesCard(hq) {
   return section("Categories", `<form data-form="tcats" class="tcats">
-      <ul>${hq.time.categories.map((c, i) => `<li><span class="sw" style="--ec:${esc(c.color || groupColor(c.group))}"></span><input name="n${i}" value="${esc(c.name)}" maxlength="40" aria-label="Category name"><input type="hidden" name="id${i}" value="${esc(c.id)}"><span class="inp"><select name="g${i}" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}"${g === c.group ? " selected" : ""}>${l}</option>`).join("")}</select></span><span class="inp"><select name="c${i}" aria-label="Leverage class"><option value="none">No class</option>${Object.entries(TIME_CLASSES).map(([k, l]) => `<option value="${k}"${k === c.cls ? " selected" : ""}>${l}</option>`).join("")}</select></span></li>`).join("")}
+      <ul>${hq.time.categories.map((c, i) => `<li><label class="sw sw-pick" style="--ec:${esc(catStyle(hq, c.id).color)}" title="Colour for ${esc(c.name)}"><input type="color" name="k${i}" value="${esc(catStyle(hq, c.id).color)}" aria-label="Colour for ${esc(c.name)}"></label><input name="n${i}" value="${esc(c.name)}" maxlength="40" aria-label="Category name"><input type="hidden" name="id${i}" value="${esc(c.id)}"><span class="inp"><select name="g${i}" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}"${g === c.group ? " selected" : ""}>${l}</option>`).join("")}</select></span><span class="inp"><select name="c${i}" aria-label="Leverage class"><option value="none">No class</option>${Object.entries(TIME_CLASSES).map(([k, l]) => `<option value="${k}"${k === c.cls ? " selected" : ""}>${l}</option>`).join("")}</select></span></li>`).join("")}
         <li class="new"><span class="sw"></span><input name="nnew" placeholder="Add a category" maxlength="40" aria-label="New category"><span class="inp"><select name="gnew" aria-label="Group">${GROUPS.map(([g, l]) => `<option value="${g}">${l}</option>`).join("")}</select></span></li></ul>
       <div class="formfoot"><span class="hint small">Clear a name to remove it. Entries keep their history; a removed category shows as unclassified. The class (strategic, routine operations, could be delegated…) is used on the Leverage page.</span><button type="submit" class="btn">Save categories</button></div>
     </form>`, { ico: "sliders" });
@@ -343,7 +344,11 @@ R.forms.tcats = (f) => {
     const name = f.elements[`n${i}`].value.trim();
     if (!name) continue;
     const old = hq.time.categories.find((c) => c.id === f.elements[`id${i}`].value);
-    cats.push({ ...old, id: f.elements[`id${i}`].value, name, group: f.elements[`g${i}`].value, cls: f.elements[`c${i}`]?.value || old?.cls });
+    // a colour is kept only when it isn't the default, so a default can improve later
+    const id = f.elements[`id${i}`].value, group = f.elements[`g${i}`].value;
+    const pick = String(f.elements[`k${i}`]?.value || "").toUpperCase();
+    const def = String((CAT_DEFAULTS[id] || GROUP_STYLE[group] || {}).color || "").toUpperCase();
+    cats.push({ ...old, id, name, group, cls: f.elements[`c${i}`]?.value || old?.cls, color: pick && pick !== def ? pick : undefined });
   }
   const nn = f.elements.nnew.value.trim();
   if (nn) {

@@ -20,10 +20,12 @@
 import { esc, icon, header, empty, timeText, clock24, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf } from "./records.js";
-import { addDays, parseKey, weekdayOf, daysBetween, fromMin, isKey, ruleText, keyOf, dayMinutes } from "./recur.js";
+import { addDays, parseKey, weekdayOf, daysBetween, fromMin, toMin, isKey, ruleText, keyOf, dayMinutes } from "./recur.js";
 import { parseEvent, eventFromParse } from "./nlparse.js";
 import { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetween } from "./time.js";
 import { calendarItems, lanes, eventColor, SOURCES } from "./calitems.js";
+import { tidyAllDay, inScope, daySummary, allocation, gaps, DENSITY, KIND_STYLE } from "./calstyle.js";
+import { isMeeting } from "./schedule.js";
 import { saveHQ } from "./overview.js";
 import { parseICS } from "./ics.js";
 import { workload } from "./schedule.js";
@@ -32,19 +34,24 @@ export { calendarItems, lanes, eventColor, SOURCES };
 
 /* ── the page ──────────────────────────────────────────────────────────── */
 
-const HOUR = 48; // px per hour in day and week views
+let HOUR = 48; // px per hour in the day and week grids: set from the density you chose (calstyle.js DENSITY)
 const weekStart = (k) => addDays(k, -((weekdayOf(k) + 6) % 7));
 const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 860px)").matches;
+const VIEWS = ["day", "3day", "week", "month", "agenda"];
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+let adOpen = false; // this visit: every all-day item shown instead of "+N more"
 
 function viewOf(ctx) {
   const pick = hqOf(ctx.state).calendar?.view || {};
-  const v = ["day", "week", "month", "agenda"].includes(ctx.params?.v) ? ctx.params.v : isPhone() ? pick.phone || "agenda" : pick.desktop || "week";
+  const v = VIEWS.includes(ctx.params?.v) ? ctx.params.v : isPhone() ? pick.phone || "agenda" : pick.desktop || "week";
   const d = isKey(ctx.params?.d) ? ctx.params.d : ctx.today;
   return { v, d };
 }
 
 function rangeOf(v, d) {
   if (v === "day") return [d, d];
+  if (v === "3day") return [d, addDays(d, 2)];
   if (v === "week") { const a = weekStart(d); return [a, addDays(a, 6)]; }
   if (v === "agenda") return [d, addDays(d, 29)];
   const first = `${d.slice(0, 7)}-01`;
@@ -62,6 +69,7 @@ function title(v, d, a, b) {
 
 function step(v, d, n) {
   if (v === "day") return addDays(d, n);
+  if (v === "3day") return addDays(d, 3 * n);
   if (v === "week") return addDays(d, 7 * n);
   if (v === "agenda") return addDays(d, 30 * n);
   const [y, m] = d.split("-").map(Number);
@@ -71,17 +79,23 @@ function step(v, d, n) {
 
 const itemAttrs = (it) => it.kind === "event" ? `data-act="ev-open" data-id="${esc(it.id)}" data-date="${it.date}"`
   : it.href && it.kind !== "task" ? `href="${it.href}"` : it.rk && it.id ? `data-act="hq-edit" data-kind="${it.rk}" data-id="${esc(it.id)}"` : "";
+const itemIco = (it) => icon(it.ico || KIND_STYLE[it.kind]?.ico || "calendar");
+/** Words that say what colour alone can't: tentative, repeating, private, from another calendar. */
+const statusBits = (it) => [it.tentative ? "tentative" : "", it.recurs ? "repeats" : "", it.rec?.private ? "private" : "", it.google ? "Google" : it.readOnly ? "subscribed" : it.imported ? "imported" : ""].filter(Boolean);
 const chipEl = (it) => {
+  if (it.group) return `<details class="cchip-g" style="--ec:${esc(KIND_STYLE[it.kind]?.color || "#8A91A1")}"><summary class="cchip k-${it.kind}">${itemIco(it)}<span>${esc(it.label)}</span></summary><div class="cchip-gl">${it.items.map(chipEl).join("")}</div></details>`;
   const attrs = itemAttrs(it);
   const tag = attrs.startsWith("href") ? "a" : attrs ? "button type=\"button\"" : "div";
   const close = tag.split(" ")[0];
-  return `<${tag} class="cchip k-${it.kind}${it.tentative ? " tent" : ""}" style="--ec:${esc(it.color)}" ${attrs} title="${esc(it.title)}${it.sub ? ` · ${esc(it.sub)}` : ""}">${it.kind === "task" && it.due ? icon("tasks") : it.kind === "trip" ? icon("plane") : it.kind === "bill" ? icon("receipt") : it.kind === "renewal" ? icon("file") : it.kind === "date" ? icon("people") : it.kind === "milestone" ? icon("target") : it.kind === "chore" ? icon("home") : ""}<span>${it.s != null ? `<em>${timeText(fromMin(it.s))}</em> ` : ""}${esc(it.title)}</span></${close}>`;
+  const bits = statusBits(it);
+  return `<${tag} class="cchip k-${it.kind}${it.tentative ? " tent" : ""}" style="--ec:${esc(it.color)}" ${attrs} title="${esc(it.title)}${it.sub ? ` · ${esc(it.sub)}` : ""}${bits.length ? ` (${bits.join(", ")})` : ""}">${itemIco(it)}<span>${it.s != null ? `<em>${timeText(fromMin(it.s))}</em> ` : ""}${esc(it.title)}</span>${it.recurs ? icon("repeat", "rp") : ""}</${close}>`;
 };
 
 function gridView(ctx, days, items) {
   const today = ctx.today;
   const hq = hqOf(ctx.state);
-  const from = hq.calendar.from * 60, to = hq.calendar.to * 60;
+  const cal = hq.calendar;
+  const from = cal.from * 60, to = cal.to * 60;
   // outside the hours shown: listed with the all-day items (with their time), never silently dropped
   const inRange = (i) => i.s != null && i.f > from && i.s < to;
   const timed = items.filter(inRange);
@@ -90,8 +104,17 @@ function gridView(ctx, days, items) {
   const clashes = new Map();
   for (const k of days) for (const c of conflictsOn(list(ctx.state, "event"), k)) for (const [x, y] of [[c.a, c.b], [c.b, c.a]]) clashes.set(`${x.ev.id}@${k}`, y.ev.title);
   const dayClash = (k) => [...clashes.keys()].filter((x) => x.endsWith(`@${k}`)).length;
-  const head = days.map((k) => { const p = parseKey(k); const n = dayClash(k); return `<button type="button" class="cw-dh${k === today ? " today" : ""}" data-act="cal-go" data-v="day" data-d="${k}"><span>${WD[p.getDay()]}</span><b>${p.getDate()}</b>${n ? `<i class="cw-hclash" title="${n} events overlap">${n}</i>` : ""}</button>`; }).join("");
-  const ad = days.map((k) => `<div class="cw-ad">${allDay.filter((i) => i.date <= k && i.end >= k).map(chipEl).join("")}</div>`).join("");
+  const work = hq.time || {};
+  const ws = toMin(work.workStart || "09:00"), we = toMin(work.workEnd || "17:30");
+  const head = days.map((k) => { const p = parseKey(k); const n = dayClash(k); const off = !(work.workDays || [1, 2, 3, 4, 5]).includes(p.getDay()); return `<button type="button" class="cw-dh${k === today ? " today" : ""}${off ? " off" : ""}" data-act="cal-go" data-v="day" data-d="${k}" aria-label="${esc(`${WD_LONG[p.getDay()]} ${MO_LONG[p.getMonth()]} ${p.getDate()}${n ? `, ${n} overlapping` : ""}`)}"><span>${WD[p.getDay()]}</span><b>${p.getDate()}</b>${n ? `<i class="cw-hclash" title="${n} events overlap">${n}</i>` : ""}</button>`; }).join("");
+  const collapsed = lsGet("ash-cal-ad") === "1";
+  const perDay = days.map((k) => allDay.filter((i) => i.date <= k && i.end >= k));
+  const adTotal = perDay.reduce((n, x) => n + x.length, 0);
+  const ad = days.map((k, i) => {
+    if (collapsed) return `<div class="cw-ad c">${perDay[i].length ? `<span class="cw-adn">${perDay[i].length}</span>` : ""}</div>`;
+    const t = tidyAllDay(perDay[i], { max: adOpen ? 0 : cal.allDayMax });
+    return `<div class="cw-ad">${t.shown.map(chipEl).join("")}${t.hidden ? `<button type="button" class="cw-admore" data-act="cal-admore">+${t.hidden} more</button>` : ""}</div>`;
+  }).join("");
   const hours = Array.from({ length: (to - from) / 60 }, (_, i) => { const h = from / 60 + i; return `<span style="top:${i * HOUR}px">${i ? (clock24() ? timeText(fromMin(h * 60)) : timeText(fromMin(h * 60)).replace(":00", "")) : ""}</span>`; }).join("");
   const cols = days.map((k) => {
     const mine = lanes(timed.filter((i) => i.date === k));
@@ -102,29 +125,34 @@ function gridView(ctx, days, items) {
       const w = 100 / it.lanes;
       const attrs = itemAttrs(it);
       const tag = it.block ? "div" : attrs.startsWith("href") ? "a" : "button type=\"button\"";
-      return `<${tag} class="cw-ev k-${it.kind}${it.block ? " blk" : ""}${it.tentative ? " tent" : ""}${h < 34 ? " short" : ""}${clash ? " clash" : ""}${it.readOnly ? " ro" : ""}" style="top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px);--ec:${esc(it.color)}" ${it.block ? "" : attrs}${clash ? ` title="${esc(`Overlaps “${clash}”`)}"` : ""}${it.drag ? ` data-drag="${esc(it.id)}" data-s="${it.s}" data-f="${it.f}" data-date="${it.date}"${it.recurs ? " data-series" : ""}` : ""}>
-        <b>${esc(it.title)}</b><span>${timeText(fromMin(it.s))}–${timeText(fromMin(Math.min(it.f, 1439)))}${it.sub && h >= 52 ? ` · ${esc(it.sub)}` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}${clash ? `<span class="sr-only">Overlaps another event.</span>` : ""}${it.drag ? `<i class="cw-rs" aria-hidden="true"></i>` : ""}
+      const bits = statusBits(it);
+      return `<${tag} class="cw-ev k-${it.kind}${it.block ? " blk" : ""}${it.tentative ? " tent" : ""}${h < 34 ? " short" : ""}${h >= 70 ? " tall" : ""}${clash ? " clash" : ""}${it.readOnly ? " ro" : ""}" style="top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px);--ec:${esc(it.color)}" ${it.block ? "" : attrs}${clash ? ` title="${esc(`Overlaps “${clash}”`)}"` : ""}${it.drag ? ` data-drag="${esc(it.id)}" data-s="${it.s}" data-f="${it.f}" data-date="${it.date}"${it.recurs ? " data-series" : ""}` : ""}>
+        <b>${it.block ? "" : `<i class="cw-i">${itemIco(it)}</i>`}${esc(it.title)}</b><span>${timeText(fromMin(it.s))}–${timeText(fromMin(Math.min(it.f, 1439)))}${it.sub && h >= 52 ? ` · ${esc(it.sub)}` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}${it.rec?.private ? icon("lock", "rp pv") : ""}${bits.length ? `<span class="sr-only">${esc(bits.join(", "))}.</span>` : ""}${clash ? `<span class="sr-only">Overlaps another event.</span>` : ""}${it.drag ? `<i class="cw-rs" aria-hidden="true"></i>` : ""}
       </${tag.split(" ")[0]}>`;
     }).join("");
-    const now = k === calNow && nowMin >= from && nowMin < to ? `<i class="cw-now" style="top:${((nowMin - from) / 60) * HOUR}px" aria-hidden="true"></i>` : "";
-    return `<div class="cw-col${k === today ? " today" : ""}" data-day="${k}">${evs}${now}</div>`;
+    const now = k === calNow && nowMin >= from && nowMin < to ? `<i class="cw-now" style="top:${((nowMin - from) / 60) * HOUR}px" aria-hidden="true"><em>${timeText(fromMin(nowMin))}</em></i>` : "";
+    const isWork = cal.shade && (work.workDays || [1, 2, 3, 4, 5]).includes(weekdayOf(k));
+    const shade = cal.shade ? (isWork ? `--ws:${Math.max(0, ((ws - from) / 60) * HOUR)}px;--we:${Math.max(0, ((we - from) / 60) * HOUR)}px` : "--ws:0px;--we:0px") : "";
+    return `<div class="cw-col${k === today ? " today" : ""}${cal.shade ? (isWork ? " wk" : " offd") : ""}" data-day="${k}" style="${shade}">${evs}${now}</div>`;
   }).join("");
-  return `<div class="cal-wk" style="--days:${days.length};--hour:${HOUR}px;--hours:${(to - from) / 60}" data-from="${from}">
+  return `<div class="cal-wk dens-${esc(cal.density)}${days.length === 1 ? " d1" : ""}" style="--days:${days.length};--hour:${HOUR}px;--hours:${(to - from) / 60}" data-from="${from}">
     <div class="cw-top"><span class="cw-tz"></span>${head}</div>
-    <div class="cw-adrow"><span class="cw-adl">All day</span>${ad}</div>
+    <div class="cw-adrow${collapsed ? " collapsed" : ""}"><button type="button" class="cw-adl" data-act="cal-adcol" aria-expanded="${!collapsed}" title="${collapsed ? "Show all-day items" : "Fold all-day items"}">${icon(collapsed ? "chevr" : "chevd")}<span>All day</span>${collapsed && adTotal ? `<em>${adTotal}</em>` : ""}</button>${ad}</div>
     <div class="cw-scroll" data-cal-scroll><div class="cw-grid"><div class="cw-hours">${hours}</div>${cols}</div></div>
   </div>`;
 }
 
 function monthView(ctx, a, d, items) {
   const month = d.slice(0, 7);
+  const phone = isPhone();
   const cells = Array.from({ length: 42 }, (_, i) => addDays(a, i)).map((k) => {
     const mine = items.filter((it) => it.date <= k && it.end >= k && !it.block);
     const p = parseKey(k);
-    return `<div class="cm-cell${k.slice(0, 7) !== month ? " out" : ""}${k === ctx.today ? " today" : ""}">
-      <button type="button" class="cm-n" data-act="cal-go" data-v="day" data-d="${k}" aria-label="${WD_LONG[p.getDay()]} ${MO_LONG[p.getMonth()]} ${p.getDate()}">${p.getDate()}</button>
-      ${mine.slice(0, 3).map(chipEl).join("")}
-      ${mine.length > 3 ? `<button type="button" class="cm-more" data-act="cal-go" data-v="day" data-d="${k}">+${mine.length - 3} more</button>` : ""}
+    const t = tidyAllDay(mine, { max: phone ? 2 : 3 });
+    return `<div class="cm-cell${k.slice(0, 7) !== month ? " out" : ""}${k === ctx.today ? " today" : ""}${p.getDay() === 0 || p.getDay() === 6 ? " we" : ""}">
+      <button type="button" class="cm-n" data-act="cal-go" data-v="day" data-d="${k}" aria-label="${WD_LONG[p.getDay()]} ${MO_LONG[p.getMonth()]} ${p.getDate()}${mine.length ? `, ${plural(mine.length, "item")}` : ""}">${p.getDate()}</button>
+      ${phone ? `<span class="cm-dots" aria-hidden="true">${mine.slice(0, 5).map((it) => `<i style="--ec:${esc(it.color)}"></i>`).join("")}</span>` : t.shown.map(chipEl).join("")}
+      ${!phone && t.hidden ? `<button type="button" class="cm-more" data-act="cal-go" data-v="day" data-d="${k}">+${t.hidden} more</button>` : ""}
     </div>`;
   }).join("");
   return `<div class="cal-mo"><div class="cm-wd">${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((w) => `<span>${w}</span>`).join("")}</div><div class="cm-grid">${cells}</div></div>`;
@@ -136,33 +164,57 @@ function agendaView(ctx, a, b, items) {
     const mine = items.filter((it) => it.date <= k && it.end >= k && !it.block);
     if (!mine.length) continue;
     const p = parseKey(k);
+    const timedToday = mine.filter((it) => it.s != null && it.date === k);
+    const free = k >= ctx.today ? gaps(timedToday, 150) : [];
+    const entries = [...mine.map((it) => ({ at: it.s ?? -1, html: agendaItem(it, k) })), ...free.map((g) => ({ at: g.s + 0.5, html: `<li class="ca-free"><span class="ca-t">${timeText(fromMin(g.s))}</span><span>${icon("sun")}Free for ${dur(g.f - g.s)}</span></li>` }))].sort((x, y) => x.at - y.at);
     rows.push(`<li class="ca-day${k === ctx.today ? " today" : ""}">
       <button type="button" class="ca-d" data-act="cal-go" data-v="day" data-d="${k}"><b>${p.getDate()}</b><span>${k === ctx.today ? "Today" : WD[p.getDay()]}</span><em>${MO[p.getMonth()]}</em></button>
-      <ul>${mine.map((it) => {
-        const attrs = itemAttrs(it);
-        const tag = attrs.startsWith("href") ? "a" : "button type=\"button\"";
-        return `<li><${tag} class="ca-it k-${it.kind}" style="--ec:${esc(it.color)}" ${attrs}><span class="ca-t">${it.s != null ? `${timeText(fromMin(it.s))}<em>${dur(it.f - it.s)}</em>` : it.date < k || it.end > k ? "Continues" : "All day"}</span><span class="ca-b"><b>${esc(it.title)}</b>${it.sub ? `<span>${esc(it.sub)}</span>` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}</${tag.split(" ")[0]}></li>`;
-      }).join("")}</ul>
+      <ul>${entries.map((e) => e.html).join("")}</ul>
     </li>`);
   }
   return rows.length ? `<ol class="cal-ag">${rows.join("")}</ol>` : `<div class="card">${empty({ ico: "calendar", title: "Nothing in the next 30 days", text: "Events you add, and dated things from the other departments, show up here." })}</div>`;
 }
+function agendaItem(it, k) {
+  const attrs = itemAttrs(it);
+  const tag = attrs.startsWith("href") ? "a" : "button type=\"button\"";
+  const bits = statusBits(it);
+  return `<li><${tag} class="ca-it k-${it.kind}${it.tentative ? " tent" : ""}" style="--ec:${esc(it.color)}" ${attrs}><span class="ca-t">${it.s != null ? `${timeText(fromMin(it.s))}<em>${dur(it.f - it.s)}</em>` : it.date < k || it.end > k ? "Continues" : "All day"}</span><span class="ca-ic">${itemIco(it)}</span><span class="ca-b"><b>${esc(it.title)}</b>${it.sub || bits.length ? `<span>${esc([it.sub, ...bits].filter(Boolean).join(" · "))}</span>` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}</${tag.split(" ")[0]}></li>`;
+}
 
-function dayAside(ctx, d) {
+/** The chosen day's shape (planned, not time spent), then what's due. */
+function dayAside(ctx, d, items) {
+  const hq = hqOf(ctx.state);
+  const work = hq.time || {};
+  const wwin = (work.workDays || [1, 2, 3, 4, 5]).includes(weekdayOf(d)) ? { s: toMin(work.workStart || "09:00"), f: toMin(work.workEnd || "17:30") } : null;
+  const mine = items.filter((i) => i.date === d);
+  const sum = daySummary(mine, wwin, { isMeeting });
+  const alloc = allocation(hq, mine);
+  const trip = list(ctx.state, "trip").find((t) => t.start && t.start <= d && (t.end || t.start) >= d && !["cancelled", "idea"].includes(t.status));
   const tasks = list(ctx.state, "task").filter((t) => t.status === "open" && t.type !== "idea" && (t.due === d || (!t.due && !t.scheduledFor && d === ctx.today)));
-  if (!tasks.length) return "";
-  return `<aside class="cal-side card"><div class="cardhead"><h2 data-ico="tasks">${d === ctx.today ? "Tasks for today" : `Due ${shortDate(d)}`}</h2></div>
-    <ul class="hq-list">${tasks.slice(0, 12).map((t) => `<li class="hq-row"><button type="button" class="rcheck" data-act="task-done" data-id="${esc(t.id)}" aria-label="Mark ${esc(t.title)} done"></button><button type="button" class="rt linkish" data-act="hq-edit" data-kind="task" data-id="${esc(t.id)}"><b>${esc(t.title)}</b><span>${t.due ? (t.dueTime ? timeText(t.dueTime) : "Any time") : "Inbox"}${t.estimateMin ? ` · ${dur(t.estimateMin)}` : ""}</span></button></li>`).join("")}</ul>
-    <p class="hint small">Drag isn't needed to plan: give a task a scheduled block in its form and it appears on the grid.</p>
-  </aside>`;
+  const total = alloc.reduce((n, x) => n + x.min, 0);
+  const shape = `<section class="card cal-sum"><div class="cardhead"><h2 data-ico="sun">${d === ctx.today ? "Your day" : "That day"}</h2></div>
+    ${trip ? `<a class="cal-trip" href="#/trip?id=${encodeURIComponent(trip.id)}">${icon("plane")}<span>During <b>${esc(trip.name)}</b></span></a>` : ""}
+    ${sum.empty ? `<p class="hint">Nothing planned${wwin ? `. Working hours ${timeText(fromMin(wwin.s))}–${timeText(fromMin(wwin.f))} are open.` : "."}</p>` : `<div class="cs-kpi">
+      <div><b>${dur(sum.planned)}</b><span>planned</span></div>
+      ${sum.meetings ? `<div><b>${sum.meetings}</b><span>${sum.meetings === 1 ? "meeting" : "meetings"}</span></div>` : ""}
+      ${sum.free != null ? `<div><b>${dur(sum.free)}</b><span>free in working hours</span></div>` : ""}
+    </div>
+    ${total ? `<div class="cs-bar" role="img" aria-label="${esc(alloc.map((x) => `${x.name} ${dur(x.min)}`).join(", "))}">${alloc.map((x) => `<i style="--w:${(x.min / total) * 100}%;--ec:${esc(x.color)}"></i>`).join("")}</div><ul class="cs-leg">${alloc.slice(0, 5).map((x) => `<li style="--ec:${esc(x.color)}"><i></i>${esc(x.name)}<em>${dur(x.min)}</em></li>`).join("")}</ul>` : ""}
+    ${sum.longest && sum.longest.f - sum.longest.s >= 30 ? `<p class="hint small">Longest free stretch: ${timeText(fromMin(sum.longest.s))}–${timeText(fromMin(sum.longest.f))} (${dur(sum.longest.f - sum.longest.s)}). <button type="button" class="linkbtn" data-act="hq-new" data-kind="event" data-preset='${esc(JSON.stringify({ start: d, startTime: fromMin(sum.longest.s), endTime: fromMin(Math.min(sum.longest.f, sum.longest.s + 60)) }))}'>Plan something</button></p>` : ""}`}
+    <p class="hint small">From your calendar: planned time, not time spent.</p></section>`;
+  const due = tasks.length ? `<section class="card"><div class="cardhead"><h2 data-ico="tasks">${d === ctx.today ? "Tasks for today" : `Due ${shortDate(d)}`}</h2></div>
+    <ul class="hq-list">${tasks.slice(0, 12).map((t) => `<li class="hq-row"><button type="button" class="rcheck" data-act="task-done" data-id="${esc(t.id)}" aria-label="Mark ${esc(t.title)} done"></button><button type="button" class="rt linkish" data-act="hq-edit" data-kind="task" data-id="${esc(t.id)}"><b>${esc(t.title)}</b><span>${t.due ? (t.dueTime ? timeText(t.dueTime) : "Any time") : "Inbox"}${t.estimateMin ? ` · ${dur(t.estimateMin)}` : ""}</span></button></li>`).join("")}</ul></section>` : "";
+  return `<div class="cal-side" role="complementary" aria-label="The day">${shape}${due}</div>`;
 }
 
 /** How heavy the week looks, from the calendar (planned, never time spent). Says nothing on an empty week. */
-function weekLoad(ctx, days) {
+function weekLoad(ctx, days, items) {
   const hq = hqOf(ctx.state);
   const w = workload(list(ctx.state, "event"), days[0], days[days.length - 1], hq.time);
   if (!w.total.scheduled) return "";
   const busiest = w.busiest && w.busiest.meetingMin ? w.busiest : null;
+  const alloc = allocation(hq, items.filter((i) => i.date >= days[0] && i.date <= days[days.length - 1]));
+  const total = alloc.reduce((n, x) => n + x.min, 0);
   const bits = [
     `<span><b>${dur(w.total.scheduled)}</b> scheduled</span>`,
     w.total.meetings ? `<span><b>${dur(w.total.meetingMin)}</b> in ${plural(w.total.meetings, "meeting")}</span>` : "",
@@ -170,24 +222,42 @@ function weekLoad(ctx, days) {
     w.total.chains ? `<span class="warn"><b>${w.total.chains}</b> ${w.total.chains === 1 ? "run" : "runs"} of 3+ back to back</span>` : "",
     busiest ? `<span>Busiest: <b>${WD[parseKey(busiest.date).getDay()]}</b> (${dur(busiest.meetingMin)} of meetings)</span>` : "",
   ].filter(Boolean);
-  return `<div class="cal-load" aria-label="This week's load">${bits.join("")}<em>From your calendars: planned time, not time spent.</em></div>`;
+  return `<div class="cal-load" aria-label="This week's load">${bits.join("")}
+    ${total ? `<div class="cl-alloc"><div class="cs-bar" role="img" aria-label="${esc(`Planned by category: ${alloc.map((x) => `${x.name} ${dur(x.min)}`).join(", ")}`)}">${alloc.map((x) => `<i style="--w:${(x.min / total) * 100}%;--ec:${esc(x.color)}" title="${esc(`${x.name}: ${dur(x.min)}`)}"></i>`).join("")}</div><ul class="cs-leg">${alloc.slice(0, 6).map((x) => `<li style="--ec:${esc(x.color)}"><i></i>${esc(x.name)}<em>${dur(x.min)}</em></li>`).join("")}</ul></div>` : ""}
+    <em>From your calendars: planned time, not time spent.</em></div>`;
 }
+
+/** A row of the week's days for switching quickly on a phone. */
+function weekStrip(ctx, d, items) {
+  const a = weekStart(d);
+  return `<div class="cal-strip" role="group" aria-label="This week">${Array.from({ length: 7 }, (_, i) => addDays(a, i)).map((k) => { const p = parseKey(k); const n = items.filter((it) => it.date <= k && it.end >= k && !it.block).length; return `<button type="button" class="cs-d${k === d ? " on" : ""}${k === ctx.today ? " t" : ""}" data-act="cal-go" data-v="day" data-d="${k}" aria-pressed="${k === d}"><small>${WD[p.getDay()].slice(0, 2)}</small><b>${p.getDate()}</b><i>${n ? "•".repeat(Math.min(3, n)) : ""}</i></button>`; }).join("")}</div>`;
+}
+
+const SRC_ICO = { tasks: "tasks", chores: "home", renewals: "file", bills: "receipt", trips: "plane", reservations: "ticket", money: "coins", birthdays: "star", milestones: "target", blocks: "clock" };
+const SRC_KIND = { tasks: "task", chores: "chore", renewals: "renewal", bills: "bill", trips: "trip", reservations: "reservation", money: "money", birthdays: "date", milestones: "milestone", blocks: "block" };
 
 R.pages.calendar = {
   title: "Calendar",
   render: (ctx) => {
     const hq = hqOf(ctx.state);
+    const cal = hq.calendar;
+    HOUR = DENSITY[cal.density] || 48;
     const { v, d } = viewOf(ctx);
     const [a, b0] = rangeOf(v, d);
-    const b = v === "week" && hq.calendar.workweek ? addDays(a, 4) : b0;
-    const items = calendarItems(ctx.state, a, b);
-    const show = hq.calendar.show;
-    const days = v === "day" ? [d] : v === "week" ? Array.from({ length: hq.calendar.workweek ? 5 : 7 }, (_, i) => addDays(a, i)) : [];
+    const b = v === "week" && cal.workweek ? addDays(a, 4) : b0;
+    const scope = ["personal", "work"].includes(ctx.params?.scope) ? ctx.params.scope : cal.scope || "all";
+    const all = calendarItems(ctx.state, v === "day" && isPhone() ? weekStart(d) : a, v === "day" && isPhone() ? addDays(weekStart(d), 6) : b, cal.show, { calColor: R.calColor });
+    const items = all.filter((it) => inScope(hq, it, scope));
+    const show = cal.show;
+    const days = v === "day" ? [d] : v === "3day" ? [d, addDays(d, 1), addDays(d, 2)] : v === "week" ? Array.from({ length: cal.workweek ? 5 : 7 }, (_, i) => addDays(a, i)) : [];
+    const inView = items.filter((it) => it.end >= a && it.date <= b);
     const q = String(ctx.params?.q || "").trim();
-    const body = q ? searchView(ctx, q) : v === "month" ? monthView(ctx, a, d, items) : v === "agenda" ? agendaView(ctx, a, b, items) : gridView(ctx, days, items);
+    const body = q ? searchView(ctx, q) : v === "month" ? monthView(ctx, a, d, inView) : v === "agenda" ? agendaView(ctx, a, b, inView) : gridView(ctx, days, inView);
     const imported = list(ctx.state, "event").filter((e) => e.extId && !e.sub).length;
     const fl = calFeeds();
     const preset = JSON.stringify({ start: v === "day" ? d : ctx.today, startTime: "09:00", endTime: "10:00" });
+    const hidden = all.length - items.length;
+    const grid = v === "day" || v === "3day" || v === "week";
     return `${header(ctx, {
       title: "Calendar",
       actions: `<button type="button" class="btn ghost" data-act="cf-open">${icon("link")}<span>Calendars${fl?.length ? ` · ${fl.length}` : ""}</span></button>
@@ -203,21 +273,31 @@ R.pages.calendar = {
     </form>
     <div class="cal-bar">
       <div class="cal-nav">
-        <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, -1)}" aria-label="Previous">‹</button>
+        <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, -1)}" aria-label="Previous">${icon("chevl")}</button>
         <button type="button" class="btn sm" data-act="cal-go" data-d="${ctx.today}">Today</button>
-        <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, 1)}" aria-label="Next">›</button>
+        <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, 1)}" aria-label="Next">${icon("chevr")}</button>
         <h2 class="cal-title">${esc(title(v, d, a, b))}</h2>
+        ${grid ? `<button type="button" class="btn sm ghost cal-nowb" data-act="cal-now" title="Jump to the current time">${icon("clock")}<span>Now</span></button>` : ""}
       </div>
       <form class="hq-search cal-q" data-form="cal-search" role="search">${icon("search")}<input name="q" value="${esc(q)}" placeholder="Search events" aria-label="Search events"></form>
-      <div class="tabs hq-seg" role="tablist">${[["day", "Day"], ["week", hq.calendar.workweek ? "Work week" : "Week"], ["month", "Month"], ["agenda", "Agenda"]].map(([id, l]) => `<button type="button" role="tab" class="tab${v === id && !q ? " on" : ""}" aria-selected="${v === id && !q}" data-act="cal-go" data-v="${id}">${l}</button>`).join("")}</div>
-      ${v === "day" || v === "week" ? `<details class="cal-opts"><summary class="btn sm ghost">${icon("sliders")}<span>View</span></summary><div class="cal-optp">
-        <span class="hs-l">Hours shown</span><div class="tabs hq-seg">${[[0, 24, "All"], [6, 22, "6–22"], [7, 20, "7–20"], [8, 18, "8–18"]].map(([f, t, l]) => `<button type="button" class="tab${hq.calendar.from === f && hq.calendar.to === t ? " on" : ""}" data-act="cal-hours" data-f="${f}" data-t="${t}">${l}</button>`).join("")}</div>
-        <span class="hs-l">Week</span><div class="tabs hq-seg"><button type="button" class="tab${hq.calendar.workweek ? "" : " on"}" data-act="cal-ww" data-on="0">7 days</button><button type="button" class="tab${hq.calendar.workweek ? " on" : ""}" data-act="cal-ww" data-on="1">Mon–Fri</button></div>
-        <p class="hint small">Events outside the hours shown are listed at the top with their time.</p></div></details>` : ""}
+      <div class="cal-vw"><div class="tabs hq-seg cal-views" role="tablist">${[["day", "Day"], ["3day", "3 days"], ["week", cal.workweek ? "Work week" : "Week"], ["month", "Month"], ["agenda", "Agenda"]].map(([id, l]) => `<button type="button" role="tab" class="tab${v === id && !q ? " on" : ""}" aria-selected="${v === id && !q}" data-act="cal-go" data-v="${id}">${l}</button>`).join("")}</div>
+      <details class="cal-opts"><summary class="btn sm ghost">${icon("sliders")}<span>View</span></summary><div class="cal-optp">
+        ${grid ? `<span class="hs-l">Hours shown</span><div class="tabs hq-seg">${[[0, 24, "All"], [6, 22, "6–22"], [7, 20, "7–20"], [8, 18, "8–18"]].map(([f, t, l]) => `<button type="button" class="tab${cal.from === f && cal.to === t ? " on" : ""}" data-act="cal-hours" data-f="${f}" data-t="${t}">${l}</button>`).join("")}</div>
+        <span class="hs-l">Density</span><div class="tabs hq-seg">${[["compact", "Compact"], ["cozy", "Comfortable"], ["roomy", "Spacious"]].map(([k, l]) => `<button type="button" class="tab${cal.density === k ? " on" : ""}" data-act="cal-set" data-k="density" data-v="${k}">${l}</button>`).join("")}</div>
+        <span class="hs-l">Week</span><div class="tabs hq-seg"><button type="button" class="tab${cal.workweek ? "" : " on"}" data-act="cal-ww" data-on="0">7 days</button><button type="button" class="tab${cal.workweek ? " on" : ""}" data-act="cal-ww" data-on="1">Mon–Fri</button></div>
+        <span class="hs-l">Working hours</span><div class="tabs hq-seg"><button type="button" class="tab${cal.shade ? " on" : ""}" data-act="cal-set" data-k="shade" data-v="1">Shade the rest</button><button type="button" class="tab${cal.shade ? "" : " on"}" data-act="cal-set" data-k="shade" data-v="0">Off</button></div>` : ""}
+        <span class="hs-l">All-day items per day</span><div class="tabs hq-seg">${[[2, "2"], [3, "3"], [5, "5"], [0, "All"]].map(([n, l]) => `<button type="button" class="tab${cal.allDayMax === n ? " on" : ""}" data-act="cal-set" data-k="allDayMax" data-v="${n}">${l}</button>`).join("")}</div>
+        <span class="hs-l">Colour events by</span><div class="tabs hq-seg"><button type="button" class="tab${cal.colorBy === "category" ? " on" : ""}" data-act="cal-set" data-k="colorBy" data-v="category">Category</button><button type="button" class="tab${cal.colorBy === "calendar" ? " on" : ""}" data-act="cal-set" data-k="colorBy" data-v="calendar">Calendar</button></div>
+        <p class="hint small">Colours only change how things look here: nothing is changed in Google. Set category colours under Time log → Categories. Items outside the hours shown are listed at the top with their time.</p></div></details></div>
     </div>
-    <div class="cal-src" role="group" aria-label="Show on the calendar">${SOURCES.map(([k, l]) => `<button type="button" class="srcchip${show[k] ? " on" : ""}" data-act="cal-src" data-k="${k}" aria-pressed="${!!show[k]}">${l}</button>`).join("")}</div>
-    ${v === "week" && !q ? weekLoad(ctx, days) : ""}
-    ${v === "day" ? `<div class="cal-dayw">${body}${dayAside(ctx, d)}</div>` : body}
+    <div class="cal-layers">
+      <div class="kx-seg sm cal-scope" role="group" aria-label="Whose calendar">${[["all", "Everything"], ["personal", "Personal"], ["work", "Work"]].map(([k, l]) => `<button type="button" class="kx-sgb${scope === k ? " on" : ""}" aria-pressed="${scope === k}" data-act="cal-scope" data-v="${k}">${l}</button>`).join("")}</div>
+      <div class="cal-src" role="group" aria-label="Show on the calendar">${SOURCES.map(([k, l]) => `<button type="button" class="srcchip${show[k] ? " on" : ""}" data-act="cal-src" data-k="${k}" aria-pressed="${!!show[k]}" style="--ec:${esc(KIND_STYLE[SRC_KIND[k]]?.color || "#8A91A1")}">${icon(SRC_ICO[k] || "calendar")}${l}</button>`).join("")}</div>
+      ${hidden && scope !== "all" ? `<span class="hint small cal-hid">${plural(hidden, "item")} hidden by the ${scope} view</span>` : ""}
+    </div>
+    ${(v === "week" || v === "3day") && !q ? weekLoad(ctx, days, inView) : ""}
+    ${v === "day" && isPhone() && !q ? weekStrip(ctx, d, items) : ""}
+    ${v === "day" && !q ? `<div class="cal-dayw">${body}${dayAside(ctx, d, inView)}</div>` : body}
     ${imported ? `<p class="hint small cal-foot">${plural(imported, "event")} imported from .ics files: copies, edited at their source and imported again.</p>` : ""}`;
   },
   mount: (view) => { mountGrid(view); mountNl(view); if (calFeeds() == null) loadFeeds().then(() => { if (H.ctx().page === "calendar") H.render(); }); },
@@ -238,6 +318,30 @@ R.forms["cal-search"] = (f) => { const q = f.elements.q.value.trim(); H.setRoute
 R.acts["cal-q-clear"] = () => { const p = { ...(H.ctx().params || {}) }; delete p.q; H.setRouteParams(p); return false; };
 R.acts["cal-hours"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, calendar: { ...hq.calendar, from: Number(el.dataset.f), to: Number(el.dataset.t) } }); return false; };
 R.acts["cal-ww"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, calendar: { ...hq.calendar, workweek: el.dataset.on === "1" } }); return false; };
+R.acts["cal-set"] = (el) => {
+  const hq = hqOf(H.state());
+  const k = el.dataset.k, raw = el.dataset.v;
+  const v = k === "allDayMax" ? Number(raw) : k === "shade" ? raw === "1" : raw;
+  saveHQ({ ...hq, calendar: { ...hq.calendar, [k]: v } });
+  return false;
+};
+R.acts["cal-scope"] = (el) => {
+  const hq = hqOf(H.state());
+  const p = { ...(H.ctx().params || {}) }; delete p.scope;
+  saveHQ({ ...hq, calendar: { ...hq.calendar, scope: el.dataset.v } });
+  H.setRouteParams(p);
+  return false;
+};
+R.acts["cal-admore"] = () => { adOpen = !adOpen; H.render(); return false; };
+R.acts["cal-adcol"] = () => { lsSet("ash-cal-ad", lsGet("ash-cal-ad") === "1" ? "0" : "1"); H.render(); return false; };
+R.acts["cal-now"] = () => {
+  const ctx = H.ctx();
+  const { v } = viewOf(ctx);
+  const go = () => { const sc = document.querySelector("[data-cal-scroll]"); if (!sc) return; const from = Number(document.querySelector(".cal-wk")?.dataset.from || 0); const n = new Date(); sc.scrollTo({ top: Math.max(0, ((n.getHours() * 60 + n.getMinutes() - from) / 60) * HOUR - sc.clientHeight / 3), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const [a, b] = rangeOf(v, viewOf(ctx).d);
+  if (ctx.today < a || ctx.today > b) { H.setRouteParams({ ...(ctx.params || {}), d: ctx.today }); setTimeout(go, 60); } else go();
+  return false;
+};
 
 /* ── an event: details, and the choices a repeating one needs ─────────── */
 
@@ -245,7 +349,8 @@ R.acts["ev-open"] = (el) => {
   const ev = byId(H.state(), "event", el.dataset.id);
   if (!ev) return false;
   if (ev.sub || ev.recur || ev.of) { H.openPanel({ kind: "evinfo", id: ev.id, date: el.dataset.date || ev.start }); return false; }
-  H.runAct("hq-edit", { kind: "event", id: ev.id });
+  // read-only first: the card (evedit.js) has Edit, Duplicate, Delete and a quick category change
+  H.openPanel({ kind: R.panels.evcard ? "evcard" : "record", id: ev.id, date: el.dataset.date || ev.start, rk: "event", draft: { ...ev } });
   return false;
 };
 R.panels.evinfo = (ctx, p) => {

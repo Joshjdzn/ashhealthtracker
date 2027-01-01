@@ -171,7 +171,8 @@ test("the calendar gathers events, tasks, trips and template blocks, and each so
   assert.ok(blocks.includes("2026-12-28") && !blocks.includes("2026-12-29"), "no template block on the holiday");
   const off = calendarItems(st, "2026-12-28", "2027-01-03", { ...st.hq.calendar.show, tasks: false, trips: false, blocks: false });
   assert.deepEqual([...new Set(off.map((i) => i.kind))], ["event"]);
-  assert.equal(eventColor(st.hq, { category: "Meetings" }), "#72BBFF", "a work category's colour");
+  assert.equal(eventColor(st.hq, { category: "Meetings" }), "#8E7CF0", "the Meetings category's own default colour (Sprint 07: each built-in category has one)");
+  assert.equal(eventColor(st.hq, { category: "Something new" }), "#72BBFF", "a category that isn't in your list: the default event colour");
 });
 
 test("your own timed events can be dragged (a repeating one asks: this one or the series); imported and subscribed ones can't", () => {
