@@ -42,6 +42,7 @@ export function demoRecords(lib, today) {
     { title: "Quarterly planning offsite", start: d(6), allDay: true, end: d(7), category: "Strategic work" },
     { title: "Haircut", start: d(3), startTime: "17:30", endTime: "18:00", category: "Personal" },
     { title: "Board update call", start: d(2), startTime: "16:00", endTime: "16:45", category: "Meetings", remind: 30 },
+    { title: "Dentist check-up", start: d(27), startTime: "10:00", endTime: "10:45", category: "Health" }, // lands during the sample trip
   ].map((e) => ({ id: id("e"), status: "confirmed", ...e, ...stamp(d(-7)) }));
 
   const entries = [];

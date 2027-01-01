@@ -23,7 +23,7 @@
 import { nameScore } from "./links.js";
 import { subCandidates, loanView, peopleBalances } from "./wealth2.js";
 import { deadlines } from "./travel.js";
-import { addDays, daysBetween } from "./recur.js";
+import { addDays, daysBetween, occurrences } from "./recur.js";
 
 /** The detectors, in the order they're shown. trustable: its ops may run automatically once you allow it. */
 export const DETECTORS = {
@@ -40,6 +40,8 @@ export const DETECTORS = {
   reimburse: { label: "Money people owe you", dept: "wealth", ico: "handshake", trustable: false, does: "Balances with people from shared costs and repayments. Ash HQ never sends a request or a message; record the repayment when it arrives." },
   prep: { label: "Trip preparation due soon", dept: "travel", ico: "check", trustable: false, does: "Preparation steps due within a week for upcoming trips." },
   bookings: { label: "Bookings found in your email", dept: "travel", ico: "ticket", trustable: false, does: "Confirmations the Inbox recognised that aren't on a trip yet. Adding one is always your choice." },
+  away: { label: "Things that land while you're away", dept: "travel", ico: "plane", trustable: false,
+    does: "For a trip starting within a month: bills without autopay, open tasks and one-off appointments that fall during it, so you can pay, move or decline them before you go. Nothing is moved or declined for you." },
 };
 
 /** The only fields automation may change, per kind. Anything else in an op is refused. */
@@ -186,8 +188,42 @@ export function proposals(input) {
     const due = deadlines(tr, L.reservation || [], today, { docs: L.doc || [] }).filter((d) => d.kind === "prep" && d.date <= addDays(today, 7));
     if (due.length) add({ key: `prep:${tr.id}:${due.map((d) => d.prep).join(",")}`, det: "prep", weight: due.some((d) => d.overdue) ? 4 : 3, when: due.some((d) => d.date <= today) ? "now" : "soon", title: `${due.length} preparation step${due.length === 1 ? "" : "s"} for ${tr.name} ${due.some((d) => d.overdue) ? "overdue" : "due this week"}`, why: due.slice(0, 3).map((d) => `${d.text} (${date(d.date)})`).join("; "), primary: { label: "Open", href: `#/trip?id=${encodeURIComponent(tr.id)}&tab=prep` } });
   }
+  for (const tr of trips.filter((x) => x.start && x.end && x.start > today && daysBetween(today, x.start) <= 30 && !["cancelled", "idea"].includes(x.status))) {
+    const hits = whileAway(tr, L);
+    if (!hits.length) continue;
+    const soon = daysBetween(today, tr.start) <= 7;
+    add({ key: `away:${tr.id}:${hits.map((h) => h.id).sort().join(",").slice(0, 140)}`, det: "away", weight: soon ? 3 : 2, when: soon ? "soon" : "later",
+      title: `${hits.length} thing${hits.length === 1 ? "" : "s"} ${hits.length === 1 ? "lands" : "land"} while you're away on ${tr.name}`,
+      why: `${date(tr.start)}–${date(tr.end)}: ${hits.slice(0, 3).map((h) => `${h.text} (${date(h.date)})`).join("; ")}${hits.length > 3 ? "; …" : ""}`,
+      primary: { label: "See that week", href: `#/calendar?v=week&d=${tr.start}` } });
+  }
   for (const m of input.mailBookings || []) add({ key: `bookings:${m.key}`, det: "bookings", weight: 3, when: "soon", title: m.title, why: m.sub || "A confirmation the Inbox recognised", primary: { label: "Review", href: m.href || "#/inbox" } });
   return out.sort((a, b) => b.weight - a.weight);
+}
+
+/**
+ * What falls inside a trip's dates that you may want to deal with before leaving: bills due without autopay, open
+ * tasks due (not the trip's own), and one-off timed appointments (not repeating ones, not ones that mention the
+ * trip's destination, not cancelled or free-time ones). → [{ kind, id, date, text }], by date
+ */
+export function whileAway(tr, L = {}) {
+  const a = tr.start, b = tr.end, out = [];
+  if (!a || !b || a > b) return out;
+  const places = [tr.destination, ...(tr.destinations || []).flatMap((d) => [d.name, d.city])].filter(Boolean).map(norm).filter((p) => p.length >= 3);
+  const mentions = (...xs) => places.some((p) => xs.some((x) => x && norm(x).includes(p)));
+  for (const bl of (L.bill || []).filter(live)) {
+    if (["cancelled", "paused", "expired"].includes(bl.status) || bl.autopay || !bl.due) continue;
+    for (const d of occurrences(bl.recur || null, bl.due, a, b)) out.push({ kind: "bill", id: `${bl.id}@${d}`, date: d, text: `${bl.name} due` });
+  }
+  for (const t of (L.task || []).filter(live)) {
+    if (t.status === "done" || t.status === "cancelled" || t.type === "idea" || t.tripId === tr.id || !t.due || t.due < a || t.due > b) continue;
+    out.push({ kind: "task", id: t.id, date: t.due, text: t.title });
+  }
+  for (const e of (L.event || []).filter(live)) {
+    if (e.status === "cancelled" || e.recur || e.of || e.allDay || e.transparent || !e.start || e.start < a || e.start > b || mentions(e.title, e.location)) continue;
+    out.push({ kind: "event", id: e.id, date: e.start, text: e.title });
+  }
+  return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0));
 }
 
 /**

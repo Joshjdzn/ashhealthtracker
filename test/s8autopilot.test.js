@@ -2,7 +2,7 @@
 // internal fields, applied once, logged and undoable; missing data is never filled with a guess.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { categorySuggestions, chargeLinks, tripLinks, duplicatePairs, proposals, planRun, logOps, undoPatches, safeOps, opKey, DETECTORS, SAFE_FIELDS } from "../js/hq/autopilot.js";
+import { categorySuggestions, chargeLinks, tripLinks, duplicatePairs, proposals, planRun, logOps, undoPatches, safeOps, opKey, DETECTORS, SAFE_FIELDS, whileAway } from "../js/hq/autopilot.js";
 import { cleanHQ, cleanRecord, KIND_IDS, KINDS } from "../js/hq/records.js";
 import { countsAsFlow } from "../js/hq/money.js";
 import { cashFlow } from "../js/hq/wealth.js";
@@ -115,4 +115,41 @@ test("a transaction marked as a copy is kept but not counted twice", () => {
   assert.equal(countsAsFlow(b), false);
   const f = cashFlow([a, b], "2027-01-01", "2027-01-31");
   assert.equal(f.spending, 40);
+});
+
+test("while you're away: bills without autopay, open tasks and one-off appointments during an upcoming trip", () => {
+  const trip = { id: "tr1", name: "Lisbon", destination: "Lisbon", start: "2027-01-10", end: "2027-01-17", status: "booked" };
+  const L = {
+    trip: [trip],
+    bill: [
+      { id: "b1", name: "Rent", due: "2026-12-15", recur: { freq: "monthly" }, status: "active" }, // falls on Jan 15
+      { id: "b2", name: "Phone", due: "2027-01-12", status: "active", autopay: true }, // autopay: nothing to do
+      { id: "b3", name: "Gym", due: "2027-01-11", status: "paused" },
+    ],
+    task: [
+      { id: "t1", title: "Renew parking permit", due: "2027-01-13", status: "open" },
+      { id: "t2", title: "Pack", due: "2027-01-12", status: "open", tripId: "tr1" }, // the trip's own
+      { id: "t3", title: "Done already", due: "2027-01-12", status: "done" },
+      { id: "t4", title: "An idea", due: "2027-01-12", status: "open", type: "idea" },
+    ],
+    event: [
+      { id: "e1", title: "Dentist", start: "2027-01-14", startTime: "10:00", status: "confirmed" },
+      { id: "e2", title: "Weekly sync", start: "2027-01-05", startTime: "09:00", recur: { freq: "weekly" } }, // repeating: left out
+      { id: "e3", title: "Dinner in Lisbon", start: "2027-01-11", startTime: "20:00" }, // part of the trip
+      { id: "e4", title: "Cancelled call", start: "2027-01-12", startTime: "09:00", status: "cancelled" },
+      { id: "e5", title: "Holiday", start: "2027-01-12", allDay: true },
+    ],
+  };
+  const hits = whileAway(trip, L);
+  assert.deepEqual(hits.map((h) => h.text), ["Renew parking permit", "Dentist", "Rent due"]);
+  const p = proposals({ lists: L, today: "2027-01-04", date: (k) => k }).find((x) => x.det === "away");
+  assert.ok(p, "a proposal for the trip");
+  assert.equal(p.ops, undefined, "it only proposes: nothing to apply");
+  assert.match(p.title, /3 things land while you're away on Lisbon/);
+  assert.equal(p.when, "soon");
+  assert.equal(DETECTORS.away.trustable, false);
+  // too far ahead, cancelled, or already started: no proposal
+  assert.ok(!proposals({ lists: L, today: "2026-12-01", date: (k) => k }).some((x) => x.det === "away"));
+  assert.ok(!proposals({ lists: { ...L, trip: [{ ...trip, status: "cancelled" }] }, today: "2027-01-04" }).some((x) => x.det === "away"));
+  assert.ok(!proposals({ lists: L, today: "2027-01-10" }).some((x) => x.det === "away"));
 });

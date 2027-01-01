@@ -12,7 +12,7 @@ import { proposals, DETECTORS, planRun, logOps, undoPatches, safeOps, opKey } fr
 import { esc, icon, header, section, empty, money, shortDate, relDays, plural } from "./kit.js";
 import { toggle } from "./ix.js";
 
-const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc"];
+const KINDS_IN = ["txn", "bill", "trip", "reservation", "loan", "expense", "peer", "person", "doc", "task", "event"];
 const real = (st) => st && !st.demo && !st.explore;
 
 /** The engine's proposals for the records as they are (Action Center dismissals and snoozes apply). */
