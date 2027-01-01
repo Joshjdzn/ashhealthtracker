@@ -6,11 +6,11 @@ All results below are from this environment on invented data. No real Google, ba
 
 | Run | Result |
 |---|---|
-| `npm test` | **662 passed, 0 failed** |
-| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **655 passed, 0 failed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed) |
+| `npm test` | **664 passed, 0 failed** |
+| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **657 passed, 0 failed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed) |
 | `npm run smoke` | **All pages passed** at 1440, 1280, 390, 360 and 430 wide, dark and light, after every checkpoint |
 
-Sprint 08 added 40 tests in 5 files:
+Sprint 08 added 42 tests in 6 files:
 
 | File | Tests | Covers |
 |---|---|---|
@@ -18,6 +18,7 @@ Sprint 08 added 40 tests in 5 files:
 | `s8calendar.test.js` | 6 | fitted hours (around the first and last item, at least the working day, at least eight hours), category suggestions with reasons, usual times, Specular marks and scope, Google colours mapped read-only, calendar settings cleaning |
 | `s8wealth.test.js` | 9 | milestone tracks (yours or quarters, ticked ones, above-target ones left out), unknown balance isn't zero, pace from the last 90 days (future and older contributions ignored), no pace means no date, the what-if arithmetic |
 | `s8security.test.js` | 9 | Autopilot's field and id limits, trust limited to three detectors, no sending/paying/booking acts, no network calls in the new modules, automation history backed up and private, settings cleaning, Google colours never written back, editors never pre-fill amounts, no Autopilot on sample data |
+| `s8layout.test.js` | 2 | every desktop width on an editor dialog has a full-width phone override; the calendar header wraps on phones |
 | `s8migration.test.js` | 4 | Sprint 07 settings load with defaults and keep every choice, cleaning is stable, a pre-Sprint 08 backup restores (and forward again), Sprint 08 data survives backup, restore and export/import (real server, scratch stores) |
 
 ## Browser checks (Playwright, Chromium, sample/explore data, 1440 and 390)
@@ -55,6 +56,7 @@ Sprint 08 added 40 tests in 5 files:
 - **Phone pass** (touch targets and input sizes on the Sprint 08 screens):
   - editors: no targets under 32px, 16px inputs, no overflow;
   - small round controls have about 40px hit areas;
+  - fixed: editor sheets were 358px wide on a 390px phone (now full width at 390 and 768, centred at 1024);
   - fixed: the calendar arrows were squeezed to 16px, and Full day and Plan were off-screen on phones (the header wraps now; every header button fits from 360 to 1280 wide);
   - improved: command-centre link hit areas on touch.
 

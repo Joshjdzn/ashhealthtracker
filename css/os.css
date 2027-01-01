@@ -1910,6 +1910,8 @@ html[data-motion="off"] [data-enter] path[pathLength="1"] { animation: none; str
 
 /* ── Sprint 08: the record form (kit.js recordForm): simple first, the rest under More details ── */
 #paneldlg:has(form.hf2.has-prev) { width: min(900px, calc(100vw - 32px)); }
+/* phones and small tablets: these editors are full-width sheets like every other dialog (the desktop widths above out-ranked theme.css) */
+@media (max-width: 860px) { #paneldlg:has(form.hf2.has-prev), #paneldlg:has(form.eve) { width: 100%; } }
 .hf2 { display: grid; gap: 14px; }
 .hf-cols { display: grid; gap: 22px; align-items: start; }
 .hf2.has-prev .hf-cols { grid-template-columns: minmax(0, 1.6fr) minmax(230px, 1fr); }

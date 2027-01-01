@@ -44,8 +44,8 @@ Sprint 08 aimed to make Ash HQ feel easier, more intelligent and more enjoyable,
 Everything was built and checked on invented data. No real account was connected, no production data was read or changed, and no destructive operation was run anywhere but scratch stores.
 
 ## Verification
-- `npm test`: **662 passed, 0 failed** (Sprint 08 added 40 tests in 5 files).
-- `ASH_TEST_SEAL_RECORDS=1 npm test`: **655 passed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed).
+- `npm test`: **664 passed, 0 failed** (Sprint 08 added 42 tests in 6 files).
+- `ASH_TEST_SEAL_RECORDS=1 npm test`: **657 passed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed).
 - `npm run smoke`: every page at 1440, 1280, 390, 360 and 430 wide, dark and light: **all pages passed** after every checkpoint.
 - Browser checks (Playwright, Chromium, sample/explore data) at 1440 and 390 for each feature; see `TEST_REPORT.md`.
 - Security regression: `SECURITY_REGRESSION_REPORT.md` (a self-review with tests, not an independent audit).
@@ -64,7 +64,7 @@ Legend: **Done**; **Partial** (what's missing is stated); **Not started**.
 | 5 | Overview as a daily command centre | Done | Today, Needs you and Coming up, each switchable in Customize. Health, habits, money and trips continue in the widget grid below, without duplicates (widgets the command centre covers are left out). |
 | 6 | Reduce manual entry | Done | Remembered choices (never amounts), merchant autofill, date chips and presets, category suggestions, usual times, templates, Autopilot categorising from your own history, calculated goal pace. Nothing important is guessed: suggestions say why, and amounts are always typed. **Not done:** "save and add another" in editors. |
 | 7 | Sprint 07 gaps | Done, except one item | Travel and Wealth in the Action Center (via Autopilot); cross-department checks (`away`, `tripexp`, `prep`, `bookings`); savings milestones; Planning what-if; calendar templates; categorisation (`categorize`) and duplicates with Reconcile from Sprint 07; remaining generic editors. **Not changed:** optional-integration preparation. The Sprint 04 guided connection setup still covers it, and no credentials were requested. |
-| 8 | Mobile | Done | Sheets swipe down; 16px inputs; editors passed a touch-target check (no targets under 32px, hit areas about 40px). Fixed: the calendar arrows were squeezed to 16px wide beside a long title, and Full day and Plan were cut off the right edge (the header now wraps on phones). Command-centre links got taller hit areas on touch screens. Calendar swipe between days and tap-to-place. **Not tested:** a real phone (emulated viewports only). |
+| 8 | Mobile | Done | Sheets swipe down; 16px inputs; editors passed a touch-target check (no targets under 32px, hit areas about 40px). Fixed: editor sheets were 358px wide on a 390px phone (now full width); the calendar arrows were squeezed to 16px beside a long title, and Full day and Plan were cut off the right edge (the header now wraps on phones). Command-centre links got taller hit areas on touch screens. Calendar swipe between days and tap-to-place. **Not tested:** a real phone (emulated viewports only). |
 | 9 | Data preservation and security | Done | No production data touched. Backward-compatible settings (Sprint 07 settings load with defaults and keep every choice). Restore and export/import tests cover the new data. Sealed-suite run. New kind `autolog` is in backups and the finance privacy group. Autopilot ids must be well formed (found and fixed during the review). |
 | 10 | Autonomy | Done | No routine confirmations were asked for. |
 | 11 | Review archive | Done | `ASH_HQ_SPRINT_08_REVIEW.zip`: sanitized source (tested independently after extraction), reports, before/after screenshots, desktop/mobile/interaction screenshots, recordings. |
@@ -77,6 +77,7 @@ Legend: **Done**; **Partial** (what's missing is stated); **Not started**.
 - A stray inline event handler on the Planning what-if was blocked by the page's content policy. It's now a registered no-op form.
 - Savings pace counted contributions dated in the future. Only past ones count now.
 - Autopilot accepted a malformed record id in an op; ids must now be well formed.
+- On phones the guided editors (and the event editor, since Sprint 07) opened 358px wide and pinned to the left on a 390px screen: their desktop width rules out-ranked the phone sheet rule. They're full-width sheets again, and `s8layout` fails if a new width rule forgets its phone override.
 - On phones the calendar's arrows shrank to 16px beside a long title, and the Full day and Plan buttons were cut off past the right edge (so the Plan tray couldn't be opened on a phone). The header now wraps onto a second row; checked from 360 to 1280 wide.
 
 ## Owner actions
@@ -103,4 +104,4 @@ None are needed for Sprint 08 to work. Optional:
 | Command centre | `js/hq/command.js`, `js/hq/overview.js` |
 | Calendar | `js/hq/calstyle.js`, `js/hq/calplus.js`, `js/hq/calendar.js`, `js/hq/evedit.js`, `js/hq/gcalmap.js` |
 | Wealth | `js/hq/wealth2.js` (`milestoneTrack`), `js/hq/wealthplus.js` (milestone bar, what-if) |
-| Tests | `test/s8autopilot`, `s8calendar`, `s8wealth`, `s8security`, `s8migration` |
+| Tests | `test/s8autopilot`, `s8calendar`, `s8wealth`, `s8security`, `s8migration`, `s8layout` |
