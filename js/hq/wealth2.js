@@ -462,3 +462,29 @@ export function reconcile({ accounts = [], txns = [], purchases = [], peers = []
       .map((t) => ({ id: t.id, k: "txn", text: t.merchant || "Transaction", sub: `${D(t.date)} · ${M(t.amount)}${t.scope === "business" ? " · business" : ""}`, href: "#/docs" })));
   return { groups: g, total: g.reduce((n, x) => n + x.items.length, 0) };
 }
+
+/* ── Sprint 08: savings milestones you can see ── */
+/**
+ * Milestones along a goal: yours (with an amount), or quarter marks when you set none. Each says whether it's
+ * reached; `next` is the first one that isn't, with what's left. `pace` is your average contribution a month over
+ * the last 90 days (only from contributions you recorded; null when there are none) and `eta` when that pace would
+ * reach the target (calculated; never a guess when there's no pace).
+ * → { marks: [{ at, frac, title, reached, own }], next, pace, eta }
+ */
+export function milestoneTrack(g, current, today) {
+  const target = Number(g?.target) || 0;
+  if (!(target > 0)) return { marks: [], next: null, pace: null, eta: null };
+  const own = (g.milestones || []).filter((m) => Number(m.amount) > 0 && Number(m.amount) <= target).sort((a, b) => a.amount - b.amount);
+  const raw = own.length ? own.map((m) => ({ at: Number(m.amount), title: m.title, own: true, done: !!m.done })) : [0.25, 0.5, 0.75].map((f) => ({ at: target * f, title: `${f * 100}%`, own: false }));
+  const cur = current == null ? null : Number(current);
+  const marks = raw.map((m) => ({ at: m.at, frac: m.at / target, title: m.title, own: m.own, reached: m.done || (cur != null && cur >= m.at) }));
+  marks.push({ at: target, frac: 1, title: "Target", own: false, reached: cur != null && cur >= target });
+  const n = marks.find((m) => !m.reached) || null;
+  const next = n ? { ...n, left: cur == null ? null : Math.max(0, n.at - cur) } : null;
+  const since = today ? addDays(today, -90) : "";
+  const recent = (g.contributions || []).filter((c) => c.date && (!today || c.date <= today) && (!since || c.date >= since));
+  const pace = recent.length ? recent.reduce((s, c) => s + (Number(c.amount) || 0), 0) / 3 : null;
+  let eta = null;
+  if (cur != null && pace > 0 && cur < target) eta = addDays(today, Math.ceil(((target - cur) / pace) * 30.44));
+  return { marks, next, pace: pace > 0 ? pace : null, eta };
+}

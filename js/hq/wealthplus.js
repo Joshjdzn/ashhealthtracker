@@ -8,14 +8,14 @@
 import { esc, icon, header, section, empty, money, shortDate, plural, relDays, bar, MO } from "./kit.js";
 import { R, H, list, byId, saveRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
-import { reconcile, contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations } from "./wealth2.js";
-import { balanceOn, netWorthSeries, cashFlow, monthStart, monthEnd, prevMonth } from "./wealth.js";
+import { reconcile, contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations, milestoneTrack } from "./wealth2.js";
+import { balanceOn, netWorthSeries, cashFlow, monthStart, monthEnd, prevMonth, goalProgress as wealthGoalProgress } from "./wealth.js";
 import { monthlyFlow, merchantKey } from "./wealthintel.js";
 import { scopedAccounts, scopedTxns, duplicateIds } from "./wealthview.js";
-import { equivalents, nextDate, toMinor, fromMinor, goalOverlap } from "./money.js";
+import { equivalents, nextDate, toMinor, fromMinor, goalOverlap, goalEta } from "./money.js";
 import { tripCosts, deadlines as tripDeadlines, tripGroups } from "./travel.js";
 import { ownImage } from "./travelview.js";
-import { tiles, segmented, chips, more, toggle, preview, previews, stepper } from "./ix.js";
+import { tiles, segmented, chips, more, toggle, preview, previews, stepper, slider } from "./ix.js";
 import { addDays, daysBetween } from "./recur.js";
 import { frame } from "./widgets.js";
 
@@ -393,6 +393,51 @@ if (R.pages.savings) {
     return base(ctx) + extra;
   };
 }
+
+/* ── Sprint 08: savings goals show their milestones (wealth2.milestoneTrack) ── */
+R.milestoneBar = (g, current, today, c) => {
+  const t = milestoneTrack(g, current, today);
+  if (!t.marks.length) return "";
+  const p = current == null ? 0 : Math.max(0, Math.min(1, current / g.target));
+  return `<div class="ms-track" role="img" aria-label="${esc(`${Math.round(p * 100)}% of the target${t.next ? `; next: ${t.next.title}` : "; reached"}`)}">
+      <div class="ms-bar"><i data-fill style="width:${(p * 100).toFixed(1)}%"></i>${t.marks.map((m) => `<span class="ms-m${m.reached ? " on" : ""}${m.frac >= 1 ? " end" : ""}" style="left:${(m.frac * 100).toFixed(2)}%" title="${esc(`${m.title} · ${money(m.at, c)}`)}"></span>`).join("")}</div>
+      <div class="ms-l">${t.marks.filter((m) => m.own || m.frac >= 1).map((m) => `<span class="${m.reached ? "on" : ""}" style="left:${(m.frac * 100).toFixed(2)}%">${esc(m.title)}</span>`).join("")}</div>
+    </div>
+    <p class="ms-next">${t.next ? `Next: <b>${esc(t.next.title)}</b>${t.next.left != null ? ` · ${money(t.next.left, c)} to go` : ""}` : `<b>Reached</b>`}${t.pace ? ` · about ${money(t.pace, c)} a month lately${t.eta ? `, reaching the target around ${esc(shortDate(t.eta))} ${t.eta.slice(0, 4)}` : ""} (calculated)` : ""}</p>`;
+};
+
+/* ── Sprint 08: Planning gets a live what-if for your savings goals ── */
+if (R.pages.scenarios) {
+  const baseSc = R.pages.scenarios.render;
+  R.pages.scenarios.render = (ctx) => {
+    const html = baseSc(ctx);
+    const goals = list(ctx.state, "fgoal").filter((g) => g.status === "active" && g.kind !== "debt" && g.target > 0);
+    if (!goals.length) return html;
+    const card = section("What would an extra amount a month do?", `<form class="sc-wi" data-form="sc-wi">
+        ${slider({ name: "extra", value: 250, min: 0, max: 2000, step: 25, unit: hqOf(ctx.state).wealth.currency, label: "Put aside an extra, each month", marks: [[0, "0"], [500, "500"], [1000, "1,000"], [2000, "2,000"]] })}
+        ${preview("sc-goals")}
+      </form><p class="hint small">Hypothetical: each goal on its own, at what you plan a month (or your recent pace) plus the extra. Calculated from your records; not a forecast, and nothing is moved.</p>`, { ico: "piggy" });
+    return html.replace(/(<\/header>)/, `$1${card}`);
+  };
+}
+/* Enter in the amount box does nothing: the what-if only previews. */
+R.forms["sc-wi"] = () => {};
+previews["sc-goals"] = (form) => {
+  const st = H.state(), k = H.ctx().today, c = hqOf(st).wealth.currency;
+  const extra = Math.max(0, Number(form.elements.extra?.value) || 0);
+  const accts = list(st, "account");
+  const rows = list(st, "fgoal").filter((g) => g.status === "active" && g.kind !== "debt" && g.target > 0).map((g) => {
+    const p = wealthGoalProgress(g, accts, k), cur = p.current ?? 0;
+    const t = milestoneTrack(g, p.current, k), base = Number(g.monthly) || t.pace || 0;
+    const now = goalEta(cur, g.target, base, k), more = goalEta(cur, g.target, base + extra, k);
+    const when = (e) => (e.done ? "reached" : e.date ? new Date(`${e.date}T12:00:00`).toLocaleDateString(undefined, { month: "short", year: "numeric" }) : "no pace yet");
+    const saved = now.months != null && more.months != null ? now.months - more.months : null;
+    const same = !extra || when(now) === when(more);
+    const tail = now.done ? "" : same ? (extra ? " · same month at this amount" : "") : saved > 0 ? ` · ${plural(saved, "month")} sooner` : "";
+    return `<li><b>${esc(g.name)}</b><span>${money(cur, c)} of ${money(g.target, c)}</span><em>${esc(when(now))}${same ? "" : ` → <strong>${esc(when(more))}</strong>`}${tail}</em></li>`;
+  });
+  return `<ul class="sc-wi-l">${rows.join("")}</ul>`;
+};
 
 /* ══ Overview widgets (Sprint 07, milestone 31): each says what it's based on; missing is never shown as zero ══ */
 const wEmpty = (ico, text, href = "", label = "") => `<p class="w-empty">${icon(ico)}<span>${esc(text)}${href ? ` <a class="linkbtn" href="${href}">${esc(label)}</a>` : ""}</span></p>`;

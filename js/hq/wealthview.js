@@ -777,7 +777,7 @@ R.pages.savings = {
         <div class="dc-h"><button type="button" class="linkish" data-act="hq-edit" data-kind="fgoal" data-id="${esc(g.id)}"><b>${esc(g.name)}</b></button>${g.status !== "active" ? chip(g.status, g.status === "done" ? "ok" : "") : g.deadline ? chip(`by ${shortDate(g.deadline)}`, "calm") : ""}</div>
         ${p.debt ? `<div class="sg-n"><b>${p.owed == null ? "—" : M(p.owed, c)}</b><span>left to pay${p.paid != null ? ` · ${M(p.paid, c)} of ${M(g.target, c)} paid off` : ` of ${M(g.target, c)}`}</span></div>`
           : `<div class="sg-n"><b>${p.current == null ? "—" : M(p.current, c)}</b><span>of ${M(g.target, c)}</span></div>`}
-        ${bar(p.frac, g.name)}
+        ${p.debt ? bar(p.frac, g.name) : R.milestoneBar ? R.milestoneBar(g, p.current, k, c) : bar(p.frac, g.name)}
         <span class="dc-m">${p.basis ? `From ${esc(p.basis)}` : "Nothing recorded yet"}${p.needMonthly != null ? ` · ${M(p.needMonthly, c)} a month would ${p.debt ? "clear it" : "reach it"} by ${shortDate(g.deadline)} (calculated)` : ""}${g.monthly ? ` · planned ${M(g.monthly, c)} a month` : ""}</span>
         ${g.accountId ? "" : `<form class="mt-add" data-form="contrib-add" data-id="${esc(g.id)}"><span class="inp"><input type="date" name="date" value="${k}" max="${k}" aria-label="Date"></span><input name="amount" inputmode="decimal" placeholder="${p.debt ? "Amount paid off" : "Amount put aside"}" aria-label="${p.debt ? "Payment" : "Contribution"}"><button type="submit" class="btn sm">Record</button></form>`}
       </li>`;
