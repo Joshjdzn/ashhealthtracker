@@ -89,6 +89,13 @@ Pages are HTML strings redrawn on every change, so motion wraps each draw:
 
 Opting in takes an attribute: `data-count` (a number), `data-fill` (a bar; `up`/`down` for columns), `.oring .arc` or `data-ring` (a ring), `data-level` with a `.liquid` inside (a level).
 
+### Sprint 08 additions (`js/motion.js`)
+- **Page changes:** `pageTransition(draw)` cross-fades between pages with View Transitions, only when the page itself changes (same-page redraws stay synchronous so typing and ticking never wait). Without browser support, or with reduced motion, it just draws.
+- **Dialogs and sheets:** `initDialogs()` wraps `HTMLDialogElement.close` so every dialog leaves with a short fade and drop; reopening mid-exit works. `initSwipe()` lets a phone sheet follow a finger down (touch events; the non-passive move listener exists only during the gesture) and close past a threshold, or spring back.
+- **Lists:** `flipRects`/`flipFrom` glide rows to their new places after a redraw (`[data-flip]`, `[data-flip-list]`, `.hq-list`, `.tlist`, `.ac-list`, `.txl`, `.ix-list`, `.tv-grid`), so filtering, sorting and completing read as movement, not a jump.
+- **Feedback:** success toasts draw a check (`toast()` in `app.js`, recognised by wording; failures never get one). Chart lines draw in (`pathLength="1"`). Pages and panels that wait on the server show skeletons (`skeleton()` in `kit.js`, and one in `index.html` before the app loads).
+- **Calendar:** the Plan tray lifts a task under the pointer and highlights the slot it will land in; phones swipe between days.
+
 ### Layout changes (`js/hq/ccgrid.js`, Sprint 05.1)
 
 The command center packs its cards (each takes the height it needs), and every layout change is animated with FLIP: the grid remembers where each card was (`snapshot`) before the change redraws the page, then each card glides from there (`play`, 340ms, ease-in-out). A card that grows opens out with a clip-path instead of stretching its content; a removed card fades and settles first (`leave`, 170ms); a new one settles in. Dragging lifts the card (shadow `--el-4`, scale 1.015) under the pointer, the others glide out of its way as it passes, and a dashed slot marks where it will land. Off or reduced motion: everything lands at once.
@@ -108,7 +115,10 @@ A widget's quick action confirms once after it saves (the pressed button rings, 
 | Completing a goal or milestone | One ring of light |
 | A personal record | The toast and one ring, only when it beats an earlier session |
 | Opening the Life Map | Connections draw outward; zoom and pan glide to a node |
-| Changing page | The rail's pill glides; the new page's panels rise in order |
+| Changing page | The rail's pill glides; the old page cross-fades into the new one (Sprint 08) |
+| Closing a dialog or sheet | It fades and drops; on phones, a sheet follows your finger down |
+| Completing a task, filtering a list | Rows glide to their new places |
+| Saving | The toast draws a check |
 
 ## Writing
 

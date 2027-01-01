@@ -1,4 +1,71 @@
-# Test report: Sprint 07
+# Test report: Sprint 08
+
+All results below are from this environment on invented data. No real Google, bank, broker, Venmo or Anthropic account was connected, and no production data was touched.
+
+## Automated tests (`npm test`, node:test)
+
+| Run | Result |
+|---|---|
+| `npm test` | **662 passed, 0 failed** |
+| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **655 passed, 0 failed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed) |
+| `npm run smoke` | **All pages passed** at 1440, 1280, 390, 360 and 430 wide, dark and light, after every checkpoint |
+
+Sprint 08 added 40 tests in 5 files:
+
+| File | Tests | Covers |
+|---|---|---|
+| `s8autopilot.test.js` | 12 | category suggestions only when your history agrees (two or more, three in four), charges linked to subscriptions, trip spending, duplicate pairs and "not a duplicate", proposals with reasons, planRun applies each op once ever and only for trusted detectors, logOps/undoPatches keep and restore previous values (a later change of yours is kept), the `autolog` kind and its settings, `dupOf` leaves spending and cash flow, what lands while you're away |
+| `s8calendar.test.js` | 6 | fitted hours (around the first and last item, at least the working day, at least eight hours), category suggestions with reasons, usual times, Specular marks and scope, Google colours mapped read-only, calendar settings cleaning |
+| `s8wealth.test.js` | 9 | milestone tracks (yours or quarters, ticked ones, above-target ones left out), unknown balance isn't zero, pace from the last 90 days (future and older contributions ignored), no pace means no date, the what-if arithmetic |
+| `s8security.test.js` | 9 | Autopilot's field and id limits, trust limited to three detectors, no sending/paying/booking acts, no network calls in the new modules, automation history backed up and private, settings cleaning, Google colours never written back, editors never pre-fill amounts, no Autopilot on sample data |
+| `s8migration.test.js` | 4 | Sprint 07 settings load with defaults and keep every choice, cleaning is stable, a pre-Sprint 08 backup restores (and forward again), Sprint 08 data survives backup, restore and export/import (real server, scratch stores) |
+
+## Browser checks (Playwright, Chromium, sample/explore data, 1440 and 390)
+- **Motion:**
+  - page cross-fade between pages only;
+  - dialog exit, reopening mid-exit, Escape;
+  - phone swipe-to-dismiss with spring-back below the threshold;
+  - FLIP row movement when a task is completed;
+  - the toast check on "Task added";
+  - reduced motion turns them off.
+- **Editors:**
+  - all 23 generic editors open with no console errors;
+  - task flow: date chips and priority save and persist;
+  - merchant autofill fills category and account, never the amount;
+  - habit fields appear with the answer;
+  - the rewards editor keeps older balances;
+  - the rule action opens the Rules editor.
+- **Autopilot:**
+  - review → apply → history → Undo;
+  - Action Center items;
+  - "while you're away" for the sample trip;
+  - trusted runner on a throwaway server with invented data: it categorised with `catBy: history`, logged the change, Undo restored it on the server, and nothing was re-applied after a reload.
+- **Command centre:** 1440 dark and light, and 390, with no console errors or horizontal overflow. The Needs-you badge matches the rail.
+- **Calendar:**
+  - fitted hours (6–23) and Full day (0–24);
+  - saving a template;
+  - Plan tray drag to a visible slot ("Scheduled … at 9 AM", visible on the grid);
+  - suggestion "Looks like Meetings (the word 'sync')" and applying it;
+  - "Usually 7 AM" for Exercise;
+  - Specular badge and view;
+  - phone swipe Friday → Saturday;
+  - phone tap-to-place.
+- **Wealth:** savings milestones at 1440 dark and light and at 390; the what-if updates with the slider (Jul 2027 → Apr 2027 at +1,500 a month) with no console errors and no overflow.
+- **Settings:** the Ash HQ index row jumps to its section, and the privacy groups read "Outside calendars" and "Documents".
+- **Phone pass** (touch targets and input sizes on the Sprint 08 screens):
+  - editors: no targets under 32px, 16px inputs, no overflow;
+  - small round controls have about 40px hit areas;
+  - fixed: the calendar arrows were squeezed to 16px;
+  - improved: command-centre link hit areas on touch.
+
+## Not tested
+- Real external accounts (Google, SimpleFIN, Anthropic): stand-ins only. Autopilot has never run on the owner's real records.
+- Safari and Firefox (Chromium only); a real phone (emulated viewports only).
+- A full screen-reader walkthrough.
+
+---
+
+# Earlier: Sprint 07
 
 All results below are from this environment on invented data. No real Google, bank, broker, Venmo or Anthropic account was connected, and no production data was touched.
 

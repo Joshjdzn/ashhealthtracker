@@ -8,6 +8,19 @@ What to do, in order, to move from invented test data to your real accounts. Ash
 
 **Sprints 05 and 05.1 changed nothing in these steps.** One optional extra, off by default: once Health Auto Export is sending, Settings → Apple Health → Sleep from Apple Health → **Fill gaps** lets Apple's nights fill the days you haven't logged sleep for (yours always win; achievements still count only yours). It hasn't been tried against a real export yet, so leave it off unless you want to test it. The new pages (command center, Briefing, Life Map, Year plan, Captures, Cash flow, Personalize) need no setup and no account; they use whatever you record or connect. After you connect accounts, the Briefing's email section and the Inbox's sync line start showing real states, and Cash flow fills from imported or synced transactions. Personalize (More → Personalize) is a good first stop: your day's end (3 AM), week start, clock, working hours and which departments you use.
 
+## Sprint 08: what's new for you, and what to do (all optional, no accounts needed)
+
+Nothing in Sprint 08 connects to anything, and nothing changes until you use it. Your data, sign-in, two-step, passkeys, encryption, Google connections and backups are untouched. In order of value:
+
+1. **Overview.** It now opens with Today, Needs you and Coming up. Overview → Customize turns any of them off; your widgets follow underneath.
+2. **Autopilot** (Overview → Autopilot, `#/autopilot`). Look through what it proposes, each with its reason. If you like what "Categorise transactions you've categorised before" does, switch it on to let it run by itself. Each change is listed in its history with Undo. It never sends, pays, buys, cancels, books or invites anyone.
+3. **Specular on the calendar.** Calendar → View options → Specular commitments: words in a title (such as "Specular"), categories or calendar names. Those events get a briefcase and a Specular view. Nothing is copied to or from Specular HQ.
+4. **Calendar templates.** Open an event you repeat often and choose "Save as template". New events then offer it in one tap.
+5. **Calendar hours.** If you kept the calendar on the full day, it now fits the hours to what's on. If you'd chosen your own hours before, they stay; "Fit to the day" is in View options.
+6. **Savings milestones.** Add your own milestones to a savings goal (otherwise quarters are shown). The pace comes from your recorded contributions.
+
+**Decisions only you can make:** which Autopilot detectors may run on their own (none do until you switch them on), and what counts as a Specular commitment.
+
 ## Sprint 07: what's new for you, and what to do (all optional, no accounts needed)
 
 Travel and Wealth work with what you enter or import; nothing new connects to anything. In order of value:

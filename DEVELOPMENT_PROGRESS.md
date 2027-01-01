@@ -2,11 +2,11 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 08, "Experience, Intelligence & Automation", is in progress (below). Sprint 07, "Travel & Wealth transformation" plus its addendum (interaction system, calendar redesign), is **done**: report `docs/SPRINT_07_REPORT.md`, review archive `ASH_HQ_SPRINT_07_REVIEW.zip` (132 screenshots, 2 recordings). Tests: 622 (615 with every write encrypted, 7 not applicable). Sprint 06 is done (report `docs/SPRINT_06_REPORT.md`).
+- **Sprint:** 08, "Experience, Intelligence & Automation", is **done**: report `docs/SPRINT_08_REPORT.md`, review archive `ASH_HQ_SPRINT_08_REVIEW.zip`. Tests: 662 (655 with every write encrypted, 7 not applicable). Sprint 07 (Travel & Wealth, report `docs/SPRINT_07_REPORT.md`) and Sprint 06 (security) are done. Next: whatever the owner asks; the honest list of what's left is at the end of the Sprint 08 report.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
-## Sprint 08 status (in progress): experience, intelligence and automation
+## Sprint 08 status (done): experience, intelligence and automation
 
 Brief: make Ash HQ feel like a premium, intelligent personal OS rather than dashboards and database forms. Checkpoints:
 - **CP0 (done):** before screenshots of 42 pages and 28 editors (scratchpad `before8/`, script `shots8.mjs`).
@@ -16,6 +16,11 @@ Brief: make Ash HQ feel like a premium, intelligent personal OS rather than dash
 - **CP4 Autopilot (done):** `autopilot.js` (pure, `test/s8autopilot.test.js`): detectors categorize, subcharge, tripexp (the only trustable ones), dupes, newsub, renewal (trials), loanpay, reimburse, prep, bookings. `SAFE_FIELDS` limits ops to txn category/catBy/billId/tripId/dupOf; `planRun` applies each op once ever; `logOps`/`undoPatches` keep and restore previous values. `autopilotview.js`: page `#/autopilot`, review sheet, trust switches (`hq.autopilot.trust`), history with Undo (kind `autolog`, finance-private), duplicates sheet, proposals in the Action Center (`ap:` keys), trusted runner on `R.onDraw` (real data only, once a minute). Categories Autopilot fills use catBy "history". `dupOf` transactions no longer count in spending.
 - **CP5 Overview (done):** `command.js` (`R.command`, `R.commandCovers`): Today timeline + priorities, Needs you (Action Center top five; badge = "now" count), Coming up (7 days, one-offs first). `hq.overview.command` toggles in Customize. Covered widgets are left out of the grid.
 - **CP3 calendar (done):** `calstyle.js` `autoHours`, `suggestCategory`, `usualTimes`, `isSpecular` (tested in `test/s8calendar.test.js`); `hq.calendar.auto/templates/specular`; `calplus.js` Plan tray (drag or tap-then-tap; `R.planDrop`), templates (`ev-tpl`), editor suggestion and usual-time chips (previews `eve-sugg`, `eve-usual`), phone swipe; Google `colorId` → `GCOLORS` in gcalmap.js.
+- **CP6 Sprint 07 gaps (done):** `milestoneTrack` in `wealth2.js` (your milestones or quarters, next mark, pace from the last 90 days of past contributions) drawn by `R.milestoneBar` on Savings; Planning's what-if card (`previews["sc-goals"]`, slider with exact box); Autopilot `away` detector (`whileAway`: bills without autopay, open tasks, one-off appointments during a trip starting within a month); Action Center covers Travel and Wealth through Autopilot items.
+- **CP2 remainder (done):** Settings index row for Ash HQ (`hqSettingsSummary`), readable names for the calendars and documents privacy groups, `docs/EDITOR_AUDIT.md`.
+- **CP7 (done):** phone pass (calendar arrows no longer shrink; command-centre links have taller touch hit areas); `s8security` (9) and `s8migration` (4); `safeOps` requires well-formed ids; `NEVER_REMEMBER` in `forms.js`; docs SPRINT_08_REPORT, AUTOMATION, EDITOR_AUDIT, TEST_REPORT, SECURITY_REGRESSION_REPORT, OWNER_SETUP, INTERACTION_DESIGN, DESIGN_SYSTEM, PROJECT_OVERVIEW, CLAUDE.md; archive `ASH_HQ_SPRINT_08_REVIEW.zip`.
+- **Tests:** 662 pass (655 sealed, 7 skipped); smoke passes.
+- **Left for later** (details in `docs/SPRINT_08_REPORT.md`): Health editors kept as they are by design; Sprint 07 Travel/Wealth editors not redesigned; Plan and Checklist plain forms; "save and add another"; a whitespace pass over every department dashboard; Safari/Firefox, real phone and screen-reader checks.
 
 ## Sprint 07 status (done)
 

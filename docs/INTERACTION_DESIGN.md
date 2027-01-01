@@ -1,4 +1,4 @@
-# Interaction design system (Sprint 07, milestones 39–46)
+# Interaction design system (Sprint 07, milestones 39–46; Sprint 08)
 
 How Ash HQ asks for things. The aim: the few things most entries need come first, as controls that are quick to use by touch, mouse or keyboard; exact entry is always there; everything else opens when wanted; and a live preview shows the result before it's saved. Visual tokens (colour, type, space, motion) are in `DESIGN_SYSTEM.md`; this document is about entering and changing records.
 
@@ -65,8 +65,25 @@ Category colours and icons (yours first), colour by category or by Google calend
 
 The generic "new" and "edit" actions route trips, reservations, bills, loans, expenses, payments and places to these editors from anywhere in the app (`js/hq/editors.js`).
 
-## Still on the generic record form
-These keep the generic field list (`recordForm` with layouts from `forms.js`): task, time entry, day plan, leverage, mindful session, topic, note, decision, home task (chore), asset, supply, renewal, checklist, purchase, person, experience, account, holding, trade, transaction, savings goal, business metric, goal, habit, automation rule, loyalty balance and travel template. Journal, documents and captures have their own editors from earlier sprints. These are the next candidates for the same treatment; none of them lost anything in Sprint 07.
+## The generic record form, rebuilt on the kit (Sprint 08)
+The remaining kinds keep one shared form (`recordForm` in `kit.js`, layouts from `forms.js`), but it is now built from kit controls, and a per-kind layer (`ENHANCE`, `DYN` in `forms.js`) shapes each one:
+
+| Key | Effect |
+|---|---|
+| `adv` | Fields under **More details**, so a new record asks only what matters |
+| `quick` | Date chips: `future` (Today, Tomorrow, Next week) or `past` (Today, Yesterday) beside the date input |
+| `icons`, `tiles`, `subs`, `relabel` | A fixed list as picture tiles, with short labels and a line under each |
+| `seg` | A short list as a segmented control ("—" reads "None") |
+| `stepper`, `presets` | − and + or one-tap presets, always with the exact-value box |
+| `when` | Show a field only for certain answers (`"f.kind=quantity,duration"`); `ix.js` `paintWhen` |
+| `remember` | Start with your last choice on this device (`ash-last:<kind>:<field>`). Amounts never: `NEVER_REMEMBER` refuses them |
+| `fill` | Choosing a known value fills what usually goes with it (a merchant's category and account); `ix.js` `autofill` |
+| `order` | Field order when the schema's order isn't the natural one (a transaction starts with the amount) |
+
+Reference fields (`ref`) and fixed-list text fields are choices, never free text. Live previews are `previews["rec-<kind>"]` in `recprev.js`. `docs/EDITOR_AUDIT.md` lists every editor and what's left. Rewards balances (`loyedit`) and rules (the Rules editor) moved to purpose-built editors in Sprint 08.
+
+## Motion in editors (Sprint 08)
+Dialogs and sheets animate out (the native `close` is wrapped, and `open` reads false while leaving). On phones a sheet follows a finger down and closes past a threshold, springing back otherwise. Suggestion chips apply on pointer-down so a blur repaint can't swallow the tap; a click covers keyboards. All of it stops with reduced motion or Personalize → Motion → Off.
 
 ## Accessibility checks done
 - Keyboard: every control is a native input or a button; the time strip block is a focusable slider with a text value; arrow keys move it; calendar events move with Alt + arrows (Shift to resize).

@@ -1,4 +1,35 @@
-# Security and privacy regression: Sprint 07
+# Security and privacy regression: Sprint 08
+
+Sprint 08's automation engine, command centre, calendar additions and editors, checked against the Sprint 06 security architecture (`SECURITY_AUDIT.md`, `THREAT_MODEL.md`) and the Sprint 07 review below. This is a self-review with automated tests. It is **not** an independent professional audit.
+
+## What was checked, and how
+
+| Area | Result | Evidence |
+|---|---|---|
+| Automation cannot act outside Ash HQ | Autopilot proposes; its only changes are to a transaction's `category`, `catBy`, `billId`, `tripId` and `dupOf`. Any other kind or field refuses the op. No op changes an amount or a date, creates or deletes a record, sends, invites, pays, buys, cancels or books. The new modules make no network requests. | `s8security` (field limits, no acts that send or pay, source scan for requests), `s8autopilot` |
+| Automatic changes need your permission | Only three organising detectors can be trusted; `cleanHQ` drops trust for anything else, and `planRun` ignores untrusted or untrustable detectors even if a setting says otherwise. The trusted runner never runs on sample or explore data. | `s8security`, `s8autopilot` |
+| Reversible and auditable | Every applied change is an `autolog` record with previous and new values. Undo restores only fields still holding Autopilot's value. An op is applied at most once ever, so an undone change isn't re-applied. | `s8autopilot` |
+| Input validation | Autopilot op ids must be well formed (an id like `../x` was accepted before this review; now refused). New settings (`autopilot.trust`, `overview.command`, `calendar.auto/templates/specular`) keep only known keys, cap lengths and counts (30 templates, 20 words), and clamp durations. | `s8security` |
+| Privacy groups and backups | `autolog` is in `DATA_ITEMS` (backed up, exported, restored) and in the finance group (left out of the off-site link and the Google Sheet unless finance is allowed). It's a record kind, so record encryption covers it when switched on. | `s8security`, `s8migration`, sealed-suite run |
+| Outside calendars | Google's event colours are read for display only and never written back (`toGoogle` has no colour). Specular marks are local: nothing is copied to or from Specular HQ. Sync, repeats and guest confirmation paths are unchanged. | `s8security`, `s8calendar` |
+| No guessed figures | Editors never pre-fill an amount from last time: layouts can't ask for it, and `forms.js` refuses it (`NEVER_REMEMBER`). Merchant autofill copies category and account from your own records, never the amount. Savings pace ignores future contributions; an unknown balance is never treated as zero. | `s8security`, `s8wealth` |
+| Content policy | A new inline event handler (Planning what-if) was blocked by `script-src 'self'`; replaced by a registered form. No new outside hosts, images or scripts. | browser console check |
+| Authentication on routes | No new server routes in Sprint 08. The route sweep (`s6content`) still covers every `/api` route. | `s6content` |
+| Migrations | Sprint 07 settings load with defaults and keep every choice; a pre-Sprint 08 backup restores and the Sprint 08 one restores forward; export/import carries automation history. | `s8migration` |
+
+## Changes made during the review
+- `safeOps` now requires well-formed record ids.
+- `forms.js` refuses to remember any amount-like field, whatever a layout asks (`NEVER_REMEMBER`), so a future layout can't introduce a silent guess.
+- The what-if's inline `onsubmit` was removed (it was blocked by the content policy anyway).
+
+## Open items (honest)
+- Trusting a detector lets it change categories and links on its own. Each change is logged and undoable, but a wrong category could sit unnoticed until you look at the history.
+- Remembered choices live in the browser's local storage (`ash-last:*`). They are ids and category names, not amounts, but anyone with access to the unlocked browser can read them.
+- No independent penetration test has been done.
+
+---
+
+# Earlier: Sprint 07
 
 Sprint 07's Travel and Wealth work, checked against the Sprint 06 security architecture (`SECURITY_AUDIT.md`, `THREAT_MODEL.md`). This is a self-review with automated tests. It is **not** an independent professional audit.
 
