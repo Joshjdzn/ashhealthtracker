@@ -469,7 +469,8 @@ export const KINDS = {
       qty: { type: "num", min: -1e12, max: 1e12, dp: 8 }, price: { type: "num", min: 0, max: 1e12, dp: 8 }, value: money({ required: true }), // units of crypto need the decimals
       cost: { type: "num", min: -1e12, max: 1e12 }, // total cost basis, when the file gives it (unknown otherwise, never zero)
       assetClass: ch(["stock", "fund", "bond", "cash", "crypto", "other"]),
-      asOf: { ...D, required: true }, source: ch(["import", "connected", "manual"]), importId: t(60),
+      asOf: { ...D, required: true }, importId: t(60),
+      // where it came from (import · connected · manual) is the shared `source` every record carries (cleanRecord)
     },
   },
   // one line of investment activity: a buy, sale, dividend, interest, fee or transfer (a fact; gains are calculated)
@@ -587,7 +588,8 @@ export const KINDS = {
   },
   bizmetric: {
     label: "Business metric", dept: "wealth", sensitive: "finance",
-    fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), source: t(120), note: t(500) },
+    fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), from: t(120), note: t(500) },
+    // `from`: where the figure came from, in your words ("Specular HQ monthly report"). Not `source`, which every record already carries as provenance
   },
 
   /* ── Goals ── */
@@ -653,6 +655,8 @@ const GENERIC = {
   } },
   hist: { type: "list", maxItems: 40, of: { at: { type: "instant", required: true }, by: t(30), f: { type: "strings", max: 40, maxItems: 60 }, note: t(200), was: { type: "json", max: 2000 } } },
 };
+/** What cleanRecord sets on every record after its kind's own fields. A kind must not declare one of these: it would be overwritten. */
+export const SHARED_FIELDS = ["id", "createdAt", "updatedAt", "archived", "source", ...Object.keys(GENERIC)];
 
 /** Privacy groups: what stays on the server unless you choose otherwise (Settings → Privacy & data). */
 export const SENSITIVE_GROUPS = {

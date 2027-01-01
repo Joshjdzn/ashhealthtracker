@@ -6,6 +6,12 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
+## After Sprint 09: record field collisions (fixed)
+
+- `cleanRecord` sets the shared `source` (provenance) after a kind's own fields, so a kind's own `source` was overwritten. `bizmetric.source` (free text) always came back as "manual": the text is now `from` (schema, form `adv`, Wealth's Business list, sample data). Typing it also no longer resets an imported figure's provenance to manual. **Nothing to migrate:** figures saved before this only ever kept "manual" there, so the text they were given is gone and isn't invented back; re-enter it if it matters.
+- `holding.source` was dropped from the schema. Its values (import, connected, manual) are all provenance values and cleanRecord already kept them, so stored holdings come back unchanged, and the Portfolio import still saves `source: "import"`. The schema's default ("import") never took effect.
+- `SHARED_FIELDS` is exported from records.js; `test/recordfields.test.js` fails if a kind declares one of them. Tests: 729.
+
 ## Sprint 09 status (done): always-on intelligence, integrations and proactive assistance
 
 - **CP1–CP2 engine:** review fixes (teardown race, `mailBookings`, atomic `putItems`), leases, `server/jobs.mjs` (schedule, after-sync, state, sealed history, backoff, recovery, pause, simulate, dry run, run now), `server/autopilotsvc.mjs` (apply and undo atomically), `server.shutdown()`. Tests `s9teardown`, `s9jobs`.

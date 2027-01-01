@@ -103,6 +103,7 @@ test/*.test.js             node:test suites (622 tests; s6*.test.js are Sprint 0
   - Travel (Sprint 07): trip, reservation, place, travelkit
   - Wealth: account, txn, bill (bills and subscriptions), fgoal, bizmetric, holding, trade, and (Sprint 07) expense, peer, loan, loyalty
   - Every record can carry `links`, `prov` (where it came from) and `hist` (changes, written by the server). Deleted records wait 30 days in Recently deleted (sealed).
+  - `cleanRecord` sets the shared fields (`SHARED_FIELDS`: `id`, `createdAt`, `updatedAt`, `archived`, `source`, `links`, `prov`, `hist`) after a kind's own fields, so a kind never declares one of those names (`test/recordfields.test.js`). `source` is provenance: manual, import, external, template or connected. A business metric's "Source" in the form is its own text field, `from` ("Specular HQ monthly report"). A holding's import/connected/manual is the shared `source`.
   - Goals: goal, habit
   - Automation: autorule
 - **Synced copies (not records):** email messages and threads, drafts and the rule run log live in the `ext` store, searched and paged on the server, never part of `/api/state` or backups (they come back from Google).
