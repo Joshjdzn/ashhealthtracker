@@ -64,10 +64,11 @@ import "./emergencyview.js"; // Sprint 11 A: Emergency Centre (Sprint 10 §30)
 import "./modesview.js"; // Sprint 11 A: life modes (Sprint 10 §28)
 import "./orchestrateview.js"; // Sprint 11 §4: the life orchestrator
 import "./sopsview.js"; // Sprint 11 §7: personal procedures
-import "./adminview.js";
-import "./placesview.js";
-import "./giftsview.js";
-import "./researchview.js"; // Sprint 11 §10, §14: cases and appointments
+import "./adminview.js"; // Sprint 11 §10, §14: cases and appointments
+import "./placesview.js"; // Sprint 11 §9: the places library
+import "./giftsview.js"; // Sprint 11 §13: gifts and shared experiences
+import "./researchview.js"; // Sprint 11 §12: purchase research
+import "./wealth4view.js"; // Sprint 11 §11: rewards & benefits, owed to you, year in review, card cycle
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

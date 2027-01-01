@@ -811,6 +811,9 @@ export const KINDS = {
       limit: pos(1e10), apr: { type: "num", min: 0, max: 100, dp: 3 }, annualFee: pos(1e6), feeMonth: { type: "int", min: 1, max: 12 },
       closingDay: { type: "int", min: 1, max: 31 }, dueDay: { type: "int", min: 1, max: 31 }, minPay: pos(1e9), autopay: ch(["", "full", "statement", "minimum", "fixed"], ""), rewardsProgram: t(120),
       statements: { type: "list", maxItems: 240, of: { close: { ...D, required: true }, balance: money({ required: true }), min: pos(1e9), due: D, paid: money(), interest: money(), fees: money() } },
+      /* Sprint 11 §11: card benefits and credits (a travel credit, a streaming credit, lounge visits…) and what you used */
+      benefits: { type: "list", maxItems: 30, of: { name: t(120, { required: true }), value: pos(1e7), period: ch(["once", "monthly", "quarterly", "semiannual", "annual"], "annual"), resetMonth: { type: "int", min: 1, max: 12 }, expires: D, note: t(300),
+        uses: { type: "list", maxItems: 200, of: { date: { ...D, required: true }, amount: pos(1e7), note: t(200) } } } },
       // other assets and liabilities
       acquired: D, cost: pos(1e12), valueSource: t(200), ownership: { type: "num", min: 0, max: 100, dp: 2 }, financingId: REF, docIds: { type: "refs", maxItems: 20 },
       subtype: t(40), // brokerage, ira, 401k, crypto, property, vehicle…

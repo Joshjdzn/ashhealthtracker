@@ -108,11 +108,14 @@ export const DEPARTMENTS = [
       { id: "bills", label: "Bills & payments", icon: "calendar" },
       { id: "loans", label: "Loans & debt", icon: "bank" },
       { id: "shared", label: "Shared expenses", icon: "handshake" },
+      { id: "owed", label: "Owed to you", icon: "handshake" }, // Sprint 11 §11.5
+      { id: "rewards", label: "Rewards & benefits", icon: "star" }, // Sprint 11 §11.2
       { id: "savings", label: "Savings goals", icon: "piggy" },
       { id: "networth", label: "Assets & liabilities", icon: "scale" },
       { id: "tax", label: "Tax records", icon: "file" },
       { id: "scenarios", label: "Planning", icon: "target" },
       { id: "reports", label: "Reports", icon: "spark" },
+      { id: "annual", label: "Year in review", icon: "calendar" }, // Sprint 11 §11.6
       { id: "reconcile", label: "Reconcile", icon: "check", count: "recon" },
       { id: "cashflow", label: "Cash flow", icon: "trend", hidden: true },
     ],

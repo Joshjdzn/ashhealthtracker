@@ -3574,3 +3574,43 @@ a.dcard { text-decoration: none; }
 @media (max-width: 980px) { .rsx-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) { .rsx-cmp { grid-template-columns: repeat(var(--n), 82%); } }
 @media (prefers-reduced-motion: reduce) { .rsx-c { transition: none; } .rsx-c:active { transform: none; } }
+
+/* ── Sprint 11 §11: advanced wealth (wealth4view.js). Wealth accent; amounts in tabular figures. ── */
+.wb-grid, .yr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 14px; align-items: start; }
+.wb-main, .wb-side { display: grid; gap: 14px; min-width: 0; }
+.wb-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.wb-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
+.wb-list > li:first-child { border-top: 0; } .wb-list > li.s-expired { opacity: .55; }
+.wb-b { display: grid; gap: 4px; min-width: 0; } .wb-b b { font-size: 14.5px; } .wb-b small { font-size: 12px; color: var(--t3); }
+.wb-bar { display: grid; grid-template-columns: minmax(80px, 180px) auto; gap: 10px; align-items: center; font-size: 12px; color: var(--t2); }
+.wb-s { display: grid; justify-items: end; gap: 1px; text-align: right; } .wb-s em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--t2); } .wb-s b { font-size: 14px; font-variant-numeric: tabular-nums; } .wb-s small { font-size: 11.5px; color: var(--t3); }
+.wb-list .s-expiring .wb-s em { color: var(--warn); } .wb-list .s-used .wb-s em { color: var(--t3); font-weight: 500; }
+.wb-a { display: flex; gap: 6px; }
+.wb-fees { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 12px; } .wb-fees li { display: grid; gap: 2px; font-size: 13px; color: var(--t2); } .wb-fees b { color: var(--t1); } .wb-fees li > b { font-size: 14.5px; }
+.wb-fees small { font-size: 12px; color: var(--t3); } .wb-fees small.ok { color: var(--ok, var(--a-lifestyle)); }
+.ow-tot { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ow-tot .card { display: grid; gap: 4px; } .ow-tot small { font-size: 12px; color: var(--t3); } .ow-tot .card > b { font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.ow-late { font-size: 12.5px; color: var(--warn); }
+.ow-tot ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; } .ow-tot li { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.ow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.ow-list a { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); color: var(--t1); text-decoration: none; }
+.ow-list li:first-child a { border-top: 0; }
+.ow-b { display: grid; gap: 1px; min-width: 0; } .ow-b b { font-size: 14.5px; } .ow-b small { font-size: 12px; color: var(--t3); } .ow-overdue .ow-b small { color: var(--warn); }
+.ow-basis { font-size: 11.5px; padding: 3px 9px; border-radius: 99px; background: var(--s2); color: var(--t2); white-space: nowrap; }
+.ow-basis.b-contractual { color: var(--a-wealth); } .ow-basis.b-disputed { color: var(--warn); } .ow-basis.b-verified { color: var(--ok, var(--a-lifestyle)); } .ow-basis.b-expected, .ow-basis.b-claimed { font-style: italic; }
+.ow-amt { font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.yr-gaps { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; background: var(--s2); font-size: 13px; color: var(--t2); } .yr-gaps ul { margin: 0; padding-left: 16px; } .yr-gaps .i { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.yr-hero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 14px; }
+.yr-s { display: grid; gap: 3px; align-content: start; } .yr-s small { font-size: 12px; color: var(--t3); } .yr-s b { font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; } .yr-s span { font-size: 12px; color: var(--t2); }
+.yr-s.neg b { color: var(--warn); }
+.yr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.yr-cats { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.yr-cats li { display: grid; grid-template-columns: minmax(90px, 140px) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 13px; }
+.yr-cats i { display: block; height: 8px; width: var(--w); border-radius: 8px; background: var(--a-wealth); transform-origin: left; }
+.yr-cats b { font-variant-numeric: tabular-nums; font-size: 13px; }
+.yr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .yr-list li { display: flex; justify-content: space-between; gap: 10px; font-size: 13.5px; } .yr-list small { display: block; font-size: 11.5px; color: var(--t3); } .yr-list b { font-variant-numeric: tabular-nums; }
+.yr-dl { display: grid; gap: 10px; margin: 0; } .yr-dl dt { font-size: 12px; color: var(--t3); } .yr-dl dd { margin: 0; font-size: 15px; font-variant-numeric: tabular-nums; } .yr-dl small { font-size: 12px; color: var(--t3); }
+.crd-cy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; padding: 10px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+.crd-cy > span { display: grid; gap: 1px; } .crd-cy small { font-size: 11px; color: var(--t3); } .crd-cy b { font-size: 13.5px; font-variant-numeric: tabular-nums; } .crd-cy b.ok { color: var(--ok, var(--a-lifestyle)); }
+@media (max-width: 980px) { .wb-grid, .yr-grid { grid-template-columns: minmax(0, 1fr); } .yr-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .wb-list > li { grid-template-columns: minmax(0, 1fr) auto; } .wb-a { grid-column: 1 / -1; } .ow-list a { grid-template-columns: minmax(0, 1fr) auto; } .ow-basis { grid-column: 1; justify-self: start; grid-row: 2; } .yr-s b { font-size: 20px; } }
