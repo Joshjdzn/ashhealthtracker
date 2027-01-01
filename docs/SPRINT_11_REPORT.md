@@ -36,50 +36,50 @@ No legitimate test was changed to make it pass. Two tests changed:
 
 ## Requirements matrix
 
-Status: **Done** (built, tested and checked in a browser), **Done (existing)** (already delivered in an earlier sprint and checked), **Partial** (the core is built; the listed gaps remain), **Foundation** (a design or a documented base, not a working product), **Owner action** (needs the owner's credentials, purchase or decision).
+Status uses the brief's vocabulary: **Complete** (built, tested and checked in a browser, in this sprint or an earlier one, noted), **Functional but limited** (works; the listed gaps remain), **Mock-tested only** (proven against test doubles, not a live provider), **Awaiting owner configuration**, **Awaiting peer application compatibility**, **Deferred** (deliberately not built this sprint), **Not verified** (can't be checked here).
 
 | § | Requirement | Status | Where / notes |
 |---|---|---|---|
-| 3 | Audit of Sprint 10 | Done | SPRINT_10_AUDIT.md; Emergency Centre and Life Modes finished (A1, A2) |
-| 4 | Life orchestrator | Done | B1 `orchestrator.js`, `#/orchestrate`; trip and business clashes, goal hours, free evenings, overlaps, heavy business weeks (C7) |
-| 5 | Chief of staff, briefings | Done | B2 `chiefofstaff.js`; morning, evening and weekly delivery (off until switched on; counts only in notifications) |
-| 6 | Life analytics | Done | B10 `analytics.js`, `#/analytics`; no composite "life score" |
-| 7 | Procedures (SOPs) | Done | B3 `sops.js`, `#/procedures`; started from the palette too (C9) |
-| 8 | Email 2.0 | Done | B11 priority, follow-ups, newsletters (unsubscribe only by deliberate confirm), muted senders; mail content treated as untrusted |
-| 9 | Places library | Done | B6 `#/places`; no paid maps, no location tracking |
-| 10 | Life administration | Done | B4 cases, B5 appointments; nothing submitted automatically |
-| 11 | Advanced wealth | Done | B9 card cycles, benefits, money owed, annual report; read-only, no invented balances |
-| 12 | Purchase research | Done | B8 `#/research`; never buys |
-| 13 | People, gifts | Done | B7 gifts and shared experiences; no rankings or judgements |
-| 14 | Appointments | Done | B5 |
-| 15 | Personalization Centre | Done | C2 `#/learned`: explicit, inferred and temporary preferences, Forget, learning off; nothing sensitive inferred |
-| 16 | Recommendations | Done | C2 cross-department suggestions with why, evidence, effort and feedback |
-| 17 | Notifications | Done | C4 seven classes, sources, grouping; discreet previews; delivery rules unchanged |
-| 18 | Unified timeline | Done | C8 `#/timeline`; derived only, journals never, private groups gated |
-| 19 | Dashboards | Done | D1 `#/dashboards`; templates, per-device layouts, drag and button alternatives, metric widget; Overview unchanged |
-| 20 | Report builder | Done | B10 plus D2: CSV, print/PDF, privacy-filtered share copy, weekly or monthly repeat |
-| 21 | Your own fields | Done | D3 `#/fields`; 14 types; values on the record, so they're in backups, encryption, privacy, search, links and deletion; nothing is ever executed |
-| 22 | Automation 3.0 | Done | C5 schedule trigger, otherwise branch, "ask me first", 10 templates, effectiveness without any time-saved figure; Sprint 09/10 reliability (leases, fencing, dry run, undo) unchanged |
-| 23 | Data Health Centre | Done | C1 `#/datahealth`; uncertain money, people and documents are never merged automatically |
-| 24 | Ecosystem Bridge 2.0 | Partial | C7 contract check (14 steps, labelled not live on mocks), ecosystem search, heavy-week insight. **Gap:** no live peer to test against (Owner action once the other apps implement the contract) |
-| 25 | Capture 3.0 | Done | C3 durable queue, states, duplicates |
-| 26 | Voice | Partial | C3 dictation through the browser (consent, no continuous listening, indicator, no paid provider). **Gap:** spoken replies not built |
-| 27 | Ask Ash 3.0 | Done | C6 reminder, checklist, note draft and decision suggestions saved only on press and reported only when confirmed; tools used per answer; notes to keep in mind; department context; saved conversations |
-| 28 | Offline | Done | D4 durable outbox (expiry, sign-out clearing, private groups only if allowed, replay against the base version) on top of the existing read-only browser copy and travel offline copy |
-| 29 | Native Apple companion | Foundation | E1 scoped, revocable companion keys (glance, capture) that work today with Shortcuts; `docs/NATIVE_COMPANION.md`. **Not compiled or tested on Apple hardware; no Developer membership bought** |
-| 30 | Premium visual pass | Partial | Every new page was designed in tokens for both themes and checked at 1440 and 390. **Gap:** no whole-site restyle of older pages this sprint |
-| 31 | Motion | Done (existing) | `motion.js` (Full, Subtle, Off; reduced motion respected); the new grids reuse ccgrid's FLIP and drag |
-| 32 | Mobile and tablet | Partial | Phone layouts checked at 390 for every new page; smoke at 360/390/430/1280. **Gap:** no dedicated iPad multi-column pass; WebKit not tested |
-| 33 | Command palette | Done | C9 favourites, recents (this browser; records by id), procedures, projects, places, cases, gifts, research, rules |
-| 34 | Onboarding | Done (existing) | Setup Center and Get connected (Sprints 02/09); dashboard templates and empty states added |
-| 35 | Import and migration | Done (existing) | CSV import with mapping and duplicates (Sprint 02/07); re-import flagging proven in workflow B |
-| 36 | Performance | Done (existing) plus measured | Smoke median draw about 26 ms, palette 2.4 ms a keystroke; the timeline and dashboards derive on draw with bounded output |
-| 37 | Security, privacy, reliability review | Done | The section below |
-| 38 | Production data preservation | Done | No production access used; every migration is additive (new kinds and settings keys only) |
-| 39 | Workflows A–G | Done | `s11workflows` (A–F) and the browser offline workflow (G) |
-| 40 | Testing | Done | See Tests |
-| 41 | Visual QA | Partial | New pages at 1440 and 390, dark; smoke in light and dark at six widths. **Gap:** not every width (768, 834, 1024) was screenshotted page by page |
-| 42–46 | Milestones, docs, archive, final report | Done | This report, DEVELOPMENT_PROGRESS.md, CLAUDE.md notes, `ASH_HQ_SPRINT_11_REVIEW.zip` |
+| 3 | Audit of Sprint 10 | Complete | SPRINT_10_AUDIT.md; Emergency Centre and Life Modes finished (A1, A2) |
+| 4 | Life orchestrator | Complete | B1 `orchestrator.js`, `#/orchestrate`; trip and business clashes, goal hours, free evenings, overlaps, heavy business weeks (C7) |
+| 5 | Chief of staff, briefings | Complete | B2 `chiefofstaff.js`; morning, evening and weekly delivery (off until switched on; counts only in notifications) |
+| 6 | Life analytics | Complete | B10 `analytics.js`, `#/analytics`; no composite "life score" |
+| 7 | Procedures (SOPs) | Complete | B3 `sops.js`, `#/procedures`; started from the palette too (C9) |
+| 8 | Email 2.0 | Complete | B11 priority, follow-ups, newsletters (unsubscribe only by deliberate confirm), muted senders; mail content treated as untrusted |
+| 9 | Places library | Complete | B6 `#/places`; no paid maps, no location tracking |
+| 10 | Life administration | Complete | B4 cases, B5 appointments; nothing submitted automatically |
+| 11 | Advanced wealth | Complete | B9 card cycles, benefits, money owed, annual report; read-only, no invented balances |
+| 12 | Purchase research | Complete | B8 `#/research`; never buys |
+| 13 | People, gifts | Complete | B7 gifts and shared experiences; no rankings or judgements |
+| 14 | Appointments | Complete | B5 |
+| 15 | Personalization Centre | Complete | C2 `#/learned`: explicit, inferred and temporary preferences, Forget, learning off; nothing sensitive inferred |
+| 16 | Recommendations | Complete | C2 cross-department suggestions with why, evidence, effort and feedback |
+| 17 | Notifications | Complete | C4 seven classes, sources, grouping; discreet previews; delivery rules unchanged |
+| 18 | Unified timeline | Complete | C8 `#/timeline`; derived only, journals never, private groups gated |
+| 19 | Dashboards | Complete | D1 `#/dashboards`; templates, per-device layouts, drag and button alternatives, metric widget; Overview unchanged |
+| 20 | Report builder | Complete | B10 plus D2: CSV, print/PDF, privacy-filtered share copy, weekly or monthly repeat |
+| 21 | Your own fields | Complete | D3 `#/fields`; 14 types; values on the record, so they're in backups, encryption, privacy, search, links and deletion; nothing is ever executed |
+| 22 | Automation 3.0 | Complete | C5 schedule trigger, otherwise branch, "ask me first", 10 templates, effectiveness without any time-saved figure; Sprint 09/10 reliability (leases, fencing, dry run, undo) unchanged |
+| 23 | Data Health Centre | Complete | C1 `#/datahealth`; uncertain money, people and documents are never merged automatically |
+| 24 | Ecosystem Bridge 2.0 | Mock-tested only; awaiting peer application compatibility | C7 contract check (14 steps, labelled not live on mocks), ecosystem search, heavy-week insight. **Gap:** no live peer to test against (Owner action once the other apps implement the contract) |
+| 25 | Capture 3.0 | Complete | C3 durable queue, states, duplicates |
+| 26 | Voice | Functional but limited | C3 dictation through the browser (consent, no continuous listening, indicator, no paid provider). **Gap:** spoken replies not built |
+| 27 | Ask Ash 3.0 | Complete | C6 reminder, checklist, note draft and decision suggestions saved only on press and reported only when confirmed; tools used per answer; notes to keep in mind; department context; saved conversations |
+| 28 | Offline | Complete | D4 durable outbox (expiry, sign-out clearing, private groups only if allowed, replay against the base version) on top of the existing read-only browser copy and travel offline copy |
+| 29 | Native Apple companion | Functional but limited (companion keys work with Shortcuts); native app deferred and not verified | E1 scoped, revocable companion keys (glance, capture) that work today with Shortcuts; `docs/NATIVE_COMPANION.md`. **Not compiled or tested on Apple hardware; no Developer membership bought** |
+| 30 | Premium visual pass | Functional but limited | Every new page was designed in tokens for both themes and checked at 1440 and 390. **Gap:** no whole-site restyle of older pages this sprint |
+| 31 | Motion | Complete (earlier sprint) | `motion.js` (Full, Subtle, Off; reduced motion respected); the new grids reuse ccgrid's FLIP and drag |
+| 32 | Mobile and tablet | Functional but limited | Phone layouts checked at 390 for every new page; smoke at 360/390/430/1280. **Gap:** no dedicated iPad multi-column pass; WebKit not tested |
+| 33 | Command palette | Complete | C9 favourites, recents (this browser; records by id), procedures, projects, places, cases, gifts, research, rules |
+| 34 | Onboarding | Complete (earlier sprint) | Setup Center and Get connected (Sprints 02/09); dashboard templates and empty states added |
+| 35 | Import and migration | Complete (earlier sprint) | CSV import with mapping and duplicates (Sprint 02/07); re-import flagging proven in workflow B |
+| 36 | Performance | Complete (earlier sprint; measured now) | Smoke median draw about 26 ms, palette 2.4 ms a keystroke; the timeline and dashboards derive on draw with bounded output |
+| 37 | Security, privacy, reliability review | Complete | The section below |
+| 38 | Production data preservation | Complete | No production access used; every migration is additive (new kinds and settings keys only) |
+| 39 | Workflows A–G | Complete | `s11workflows` (A–F) and the browser offline workflow (G) |
+| 40 | Testing | Complete | See Tests |
+| 41 | Visual QA | Functional but limited | New pages at 1440 and 390, dark; smoke in light and dark at six widths. **Gap:** not every width (768, 834, 1024) was screenshotted page by page |
+| 42–46 | Milestones, docs, archive, final report | Complete | This report, DEVELOPMENT_PROGRESS.md, CLAUDE.md notes, `ASH_HQ_SPRINT_11_REVIEW.zip` |
 
 ## Security and privacy review (Sprint 11 changes)
 
