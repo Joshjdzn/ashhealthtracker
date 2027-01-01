@@ -60,6 +60,8 @@ import "./simulateview.js"; // Sprint 10: life simulator
 import "./timemachineview.js"; // Sprint 10: Time Machine and review stories
 import "./memoryview.js"; // Sprint 10: memory (recall by person, place, day, record)
 import "./capturereview.js"; // Sprint 10: Capture 2.0 review sheet
+import "./emergencyview.js"; // Sprint 11 A: Emergency Centre (Sprint 10 §30)
+import "./modesview.js"; // Sprint 11 A: life modes (Sprint 10 §28)
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

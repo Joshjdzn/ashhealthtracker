@@ -3256,3 +3256,59 @@ a.dcard { text-decoration: none; }
 .crv-a.link { color: color-mix(in oklab, var(--a-mind) 80%, var(--t1)); background: color-mix(in srgb, var(--a-mind) 14%, transparent); }
 .crv-a.update { color: color-mix(in oklab, var(--a-lifestyle) 80%, var(--t1)); background: color-mix(in srgb, var(--a-lifestyle) 14%, transparent); }
 @media (max-width: 520px) { .crv-l { grid-template-columns: auto minmax(0, 1fr) auto; } .crv-ico { display: none; } }
+
+/* ── Sprint 11 A: Emergency Centre (emergencyview.js). A calm red for calls; everything else stays quiet. ── */
+.em-local { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; box-shadow: inset 3px 0 0 var(--bad), inset 0 0 0 1px var(--line); }
+.em-local b { font-size: 18px; } .em-local b a { color: var(--bad); text-decoration: none; } .em-local small { display: block; font-size: 12.5px; color: var(--t3); }
+.em-siren { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; flex: none; color: var(--bad); background: color-mix(in srgb, var(--bad) 13%, var(--s2)); } .em-siren .i { width: 22px; height: 22px; }
+.em-calls { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-bottom: 12px; }
+.em-call { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; align-items: center; min-height: 72px; padding: 12px 14px; border-radius: 16px; border: 0; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); text-decoration: none; font: inherit; text-align: left; cursor: pointer; transition: transform 160ms var(--ease-out, ease), box-shadow var(--dur-1) ease; }
+.em-call:active { transform: scale(.98); }
+.em-call.first { background: linear-gradient(135deg, color-mix(in srgb, var(--bad) 16%, transparent), transparent 70%), var(--s1); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bad) 45%, transparent); }
+.em-call.nophone { cursor: default; opacity: .8; }
+.em-call.add { box-shadow: inset 0 0 0 1px var(--line2); background: transparent; border: 1px dashed var(--line2); color: var(--t2); }
+.em-av { grid-row: 1 / 3; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--s2)); } .em-av .i { width: 19px; height: 19px; }
+.em-call.add .em-av { color: var(--t3); background: var(--s2); }
+.em-call b { font-size: 15px; font-weight: 620; } .em-call small { font-size: 12.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.em-gaps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; font-size: 13px; color: var(--t3); } .em-gaps .i { width: 14px; height: 14px; color: var(--warn); }
+.em-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.em-road { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 10px 0 0; font-size: 13.5px; color: var(--t2); } .em-road .i { width: 15px; height: 15px; color: var(--t3); }
+.em-check .cl-i { width: 100%; text-align: left; }
+.em-add { display: flex; gap: 8px; margin-top: 10px; }
+.em-add input { flex: 1; min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .em-add input { font-size: 14px; } }
+.em-off { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.em-off b { display: flex; align-items: center; gap: 6px; font-size: 14px; } .em-off b .i { width: 15px; height: 15px; color: var(--a-lifestyle); } .em-off small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--t3); max-width: 70ch; }
+.em-rows { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.em-rows li { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; padding: 10px; border-radius: 12px; background: var(--s1); }
+.em-rows input, .em-rows select { width: 100%; min-width: 0; min-height: 40px; padding: 0 9px; border-radius: 9px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .em-rows input, .em-rows select { font-size: 13.5px; } }
+.em-first { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t2); }
+.em-med { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .em-call { transition: none; } .em-call:active { transform: none; } }
+
+/* ── Sprint 11 A: life modes (modesview.js). The mode's department accent carries through the button, card and tiles. ── */
+.r-mode { display: flex; align-items: center; gap: 10px; width: 100%; margin: -4px 0 10px; padding: 8px 12px; border: 0; border-radius: 12px; background: transparent; color: var(--t3); font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 160ms var(--ease-out, ease), color 160ms var(--ease-out, ease); }
+.r-mode .icon { width: 16px; height: 16px; color: var(--t4); }
+@media (hover: hover) and (pointer: fine) { .r-mode:hover { background: var(--s2); color: var(--t1); } }
+.r-mode.on { color: var(--t1); background: color-mix(in srgb, var(--acc) 12%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 35%, transparent); }
+.r-mode.on .icon { color: var(--acc); }
+.r-mode em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--t3); }
+.ovc-mode { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; box-shadow: inset 3px 0 0 var(--acc), inset 0 0 0 1px var(--line); }
+.ovc-mode.sug { box-shadow: inset 0 0 0 1px var(--line); background: linear-gradient(110deg, color-mix(in srgb, var(--acc) 9%, transparent), transparent 60%), var(--s1); }
+.ovc-mode .ovc-t { flex: 1; min-width: 180px; display: grid; } .ovc-mode .ovc-t small { font-size: 12px; color: var(--t3); } .ovc-mode .ovc-t b { font-size: 14.5px; font-weight: 600; color: var(--t1); }
+.ovc-mode .ovc-a { display: flex; gap: 8px; }
+.mdx-sug { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 12px; font-size: 13px; color: var(--t3); } .mdx-sug > .i { width: 14px; height: 14px; color: var(--a-goals); }
+.mdx-sug .srcchip small { margin-left: 4px; color: var(--t4); }
+.mdx-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.mdx-t { display: grid; gap: 3px; justify-items: start; padding: 12px; min-height: 96px; border: 0; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: box-shadow 160ms var(--ease-out, ease), background-color 160ms var(--ease-out, ease), transform 160ms var(--ease-out, ease); }
+.mdx-t:active { transform: scale(.98); }
+.mdx-t.sel { background: color-mix(in srgb, var(--acc) 10%, var(--s1)); box-shadow: inset 0 0 0 1.5px var(--acc); }
+.mdx-t.on::after { content: "On"; justify-self: end; margin-top: -2px; font-size: 10.5px; font-weight: 700; color: var(--acc); }
+.mdx-i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--s2)); } .mdx-i .i { width: 16px; height: 16px; }
+.mdx-t b { font-size: 14px; font-weight: 620; } .mdx-t small { font-size: 11.5px; line-height: 1.35; color: var(--t3); }
+.mdx-cfg { display: grid; gap: 12px; padding: 14px; margin-bottom: 12px; border-radius: 14px; background: var(--s1); }
+.mdx-cfg h3 { margin: 0; font-size: 14px; }
+.mdx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mdx-auto { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .mdx-t, .r-mode { transition: none; } .mdx-t:active { transform: none; } }

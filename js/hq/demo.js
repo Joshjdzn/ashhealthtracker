@@ -11,6 +11,7 @@ import { addDays, weekdayOf } from "./recur.js";
 const iso = (k, hhmm = "12:00") => new Date(`${k}T${hhmm}:00`).toISOString();
 let n = 0;
 const id = (p) => `demo_${p}${(n += 1).toString(36)}`;
+const PREP_SAMPLE = ["Two people who can be called, with working numbers", "Medicines and allergies written down", "Copies of ID kept somewhere other than the originals", "Insurance phone numbers saved", "Spare key with someone you trust", "Water and food for three days"];
 const stamp = (k) => ({ createdAt: iso(k, "08:00"), updatedAt: iso(k, "08:00"), source: "manual" });
 
 export function demoRecords(lib, today) {
@@ -482,7 +483,16 @@ export function demoRecords(lib, today) {
   ].map((x) => ({ id: id("sc"), ...x, ...stamp(d(-15)) }));
   const lastMonth = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
   const retros = [{ id: `demo_rv-${lastMonth}`, period: lastMonth, kind: "month", title: "Last month's review", wins: "Kept the Sunday plan going every week. Handed the first two ops processes to the new lead.", hard: "Too many late evenings around the launch.", lessons: "Protect one evening a week with nothing on it.", next: "Book the Athens flights; finish the role scorecard.", snapshot: { at: `${d(-1)}T20:00:00.000Z`, period: lastMonth, n: { experiences: 0 } }, ...stamp(d(-1)) }];
+  // Sprint 11 A: sample emergency information (invented names, 555 numbers)
+  const mom = people[2]?.id;
+  const emergencys = [{ id: "demo_emergency", contacts: [{ id: id("ec"), personId: sam, relation: "Best friend", phone: "+1 555 0142", primary: true }, ...(mom ? [{ id: id("ec"), personId: mom, relation: "Mother", phone: "+1 555 0177" }] : [])],
+    medical: { allergies: "Penicillin", medicationIds: [medications[1]?.id].filter(Boolean), providerId: gp, donor: "yes" },
+    insurance: [{ id: id("ei"), kind: "health", insurer: "Sample Health Co", phone: "+1 555 0190", policy4: "4821" }, { id: id("ei"), kind: "car", insurer: "Sample Mutual", phone: "+1 555 0191", policy4: "0937" }],
+    vehicle: { provider: "Sample Roadside", phone: "+1 555 0199", member4: "5510" },
+    instructions: "Spare key is with Sam. The cat is fed twice a day; food is in the hall cupboard.",
+    checklist: PREP_SAMPLE.map((text, i) => ({ id: id("ek"), text, done: i < 4 })), ...stamp(d(-30)) }];
   const out = {
+    emergencys,
     scenarios, retros,
     restaurants, cooks, menus, experiments, opportunitys,
     projects, collections, collectibles, digitals,

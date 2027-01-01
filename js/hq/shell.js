@@ -17,6 +17,7 @@ import { DEPARTMENTS, GLOBAL_PAGES, deptOf, visibleDepts } from "./depts.js";
 import { R, H, list } from "./registry.js";
 import { hqOf, KINDS, SENSITIVE_GROUPS } from "./records.js";
 import { captureBox, mountCapture } from "./captureview.js";
+import { activeMode, quickFor } from "./modes.js";
 
 /* ── the rail ──────────────────────────────────────────────────────────── */
 
@@ -39,6 +40,7 @@ export function rail(ctx) {
     </div>
     <button type="button" class="r-search" data-act="palette">${icon("search")}<span>Search or jump to…</span><kbd>${/Mac|iPhone|iPad/.test(globalThis.navigator?.platform || "") ? "⌘K" : "Ctrl K"}</kbd></button>
     <a class="r-act${page === "actions" ? " on" : ""}" href="#/actions" data-page="actions"${page === "actions" ? ' aria-current="page"' : ""}>${icon("check")}<span>Action Center</span><span class="navcount" id="actnav"></span></a>
+    ${(() => { const m = activeMode(hq, ctx.today); return `<button type="button" class="r-mode${m ? " on" : ""}" data-act="mode-open" style="--acc:var(--a-${m?.accent || "overview"})" aria-label="${m ? `${esc(m.label)} mode is on. Change mode` : "Life modes"}">${icon(m?.icon || "layers")}<span>${m ? `${esc(m.label)} mode` : "Modes"}</span>${m ? `<em>${m.until ? `until ${esc(m.until.slice(5).replace("-", "/"))}` : "on"}</em>` : ""}</button>`; })()}
     <div class="r-links" aria-label="Quick links">${[["calendar", "Calendar", "calendar"], ["search", "Search", "search"], ["ask", "Ask", "spark"]].map(([id, l, ic]) => `<a href="#/${id}" data-page="${id}" class="${page === id ? "on" : ""}"${page === id ? ' aria-current="page"' : ""} title="${l}">${icon(ic)}<span>${l}</span></a>`).join("")}</div>
     <nav class="r-depts" aria-label="Departments">${depts}</nav>
     <div class="r-foot">
@@ -55,7 +57,9 @@ const quickDlg = () => document.getElementById("quickdlg");
 export function openQuick() {
   const ctx = H.ctx();
   const hq = hqOf(ctx.state);
-  const items = R.quick.filter((q) => (!q.dept || hq.departments[q.dept] !== false) && (!q.when || q.when(ctx)));
+  const first = quickFor(activeMode(hq, ctx.today), []);
+  const items = R.quick.filter((q) => (!q.dept || hq.departments[q.dept] !== false) && (!q.when || q.when(ctx)))
+    .sort((a, b) => (first.includes(a.id) ? first.indexOf(a.id) : 99) - (first.includes(b.id) ? first.indexOf(b.id) : 99)); // a life mode's actions first
   const dlg = quickDlg();
   dlg.innerHTML = `<div class="qk">
     <header><div><div class="eyebrow">Quick add</div><h2>What would you like to do?</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>

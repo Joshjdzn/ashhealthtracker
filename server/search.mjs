@@ -20,6 +20,7 @@ const MAP = {
   experiment: { t: (r) => r.title, sub: () => "Experiment", href: () => "#/experiments", f: ["title", "hypothesis"] },
   opportunity: { t: (r) => r.title, sub: (r) => `Opportunity · ${r.type || "other"}`, href: () => "#/radar", f: ["title", "site"] },
   // Sprint 10: simulator scenarios and saved reviews (review text is searched by title only; it's journal-group)
+  emergency: { t: () => "Emergency information", sub: () => "Who to call, instructions", href: () => "#/emergency", f: ["instructions"] },
   scenario: { t: (r) => r.name, sub: () => "Scenario", href: (r) => `#/simulate?id=${encodeURIComponent(r.id)}`, f: ["name", "notes"] },
   retro: { t: (r) => r.title || `${r.period} review`, sub: () => "Review", href: (r) => `#/story?p=${encodeURIComponent(r.period)}`, f: ["title"] },
   // Sprint 10: projects, collections, digital life (digital notes are never searched: references only)

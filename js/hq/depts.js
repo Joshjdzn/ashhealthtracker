@@ -142,6 +142,7 @@ export const DEPARTMENTS = [
       { id: "digital", label: "Digital life", icon: "cloud" }, // Sprint 10
       { id: "supplies", label: "Supplies", icon: "box" },
       { id: "admin", label: "Admin & renewals", icon: "file" },
+      { id: "emergency", label: "Emergency", icon: "siren" }, // Sprint 10 §30 (built in Sprint 11)
       { id: "documents", label: "Documents", icon: "file" },
       { id: "purchases", label: "Purchases", icon: "box" },
     ],

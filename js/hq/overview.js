@@ -32,6 +32,7 @@ import { setupStrip } from "./setupview.js";
 import { WIDGET_DEFS, RECOMMENDED, frame } from "./widgets.js";
 import { flash } from "../motion.js";
 import { captureBox, mountCapture } from "./captureview.js";
+import { activeMode, orderFor, quickFor } from "./modes.js";
 
 /* ── the day's agenda (shared with Time) ───────────────────────────────── */
 
@@ -453,7 +454,9 @@ function sections(ctx, layout) {
   const groups = new Map();
   for (const x of layout) { const d = all[x.id].dept || "overview"; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(x); }
   const open = openSections();
-  return [...groups.keys()].sort((a, b) => SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b)).map((d) => {
+  // a life mode you switched on puts its departments first (modes.js); nothing is hidden
+  const order = orderFor(activeMode(hqOf(ctx.state), ctx.today), SECTION_ORDER);
+  return [...groups.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((d) => {
     const dep = DEPARTMENTS.find((x) => x.id === d);
     const items = groups.get(d);
     const isOpen = open[d] === true;
@@ -482,7 +485,7 @@ const QUICK_DEFAULT = ["log-water", "log-food", "task", "event", "expense"];
 const quickIds = (hq) => hq.overview.quick || QUICK_DEFAULT;
 function quickRow(ctx) {
   const hq = hqOf(ctx.state);
-  const qs = quickIds(hq).map((id) => R.quick.find((q) => q.id === id)).filter((q) => q && hq.departments[q.dept || "overview"] !== false && (!q.when || q.when(ctx)));
+  const qs = quickFor(activeMode(hq, ctx.today), quickIds(hq)).slice(0, 8).map((id) => R.quick.find((q) => q.id === id)).filter((q) => q && hq.departments[q.dept || "overview"] !== false && (!q.when || q.when(ctx)));
   if (!qs.length) return "";
   return `<nav class="ovq-row" aria-label="Quick actions">${qs.map((q) => `<button type="button" class="ov-qa" data-act="quick-run" data-q="${esc(q.id)}" style="--acc:var(--a-${deptAccent(q.dept)})">${icon(q.icon)}<span>${esc(q.label)}</span></button>`).join("")}</nav>`;
 }

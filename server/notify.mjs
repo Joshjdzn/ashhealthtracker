@@ -29,6 +29,8 @@
 import { getWeekStart } from "../js/week.js";
 import { randomUUID } from "node:crypto";
 import { makeVapidKeys, sendPush } from "./webpush.mjs";
+import { cleanHQ } from "../js/hq/records.js";
+import { activeMode, notifyNow } from "../js/hq/modes.js";
 
 export const CATEGORIES = {
   nutrition: "Nutrition",
@@ -199,11 +201,14 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
       const today = st.items.filter((i) => i.day === local.key && !i.held && i.priority !== "critical" && i.priority !== "reminder" && !i.digest).length;
       let held = mode === "daily" || mode === "weekly" ? mode : null;
       if (!held && n.priority !== "critical" && n.priority !== "reminder" && today >= s.maxPerDay) held = "daily";
+      // a life mode you switched on (Work, Vacation…) lets only some priorities through now; the rest wait for the digest
+      let heldMode = null;
+      if (!held) { try { const m = activeMode(cleanHQ(await store.getMeta("hq")), local.key); if (m && !notifyNow(m, n.priority)) { held = "daily"; heldMode = m.label; } } catch { /* no mode: as usual */ } }
       const old = st.items.find((i) => i.key === n.key && !i.dismissedAt);
       const item = {
         id: old && !old.readAt ? old.id : randomUUID(), type: n.type, category: n.category, priority: n.priority,
         key: n.key, fp, title: String(n.title).slice(0, 140), body: String(n.body || "").slice(0, 600), link: n.link || null,
-        createdAt: new Date(at).toISOString(), day: local.key, held, readAt: null, dismissedAt: null,
+        createdAt: new Date(at).toISOString(), day: local.key, held, ...(heldMode ? { heldMode } : {}), readAt: null, dismissedAt: null,
       };
       st.items = st.items.filter((i) => !(i.key === n.key && !i.dismissedAt));
       st.items.unshift(item);

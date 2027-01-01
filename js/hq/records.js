@@ -24,6 +24,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 
 import { looksSecret } from "./secretscan.js";
+import { MODES } from "./modes.js";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -46,7 +47,12 @@ const num = (v, f) => {
 /** Clean one value by its field definition; undefined = leave it out. */
 function cleanField(f, v) {
   switch (f.type) {
-    case "text": { const s = str(v, f.max || 200); return s && (!f.pattern || f.pattern.test(s)) ? s : undefined; } // a pattern, when given, must match whole
+    case "text": {
+      // a pattern, when given, must match the whole value as typed: checked before any trimming to length, so a
+      // too-long value is refused rather than cut (a cut policy number would keep its first digits, a cut photo breaks)
+      if (f.pattern) { const whole = str(v, Infinity); return whole && whole.length <= (f.max || 200) && f.pattern.test(whole) ? whole : undefined; }
+      const s = str(v, f.max || 200); return s || undefined;
+    }
     case "textarea": { const s = typeof v === "string" ? v.replace(/\u0000/g, "").slice(0, f.max || 20000) : ""; return s.trim() ? s : undefined; }
     case "int": case "num": case "money": return num(v, f);
     case "bool": return v === true ? true : undefined;
@@ -371,6 +377,19 @@ export const KINDS = {
       url: { type: "url" }, site: t(160), why: t(500), deadline: D, when: D, estCost: pos(1e9), currency: t(3), // site: where you found it ("source" is every record's provenance)
       status: ch(["saved", "followup", "done", "dismissed"]), followUp: D, checkedOn: D, tags: { type: "tags" }, notes: t(1000),
       origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
+    },
+  },
+  /* ── Sprint 10 §30 (built in Sprint 11): the Emergency Centre. One record; medical group, because it can hold medical facts. ── */
+  emergency: {
+    label: "Emergency information", dept: "lifestyle", sensitive: "medical",
+    fields: {
+      contacts: { type: "list", maxItems: 12, of: { personId: REF, name: t(120), relation: t(60), phone: t(40), email: t(200), note: t(200), primary: B } },
+      medical: { type: "obj", of: { blood: t(8), allergies: t(500), conditions: t(500), medicationIds: { type: "refs", maxItems: 30 }, medsNote: t(500), donor: ch(["", "yes", "no"], ""), providerId: REF, notes: t(1000) } },
+      insurance: { type: "list", maxItems: 12, of: { kind: ch(["health", "travel", "car", "home", "life", "other"]), insurer: t(120), policy4: t(4, { pattern: /^\d{0,4}$/ }), phone: t(40), docId: REF, note: t(200) } }, // last four digits only
+      vehicle: { type: "obj", of: { provider: t(120), phone: t(40), member4: t(4, { pattern: /^\d{0,4}$/ }), assetId: REF, note: t(300) } },
+      docs: { type: "list", maxItems: 20, of: { docId: REF, where: t(200) } }, // which documents and where the originals are kept
+      instructions: ta(4000),
+      checklist: { type: "list", maxItems: 40, of: { text: t(200, { required: true }), done: B } },
     },
   },
   /* ── Sprint 10: life simulator scenarios (Goals). Every number is your assumption; results are calculated, never stored. ── */
@@ -1115,6 +1134,8 @@ export const DEFAULT_HQ = {
   // Sprint 10 memory: kinds you let it draw from (finance, documents and private decisions only if you switch them on),
   // connections you said aren't related ("context|kind:id"), and records kept out of recall altogether ("kind:id")
   memory: { kinds: {}, hidden: [], restricted: [] },
+  // Sprint 11: life modes you switch on yourself (modes.js); your changes per mode; suggestions you set aside for a day
+  modes: { active: null, since: null, until: null, custom: {}, suggest: true, dismissed: {} },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
   mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false },
@@ -1330,6 +1351,15 @@ export function cleanHQ(raw) {
       levels: Object.fromEntries(Object.entries(r.autopilot?.levels && typeof r.autopilot.levels === "object" ? r.autopilot.levels : {})
         .filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && ["off", "observe", "propose", "auto"].includes(v) && (v !== "auto" || AP_TRUSTABLE.includes(k))).slice(0, 60)),
     },
+    modes: (() => {
+      const m = r.modes || {};
+      const id = (v) => (typeof v === "string" && MODES[v] ? v : null);
+      const custom = {};
+      for (const [k, v] of Object.entries(m.custom || {})) if (MODES[k] && v && typeof v === "object") custom[k] = { notify: ["all", "important", "critical"].includes(v.notify) ? v.notify : undefined, quick: strList(v.quick, 30, 8) || undefined, focus: (strList(v.focus, 20, 10) || []).filter((d) => DEPT_IDS.includes(d)) };
+      const dismissed = {};
+      for (const [k, v] of Object.entries(m.dismissed || {})) if (MODES[k] && DATE_RE.test(String(v))) dismissed[k] = v;
+      return { active: id(m.active), since: m.active && typeof m.since === "string" && !Number.isNaN(Date.parse(m.since)) ? m.since : null, until: m.active && DATE_RE.test(String(m.until || "")) ? m.until : null, custom, suggest: m.suggest !== false, dismissed };
+    })(),
     memory: {
       kinds: Object.fromEntries(Object.entries(r.memory?.kinds || {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "boolean").slice(0, 80)),
       hidden: (strList(r.memory?.hidden, 200, 500) || []).filter((x) => /^[a-z]+:[^|]{1,160}\|[a-z]+:[\w-]{1,80}$/.test(x)),

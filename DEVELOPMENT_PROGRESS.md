@@ -2,9 +2,25 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 10, "The Complete Personal Operating System & Ecosystem Integration Update", is **in progress** (checklist below). Sprint 09 is done: report `docs/SPRINT_09_REPORT.md`, archive `ASH_HQ_SPRINT_09_REVIEW.zip`.
+- **Sprint:** 11, "Ultimate Edition" (the owner's consolidation of Sprints 11–15), is **in progress**: checklist just below. Sprint 10 reached D4; its last items (Life Modes, Automation Builder, Emergency Centre, Ask Ash across departments, durable offline capture) are folded into Sprint 11. One archive, `ASH_HQ_SPRINT_11_REVIEW.zip`, covers both sprints. The Sprint 10 audit is in `docs/SPRINT_10_AUDIT.md`.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 11 checklist (resumable)
+
+The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Sections §3–46: the audit; the orchestrator and the chief of staff; analytics; SOPs; email 2.0; places; life administration; wealth; purchase research; people; appointments; personalization; recommendations; notifications; timeline; dashboards; reports; custom fields; Automation 3.0; data health; Ecosystem 2.0; Capture 3.0; voice; Ask Ash 3.0; offline; the native companion; the visual, motion and mobile passes; the palette; onboarding; import; performance; security; production data; end-to-end workflows A–G; tests; visual QA; docs; archive; final report.
+
+**Milestone A: Sprint 10 completion and stabilization**
+- [x] A0 baseline: 829 standard, 821 sealed + 8 skipped, 90 Postgres; smoke of 107 pages at six widths and themes passed. Audit in `docs/SPRINT_10_AUDIT.md`.
+- [x] A1 Emergency Centre (`js/hq/emergency.js` pure, `js/hq/emergencyview.js`, `#/emergency` in Lifestyle). Kind `emergency` (medical group) holds contacts (from People or typed), selected medical facts, insurance and roadside (last four digits only), where documents are kept, instructions and a preparedness checklist. The local emergency number on a trip comes from the reference facts, dated. An emergency card goes through the trip-share door (`cleanShare` dispatches to `cleanCard`), so links are sealed, expiring, revocable and counted; medical details are off by default and files are never included. There's an opt-in offline copy (`ash.emergency.v1`, 30 days), which `js/offline.js` shows. Nothing calls anyone: numbers are `tel:` links.
+- [x] A1 fix: a text field with a `pattern` is now checked whole before trimming to length. A too-long value is refused, not cut (a cut policy number kept its first digits; a cut photo broke).
+- [x] A2 Life Modes (`js/hq/modes.js` pure, also read by the server; `js/hq/modesview.js`). Nine modes are kept in `hq.modes` {active, since, until, custom, suggest, dismissed}. A mode reorders the Overview's departments and quick actions, nothing hidden. The notifier (`server/notify.mjs` emit) holds priorities the mode doesn't let through for the digest (`held: "daily"`, `heldMode`); critical always comes through. Suggestions come from records (trip, gym event, work hours, evening, review day), with a reason, and are never switched on for you. The sidebar has a Modes button; the Overview has a mode card; quick add has "Switch life mode".
+- [x] A3 Milestone A committed. Tests: `s11emergency` (3), `s11modes` (5). Full suite: 837 pass.
+
+**Milestone B** (orchestrator, chief of staff, analytics, SOPs, email 2.0, places, admin, wealth, purchases, appointments, people): not started
+**Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
+**Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
+**Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
 
 ## Sprint 10 checklist (resumable)
 
