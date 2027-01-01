@@ -1221,7 +1221,7 @@ export const DEFAULT_HQ = {
   analytics: { saved: [], periods: [] },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
-  mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false },
+  mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false, muted: [], prio: {} },
 };
 
 /** Year plans: a theme, up to three words, up to six focus areas with an objective each, why, and a closing review. */
@@ -1502,7 +1502,9 @@ export function cleanMail(m) {
   for (const c of ["personal", "business", "newsletters", "notifications", "receipts", "travel", "appointments"]) if (x.ai?.cats?.[c] === true) aiCats[c] = true;
   const signatures = {};
   for (const [k, v] of Object.entries(x.signatures || {}).slice(0, 20)) if (/^c[0-9a-f]{8}$/.test(k) && str(v, 2000)) signatures[k] = str(v, 2000);
-  return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats }, signatures, openMarksRead: x.openMarksRead !== false, compact: x.compact === true };
+  // Sprint 11 §8: senders you asked to see less of, and your own priority for a conversation (a correction, always shown as yours)
+  const prio = Object.fromEntries(Object.entries(x.prio && typeof x.prio === "object" ? x.prio : {}).filter(([k, v]) => /^c[0-9a-f]{8}:[\w-]{1,80}$/.test(k) && (v === "high" || v === "low")).slice(-500));
+  return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats }, signatures, openMarksRead: x.openMarksRead !== false, compact: x.compact === true, muted: list(x.muted, EMAIL_RE, 300), prio };
 }
 
 /** The HQ settings in force. */

@@ -23,6 +23,13 @@ export const MAIL_CATS = [
   { id: "appointments", name: "Appointments", desc: "Appointments, bookings and invitations with a time." },
   { id: "documents", name: "Documents", desc: "Messages carrying documents (PDFs, contracts, statements)." },
   { id: "newsletters", name: "Newsletters", desc: "Mailing lists and subscriptions." },
+  // Sprint 11 §8: more built-in categories (a thread can sit in several)
+  { id: "family", name: "Family", desc: "From people on your People list you've marked as family." },
+  { id: "friends", name: "Friends", desc: "From people on your People list you've marked as friends." },
+  { id: "security", name: "Security alerts", desc: "Sign-in alerts, password changes and codes from services (phishing goes to Possible spam)." },
+  { id: "subscriptions", name: "Subscriptions", desc: "Renewals, plans, trials and membership billing." },
+  { id: "reservations", name: "Reservations", desc: "Restaurant tables, tickets and bookings that aren't travel." },
+  { id: "admin", name: "Admin", desc: "Tax, insurance, licences, permits, utilities and other paperwork." },
   { id: "notifications", name: "Notifications", desc: "Automatic messages from services." },
   { id: "low", name: "Low priority", desc: "Promotions and bulk mail." },
   { id: "spam", name: "Possible spam", desc: "In spam at the source, or showing signs of phishing." },
@@ -82,6 +89,7 @@ export function normalizeGmail(msg, acct) {
     sent: labels.includes("SENT"), spam: labels.includes("SPAM"), trash: labels.includes("TRASH"), inbox: labels.includes("INBOX"),
     attachments, msgId: headers["message-id"] || "", inReplyTo: headers["in-reply-to"] || "", references: headers.references || "",
     list: !!(headers["list-unsubscribe"] || headers["list-id"]), auto: /^(auto-generated|auto-replied)/i.test(headers["auto-submitted"] || ""),
+    unsub: unsubscribeOf(headers["list-unsubscribe"], headers["list-unsubscribe-post"]), listId: String(headers["list-id"] || "").slice(0, 200),
     replyTo: headers["reply-to"] ? parseAddress(headers["reply-to"]) : null,
   };
 }
@@ -96,6 +104,11 @@ const RECEIPT = /\b(order (#|number|confirmation|placed)|your order|receipt|invo
 const TRAVEL = /\b(flight|boarding pass|itinerary|confirmation code|check-?in (opens|from|time)|check-?out|reservation (confirmed|number)|hotel|booking (confirmed|reference)|airbnb|rental car|gate|departs?|arrives?)\b/i;
 const APPOINTMENT = /\b(appointment|you'?re (booked|scheduled)|reservation for|reminder of your|scheduled for|meeting (invite|invitation)|invitation:|rsvp)\b/i;
 const NEWSLETTER = /\b(newsletter|digest|weekly|this week|edition|unsubscribe)\b/i;
+const SECURITY = /\b(new sign-?in|sign-?in (attempt|from)|security alert|password (was |has been )?(changed|reset)|verification code|one-?time (code|passcode)|two-?(factor|step)|2fa|new device|login alert)\b/i;
+const SUBSCRIPTION = /\b(subscription|renews? (on|automatically)|renewal|auto-?renew|membership|your plan|billing (cycle|period)|trial (ends|ending|expires)|free trial)\b/i;
+const RESERVATION = /\b(table for \d|your (table|reservation) (is|at)|reservation (at|for)|tickets? (for|confirmed|are ready)|e-?tickets?|booking confirmed)\b/i;
+const ADMIN = /\b(tax (return|bill|notice|year)|irs|hmrc|dmv|council tax|insurance (policy|renewal|claim)|policy (number|document)|permit|licen[cs]e (renewal|expires)|passport|visa (application|appointment)|utility bill|meter reading|vehicle registration|jury)\b/i;
+const COMMIT = /\b(i'?ll (send|get back|follow up|look into|check|share|call|have)|i will (send|get back|follow up|look into|check|share|call)|let me (check|get back|find out)|will get back to you)\b/i;
 const PHISH = /\b(verify your (account|password|identity)|account (will be )?suspended|unusual sign-?in.*click|confirm your password|update your payment (details|information) immediately|urgent action required)\b/i;
 const ASK = /\?|\b(can|could|would|will) you\b|\bplease\b|\blet me know\b|\bget back to me\b|\bany update\b|\bthoughts\b|\bwhen (are|is|can|would)\b|\bdo you\b|\bare you\b|\bconfirm\b|\breview\b|\bsend (me|over|us)\b/i;
 
@@ -199,6 +212,17 @@ export function summarizeThread(msgs, ctx = {}) {
   if (listMail) add("newsletters", NEWSLETTER.test(text) ? "A mailing list (unsubscribe link, newsletter wording)" : "Sent to a mailing list (has an unsubscribe link)");
   if (incoming.length && incoming.every((m) => AUTO_SENDER.test(m.from.email) || m.auto) && !listMail) add("notifications", `Automatic sender (${incoming[0].from.email})`);
   if (labels.includes("CATEGORY_PROMOTIONS")) add("low", "Promotions at the source");
+  if (!cats.has("spam") && SECURITY.test(text) && incoming.some((m) => AUTO_SENDER.test(m.from.email) || m.auto)) add("security", `Mentions "${(text.match(SECURITY) || [""])[0]}" from a service`);
+  if (SUBSCRIPTION.test(text)) add("subscriptions", `Mentions "${(text.match(SUBSCRIPTION) || [""])[0]}"`);
+  if (RESERVATION.test(text) && !TRAVEL.test(text)) add("reservations", `Mentions "${(text.match(RESERVATION) || [""])[0]}"`);
+  if (ADMIN.test(text)) add("admin", `Mentions "${(text.match(ADMIN) || [""])[0]}"`);
+  // family and friends: only from people you saved, by the relation you gave them (nothing is guessed from the email)
+  for (const e of senders) {
+    const r = ctx.rel?.get?.(e);
+    if (!r) continue;
+    if (r.types.includes("family")) add("family", `From ${r.name}, family on your People list`);
+    if (r.types.some((x) => x === "friend" || x === "best friend")) add("friends", `From ${r.name}, a friend on your People list`);
+  }
 
   const business = ctx.acctKind === "business" || domainsIn.some((d) => (ctx.businessDomains || []).some((b) => d === b || d.endsWith(`.${b}`)));
   if (business) add("business", ctx.acctKind === "business" ? "Business account" : "A domain you marked as business");
@@ -234,6 +258,9 @@ export function summarizeThread(msgs, ctx = {}) {
     inbox: msgs.some((m) => m.inbox), sent: msgs.some((m) => m.sent), spam: msgs.some((m) => m.spam), trash: msgs.every((m) => m.trash),
     labels, cats: [...cats.keys()], why: Object.fromEntries([...cats].map(([k, v]) => [k, [...new Set(v)].slice(0, 3)])),
     needsReply, awaiting, lastIn: lastIn?.date || null, lastOut: lastOut?.date || null, deadlines,
+    unsub: [...list].reverse().find((m) => m.unsub)?.unsub || null, listId: list.find((m) => m.listId)?.listId || null,
+    // you said you'd do something in your last message, and the thread hasn't moved since
+    commit: lastOut && (!lastIn || lastIn.date < lastOut.date) ? ((lastOut.text || lastOut.snippet || "").match(COMMIT) || [null])[0] : null,
   };
 }
 
@@ -251,4 +278,88 @@ export function threadTags(t, acctKind) {
   if (t.drafts) tags.push("drafts");
   for (const l of t.labels) if (!/^(CATEGORY_|UNREAD|STARRED|INBOX|SENT|DRAFT|SPAM|TRASH|IMPORTANT|CHAT)/.test(l)) tags.push(`label:${l}`);
   return tags;
+}
+
+
+/* ── Sprint 11 §8: unsubscribe links, priority, follow-ups, newsletters ── */
+
+/** A List-Unsubscribe header → { url (https only), mailto, oneClick } or null. Nothing is ever opened or sent from here. */
+export function unsubscribeOf(header, post = "") {
+  if (!header) return null;
+  const parts = String(header).match(/<[^>]{1,2000}>/g) || [];
+  let url = null, mailto = null;
+  for (const p of parts) {
+    const v = p.slice(1, -1).trim();
+    if (!url && /^https:\/\/[^\s]+$/i.test(v)) url = v.slice(0, 2000);
+    else if (!mailto && /^mailto:[^\s]+$/i.test(v)) mailto = v.slice(0, 500);
+  }
+  return url || mailto ? { url, mailto, oneClick: /one-click/i.test(String(post || "")) && !!url } : null;
+}
+
+const LOW_CATS = new Set(["low", "newsletters", "notifications", "spam"]);
+/**
+ * Where a thread sits in the priority inbox, and why: { level: high|normal|low, reasons: [...] }.
+ * ctx: { now, muted: Set of senders you asked to see less of, vip: Set, prio: { [threadId]: "high"|"low" } (your corrections) }
+ * Your own correction always wins, and says so.
+ */
+export function priorityOf(t, ctx = {}) {
+  const own = ctx.prio?.[t.id];
+  if (own === "high" || own === "low") return { level: own, reasons: ["You set this"] };
+  const reasons = [];
+  let up = 0, down = 0;
+  const senders = (t.senders || []).map((e) => String(e).toLowerCase());
+  if ((t.cats || []).includes("spam")) return { level: "low", reasons: ["Possible spam"] };
+  if (senders.some((e) => ctx.muted?.has(e))) { down += 2; reasons.push("A sender you asked to see less of"); }
+  if (t.needsReply) { up += 2; reasons.push("Someone's waiting for your reply"); }
+  if (senders.some((e) => ctx.vip?.has(e))) { up += 2; reasons.push("From someone you marked important"); }
+  else if ((t.cats || []).includes("important")) { up += 1; reasons.push((t.why?.important || ["Important"])[0]); }
+  const now = ctx.now ? Date.parse(ctx.now) : Date.now();
+  const soon = (t.deadlines || []).find((d) => d.date && Date.parse(`${d.date}T23:59:59`) >= now && Date.parse(`${d.date}T00:00:00`) - now < 3 * 86400000);
+  if (soon) { up += 2; reasons.push(`Mentions a deadline: “${soon.phrase}”`); }
+  if ((t.cats || []).includes("security")) { up += 1; reasons.push("A security alert"); }
+  if ((t.cats || []).some((c) => ["family", "friends"].includes(c))) { up += 1; reasons.push("From family or friends"); }
+  if ((t.cats || []).some((c) => LOW_CATS.has(c)) && !up) { down += 1; reasons.push(`Sorted as ${catName((t.cats || []).find((c) => LOW_CATS.has(c))).toLowerCase()}`); }
+  const level = up - down >= 2 ? "high" : up - down < 0 ? "low" : "normal";
+  return { level, reasons: reasons.length ? reasons : ["Nothing special either way"] };
+}
+
+/**
+ * What needs following up, in groups, each thread with why:
+ * reply (someone's waiting on you), theirs (you're waiting on them, with days), promised (you said you'd do something),
+ * deadlines (dates mentioned, soonest first), unanswered (a person wrote, no question, no reply in 3+ days).
+ */
+export function followUps(threads = [], now = new Date().toISOString()) {
+  const t0 = Date.parse(now), days = (iso) => Math.floor((t0 - Date.parse(iso)) / 86400000);
+  const live = threads.filter((t) => !t.trash && !t.spam && !(t.cats || []).includes("spam"));
+  const reply = live.filter((t) => t.needsReply).map((t) => ({ t, why: (t.why?.action || ["Waiting for your reply"])[0], days: t.lastIn ? days(t.lastIn) : null }));
+  const theirs = live.filter((t) => t.awaiting).map((t) => ({ t, why: `You asked ${t.lastOut ? `${days(t.lastOut)} days ago` : "earlier"}`, days: t.lastOut ? days(t.lastOut) : null })).sort((a, b) => (b.days || 0) - (a.days || 0));
+  const promised = live.filter((t) => t.commit).map((t) => ({ t, why: `You wrote “${t.commit}”`, days: t.lastOut ? days(t.lastOut) : null }));
+  const deadlines = live.flatMap((t) => [...new Map((t.deadlines || []).filter((d) => d.date && Date.parse(`${d.date}T23:59:59`) >= t0).map((d) => [d.date, d])).values()].map((d) => ({ t, why: `“${d.phrase}”`, date: d.date }))).sort((a, b) => a.date.localeCompare(b.date)); // one row per date per conversation
+  const shown = new Set([...reply, ...theirs, ...promised].map((x) => x.t.id));
+  const unanswered = live.filter((t) => !shown.has(t.id) && t.lastIn && (!t.lastOut || t.lastOut < t.lastIn) && days(t.lastIn) >= 3 && days(t.lastIn) <= 30
+    && (t.cats || []).some((c) => ["personal", "important", "family", "friends", "business"].includes(c)) && !(t.cats || []).some((c) => LOW_CATS.has(c)))
+    .map((t) => ({ t, why: `No reply for ${days(t.lastIn)} days`, days: days(t.lastIn) }));
+  return { reply, theirs, promised, deadlines, unanswered };
+}
+
+/**
+ * Newsletters by sender, for reading or deciding to leave: [{ key, name, email, n30, unread, last, unsub, suggest, why, threads }].
+ * suggest is only a suggestion (4+ in 30 days, none opened); leaving is always a button you press and confirm.
+ */
+export function newsletterGroups(threads = [], now = new Date().toISOString()) {
+  const t0 = Date.parse(now);
+  const by = new Map();
+  for (const t of threads) {
+    if (!(t.cats || []).includes("newsletters") || t.trash) continue;
+    const email = String(t.from?.email || t.senders?.[0] || "").toLowerCase();
+    const key = t.listId || domainOf(email) || email;
+    const g = by.get(key) || { key, name: t.from?.name || domainOf(email) || email, email, threads: [], n30: 0, unread: 0, last: null, unsub: null };
+    g.threads.push(t);
+    if (t0 - Date.parse(t.date) <= 30 * 86400000) { g.n30 += 1; if (t.unread) g.unread += 1; }
+    if (!g.last || t.date > g.last) { g.last = t.date; g.name = t.from?.name || g.name; }
+    if (t.unsub && !g.unsub) g.unsub = t.unsub;
+    by.set(key, g);
+  }
+  return [...by.values()].map((g) => ({ ...g, suggest: g.n30 >= 4 && g.unread === g.n30 && !!g.unsub, why: g.n30 >= 4 && g.unread === g.n30 ? `${g.n30} in the last 30 days, none opened` : null }))
+    .sort((a, b) => Number(b.suggest) - Number(a.suggest) || b.n30 - a.n30 || String(b.last).localeCompare(String(a.last)));
 }

@@ -30,7 +30,16 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
     const contacts = new Set(people.map((p) => String(p.email || "").toLowerCase()).filter((e) => e.includes("@")));
     const sentTo = await store.extList("mthr", { tags: ["sent"], limit: 500 });
     for (const r of sentTo.rows) for (const p of r.data.participants || []) if (p.email && !me.has(p.email)) contacts.add(p.email);
-    ctxCache = { at: now(), hq, state, me, contacts, vip: new Set((hq.mail.vip || []).map((e) => e.toLowerCase())) };
+    // Sprint 11 §8: family and friends come only from the relations you gave people you saved, matched by their saved email
+    const today = new Date(now()).toISOString().slice(0, 10), rel = new Map();
+    for (const p of people) {
+      const e = String(p.email || "").toLowerCase(); if (!e.includes("@")) continue;
+      const types = (p.relations || []).filter((r) => !r.until || r.until >= today).map((r) => r.type);
+      if (/\b(family|mother|father|mom|dad|sister|brother|parent|son|daughter|aunt|uncle|cousin|grand)/i.test(p.relation || "")) types.push("family");
+      if (/\bfriend\b/i.test(p.relation || "")) types.push("friend");
+      if (types.length) rel.set(e, { name: p.preferred || p.name, types });
+    }
+    ctxCache = { at: now(), hq, state, me, contacts, rel, vip: new Set((hq.mail.vip || []).map((e) => e.toLowerCase())) };
     return ctxCache;
   }
   const invalidate = () => { ctxCache = null; };
@@ -44,7 +53,7 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
       if (!msgs.length) { gone.push(tid); continue; }
       const acct = msgs[0].acct;
       const t = summarizeThread(msgs, {
-        me: c.me, acctKind: kinds[acct] || "personal", contacts: c.contacts, vip: c.vip,
+        me: c.me, acctKind: kinds[acct] || "personal", contacts: c.contacts, vip: c.vip, rel: c.rel,
         businessDomains: c.hq.mail.businessDomains, rules: c.hq.mail.rules, override: c.state.over?.[tid], now: new Date(now()).toISOString(),
       });
       if (c.state.done?.[tid] && c.state.done[tid] >= (t.lastIn || "")) { t.cats = t.cats.filter((x) => x !== "action"); t.needsReply = false; t.handled = c.state.done[tid]; }

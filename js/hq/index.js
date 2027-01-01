@@ -70,6 +70,7 @@ import "./giftsview.js"; // Sprint 11 §13: gifts and shared experiences
 import "./researchview.js"; // Sprint 11 §12: purchase research
 import "./wealth4view.js"; // Sprint 11 §11: rewards & benefits, owed to you, year in review, card cycle
 import "./analyticsview.js"; // Sprint 11 §6/§20: life analytics and saved reports
+import "./mail2view.js"; // Sprint 11 §8: follow-ups and newsletters
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form

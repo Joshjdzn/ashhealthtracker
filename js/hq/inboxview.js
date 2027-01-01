@@ -19,7 +19,7 @@ import { esc, icon, header, empty, plural } from "./kit.js";
 import { R, H, list, byId } from "./registry.js";
 import { eventFromMail, mailToEvent } from "./gcalview.js";
 import { hqOf } from "./records.js";
-import { MAIL_CATS, catName, parseAddressList } from "./mail.js";
+import { MAIL_CATS, catName, parseAddressList, priorityOf } from "./mail.js";
 import { saveHQ } from "./registry.js";
 
 const BOXES = [
@@ -27,8 +27,8 @@ const BOXES = [
   ["important", "Important", "star", "cat"], ["starred", "Starred", "star"], ["all", "All mail", "mail"],
   ["sent", "Sent", "send"], ["drafts", "Drafts", "edit"], ["spam", "Spam", "shield"], ["trash", "Trash", "trash"],
 ];
-const SORTED = ["finance", "receipts", "travel", "appointments", "documents", "business", "personal", "newsletters", "notifications", "low"];
-const CAT_ICON = { finance: "wallet", receipts: "receipt", travel: "plane", appointments: "calendar", documents: "file", business: "leverage", personal: "people", newsletters: "book", notifications: "bell", low: "archive" };
+const SORTED = ["family", "friends", "finance", "receipts", "travel", "reservations", "appointments", "subscriptions", "documents", "admin", "security", "business", "personal", "newsletters", "notifications", "low"];
+const CAT_ICON = { family: "heart", friends: "people", security: "shield", subscriptions: "repeat", reservations: "ticket", admin: "file", finance: "wallet", receipts: "receipt", travel: "plane", appointments: "calendar", documents: "file", business: "leverage", personal: "people", newsletters: "book", notifications: "bell", low: "archive" };
 
 /* ── state kept on this page (never in global state) ── */
 const c = { key: null, threads: [], next: null, loading: false, error: null, summary: null, sumLoading: false, sumAt: 0, open: null, openId: null, openLoading: false, sel: new Set(), focus: -1, drafts: [] };
@@ -135,10 +135,18 @@ function boxesHtml(p) {
     ${boxes}
     <div class="ix-sec">Sorted for you</div>${sorted}
     ${accts.length > 1 ? `<div class="ix-sec">Accounts</div>${navLink(p, "All accounts", "inbox", { box: p.box !== "inbox" ? p.box : null, cat: p.cat }, "", !p.acct)}${accts.map((a, i) => `<a class="ix-nav${p.acct === a.id ? " on" : ""}" href="#/inbox?${new URLSearchParams({ ...(p.cat ? { cat: p.cat } : {}), ...(p.box !== "inbox" ? { box: p.box } : {}), acct: a.id })}"><i class="ix-acct a${i % 6}"></i><span>${esc(a.name)}</span>${a.synthetic ? "<em>synthetic</em>" : ""}</a>`).join("")}` : ""}
-    <div class="ix-links"><a href="#/mailrules">${icon("sliders")}Rules &amp; categories</a><a href="#/connections">${icon("link")}Connections</a></div>
+    <div class="ix-links"><a href="#/mailfollow">${icon("timer")}Follow-ups</a><a href="#/newsletters">${icon("book")}Newsletters</a><a href="#/mailrules">${icon("sliders")}Rules &amp; categories</a><a href="#/connections">${icon("link")}Connections</a></div>
   </nav>`;
 }
 
+/* Sprint 11 §8: the priority inbox's context, from your settings (who you marked important, who you asked to see less of, your own calls) */
+let prioCache = null;
+function prioCtx() {
+  const m = hqOf(H.state()).mail;
+  if (prioCache?.m === m) return prioCache.ctx;
+  prioCache = { m, ctx: { now: new Date().toISOString(), vip: new Set(m.vip || []), muted: new Set(m.muted || []), prio: m.prio || {} } };
+  return prioCache.ctx;
+}
 function rowHtml(t, i, p) {
   const cats = t.cats.filter((x) => !["action", "personal", "business"].includes(x)).slice(0, 2);
   const dl = t.deadlines?.find((d) => d.date);
@@ -148,7 +156,7 @@ function rowHtml(t, i, p) {
       <span class="ix-l1">${acctDot(t.acct)}<span class="ix-from">${who(t.from)}${t.count > 1 ? ` <em>${t.count}</em>` : ""}</span>${t.starred ? `<span class="ix-star" title="Starred">${icon("star")}</span>` : ""}${t.attach ? `<span class="ix-clip" title="Attachment">${icon("clip")}</span>` : ""}<time datetime="${esc(t.date)}">${esc(when(t.date))}</time></span>
       <span class="ix-subj">${esc(t.subject)}</span>
       <span class="ix-snip">${esc(t.snippet)}</span>
-      <span class="ix-tags">${t.needsReply ? `<span class="ix-tag need">Needs a reply</span>` : ""}${t.awaiting ? `<span class="ix-tag wait">Waiting on them</span>` : ""}${dl ? `<span class="ix-tag due" title="${esc(dl.phrase)}">Due ${esc(new Date(`${dl.date}T12:00`).toLocaleDateString([], { month: "short", day: "numeric" }))}</span>` : ""}${cats.map((x) => `<span class="ix-tag">${esc(catName(x, customCats()))}</span>`).join("")}</span>
+      <span class="ix-tags">${(() => { const pr = priorityOf(t, prioCtx()); return pr.level === "high" ? `<span class="ix-tag hi" title="${esc(`Priority: ${pr.reasons.join("; ")}`)}">Priority</span>` : ""; })()}${t.needsReply ? `<span class="ix-tag need">Needs a reply</span>` : ""}${t.awaiting ? `<span class="ix-tag wait">Waiting on them</span>` : ""}${dl ? `<span class="ix-tag due" title="${esc(dl.phrase)}">Due ${esc(new Date(`${dl.date}T12:00`).toLocaleDateString([], { month: "short", day: "numeric" }))}</span>` : ""}${cats.map((x) => `<span class="ix-tag">${esc(catName(x, customCats()))}</span>`).join("")}</span>
     </a>
   </li>`;
 }
@@ -269,6 +277,7 @@ function readHtml(p) {
       <div class="ix-wact">
         ${t.needsReply ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="1">No reply needed</button>` : t.handled ? `<button type="button" class="btn sm" data-act="mail-handled" data-v="0">Needs a reply after all</button>` : ""}
         <button type="button" class="btn sm" data-act="mail-cats">Categories…</button>
+        ${(() => { const pr = priorityOf(t, prioCtx()), own = hqOf(H.state()).mail.prio?.[t.id]; return `<span class="ix-prio" title="${esc(pr.reasons.join("; "))}">Priority: <b>${pr.level}</b></span>${own ? `<button type="button" class="btn sm ghost" data-act="mail-prio" data-v="">Back to automatic</button>` : `<button type="button" class="btn sm ghost" data-act="mail-prio" data-v="high">More important</button><button type="button" class="btn sm ghost" data-act="mail-prio" data-v="low">Less important</button>`}${t.from?.email ? `<button type="button" class="btn sm ghost" data-act="mail-mute" data-e="${esc(t.from.email)}">${(hqOf(H.state()).mail.muted || []).includes(t.from.email.toLowerCase()) ? "See more from this sender" : "Less from this sender"}</button>` : ""}`; })()}
       </div>
       ${mailLinks(t, messages)}
       ${t.deadlines?.length ? `<p class="ix-dl">${icon("calendar")}Mentions ${t.deadlines.map((d) => `<b>${esc(d.phrase)}</b>${d.date ? ` (${esc(new Date(`${d.date}T12:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }))})` : ""}`).join(", ")}.</p>` : ""}
@@ -799,3 +808,21 @@ const KEYS = [
 R.panels.mailkeys = () => `<header class="ph"><div><div class="eyebrow">Inbox</div><h2>Keyboard shortcuts</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
   <div class="ix-keys">${KEYS.map(([g, ks]) => `<section><h3>${esc(g)}</h3><dl>${ks.map(([k, d]) => `<div><dt>${k.split(" or ").map((x) => `<kbd>${esc(x)}</kbd>`).join(" or ")}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></section>`).join("")}
   <p class="hint small">Archive, star and trash need the account's permission to change mail; Ash HQ asks before anything is sent.</p></div>`;
+
+/* Sprint 11 §8: corrections: your own priority for a conversation, and less from a sender (kept in settings; nothing changes at Gmail) */
+R.acts["mail-prio"] = (el) => {
+  const t = c.open?.thread; if (!t) return false;
+  const hq = hqOf(H.state()), prio = { ...(hq.mail.prio || {}) };
+  if (el.dataset.v) prio[t.id] = el.dataset.v; else delete prio[t.id];
+  saveHQ({ ...hq, mail: { ...hq.mail, prio } });
+  H.toast(el.dataset.v ? `Marked ${el.dataset.v === "high" ? "more" : "less"} important` : "Back to automatic");
+  return false;
+};
+R.acts["mail-mute"] = (el) => {
+  const e = String(el.dataset.e || "").toLowerCase(); if (!e) return false;
+  const hq = hqOf(H.state()), muted = new Set(hq.mail.muted || []);
+  const was = muted.has(e); if (was) muted.delete(e); else muted.add(e);
+  saveHQ({ ...hq, mail: { ...hq.mail, muted: [...muted] } });
+  H.toast(was ? `Showing ${e} as usual` : `Less from ${e}: lower priority, never deleted`, { label: "Undo", run: () => saveHQ({ ...hqOf(H.state()), mail: { ...hqOf(H.state()).mail, muted: hq.mail.muted } }) });
+  return false;
+};

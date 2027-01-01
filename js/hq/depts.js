@@ -28,6 +28,8 @@ export const DEPARTMENTS = [
     blurb: "All your email, sorted",
     pages: [
       { id: "inbox", label: "Inbox", icon: "inbox", count: "inboxnav" },
+      { id: "mailfollow", label: "Follow-ups", icon: "timer" }, // Sprint 11 §8
+      { id: "newsletters", label: "Newsletters", icon: "book" }, // Sprint 11 §8
       { id: "mailrules", label: "Rules & categories", icon: "sliders" },
     ],
   },
