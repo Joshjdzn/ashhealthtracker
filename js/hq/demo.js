@@ -470,8 +470,8 @@ export function demoRecords(lib, today) {
       checkins: [d(-17), d(-15), d(-13), d(-11), d(-8), d(-5), d(-2)].map((dt, i) => ({ id: id("xc"), date: dt, value: [2, 3, 2, 3, 4, 4, 3][i] })) },
   ].map((x) => ({ id: id("xp"), ...x, ...stamp(d(-12)) }));
   const opportunitys = [
-    { title: "Evening ceramics course", type: "learning", source: "Community arts centre", url: "https://example.com/ceramics", deadline: d(12), estCost: 240, currency: "USD", status: "saved", checkedOn: d(-3), why: "Hands-on, near the studio" },
-    { title: "Spring jazz festival", type: "event", source: "Festival site", url: "https://example.com/jazz", when: d(95), status: "followup", followUp: d(-1), checkedOn: d(-50) },
+    { title: "Evening ceramics course", type: "learning", site: "Community arts centre", url: "https://example.com/ceramics", deadline: d(12), estCost: 240, currency: "USD", status: "saved", checkedOn: d(-3), why: "Hands-on, near the studio" },
+    { title: "Spring jazz festival", type: "event", site: "Festival site", url: "https://example.com/jazz", when: d(95), status: "followup", followUp: d(-1), checkedOn: d(-50) },
   ].map((x) => ({ id: id("op"), ...x, ...stamp(d(-20)) }));
   const out = {
     restaurants, cooks, menus, experiments, opportunitys,

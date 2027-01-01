@@ -368,7 +368,7 @@ export const KINDS = {
     label: "Opportunity", dept: "overview",
     fields: {
       title: t(200, { required: true }), type: ch(["travel", "event", "learning", "experience", "purchase", "release", "project", "finance", "social", "other"]),
-      url: { type: "url" }, source: t(160), why: t(500), deadline: D, when: D, estCost: pos(1e9), currency: t(3),
+      url: { type: "url" }, site: t(160), why: t(500), deadline: D, when: D, estCost: pos(1e9), currency: t(3), // site: where you found it ("source" is every record's provenance)
       status: ch(["saved", "followup", "done", "dismissed"]), followUp: D, checkedOn: D, tags: { type: "tags" }, notes: t(1000),
       origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
     },

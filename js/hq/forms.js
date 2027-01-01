@@ -556,7 +556,7 @@ LAYOUTS.experiment = () => [
 LAYOUTS.opportunity = () => [
   { f: "title", label: "What", focus: true, wide: true },
   { f: "type", label: "Kind", opts: [["travel", "Travel"], ["event", "Event"], ["learning", "Learning"], ["experience", "Experience"], ["purchase", "Purchase"], ["release", "Release"], ["project", "Project"], ["finance", "Finance"], ["social", "Social"], ["other", "Other"]] },
-  { f: "url", label: "Where you found it (link)", wide: true }, { f: "source", label: "Source name" }, { f: "checkedOn", label: "Info checked on" },
+  { f: "url", label: "Where you found it (link)", wide: true }, { f: "site", label: "Source name" }, { f: "checkedOn", label: "Info checked on" },
   { f: "deadline", label: "Deadline" }, { f: "when", label: "When it happens" },
   { f: "estCost", label: "Estimated cost" }, { f: "currency", label: "Currency", ph: "USD" },
   { f: "why", label: "Why it caught your eye", wide: true },

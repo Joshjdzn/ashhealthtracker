@@ -18,7 +18,7 @@ const MAP = {
   // Sprint 10: food, experiments, opportunities
   restaurant: { t: (r) => r.name, sub: (r) => `Restaurant${r.city ? ` · ${r.city}` : ""}`, href: () => "#/food", f: ["name", "cuisine", "city", "area"] },
   experiment: { t: (r) => r.title, sub: () => "Experiment", href: () => "#/experiments", f: ["title", "hypothesis"] },
-  opportunity: { t: (r) => r.title, sub: (r) => `Opportunity · ${r.type || "other"}`, href: () => "#/radar", f: ["title", "source"] },
+  opportunity: { t: (r) => r.title, sub: (r) => `Opportunity · ${r.type || "other"}`, href: () => "#/radar", f: ["title", "site"] },
   // Sprint 10: projects, collections, digital life (digital notes are never searched: references only)
   project: { t: (r) => r.title, sub: (r) => `Project · ${r.status || "idea"}`, href: () => "#/projects", f: ["title", "notes"] },
   collectible: { t: (r) => r.name, sub: () => "Collection item", href: (r) => `#/collections?c=${encodeURIComponent(r.collectionId || "")}`, f: ["name"] },
