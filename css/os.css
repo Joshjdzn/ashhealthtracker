@@ -2705,3 +2705,33 @@ button.kn-wl.new { color: var(--t2); }
 }
 @media (max-width: 520px) { .kn-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .kn-search { flex: 1 1 100%; } }
 @media (prefers-reduced-motion: reduce) { .kn-card, .kn-opt, .kn-stats > *, .kg-n circle { transition: none; } }
+
+/* ── Sprint 10: Wealth additions (loan plan and obligations, subscription deadlines, cash-flow analysis) ── */
+.lnp-t tr.lpl-paid td { color: var(--t3); }
+.lnp-t tr.lpl-late .lpl-s { color: var(--warn); font-weight: 600; }
+.lnp-t tr.lpl-due .lpl-s, .lnp-t tr.lpl-partly .lpl-s { color: var(--a-wealth); font-weight: 600; }
+.lpl-s { font-size: 12.5px; white-space: nowrap; }
+.lpl-n { display: block; color: var(--t3); font-size: 11.5px; }
+.lno { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.lno li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--line); }
+.lno li:first-child { border-top: 0; }
+.lno li span { display: flex; flex-direction: column; min-width: 0; }
+.lno b { font-size: 14px; font-weight: 580; } .lno small { font-size: 12px; color: var(--t3); }
+.lno li.done b { color: var(--t3); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--t3) 60%, transparent); }
+.lno li.late small { color: var(--warn); }
+.lno-ref { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13.5px; color: var(--t2); }
+.lno-ref .i { width: 14px; height: 14px; color: var(--t3); }
+.sb-why { display: block; font-size: 11.5px; color: var(--t3); }
+.cfl-an { margin-top: 0; }
+.cfl-sh { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--t2); }
+.cfl-split { list-style: none; margin: 0; padding: 0; display: grid; }
+.cfl-split li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.cfl-split li:first-child { border-top: 0; }
+.cfl-split li span { color: var(--t2); min-width: 0; } .cfl-split li small { color: var(--t3); font-size: 11.5px; margin-left: 4px; }
+.cfl-split li b { font-variant-numeric: tabular-nums; font-weight: 620; color: var(--t1); white-space: nowrap; }
+.cfl-split li.xfer span, .cfl-split li.xfer b { color: var(--t3); font-weight: 500; }
+.cfl-split li.dist b { color: var(--a-wealth); }
+.cfl-est { display: block; font-size: 11.5px; color: var(--t3); }
+.cfl-lf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 12.5px; color: var(--t3); }
+.cfl-lf input { width: 96px; min-height: 36px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .cfl-lf input { font-size: 13.5px; } }

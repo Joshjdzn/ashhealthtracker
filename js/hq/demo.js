@@ -257,13 +257,14 @@ export function demoRecords(lib, today) {
     if (k.endsWith("-08")) tx.push({ date: k, amount: -140, kind: "expense", category: "Utilities", merchant: "City Power", accountId: chk });
   }
   tx.push({ date: d(-12), amount: -640, kind: "expense", category: "Travel", merchant: "Airline", accountId: card, exceptional: true, note: "Lisbon flights", tripId: lis, tags: ["vacation"] });
+  tx.push({ date: d(-33), amount: 1800, kind: "income", category: "Freelance", merchant: "Sample client", accountId: chk, scope: "business" }, { date: d(-31), amount: -240, kind: "expense", category: "Software", merchant: "Design tools", accountId: card, scope: "business" });
   const txns = tx.map((t) => ({ id: id("x"), ...t, ...stamp(t.date) }));
   const bills = [
     { name: "Rent", amount: 2100, kind: "bill", due: nextDom(today, 1), recur: { freq: "monthly", interval: 1, day: 1 }, category: "Housing", accountId: chk, autopay: true },
     { name: "Electricity", amount: 140, kind: "bill", due: nextDom(today, 8), recur: { freq: "monthly", interval: 1, day: 8 }, category: "Utilities", accountId: chk },
-    { name: "Streaming bundle", amount: 17.99, kind: "subscription", due: nextDom(today, 12), recur: { freq: "monthly", interval: 1, day: 12 }, category: "Video", accountId: card, autopay: true, prices: [{ id: id("pr"), date: d(-400), amount: 15 }, { id: id("pr"), date: d(-20), amount: 17.99 }], cancelUrl: "https://example.com/account/cancel", started: d(-700) },
+    { name: "Streaming bundle", amount: 17.99, kind: "subscription", due: nextDom(today, 12), recur: { freq: "monthly", interval: 1, day: 12 }, category: "Video", accountId: card, autopay: true, sharedWith: [people[1].id], sharePct: 50, prices: [{ id: id("pr"), date: d(-400), amount: 15 }, { id: id("pr"), date: d(-20), amount: 17.99 }], cancelUrl: "https://example.com/account/cancel", started: d(-700) },
     { name: "Music plus", amount: 10.99, kind: "subscription", due: nextDom(today, 3), recur: { freq: "monthly", interval: 1 }, category: "Music", accountId: card },
-    { name: "Cloud drive", amount: 99.99, kind: "subscription", due: d(140), recur: { freq: "yearly", interval: 1 }, category: "Cloud storage", accountId: card, scope: "business" },
+    { name: "Cloud drive", amount: 99.99, kind: "subscription", due: d(24), renewsOn: d(24), noticeDays: 7, recur: { freq: "yearly", interval: 1 }, category: "Cloud storage", accountId: card, scope: "business", alternatives: "The storage included with the design tools plan" },
     { name: "FilmBox", amount: 8.99, kind: "subscription", status: "trial", trialEnds: d(5), due: d(5), recur: { freq: "monthly", interval: 1 }, category: "Video", accountId: card },
     { name: "Old gym", amount: 45, kind: "subscription", status: "cancelled", due: d(-60), recur: { freq: "monthly", interval: 1 }, category: "Fitness", cancelledOn: d(-60) },
     { name: "Car loan payment", amount: 410, kind: "debt", due: nextDom(today, 20), recur: { freq: "monthly", interval: 1, day: 20 }, category: "Transport", accountId: chk, autopay: true },
@@ -277,6 +278,11 @@ export function demoRecords(lib, today) {
       events: [{ id: id("le"), date: d(-119), type: "payment", amount: 250, note: "Venmo" }, { id: id("le"), date: d(-90), type: "payment", amount: 250 }, { id: id("le"), date: d(-58), type: "payment", amount: 100, note: "Partial: rest next month" }] },
     { name: "Car loan", dir: "borrowed", type: "vehicle", counterparty: "Sample Auto", principal: 18000, currency: "USD", ratePct: 5.9, rateType: "fixed", method: "amortizing", start: d(-540), payment: 410, firstDue: d(-510), perYear: 12, n: 48, status: "active", accountId: loan,
       events: Array.from({ length: 17 }, (_, i) => ({ id: id("le"), date: d(-510 + i * 30), type: "payment", amount: 410 })) },
+    { name: "Laptop for Priya", dir: "lent", type: "personal", person: people[1].id, principal: 1200, premium: 60, currency: "USD", method: "zero", rateType: "none", start: d(-70), graceDays: 5, lateFee: 20, status: "active",
+      custom: [{ id: id("cp"), date: d(-40), amount: 420, note: "After the first paycheck" }, { id: id("cp"), date: d(-10), amount: 420 }, { id: id("cp"), date: d(20), amount: 420, note: "Last one" }],
+      events: [{ id: id("le"), date: d(-39), type: "payment", amount: 420, note: "Venmo" }, { id: id("le"), date: d(-3), type: "payment", amount: 200 }],
+      noncash: [{ id: id("nc"), text: "Keep the old laptop for parts", done: true }, { id: id("nc"), text: "Set up the new one together", due: d(6) }],
+      amendments: [{ id: id("am"), date: d(-45), change: "Second payment moved from the 1st to mid-month", note: "Her pay date changed" }] },
   ].map((x) => ({ id: id("ln"), ...x, ...stamp(d(-150)) }));
   const loyaltys = [{ id: id("ly"), program: "Sample Points", type: "points", accountId: card, valuePer: 1, valueSource: "Statement credit rate", balances: [{ id: id("lb"), date: d(-35), amount: 41200 }, { id: id("lb"), date: d(-5), amount: 43850 }] }].map((x) => ({ ...x, ...stamp(d(-60)) }));
   const bizmetrics = [

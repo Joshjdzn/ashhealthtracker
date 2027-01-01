@@ -568,6 +568,8 @@ export const KINDS = {
       scope: ch(["personal", "business"]), logo: { type: "url" }, cancelledOn: D,
       prices: { type: "list", maxItems: 120, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } }, // price history: facts, oldest first
       installment: B, // a payment plan, not a subscription: it ends
+      /* Sprint 10: the notice the terms ask for before cancelling, who shares it and your share, and alternatives you noted */
+      noticeDays: { type: "int", min: 0, max: 365 }, sharedWith: { type: "refs", maxItems: 12 }, sharePct: { type: "num", min: 0, max: 100, dp: 2 }, alternatives: t(1000),
     },
   },
   // something shared: a dinner, a stay, a utility bill — who paid, who it was for and how it splits. Travel and
@@ -608,6 +610,15 @@ export const KINDS = {
       fees: t(500), status: ch(["active", "paid", "written-off", "restructured", "paused"]), docIds: { type: "refs", maxItems: 20 }, accountId: REF, notes: ta(4000),
       events: { type: "list", maxItems: 2000, of: { date: { ...D, required: true }, type: ch(["payment", "fee", "writeoff", "advance", "correction"]), amount: money({ required: true }), interest: money(), principal: money(), note: t(300), txnId: REF, peerId: REF } },
       rates: { type: "list", maxItems: 100, of: { date: { ...D, required: true }, ratePct: { type: "num", min: 0, max: 100, dp: 4, required: true }, note: t(200) } },
+      /* Sprint 10: a fixed premium on top of what was lent (charged once, like interest up front), a custom plan of
+         agreed dates and amounts, the late fee the agreement mentions (a note: never charged automatically), the order
+         payments pay things off, changes to the terms, the loan this one replaced, and non-cash obligations */
+      premium: pos(1e12),
+      custom: { type: "list", maxItems: 600, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } },
+      lateFee: pos(1e9), allocation: ch(["standard", "principal-first"]),
+      amendments: { type: "list", maxItems: 100, of: { date: { ...D, required: true }, change: t(300, { required: true }), note: t(500) } },
+      replaces: REF,
+      noncash: { type: "list", maxItems: 50, of: { text: t(300, { required: true }), due: D, done: B } },
     },
   },
   // points, miles and cashback: a balance over time. Worth cash only at a value per point you set, labelled as such.
@@ -876,7 +887,7 @@ export const DEFAULT_HQ = {
   mind: { prompts: DEFAULT_PROMPTS, promptsOn: true, meditationGoalMin: 0, templates: [], reminder: { journal: "", meditate: "" } },
   lifestyle: { areas: DEFAULT_AREAS },
   travel: { mode: null },
-  wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
+  wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null, largeAt: 500 },
   calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, reservations: true, money: true, birthdays: true, milestones: true, health: true, blocks: true, linked: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" }, density: "cozy", colorBy: "category", allDayMax: 3, scope: "all", shade: true },
   // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
   display: { clock: "12" },
@@ -958,7 +969,7 @@ function cleanWealthExtras(w) {
   // money you expect (pay, a refund): shown as expected on the financial calendar, never as received
   const expected = (Array.isArray(w.expected) ? w.expected : []).filter((x) => x && DATE_RE.test(x.date) && Number(x.amount) > 0 && Number(x.amount) < 1e9).slice(-60)
     .map((x) => ({ date: x.date, title: str(x.title, 80) || "Expected income", amount: Math.round(Number(x.amount) * 100) / 100, kind: "income" }));
-  return { rules, mappings, imports, dismissed, expected, includeBusiness: w.includeBusiness === true, scenarios: cleanScenarios(w.scenarios) };
+  return { rules, mappings, imports, dismissed, expected, includeBusiness: w.includeBusiness === true, scenarios: cleanScenarios(w.scenarios), largeAt: Number(w.largeAt) >= 1 && Number(w.largeAt) < 1e9 ? Math.round(Number(w.largeAt)) : 500 }; // largeAt: what counts as a large purchase (Sprint 10)
 }
 const SCEN_KEYS = { start: [-1e10, 1e10], income: [0, 1e8], business: [0, 1e8], spending: [0, 1e8], contribution: [0, 1e8], returnPct: [-20, 30], inflationPct: [-5, 30], years: [1, 60], purchase: [0, 1e10], purchaseYear: [0, 60], debt: [0, 1e10], debtRatePct: [0, 60], debtPayment: [0, 1e8] };
 /** Your what-if numbers: three named scenarios of plain numbers (hypothetical, yours to change). */
