@@ -151,7 +151,7 @@ export const api = {
   automationHistory: (job, cursor) => call("GET", `/api/automation/history?${new URLSearchParams({ ...(job ? { job } : {}), ...(cursor ? { cursor } : {}) })}`),
   automationRun: (job, dry = false) => call("POST", "/api/automation/run", { job, dry }),
   automationProposals: () => call("GET", "/api/automation/proposals"),
-  automationApply: (det, key, pick, ops = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}) }),
+  automationApply: (det, key, pick, ops = null, revs = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}), ...(revs ? { revs } : {}) }),
   automationUndo: (id) => call("POST", "/api/automation/undo", { id }),
   // Sprint 06: sign-in security
   secSessions: () => call("GET", "/api/security/sessions"),

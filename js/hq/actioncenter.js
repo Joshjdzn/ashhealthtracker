@@ -20,7 +20,8 @@ import { portfolio } from "./invest.js";
 import { addDays, fromMin } from "./recur.js";
 import { inboxSummary } from "./inboxview.js";
 import { connectionsCache, loadConnections } from "./connectionsview.js";
-import { currentProposals } from "./autopilotview.js";
+import { currentProposals, SRV } from "./autopilotview.js";
+import { cachedBy, stateDeps } from "./cache.js";
 
 const accent = (id) => DEPARTMENTS.find((d) => d.id === id)?.accent || (id === "system" ? "overview" : "overview");
 const WHEN = { now: "Now", soon: "This week", later: "When you have a moment" };
@@ -34,7 +35,13 @@ const DEPT_NAME = { time: "Time", inbox: "Inbox", wealth: "Wealth", travel: "Tra
  * Everything waiting on you: [{ key, dept, ico, title, sub, when, weight, primary, done? }]
  * primary: { label, act, data } or { label, href }. done: an act that completes it in one press.
  */
-export function actionItems(ctx, { all = false } = {}) {
+export function actionItems(ctx, opts = {}) {
+  // Sprint 10: reused while nothing it reads has changed (records, settings, days, the Inbox summary, connections,
+  // refused edits, Autopilot's server findings); the nav badge, the phone tab and the page then share one answer
+  const cf = H.conflicts?.() || [];
+  return cachedBy(`ac:${opts.all ? 1 : 0}`, [...stateDeps(ctx), inboxSummary(), connectionsCache.data, cf.length, cf[cf.length - 1]?.at, SRV.at], () => actionItemsRaw(ctx, opts));
+}
+function actionItemsRaw(ctx, { all = false } = {}) {
   const st = ctx.state, k = ctx.today, hq = hqOf(st), on = hq.departments;
   const out = [];
   const add = (x) => out.push(x);

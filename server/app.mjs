@@ -104,6 +104,7 @@ import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
 import { withHistory } from "../js/hq/links.js";
+import { stamp } from "./storeguard.mjs";
 import { createJobs } from "./jobs.mjs";
 import { apAlerts, jobFailureAlert } from "./notify-ap.mjs";
 import { autopilotJob, applyOps, undoLog, serverProposals, mailBookings, appliedKeys } from "./autopilotsvc.mjs";
@@ -980,8 +981,18 @@ export async function createApp({
           else item.since = prev?.since || item.since;
         }
         // every Ash HQ record keeps a short history of what changed (written here, so a page can't forge it)
-        if (RECORD_KINDS[kind]) item.hist = withHistory(prev, item, { by: HIST_BY.includes(body?._by) ? body._by : "you", at: new Date(now ? now() : Date.now()).toISOString() });
-        await store.putItem(kind, id, item);
+        const at = now ? now() : Date.now();
+        if (RECORD_KINDS[kind]) { item.updatedAt = stamp(prev?.updatedAt, at); item.hist = withHistory(prev, item, { by: HIST_BY.includes(body?._by) ? body._by : "you", at: new Date(at).toISOString() }); }
+        // Sprint 10: written only if the record is still the version read above (checked with the row locked), so a
+        // scheduled automation or a second device saving at the same moment can't be silently overwritten either way
+        try {
+          await store.putItems([{ kind, id, data: item, expect: prev ? (prev.updatedAt ?? "") : null }], { at });
+        } catch (e) {
+          if (e?.code !== "conflict") throw e;
+          return json(res, 409, { error: "This changed somewhere else while you were saving, so your change wasn't applied.", conflict: true, current: await store.getItem(kind, id) });
+        }
+        // a new transaction, event or task is offered to your automation rules (as store.putItem does above)
+        if (!prev && RULE_KINDS.has(kind)) rules.onItem(kind, item).catch((e) => console.error("[rules]", e.message));
         return json(res, 200, { ok: true, item });
       }
       if (method === "DELETE") {
@@ -1053,14 +1064,20 @@ export async function createApp({
         const pick = Array.isArray(body?.pick) ? new Set(body.pick.map(Number)) : null;
         ops = prop.ops.filter((_, i) => !pick || pick.has(i));
       }
-      const r = await applyOps({ store, det, ops, title: prop.title, at: now ? now() : Date.now(), applied: appliedKeys(await store.listItems("autolog")) });
-      return json(res, 200, { ok: true, log: r.log, logs: r.logs || (r.log ? [r.log] : []), items: r.items, skipped: r.skipped.map((x) => ({ id: x.op.id, why: x.why })) });
+      // conflict-safe approval (Sprint 10): the revisions you reviewed (revs: "kind:id" → updatedAt, sent by the page)
+      // are what the write is checked against; a record that moved since you looked is left alone and reported
+      const seen = new Map();
+      const revs = body?.revs && typeof body.revs === "object" ? body.revs : {};
+      for (const o of ops) { const k = `${o.kind}:${o.id}`; const v = typeof revs[k] === "string" ? revs[k] : null; if (v !== null) seen.set(k, v); }
+      const r = await applyOps({ store, det, ops, title: prop.title, at: now ? now() : Date.now(), applied: appliedKeys(await store.listItems("autolog")), seen });
+      return json(res, 200, { ok: true, log: r.log, logs: r.logs || (r.log ? [r.log] : []), items: r.items, skipped: r.skipped.filter((x) => !x.conflict).map((x) => ({ id: x.op.id, why: x.why })), conflicts: r.conflicts.map((x) => ({ id: x.op.id, kind: x.op.kind, why: x.why })) });
     }
     if (path === "/api/automation/undo" && method === "POST") {
       const body = await readJson(req);
       const r = await undoLog({ store, id: String(body?.id || ""), at: now ? now() : Date.now() });
       if (r.error === "not-found") return json(res, 404, { error: "No such change" });
       if (r.error === "already-undone") return json(res, 409, { error: "Already undone", log: r.log });
+      if (r.error === "conflict") return json(res, 409, { error: "Something changed while undoing (an edit or another undo), so nothing was changed. Look again and retry.", conflict: true, conflicts: r.conflicts });
       return json(res, 200, { ok: true, log: r.log, items: r.items, restored: r.restored });
     }
     if (path === "/api/hq" && method === "PUT") {

@@ -7,6 +7,7 @@
    line of what's true today, from what's actually recorded. No overall
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
+import { cachedBy, stateDeps } from "./cache.js";
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
 import { pack, packAll, clamp, snapshot, play, leave, drag, confirmTaps } from "./ccgrid.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
@@ -42,7 +43,7 @@ import { captureBox, mountCapture } from "./captureview.js";
 export function agendaFor(ctx, k) {
   const st = ctx.state, hq = hqOf(st);
   const timed = [], allDay = [];
-  for (const o of eventsOn(list(st, "event"), k)) {
+  for (const o of cachedBy(`evon:${k}`, [st.library?.events, k], () => eventsOn(list(st, "event"), k))) {
     if (o.allDay || o.start == null || o.date !== k) allDay.push({ kind: "event", title: o.ev.title, sub: o.multi ? `${shortDate(o.date)} – ${shortDate(o.end)}` : o.ev.location || "", rec: o.ev, color: o.ev.color });
     else timed.push({ kind: "event", s: o.start, f: o.finish, title: o.ev.title, sub: o.ev.location || o.ev.category || "", rec: o.ev, color: o.ev.color });
   }

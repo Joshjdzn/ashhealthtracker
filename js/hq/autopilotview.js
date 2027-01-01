@@ -92,9 +92,12 @@ function undoLocal(id) {
 async function apply(p, pick, { ops = null } = {}) {
   const st = H.state();
   if (!real(st)) { const l = applyLocal(p.det, ops || pick.map((i) => p.ops[i]).filter(Boolean), { title: p.title }); return l ? { n: l.ops.length, id: l.id, local: true } : { n: 0 }; }
-  const r = await H.api.automationApply(p.det, p.key, pick, ops);
+  // the versions you reviewed: the server checks the write against them, so an edit made meanwhile isn't overwritten
+  const revs = {};
+  for (const o of ops || pick.map((i) => p.ops[i]).filter(Boolean)) { const rec = byId(st, o.kind, o.id); if (rec?.updatedAt) revs[`${o.kind}:${o.id}`] = rec.updatedAt; }
+  const r = await H.api.automationApply(p.det, p.key, pick, ops, revs);
   adopt(r.items, r.logs || r.log);
-  return { n: (r.logs || (r.log ? [r.log] : [])).reduce((a, l) => a + (l.ops?.length || 0), 0), id: r.log?.id, skipped: r.skipped || [] };
+  return { n: (r.logs || (r.log ? [r.log] : [])).reduce((a, l) => a + (l.ops?.length || 0), 0), id: r.log?.id, skipped: [...(r.skipped || []), ...(r.conflicts || [])] };
 }
 async function undo(id) {
   const st = H.state();

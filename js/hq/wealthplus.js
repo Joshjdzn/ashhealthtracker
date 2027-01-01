@@ -8,6 +8,7 @@
 import { esc, icon, header, section, empty, money, shortDate, plural, relDays, bar, MO } from "./kit.js";
 import { R, H, list, byId, saveRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
+import { cachedBy, stateDeps } from "./cache.js";
 import { reconcile, contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations, milestoneTrack } from "./wealth2.js";
 import { balanceOn, netWorthSeries, cashFlow, monthStart, monthEnd, prevMonth, goalProgress as wealthGoalProgress } from "./wealth.js";
 import { monthlyFlow, merchantKey } from "./wealthintel.js";
@@ -519,7 +520,8 @@ R.widgets.moneyalerts = {
 function wframe(id, w, o) { return frame(id, w, o); }
 
 /* ══ Reconcile (milestone 26): what needs a look; links only when you press Link ══ */
-function reconOf(ctx) {
+function reconOf(ctx) { return cachedBy("recon", stateDeps(ctx), () => reconOfRaw(ctx)); } // Sprint 10: the nav badge asks on every draw
+function reconOfRaw(ctx) {
   const x = wctx(ctx);
   const pb = peopleBalances({ expenses: x.expenses, peers: x.peers, loans: x.loans, reservations: x.reservations, cur: x.cur, rates: x.rates, today: x.today }).people;
   return { x, r: reconcile({ accounts: x.accounts, txns: x.txns, purchases: list(x.st, "purchase"), peers: x.peers, docs: x.docs, people: pb, names: Object.fromEntries(x.people.map((p) => [p.id, p.name])), today: x.today, balanceOf: balanceOn, cur: x.cur, dupIds: duplicateIds(x.txns), bills: x.bills,

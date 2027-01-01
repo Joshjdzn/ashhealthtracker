@@ -2,9 +2,28 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 09, "Always-On Intelligence, Integrations & Proactive Assistance" (with the Apple ecosystem addendum), is **done**: report `docs/SPRINT_09_REPORT.md`, review archive `ASH_HQ_SPRINT_09_REVIEW.zip`. Tests: 726 (718 with every write encrypted, 8 not applicable). Sprints 06–08 are done. Next: whatever the owner asks; the honest list of what's left is at the end of the Sprint 09 report.
-- **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
+- **Sprint:** 10, "The Complete Personal Operating System & Ecosystem Integration Update", is **in progress** (checklist below). Sprint 09 is done: report `docs/SPRINT_09_REPORT.md`, archive `ASH_HQ_SPRINT_09_REVIEW.zip`.
+- **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 10 checklist (resumable)
+
+Brief summary: Milestones A reliability (review fixes), B Ecosystem Bridge, C department expansions, D new systems, E experience integration, F verification and release. Full requirements matrix goes in `docs/SPRINT_10_REPORT.md`.
+
+- [x] **A1 revision checks at the persistence boundary** (`server/storeguard.mjs`, `putItems(entries, { fence, at, revOf })` in both stores): `expect` per entry (the updatedAt it was computed from; `null` = must not exist), rows locked `FOR UPDATE` in lock order on Postgres, one synchronous step in the file store, `ConflictError` listing every record that moved. Sealed records compare through the seal (`revOf` in `sealrec.mjs`). `stamp()` makes every new revision strictly later. Autopilot's `applyOps` carries `seen` revisions, drops and reports conflicts, retries the rest once; history ids come from the changes (`logIdFor`) and are written `expect: null`, so the same change can't be saved twice. `undoLog` and the manual save route (`PUT /api/items`) are conflict-safe the same way (409 with the current record). Approvals send the revisions you reviewed (`revs`).
+- [x] **A2 fencing** (`acquireLease` → token, `renewLease`, `putMeta(k, v, { fence })`, released leases keep their row so tokens only grow; Postgres migration `alter table leases add column if not exists fence` — additive). The job engine passes `{ fence, signal }` to runs; a failed heartbeat aborts the run and the store refuses its writes (status `lost`); job state is written fenced; a run time limit (`timeoutMs`, 10 min).
+- [x] **A3 true dry runs**: the engine gives dry runs a read-only store proxy (`readOnlyStore`: any write throws `dry-write`); Autopilot skips its summary and notifications when dry; dry runs record one `dry` history row and never touch `nextAt`, `lastOkAt`, `runs` or `failures`; simulation mode keeps its own `simNextAt`.
+- [x] **A4 honest history**: statuses ok / partial / failed / lost / dry / interrupted, `counts` {done, failed, skipped, conflicted}, `logIds`, `undo`, `retry`; Autopilot isolates each detector and reports what was saved before a failure; "Nothing was saved" only when nothing was.
+- [x] **A5 failed reads**: `loadLists` throws `ReadFailedError` instead of returning empty lists; unreadable settings make automatic runs skip (`unavailable`); an unreachable Inbox is reported as unavailable; `js/hq/datastate.js` is the shared vocabulary (ok, zero, none, unsynced, unavailable, failed, stale, restricted).
+- [x] **A6 performance**: `js/hq/cache.js` (`memoArgs`, `cachedBy` + `stateDeps`: answers reused while the record lists, settings, days and day are identical; arrays returned as copies). Cached: the Reconcile count, Action Center items (shared by the nav badge, phone tab and page), recommendations, the Overview agenda's events. Overview redraw profile samples on the 27k-record set: 6,674 → 1,643 for five redraws.
+- Tests: `test/s10reliability.test.js` (18; file, sealed file and Postgres). Full suite 744 pass; sealed 736 + 8 skipped; Postgres (`s10reliability`, `s9jobs`, `backup`) 43/43.
+- [ ] **B Ecosystem Bridge** — next.
+- [ ] C People 3.0, Wealth, Travel, Knowledge, Health, Appearance, Home, Archive, Goals, Time, Documents, Mind, Decisions
+- [ ] D Simulator, Radar, Food, Digital Life, Projects, Collections, Memory, Capture 2.0, Experiments, Time Machine, Modes, Automation Builder, Emergency, Reviews
+- [ ] E Ask Ash, Overview and Action Center, navigation, iOS and offline capture
+- [ ] F tests, screenshots and recordings, docs, archive `ASH_HQ_SPRINT_10_REVIEW.zip`
+
+**Decisions so far:** revisions are the records' `updatedAt` (no new field; strictly increasing via `stamp`); fencing tokens live in the `leases` row; caches are keyed by object identity, never by the clock; the department one-liners stay uncached (they show live time).
 
 ## Sprint 09 status (done): always-on intelligence, integrations and proactive assistance
 

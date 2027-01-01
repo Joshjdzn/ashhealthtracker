@@ -10,6 +10,7 @@
    Monthly review: each department's month in facts, with months that aren't
    over (or have little data) flagged as incomplete rather than compared.
    ────────────────────────────────────────────────────────────────────────── */
+import { cachedBy, stateDeps } from "./cache.js";
 import { esc, icon, header, section, empty, chip, bar, dur, hours, money, plural, shortDate } from "./kit.js";
 import { R, H, list, saveHQ } from "./registry.js";
 import { hqOf } from "./records.js";
@@ -51,7 +52,8 @@ export function insightsFor(ctx) {
 const CAT_NAME = { time: "Time and tasks", wealth: "Money", mind: "Mind", lifestyle: "Home and travel", goals: "Goals", health: "Health", insights: "Patterns" };
 
 /** Suggestions from your records: each says why, links to where to act, and carries a fingerprint of its numbers. */
-export function recommendations(ctx) {
+export function recommendations(ctx) { return cachedBy("recs", stateDeps(ctx), () => recommendationsRaw(ctx)); }
+function recommendationsRaw(ctx) {
   const st = ctx.state, hq = hqOf(st), k = ctx.today;
   if (st.demo) return [];
   const out = [];
