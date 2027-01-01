@@ -5,7 +5,8 @@
    with nothing recorded says so ("unknown") instead of passing or failing. Nothing here is stored. */
 import { itinerary, conflicts, packProgress, prepState, bookingProgress, autoCheck, tripCosts, resWindow, legTimes, tripLength, zoneGap, validTz } from "./travel.js";
 import { whileAway } from "./autopilot.js";
-import { addDays } from "./recur.js";
+import { addDays, daysBetween as daysBetweenK } from "./recur.js";
+import { businessDuring, weatherStatus } from "./travel3.js";
 
 /** ready: done · warn: needs a look · todo: still to do · unknown: nothing recorded to go on · info: a fact, not a task */
 export const READY_STATES = ["ready", "warn", "todo", "unknown", "info"];
@@ -94,6 +95,15 @@ export function readiness(trip, ctx = {}) {
   else if (m.total) add("money", "Costs", m.outstanding ? "todo" : "ready", [m.hasEstimates ? `Includes ${money(m.totalEstimated, m.currency)} estimated (not yet actual)` : "All costs are actual amounts", m.outstanding ? `${money(m.outstanding, m.currency)} still to pay` : ""].filter(Boolean).join("; "), "expenses");
   else add("money", "Costs", "unknown", "No costs recorded yet", "expenses");
   if (m.owedToMeTotal || m.iOweTotal) add("shared", "Shared costs", "todo", [m.owedToMeTotal ? `${money(m.owedToMeTotal, m.currency)} owed to you` : "", m.iOweTotal ? `you owe ${money(m.iOweTotal, m.currency)}` : ""].filter(Boolean).join("; "), "expenses");
+
+  // Sprint 10: who to call, business that lands during the trip, and the weather (never guessed)
+  if ((trip.destinations || []).length || trip.destination) {
+    const em = trip.emergency || [];
+    add("emergency", "Emergency contacts", em.length ? "ready" : "unknown", em.length ? `${em.length} noted: ${em.slice(0, 3).map((e) => e.name).join(", ")}` : "None noted for this trip. Someone at home and your accommodation are a good start.", "travelers");
+  }
+  const biz = businessDuring(trip, ctx.bridged || []);
+  if (biz.length) add("business", "Business while you're away", "warn", `${biz.length} Specular HQ item${biz.length === 1 ? "" : "s"} during the trip: ${biz.slice(0, 3).map((b) => `${b.day} ${b.title}`).join("; ")}`, "overview");
+  if (trip.start && today && trip.start >= today && daysBetweenK(today, trip.start) <= 14) add("weather", "Weather", "info", weatherStatus().why, "overview");
 
   // time zone (a fact to keep in mind, never a task)
   const dest = trip.destTz || (trip.destinations || []).find((d) => d.tz)?.tz || null;

@@ -367,6 +367,9 @@ export const KINDS = {
       highlights: { type: "list", maxItems: 100, of: { title: t(200, { required: true }), kind: ch(["moment", "food", "place", "stay", "transport", "lesson", "tip"]), rating: { type: "int", min: 0, max: 5 }, note: t(1000), placeId: REF, reservationId: REF } },
       wouldReturn: ch(["", "yes", "maybe", "no"], ""), lessons: ta(4000), selfTips: ta(4000),
       goalId: REF, migratedAt: { type: "instant" },
+      /* Sprint 10: options you're weighing before booking (compared side by side; nothing is booked), and who to call */
+      options: { type: "list", maxItems: 60, of: { kind: ch(["stay", "flight", "train", "car", "activity", "other"]), name: t(200, { required: true }), price: pos(1e9), currency: t(3), nights: { type: "int", min: 0, max: 365 }, url: { type: "url" }, pros: t(500), cons: t(500), note: t(500), picked: B } },
+      emergency: { type: "list", maxItems: 20, of: { name: t(120, { required: true }), phone: t(40), role: t(80), note: t(300) } },
     },
   },
   // one booking: a flight (with its segments), a stay, a car, a train, a table, a ticket. The itinerary, the trip's

@@ -14,6 +14,7 @@ import "./travelview.js";
 import "./resedit.js";
 import "./tripplan.js";
 import "./travelmore.js";
+import "./travelplus.js"; // Sprint 10: trip suggestions, reference facts, options, emergency contacts
 import "./wealthview.js";
 import "./loansview.js";
 import "./sharedview.js";

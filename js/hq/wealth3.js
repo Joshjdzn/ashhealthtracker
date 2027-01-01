@@ -26,7 +26,7 @@ export function lateFeeNote(l, late = []) {
 }
 /** Non-cash obligations (help with a move, the car back by Friday): open first, then done; overdue marked. */
 export function obligations(l, today) {
-  return (l.noncash || []).map((o) => ({ ...o, late: !o.done && o.due && o.due < today })).sort((a, b) => (a.done - b.done) || String(a.due || "9999").localeCompare(String(b.due || "9999")));
+  return (l.noncash || []).map((o) => ({ ...o, late: !o.done && o.due && o.due < today })).sort((a, b) => (Number(!!a.done) - Number(!!b.done)) || String(a.due || "9999").localeCompare(String(b.due || "9999")));
 }
 
 /* ── subscriptions ── */

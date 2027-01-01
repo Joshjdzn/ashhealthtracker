@@ -194,6 +194,14 @@ export function demoRecords(lib, today) {
       memories: "Best snow in years. Next time: book the lesson earlier.", wouldReturn: "yes", lessons: "Rent gear near the lifts, not in town.",
       highlights: [{ id: id("hl"), title: "First run of the day on fresh powder", kind: "moment", rating: 5 }, { id: id("hl"), title: "Mountain chili at the lodge", kind: "food", rating: 4 }] },
     { name: "Japan in spring", destination: "Japan", destinations: [{ id: id("ds"), name: "Kyoto", city: "Kyoto", country: "Japan" }, { id: id("ds"), name: "Tokyo", city: "Tokyo", country: "Japan" }], status: "idea", currency: "USD", migratedAt: iso(d(-10), "09:00") },
+    // Sprint 10: a trip that's coming up with nothing booked yet: options being weighed, suggestions to prepare
+    { name: "Athens & Naxos", destination: "Athens, Greece", destinations: [{ id: id("ds"), name: "Athens", city: "Athens", country: "Greece", tz: "Europe/Athens" }, { id: id("ds"), name: "Naxos", city: "Naxos", country: "Greece", tz: "Europe/Athens" }],
+      start: d(11), end: d(16), status: "planned", purpose: "leisure", currency: "USD", homeTz: "America/Los_Angeles", destTz: "Europe/Athens",
+      options: [
+        { id: id("op"), kind: "stay", name: "Flat near the Acropolis", price: 540, currency: "EUR", nights: 3, pros: "Walk to everything", cons: "Fourth floor, no lift" },
+        { id: id("op"), kind: "stay", name: "Hotel in Koukaki", price: 610, currency: "USD", nights: 3, pros: "Breakfast, late checkout", picked: true },
+        { id: id("op"), kind: "other", name: "Ferry Piraeus → Naxos", price: 80, currency: "EUR", note: "Morning or afternoon sailing" },
+      ] },
   ].map((x) => ({ id: id("tr"), ...x, ...stamp(d(-60)) }));
   const [lis, ski] = trips.map((t) => t.id);
   const at = (off, hm) => `${d(off)}T${hm}`;

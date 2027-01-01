@@ -2735,3 +2735,38 @@ button.kn-wl.new { color: var(--t2); }
 .cfl-lf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: 12.5px; color: var(--t3); }
 .cfl-lf input { width: 96px; min-height: 36px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
 @media (min-width: 700px) { .cfl-lf input { font-size: 13.5px; } }
+
+/* ── Sprint 10: Travel additions (travelplus.js): suggestions, reference facts, options, emergency contacts ── */
+.tps { list-style: none; margin: 0; padding: 0; display: grid; }
+.tps li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.tps li:first-child { border-top: 0; }
+.tps-i { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 10px; background: color-mix(in srgb, var(--a-travel) 14%, var(--s2)); color: var(--a-travel); }
+.tps-i .i { width: 15px; height: 15px; }
+.tps-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tps-t b { font-size: 14px; font-weight: 600; } .tps-t small { font-size: 12.5px; font-weight: 400; color: var(--t2); line-height: 1.4; } .tps-t em { font-style: normal; font-size: 11px; color: var(--t3); }
+.tpr { margin: 0; display: grid; gap: 12px; }
+.tpr-c dt { font-size: 13px; font-weight: 650; color: var(--t1); margin: 0 0 6px; }
+.tpr-c dd { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.tpr-c dd span { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 12px; background: var(--s2); font-size: 13.5px; color: var(--t1); font-weight: 560; }
+.tpr-c dd small { font-size: 11px; color: var(--t3); font-weight: 500; }
+.tpo { display: grid; gap: 14px; }
+.tpo-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.tpo-bar .hint { margin: 0; flex: 1 1 280px; }
+.tpo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.tpo-c { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+.tpo-c.on { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-travel) 70%, var(--line)); background: color-mix(in srgb, var(--a-travel) 7%, var(--s2)); }
+.tpo-c header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tpo-c header b { font-size: 15px; font-weight: 620; line-height: 1.3; }
+.tpo-p { display: flex; flex-direction: column; gap: 1px; }
+.tpo-p b { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; } .tpo-p small { font-size: 12px; color: var(--t3); }
+.tpo-pc { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: 13px; color: var(--t2); line-height: 1.4; }
+.tpo-pc .i { width: 13px; height: 13px; flex: none; margin-top: 3px; } .tpo-pc.pro .i { color: var(--ok); } .tpo-pc.con .i { color: var(--warn); }
+.tpo-c footer { display: flex; gap: 6px; margin-top: auto; padding-top: 4px; }
+.tpe { list-style: none; margin: 0 0 10px; padding: 0; display: grid; }
+.tpe li { display: flex; align-items: center; gap: 8px; min-height: 48px; border-top: 1px solid var(--line); }
+.tpe li:first-child { border-top: 0; }
+.tpe li > span { flex: 1; display: flex; flex-direction: column; min-width: 0; } .tpe b { font-size: 14px; } .tpe small { font-size: 12px; color: var(--t3); }
+.tpe-f { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px; }
+.tpe-f input { min-height: 40px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; min-width: 0; }
+@media (min-width: 700px) { .tpe-f input { font-size: 14px; } }
+@media (max-width: 600px) { .tps li { grid-template-columns: auto minmax(0, 1fr); } .tps li .btn { grid-column: 2; justify-self: start; } .tpe-f { grid-template-columns: 1fr 1fr; } .tpe-f input[name="name"] { grid-column: 1 / -1; } }
