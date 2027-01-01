@@ -710,6 +710,22 @@ export const KINDS = {
       refund: ch(["", "pending", "completed", "denied"], ""), refundAmount: pos(1e9), refundOn: D, disputed: B, txnId: REF, priority: ch(["", "low", "medium", "high"], ""),
     },
   },
+  /* ── Sprint 11 §12: purchase research (research.js). Prices are what you saw and entered; nothing is looked up or bought. ── */
+  research: {
+    label: "Purchase research", dept: "lifestyle", sensitive: "finance",
+    fields: {
+      title: t(200, { required: true }), category: ch(["", "appliance", "electronics", "furniture", "equipment", "vehicle", "clothing", "collectible", "digital", "home", "travel", "other"], ""),
+      status: ch(["researching", "shortlisted", "decided", "bought", "dropped"], "researching"), need: ta(2000), budget: pos(1e9), currency: t(3), decideBy: D,
+      criteria: { type: "strings", max: 120, maxItems: 20 },
+      options: { type: "list", maxItems: 12, of: {
+        name: t(200, { required: true }), brand: t(80), store: t(160), url: { type: "url" }, price: pos(1e9), currency: t(3), rating: { type: "int", min: 0, max: 5 },
+        warrantyMonths: { type: "int", min: 0, max: 600 }, lifespanYears: { type: "int", min: 1, max: 100 }, subMonthly: pos(1e6), resale: pos(1e9), financing: t(300),
+        features: { type: "strings", max: 200, maxItems: 40 }, pros: { type: "strings", max: 200, maxItems: 20 }, cons: { type: "strings", max: 200, maxItems: 20 }, reviews: t(1000), notes: t(1000), chosen: B,
+      } },
+      prices: { type: "list", maxItems: 300, of: { date: { ...D, required: true }, option: t(200), price: pos(1e9), store: t(160), url: { type: "url" }, note: t(200) } },
+      rationale: ta(4000), purchaseId: REF, assetId: REF,
+    },
+  },
   person: {
     label: "Person", dept: "lifestyle", sensitive: "relationships", // data stays with Lifestyle (exports, privacy); the People department is its home in the navigation
     fields: {

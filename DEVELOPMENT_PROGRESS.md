@@ -48,7 +48,12 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - `ideasFor`: your ideas, then the person's gift-idea list, then suggestions from their recorded interests, each with its source. A title already given isn't suggested again (a broad interest can be). The relationship type is never used, and the test proves changing it changes nothing.
   - History merges gift records with moments logged with a gift. "Past 12 months" counts only recorded costs.
   - The person page now has a Gifts card (in progress, ideas, recent history) and "Shared experiences": counts of what you've done together by kind, from memory's `recallPerson`, with the places, and never a ranking.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3).
+- [x] B8 Purchase research (`js/hq/research.js` pure, `js/hq/researchview.js`, `#/research` in Lifestyle). Kind `research` (finance group).
+  - Each record holds a need, budget, decide-by date and criteria, up to 12 options and a log of prices. An option has price, store, warranty, lifespan, monthly subscription, resale, financing, "Key: value" features, pros and cons, reviews and a chosen flag. Each price entry is what you saw: date, option, price and store.
+  - `ownershipCost` uses only the values you entered. Without a lifespan there's no yearly cost, and missing values are listed. `compareOptions` lays options side by side with the latest price seen (or "you entered"), over-budget marks, the lowest price and lowest per year, and a feature matrix where a dash means not recorded. `priceTrend` shows the change since a price was first seen.
+  - `similarOwned` finds things you own (Home items, wardrobe, collections, digital, purchases; never wishlist entries) by shared words, labelled as a word match.
+  - Choose, then "I bought it": this records a `purchase` for the chosen option (with Undo) and links it. "Add it to Home" creates an asset with the warranty date worked out. Nothing is bought, ordered or paid for.
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started

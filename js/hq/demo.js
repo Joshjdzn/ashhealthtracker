@@ -529,8 +529,18 @@ export function demoRecords(lib, today) {
     { id: id("gi"), title: "Pottery class voucher", people: [priya], occasion: "thank-you", status: "given", givenOn: d(-24), cost: 75, currency: "USD", notes: "For helping with the move", ...stamp(d(-30)) },
     { id: id("gi"), title: "Handmade mug", dir: "received", people: [priya], status: "received", givenOn: d(-20), ...stamp(d(-20)) },
   ];
+  // Sprint 11 §12: purchase research (invented products and stores; prices entered by hand)
+  const researchs = [{ id: id("rs"), title: "Robot vacuum", category: "appliance", status: "shortlisted", budget: 450, currency: "USD", decideBy: d(10), need: "Keep the floors clear between weekly cleans; the cat sheds.",
+    criteria: ["Handles pet hair", "Quiet", "No subscription"],
+    options: [
+      { name: "Sweeper S7", brand: "Sample Home", store: "Appliance store", price: 399, currency: "USD", warrantyMonths: 24, lifespanYears: 5, rating: 4, features: ["Mopping: yes", "Noise: 58 dB", "Self-emptying: no", "App: yes"], pros: ["Good on rugs"], cons: ["Loud on max"] },
+      { name: "CleanBot Pro", brand: "Example Co", store: "Online store", price: 520, currency: "USD", warrantyMonths: 12, lifespanYears: 6, subMonthly: 4, features: ["Mopping: yes", "Noise: 52 dB", "Self-emptying: yes", "App: yes"], pros: ["Empties itself"], cons: ["Bags are a subscription", "Over budget"] },
+      { name: "Basic V2", brand: "Sample Home", store: "Appliance store", price: 229, currency: "USD", warrantyMonths: 12, lifespanYears: 3, features: ["Mopping: no", "Noise: 60 dB", "App: no"], cons: ["No map"] },
+    ],
+    prices: [{ date: d(-20), option: "Sweeper S7", price: 449, store: "Appliance store" }, { date: d(-6), option: "Sweeper S7", price: 399, store: "Appliance store", note: "Seasonal sale" }, { date: d(-4), option: "CleanBot Pro", price: 520, store: "Online store" }],
+    ...stamp(d(-21)) }];
   const out = {
-    gifts,
+    gifts, researchs,
     admincases, appts,
     emergencys, sopruns,
     scenarios, retros,

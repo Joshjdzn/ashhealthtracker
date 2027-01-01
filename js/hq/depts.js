@@ -151,6 +151,7 @@ export const DEPARTMENTS = [
       { id: "cases", label: "Cases", icon: "list" }, // Sprint 11 §10: life administration cases
       { id: "documents", label: "Documents", icon: "file" },
       { id: "purchases", label: "Purchases", icon: "box" },
+      { id: "research", label: "Research", icon: "search" }, // Sprint 11 §12: purchase research
     ],
   },
   {
