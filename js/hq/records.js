@@ -334,6 +334,45 @@ export const KINDS = {
       notes: t(2000),
     },
   },
+  /* ── Sprint 10: food and cooking (not about calories). Recipes stay in Health's recipe library; this links to them. ── */
+  restaurant: {
+    label: "Restaurant", dept: "lifestyle",
+    fields: {
+      name: t(160, { required: true }), cuisine: t(60), area: t(120), city: t(80), status: ch(["been", "want"]), favorite: B, rating: { type: "int", min: 1, max: 5 },
+      price: { type: "int", min: 1, max: 4 }, dishes: { type: "strings", max: 100, maxItems: 20 }, url: { type: "url" }, tripId: REF, notes: t(2000), tags: { type: "tags" },
+      visits: { type: "list", maxItems: 300, of: { date: { ...D, required: true }, people: { type: "refs", maxItems: 20 }, note: t(300), cost: pos(1e6), currency: t(3) } },
+    },
+  },
+  cook: {
+    label: "Cooked", dept: "lifestyle",
+    fields: { date: { ...D, required: true }, dish: t(160, { required: true }), recipeId: REF, people: { type: "refs", maxItems: 20 }, note: t(500), again: B, skill: t(80) },
+    required: ["date", "dish"],
+  },
+  menu: {
+    label: "Weekly menu", dept: "lifestyle",
+    fields: { week: { ...D, required: true }, days: { type: "list", maxItems: 30, of: { date: { ...D, required: true }, slot: ch(["breakfast", "lunch", "dinner", "other"]), dish: t(160, { required: true }), recipeId: REF, ingredients: { type: "strings", max: 80, maxItems: 30 } } }, notes: t(1000) },
+    required: ["week"],
+  },
+  /* ── Sprint 10: experiments. Observations, never causation; nothing unsafe. ── */
+  experiment: {
+    label: "Experiment", dept: "goals",
+    fields: {
+      title: t(200, { required: true }), objective: t(500), hypothesis: t(500), start: D, end: D, status: ch(["planned", "running", "done", "stopped"]),
+      metric: t(60), link: t(40), unit: t(20), baselineDays: { type: "int", min: 3, max: 90 }, higherIs: ch(["", "better", "worse"], ""),
+      checkins: { type: "list", maxItems: 400, of: { date: { ...D, required: true }, value: { type: "num", min: -1e9, max: 1e9, dp: 2 }, note: t(300) } },
+      observations: ta(4000), result: ta(4000), lessons: ta(4000),
+    },
+  },
+  /* ── Sprint 10: the opportunity radar. Things you saved from real sources; checked dates make old info visible. ── */
+  opportunity: {
+    label: "Opportunity", dept: "overview",
+    fields: {
+      title: t(200, { required: true }), type: ch(["travel", "event", "learning", "experience", "purchase", "release", "project", "finance", "social", "other"]),
+      url: { type: "url" }, source: t(160), why: t(500), deadline: D, when: D, estCost: pos(1e9), currency: t(3),
+      status: ch(["saved", "followup", "done", "dismissed"]), followUp: D, checkedOn: D, tags: { type: "tags" }, notes: t(1000),
+      origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
+    },
+  },
   /* ── Sprint 10: values, boundaries and lessons (Mind). Your words; never scored. ── */
   principle: {
     label: "Value, boundary or lesson", dept: "mind", sensitive: "private",

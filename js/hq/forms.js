@@ -526,3 +526,40 @@ LAYOUTS.digital = (ctx) => [
   { f: "backupEvery", label: "Back up every", unit: "days" }, { f: "lastBackup", label: "Last backup" },
   { f: "legacy", label: "Legacy: what should happen to it", rows: 2 }, { f: "notes", label: "Notes (no passwords)", rows: 2 },
 ];
+
+/* Sprint 10: food, experiments, opportunities */
+LAYOUTS.restaurant = (ctx) => [
+  { f: "name", label: "Place", focus: true, wide: true },
+  { f: "status", label: "Status", opts: [["been", "Been"], ["want", "Want to try"]] },
+  { f: "cuisine", label: "Cuisine", type: "suggest", opts: [...new Set(lib(ctx, "restaurant").map((r) => r.cuisine).filter(Boolean))] },
+  { f: "city", label: "City", type: "suggest", opts: [...new Set(lib(ctx, "restaurant").map((r) => r.city).filter(Boolean))] }, { f: "area", label: "Neighbourhood" },
+  { f: "rating", label: "Your rating (1–5)" }, { f: "price", label: "Price level (1–4)" }, { f: "favorite", label: "A favourite" },
+  { f: "dishes", label: "Dishes worth ordering (commas)", rows: 1 },
+  { f: "tripId", label: "Found on a trip", opts: [["", "—"], ...lib(ctx, "trip").map((t) => [t.id, t.name])] },
+  { f: "url", label: "Link", wide: true }, { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.cook = (ctx) => [
+  { f: "dish", label: "What you cooked", focus: true, wide: true },
+  { f: "date", label: "When" }, { f: "people", label: "For or with", opts: lib(ctx, "person").map((p) => [p.id, p.name]) },
+  { f: "recipeId", label: "Recipe (from Nutrition)", opts: [["", "—"], ...((ctx.state.library?.recipes) || []).filter((r) => !r.archived).map((r) => [r.id, r.name || r.title || "Recipe"])] },
+  { f: "again", label: "Would make again" }, { f: "skill", label: "A technique you practised" }, { f: "note", label: "Notes", rows: 2 },
+];
+LAYOUTS.experiment = () => [
+  { f: "title", label: "Experiment", focus: true, wide: true, ph: "Walk after dinner for two weeks" },
+  { f: "hypothesis", label: "What you think might happen", wide: true }, { f: "objective", label: "Why you're trying it", wide: true },
+  { f: "start", label: "Start" }, { f: "end", label: "End" }, { f: "baselineDays", label: "Compare with the days before", unit: "days" },
+  { f: "status", label: "Status", opts: [["planned", "Planned"], ["running", "Running"], ["done", "Done"], ["stopped", "Stopped"]] },
+  { f: "link", label: "Measure", opts: [["", "My own check-ins"], ["steps", "Steps (Health)"], ["sleep", "Sleep hours (Health)"], ["water", "Water (Health)"], ["reading", "Reading minutes (Mind)"], ["focus", "Focus minutes (Time)"], ["meditation", "Meditation minutes (Mind)"]] },
+  { f: "metric", label: "What you check in (if your own)", ph: "Energy 1–5" }, { f: "unit", label: "Unit" },
+  { f: "observations", label: "Observations", rows: 2 }, { f: "result", label: "Result, in your words", rows: 2 }, { f: "lessons", label: "Lessons", rows: 2 },
+];
+LAYOUTS.opportunity = () => [
+  { f: "title", label: "What", focus: true, wide: true },
+  { f: "type", label: "Kind", opts: [["travel", "Travel"], ["event", "Event"], ["learning", "Learning"], ["experience", "Experience"], ["purchase", "Purchase"], ["release", "Release"], ["project", "Project"], ["finance", "Finance"], ["social", "Social"], ["other", "Other"]] },
+  { f: "url", label: "Where you found it (link)", wide: true }, { f: "source", label: "Source name" }, { f: "checkedOn", label: "Info checked on" },
+  { f: "deadline", label: "Deadline" }, { f: "when", label: "When it happens" },
+  { f: "estCost", label: "Estimated cost" }, { f: "currency", label: "Currency", ph: "USD" },
+  { f: "why", label: "Why it caught your eye", wide: true },
+  { f: "status", label: "Status", opts: [["saved", "Saved"], ["followup", "Follow up"], ["done", "Done"], ["dismissed", "Not for me"]] }, { f: "followUp", label: "Follow up on" },
+  { f: "tags", label: "Tags" }, { f: "notes", label: "Notes", rows: 2 },
+];

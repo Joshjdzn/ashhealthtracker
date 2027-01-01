@@ -3044,3 +3044,30 @@ a.dcard { text-decoration: none; }
 .mdr-list li.dg-todo .mdr-i { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--s2)); }
 .mdr-list li.dg-check .mdr-i { color: var(--t2); background: var(--s2); }
 .mdr-list li.dg-info .mdr-i { color: var(--t3); background: var(--s2); }
+
+/* ── Sprint 10: Food, Experiments, Opportunities (foodlabview.js) ── */
+.fl-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 8px; margin-bottom: 6px; }
+.fl-pl { --h: 20; display: grid; gap: 3px; padding: 12px; border-radius: 14px; border: 0; background: linear-gradient(140deg, hsl(var(--h) 50% 50% / .14), transparent 70%), var(--s2); color: var(--t1); font: inherit; text-align: left; cursor: pointer; }
+.fl-pl.want { background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); border-style: dashed; }
+.fl-cu { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 650; color: hsl(var(--h) 55% 70%); } .fl-cu .i { width: 11px; height: 11px; color: var(--a-people); }
+:root[data-theme="light"] .fl-cu { color: hsl(var(--h) 50% 38%); }
+.fl-pl b { font-size: 14.5px; font-weight: 620; } .fl-pl small { font-size: 12px; color: var(--t3); }
+.fl-st { font-size: 12px; letter-spacing: 1px; color: var(--a-wealth); } .fl-st i { font-style: normal; color: var(--s3, #555); opacity: .5; }
+.fl-reg { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .fl-reg li { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; } .fl-reg span { font-size: 12px; color: var(--t3); }
+.fl-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.fl-day { display: grid; gap: 6px; align-content: start; padding: 10px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.fl-day.today { box-shadow: inset 0 0 0 1.5px var(--a-lifestyle); }
+.fl-day b { font-size: 13px; } .fl-day b small { font-weight: 450; color: var(--t3); }
+.fl-day input { min-width: 0; min-height: 36px; padding: 5px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .fl-day input { font-size: 13px; } }
+.fl-day .btn { justify-self: start; }
+@media (max-width: 900px) { .fl-week { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.fl-shop { list-style: none; margin: 0 0 10px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 6px 14px; }
+.fl-shop li { display: flex; flex-direction: column; font-size: 14px; } .fl-shop small { font-size: 11.5px; color: var(--t3); }
+.ex-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+.ex-h { margin: 0 0 4px; font-family: var(--serif, var(--display)); font-size: 18px; color: var(--t1); }
+.ex-cmp { display: grid; gap: 8px; margin: 10px 0 6px; }
+.ex-cmp div { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 12.5px; color: var(--t3); }
+.ex-cmp i { display: block; height: 12px; width: var(--w); min-width: 2px; border-radius: 6px; background: color-mix(in srgb, var(--a-goals) 40%, var(--s3, #444)); }
+.ex-cmp div.on i { background: var(--a-goals); } .ex-cmp b { font-size: 15px; color: var(--t1); font-variant-numeric: tabular-nums; }
+.ex-r { margin: 8px 0 0; font-size: 13.5px; color: var(--t2); } .ex-r em { display: block; font-style: normal; color: var(--t3); margin-top: 2px; }

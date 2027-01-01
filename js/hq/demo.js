@@ -448,7 +448,33 @@ export function demoRecords(lib, today) {
     { name: "studio-example.com", kind: "domain", provider: "Sample Registrar", renews: d(18), cost: 14, currency: "USD", legacy: "Transfer to the studio." },
     { name: "Photo library", kind: "service", provider: "Example Cloud" },
   ].map((x) => ({ id: id("dg"), ...x, ...stamp(d(-200)) }));
+  // Sprint 10: food, experiments, opportunities
+  const restaurants = [
+    { name: "Osteria Nove", cuisine: "Italian", city: "Oakland", area: "Temescal", status: "been", favorite: true, rating: 5, price: 3, dishes: ["Cacio e pepe", "Burrata"], visits: [{ id: id("vi"), date: d(-9), people: [sam], cost: 86, currency: "USD", note: "Portfolio chat" }, { id: id("vi"), date: d(-400), people: [people[2].id], note: "Mom's 60th" }] },
+    { name: "Taqueria La Esquina", cuisine: "Mexican", city: "Oakland", area: "Fruitvale", status: "been", rating: 4, price: 1, dishes: ["Al pastor"], visits: [{ id: id("vi"), date: d(-21), people: [sam, priya], cost: 38, currency: "USD" }] },
+    { name: "Coffee & Co", cuisine: "Café", city: "Oakland", area: "Temescal", status: "been", price: 1 },
+    { name: "Tavern by the Acropolis", cuisine: "Greek", city: "Athens", area: "Plaka", status: "want", notes: "A friend's recommendation" },
+  ].map((x) => ({ id: id("rt"), ...x, ...stamp(d(-60)) }));
+  const cooks = [
+    { date: d(-2), dish: "Sourdough", again: true, skill: "Shaping" }, { date: d(-6), dish: "Chickpea curry", people: [priya], again: true },
+    { date: d(-13), dish: "Sourdough", again: true }, { date: d(-20), dish: "Handmade pasta", people: [sam, priya] },
+  ].map((x) => ({ id: id("ck"), ...x, ...stamp(x.date) }));
+  const mon = (() => { const dd = new Date(`${today}T12:00:00`); const off = (dd.getDay() + 6) % 7; return d(-off); })();
+  const menus = [{ id: id("mn"), week: mon, days: [
+    { id: id("md"), date: mon, slot: "dinner", dish: "Chickpea curry", ingredients: ["Chickpeas", "Coconut milk", "Spinach", "Rice"] },
+    { id: id("md"), date: d(-((new Date(`${today}T12:00:00`).getDay() + 6) % 7) + 2), slot: "dinner", dish: "Greek salad & pitta", ingredients: ["Tomatoes", "Feta", "Cucumber", "Pitta"] },
+  ], ...stamp(mon) }];
+  const experiments = [
+    { title: "Walk after dinner", hypothesis: "I'll sleep a little longer", start: d(-10), end: d(4), status: "running", link: "sleep", baselineDays: 14 },
+    { title: "No phone in bed", hypothesis: "Evenings feel calmer", start: d(-12), status: "running", metric: "Calm 1–5", baselineDays: 7,
+      checkins: [d(-17), d(-15), d(-13), d(-11), d(-8), d(-5), d(-2)].map((dt, i) => ({ id: id("xc"), date: dt, value: [2, 3, 2, 3, 4, 4, 3][i] })) },
+  ].map((x) => ({ id: id("xp"), ...x, ...stamp(d(-12)) }));
+  const opportunitys = [
+    { title: "Evening ceramics course", type: "learning", source: "Community arts centre", url: "https://example.com/ceramics", deadline: d(12), estCost: 240, currency: "USD", status: "saved", checkedOn: d(-3), why: "Hands-on, near the studio" },
+    { title: "Spring jazz festival", type: "event", source: "Festival site", url: "https://example.com/jazz", when: d(95), status: "followup", followUp: d(-1), checkedOn: d(-50) },
+  ].map((x) => ({ id: id("op"), ...x, ...stamp(d(-20)) }));
   const out = {
+    restaurants, cooks, menus, experiments, opportunitys,
     projects, collections, collectibles, digitals,
     docs, garments, outfits, wears, looks,
     bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
