@@ -3722,3 +3722,23 @@ a.dcard { text-decoration: none; }
 .ru-rev li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--a-overview) 8%, var(--s2)); }
 .ru-rev li > span { flex: 1; min-width: 180px; display: grid; gap: 1px; } .ru-rev b { font-size: 13.5px; } .ru-rev small { font-size: 12px; color: var(--t3); }
 .ru-eff { display: flex; align-items: center; gap: 6px; margin: 6px 0; font-size: 12.5px; color: var(--t2); } .ru-eff .i { width: 14px; height: 14px; color: var(--t3); }
+
+/* Sprint 11 · Ask Ash 3.0: suggestion previews, saved conversations, context chip */
+.ask-props { align-items: flex-start; }
+.ask-prop { display: grid; gap: 4px; max-width: 100%; }
+.ask-prop.has-pv { flex-basis: 100%; }
+.ask-prop .btn span { white-space: normal; text-align: left; }
+.ask-pv { margin: 0; padding: 6px 10px; border-left: 2px solid var(--line2, var(--line)); color: var(--t3); font-size: 12.5px; list-style: none; }
+ul.ask-pv li + li { margin-top: 2px; }
+.ask-props .btn.ok { color: var(--ok, var(--t1)); border-color: color-mix(in srgb, var(--ok, #3c9) 40%, transparent); }
+.ask-foot { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.ask-foot .linkbtn { display: inline-flex; gap: 6px; align-items: center; }
+.ask-from { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; margin: 0; }
+.ask-from > span { flex: 1 1 180px; min-width: 0; }
+.ask-from .linkbtn { display: inline-flex; gap: 6px; align-items: center; }
+.ask-svl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 2px; }
+.ask-svl li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--r-sm, 8px); }
+.ask-svl li.on { background: var(--s2, rgba(127,127,127,.08)); }
+.ask-svl li > .linkbtn { flex: 1; min-width: 0; display: grid; text-align: left; gap: 1px; }
+.ask-svl b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ask-svl em { font-style: normal; font-size: 12px; color: var(--t4); }

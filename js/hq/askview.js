@@ -2,10 +2,15 @@
    with read-only tools (server/assistant.mjs). Off until you turn it on;
    it sees only the categories you tick; every answer lists what was sent.
    Anything it suggests is a button you may press. The conversation lives
-   in this page only. */
-import { esc, icon, header, empty } from "./kit.js";
-import { R, H, saveHQ } from "./registry.js";
+   in this page only unless you press Save (an "askchat" record, private).
+   Sprint 11: more kinds of suggestion (reminder, checklist, note draft,
+   decision), each saved only when pressed and reported only once the save
+   is confirmed; the tools each answer used; notes you write for Ash to
+   keep in mind; the department you came from as context. */
+import { esc, icon, header, empty, dateText, timeText } from "./kit.js";
+import { R, H, saveHQ, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf, ASK_MODELS } from "./records.js";
+import { deptOf, deptById } from "./depts.js";
 
 // the same list the server uses (server/assistant.mjs AI_CATS), with what each sends
 const CATS = [
@@ -16,7 +21,14 @@ const CATS = [
   ["finance", "Money", "Monthly totals by category; bills and subscriptions with amounts and dates; card, loan and expected payments for the next 30 days; loan balances; who owes whom from shared costs. Never account numbers or connection details, and Ask Ash can't move money or cancel anything."],
   ["mail", "Email", "Only the subject, sender, date and short preview of matching email, marked as untrusted."],
 ];
-const chat = { turns: [], busy: false, error: null };
+const chat = { turns: [], busy: false, error: null, from: null, savedId: null };
+// the department you were in before opening Ask Ash (sent as context: its name only)
+R.onDraw.push((ctx) => { const page = ctx?.page || H.ctx().page; if (page && page !== "ask") { const d = deptOf(page)?.id; chat.last = d && d !== "overview" ? d : null; } });
+const TOOL_NAMES = { find_records: "your records", tasks: "tasks", calendar: "calendar", goals: "goals", spending: "spending", subscriptions: "subscriptions", money_overview: "money dates", trips: "trips", search_email: "email", attention: "what needs attention", spending_change: "spending change", travel_conflicts: "trip clashes", week_ahead: "the week ahead" };
+const PROP = {
+  task: { ico: "plus", verb: "Add task" }, event: { ico: "calendar", verb: "Add event" }, reminder: { ico: "bell", verb: "Add reminder" },
+  checklist: { ico: "check", verb: "Save checklist" }, note: { ico: "edit", verb: "Save draft as a note" }, decision: { ico: "scale", verb: "Compare in a decision" },
+};
 const meta = { usage: null, at: 0, log: null, logNext: null, logLoading: false };
 function loadUsage(force = false) {
   if (!force && meta.usage && Date.now() - meta.at < 30_000) return;
@@ -42,6 +54,8 @@ function settingsCard(hq, open) {
         <label class="field"><span>Longest answer</span><span class="inp"><select name="maxTokens">${[[1000, "Short"], [2000, "Medium"], [4000, "Long"], [8000, "Very long"]].map(([v, l]) => `<option value="${v}"${ai.limits.maxTokens === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
       </div>
       ${meta.usage ? `<p class="hint small ask-use">Today ${num(meta.usage.today.requests)} of ${num(ai.limits.daily)} questions · this month ${num(meta.usage.month.tokens)} of ${num(ai.limits.monthlyTokens)} tokens. Anthropic bills by tokens; your Anthropic Console shows the cost.${meta.usage.keySet ? "" : " <b>No API key yet</b> (Settings → Food lookup)."}</p>` : ""}
+      <p class="hs-l">Things to keep in mind</p>
+      <label class="field wide"><span>One per line, up to 20. Sent with each question while Ash is on; edit or clear them any time.</span><span class="inp"><textarea name="memory" rows="3" maxlength="6400" placeholder="I work from home on Fridays&#10;Prefer short answers">${esc((ai.memory || []).join("\n"))}</textarea></span></label>
       <label class="hq-check"><input type="checkbox" name="log"${ai.log !== false ? " checked" : ""}> <span><b>Keep a record of what was sent</b><em>For 30 days, encrypted on the server: each question, exactly what Ash looked up and sent, and the answer. Read it below.</em></span></label>
       <div class="formfoot"><button type="submit" class="btn primary">Save</button></div>
     </form>
@@ -82,17 +96,19 @@ R.pages.ask = {
     if (!hq.ai.on) return `${head}<section class="card">${empty({ ico: "spark", title: "Ash is off", text: "Turn it on below and choose what it may look at. Until then nothing is sent anywhere, and everything else in Ash HQ works the same." })}</section>${settingsCard(hq, true)}`;
     const turns = chat.turns.map((t, i) => t.role === "user" ? `<li class="ask-q"><p>${esc(t.text)}</p></li>`
       : `<li class="ask-a"><span class="ask-av">${icon("spark")}</span><div><p>${esc(t.text).replace(/\n/g, "<br>")}</p>
-          ${t.proposals?.length ? `<div class="ask-props">${t.proposals.map((p, j) => `<button type="button" class="btn sm" data-act="ask-prop" data-t="${i}" data-p="${j}">${icon(p.type === "event" ? "calendar" : "plus")}<span>${p.type === "event" ? "Add event: " : "Add task: "}${esc(p.title)}${p.due ? ` (due ${esc(p.due)})` : p.date ? ` (${esc(p.date)}${p.start ? ` ${esc(p.start)}` : ""})` : ""}</span></button>`).join("")}</div>` : ""}
+          ${t.proposals?.length ? `<div class="ask-props">${t.proposals.map((p, j) => propButton(p, i, j)).join("")}</div>` : ""}
           ${t.links?.length ? `<nav class="ask-links" aria-label="Records this answer used">${t.links.filter((l) => /^#\/[\w?=&%.-]*$/.test(l.href)).map((l) => `<a class="srcchip" href="${esc(l.href)}">${icon("link")}<span>${esc(l.label)}</span></a>`).join("")}</nav>` : ""}
-          <em class="ask-sent">${t.sent?.length ? `Sent to answer: ${esc(t.sent.join(", "))}.` : "Nothing from your records was sent for this answer."}</em></div></li>`).join("");
+          <em class="ask-sent">${t.sent?.length ? `Sent to answer: ${esc(t.sent.join(", "))}.` : "Nothing from your records was sent for this answer."}${t.tools?.length ? ` Looked at: ${esc(t.tools.filter((x) => !x.startsWith("propose_")).map((x) => TOOL_NAMES[x] || x).join(", ") || "nothing")}.` : ""}${t.memoryUsed ? ` With your ${t.memoryUsed} note${t.memoryUsed === 1 ? "" : "s"}.` : ""}${t.tokens ? ` ${num(t.tokens.input + t.tokens.output)} tokens.` : ""}</em></div></li>`).join("");
     return `${head}
       <section class="card ask">
         ${chat.turns.length ? `<ol class="ask-log">${turns}</ol>` : `<div class="ask-start"><p>Try:</p><div class="ask-try">${["What needs my attention today?", "What do I still need to do before my trip?", "Who owes me money?", "How has my spending changed this month?", "Which goals are behind?", "Where could I save time next week?"].map((q) => `<button type="button" class="srcchip" data-act="ask-try" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`}
         ${chat.busy ? `<p class="ask-busy">${icon("spark")} Thinking…</p>` : ""}
         ${chat.error ? `<p class="ix-err">${esc(chat.error)}</p>` : ""}
         <form class="ask-in" data-form="ask"><span class="inp"><input name="q" placeholder="Ask about your tasks, calendar, money, trips…" autocomplete="off" maxlength="1000"${chat.busy ? " disabled" : ""}></span><button type="submit" class="btn primary"${chat.busy ? " disabled" : ""}>${icon("send")}<span>Ask</span></button></form>
-        ${chat.turns.length ? `<button type="button" class="linkbtn ask-clear" data-act="ask-clear">Start over</button>` : ""}
+        ${fromChip()}
+        ${chat.turns.length ? `<div class="ask-foot">${chat.turns.some((t) => t.role === "assistant") ? `<button type="button" class="linkbtn" data-act="ask-save">${icon("bookmark")}<span>${chat.savedId ? "Update saved conversation" : "Save conversation"}</span></button>` : ""}<button type="button" class="linkbtn ask-clear" data-act="ask-clear">Start over</button></div>` : ""}
       </section>
+      ${savedList(ctx)}
       ${settingsCard(hq, false)}
       ${sentLog()}`;
   },
@@ -102,7 +118,8 @@ R.forms["ask-set"] = (f) => {
   const hq = hqOf(H.state());
   const allow = Object.fromEntries(CATS.filter(([k]) => f.elements[`c_${k}`]?.checked).map(([k]) => [k, true]));
   const n = (k, d) => (f.elements[k] ? Number(f.elements[k].value) || d : d);
-  saveHQ({ ...hq, ai: { ...hq.ai, on: f.elements.on.checked, allow, ...(f.elements.model ? { model: f.elements.model.value } : {}), log: f.elements.log ? f.elements.log.checked : hq.ai.log,
+  const memory = f.elements.memory ? f.elements.memory.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 20) : hq.ai.memory;
+  saveHQ({ ...hq, ai: { ...hq.ai, on: f.elements.on.checked, allow, memory, ...(f.elements.model ? { model: f.elements.model.value } : {}), log: f.elements.log ? f.elements.log.checked : hq.ai.log,
     limits: { daily: n("daily", hq.ai.limits.daily), monthlyTokens: n("monthly", hq.ai.limits.monthlyTokens), steps: n("steps", hq.ai.limits.steps), maxTokens: n("maxTokens", hq.ai.limits.maxTokens) } } });
   H.toast(f.elements.on.checked ? "Saved. Ash only sees what's ticked." : "Ash is off: nothing is sent.");
 };
@@ -110,19 +127,99 @@ function send(q) {
   if (!q || chat.busy) return;
   chat.turns.push({ role: "user", text: q });
   chat.busy = true; chat.error = null; H.render();
-  H.api.ask(chat.turns.map((t) => ({ role: t.role, text: t.text }))).then((r) => {
-    chat.turns.push({ role: "assistant", text: r.answer || "I couldn't find an answer.", proposals: r.proposals || [], sent: r.sent || [], links: Array.isArray(r.links) ? r.links.slice(0, 8) : [] });
+  H.api.ask(chat.turns.map((t) => ({ role: t.role, text: t.text })), chat.from || undefined).then((r) => {
+    chat.turns.push({ role: "assistant", text: r.answer || "I couldn't find an answer.", proposals: (r.proposals || []).filter((p) => PROP[p?.type]), sent: r.sent || [], links: Array.isArray(r.links) ? r.links.slice(0, 8) : [],
+      tools: Array.isArray(r.tools) ? r.tools.slice(0, 20).map(String) : [], tokens: r.tokens && Number.isFinite(r.tokens.input) ? { input: r.tokens.input, output: r.tokens.output || 0 } : null, memoryUsed: Number(r.memoryUsed) || 0 });
     meta.log = null; loadUsage(true);
   }).catch((e) => { chat.error = e.message; chat.turns.pop(); }).finally(() => { chat.busy = false; if (H.ctx().page === "ask") H.render(); });
 }
 R.forms.ask = (f) => { const q = f.elements.q.value.trim(); f.elements.q.value = ""; send(q); };
 R.acts["ask-try"] = (el) => { send(el.dataset.q); return false; };
-R.acts["ask-clear"] = () => { chat.turns = []; chat.error = null; H.render(); return false; };
+R.acts["ask-clear"] = () => { chat.turns = []; chat.error = null; chat.savedId = null; H.render(); return false; };
+
+function propButton(p, i, j) {
+  const d = PROP[p.type];
+  if (!d) return "";
+  const today = H.ctx().today;
+  const when = p.due ? ` (due ${esc(dateText(p.due, today))})` : p.date ? ` (${esc(dateText(p.date, today))}${p.start || p.time ? `, ${esc(timeText(p.start || p.time))}` : ""})` : "";
+  const extra = p.type === "checklist" ? ` · ${p.items.length} item${p.items.length === 1 ? "" : "s"}` : p.type === "decision" ? ` · ${p.options.length} options` : "";
+  // after a save: the result as it actually came back, never assumed
+  if (p.state === "saved") return `<a class="btn sm ok" href="${esc(p.href)}">${icon("check")}<span>Saved: ${esc(p.title)}</span></a>`;
+  if (p.state === "sample") return `<span class="btn sm ghost" aria-disabled="true">${icon("info")}<span>Sample mode: not saved</span></span>`;
+  if (p.state === "queued") return `<span class="btn sm ghost" aria-disabled="true">${icon("clock")}<span>Waiting to save: ${esc(p.title)}</span></span>`;
+  if (p.state === "saving") return `<span class="btn sm ghost" aria-disabled="true">${icon("clock")}<span>Saving…</span></span>`;
+  const preview = p.type === "checklist" ? `<ul class="ask-pv">${p.items.slice(0, 6).map((x) => `<li>${esc(x)}</li>`).join("")}${p.items.length > 6 ? `<li>…</li>` : ""}</ul>`
+    : p.type === "note" && p.body ? `<p class="ask-pv">${esc(p.body.slice(0, 220))}${p.body.length > 220 ? "…" : ""}</p>`
+    : p.type === "decision" ? `<p class="ask-pv">${esc(p.options.join(" / "))}</p>` : "";
+  return `<div class="ask-prop${preview ? " has-pv" : ""}"><button type="button" class="btn sm" data-act="ask-prop" data-t="${i}" data-p="${j}">${icon(d.ico)}<span>${d.verb}: ${esc(p.title)}${when}${extra}</span></button>${p.state === "failed" ? `<em class="ix-err">Couldn't save. Press again to retry.</em>` : ""}${preview}</div>`;
+}
+/** What pressing a suggestion saves: through the same checked saveRecord as any form. */
+function recordFor(p) {
+  if (p.type === "reminder") return ["task", { title: p.title, due: p.date, ...(p.time ? { dueTime: p.time, remindAt: `${p.date}T${p.time}` } : {}) }];
+  if (p.type === "checklist") return ["checklist", { title: p.title, items: p.items.map((text) => ({ text, done: false })) }];
+  if (p.type === "note") return ["note", { title: p.title, body: p.body || "", kind: "note", aiDraft: true }];
+  if (p.type === "decision") return ["decision", { title: p.title, options: p.options, status: "open" }];
+  return null;
+}
+const HREF = { task: "#/tasks", checklist: "#/supplies", note: "#/knowledge", decision: "#/decisions" };
 R.acts["ask-prop"] = (el) => {
   const t = chat.turns[Number(el.dataset.t)], p = t?.proposals?.[Number(el.dataset.p)];
-  if (!p) return false;
-  // a proposal opens the ordinary form, filled in: you still choose to save it
-  if (p.type === "event") H.runAct("hq-new", { kind: "event", preset: JSON.stringify({ title: p.title, start: p.date, startTime: p.start || "09:00", endTime: p.end || "10:00" }) });
-  else H.runAct("hq-new", { kind: "task", preset: JSON.stringify({ title: p.title, due: p.due || undefined }) });
+  if (!p || p.state === "saving" || p.state === "saved") return false;
+  // a task or event opens the ordinary form, filled in: you still choose to save it
+  if (p.type === "event") { H.runAct("hq-new", { kind: "event", preset: JSON.stringify({ title: p.title, start: p.date, startTime: p.start || "09:00", endTime: p.end || "10:00" }) }); return false; }
+  if (p.type === "task") { H.runAct("hq-new", { kind: "task", preset: JSON.stringify({ title: p.title, due: p.due || undefined }) }); return false; }
+  const spec = recordFor(p);
+  if (!spec) return false;
+  p.state = "saving"; H.render();
+  const rec = saveRecord(spec[0], spec[1], { quiet: true, onSaved: (res) => {
+    p.state = res === "saved" ? "saved" : res === "queued" ? "queued" : res === "sample" ? "sample" : "failed";
+    if (p.state === "saved") { p.href = HREF[spec[0]] || "#/"; H.toast(`Saved: ${p.title}`); }
+    if (H.ctx().page === "ask") H.render();
+  } });
+  if (!rec) { p.state = "failed"; H.render(); }
   return false;
+};
+
+function fromChip() {
+  const d = chat.from && deptById(chat.from);
+  if (!d) return chat.last && !chat.turns.length ? `<p class="hint small ask-from"><button type="button" class="linkbtn" data-act="ask-from" data-d="${esc(chat.last)}">${icon("target")}<span>Ask about ${esc(deptById(chat.last)?.name || chat.last)}</span></button></p>` : "";
+  return `<p class="hint small ask-from">${icon("target")}<span>Asking with ${esc(d.name)} in mind (only the department's name is sent).</span><button type="button" class="linkbtn" data-act="ask-from" data-d="">Remove</button></p>`;
+}
+R.acts["ask-from"] = (el) => { chat.from = el.dataset.d || null; return true; };
+
+/** Saved conversations: kept only when you press Save; private; open or delete. */
+function savedList(ctx) {
+  const list = (ctx.state.library?.askchats || []).filter((c) => !c.archived).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 12);
+  if (!list.length) return "";
+  const when = (iso) => (iso ? new Date(iso).toLocaleDateString([], { dateStyle: "medium" }) : "");
+  return `<details class="card ask-set ask-saved"${chat.savedId ? " open" : ""}><summary><b>Saved conversations</b><span>${list.length}</span></summary>
+    <ul class="ask-svl">${list.map((c) => `<li${c.id === chat.savedId ? ' class="on"' : ""}><button type="button" class="linkbtn" data-act="ask-open" data-id="${esc(c.id)}"><b>${esc(c.title)}</b><em>${esc(when(c.updatedAt))} · ${(c.turns || []).length} messages</em></button><button type="button" class="iconbtn" data-act="ask-del" data-id="${esc(c.id)}" aria-label="Delete ${esc(c.title)}">${icon("trash")}</button></li>`).join("")}</ul>
+    <p class="hint small">${icon("lock")} Kept with your private items: left out of off-site copies unless you allow them.</p>
+  </details>`;
+}
+R.acts["ask-save"] = () => {
+  const turns = chat.turns.filter((t) => t.text).slice(-40).map((t) => ({ role: t.role, text: String(t.text).slice(0, 8000), ...(t.tools?.length ? { tools: t.tools } : {}) }));
+  if (!turns.length) return false;
+  const first = turns.find((t) => t.role === "user")?.text || "Conversation";
+  const title = first.length > 80 ? `${first.slice(0, 77)}…` : first;
+  const rec = saveRecord("askchat", { ...(chat.savedId ? { id: chat.savedId } : {}), title, turns, ...(chat.from ? { from: chat.from } : {}) }, { quiet: true, onSaved: (res) => {
+    H.toast(res === "saved" ? "Conversation saved" : res === "queued" ? "Saved on this device; it will reach the server when you're online" : res === "sample" ? "Sample mode: not saved" : "Couldn't save the conversation");
+    if (H.ctx().page === "ask") H.render();
+  } });
+  if (rec?.id) chat.savedId = rec.id;
+  return false;
+};
+R.acts["ask-open"] = (el) => {
+  const c = (H.state().library?.askchats || []).find((x) => x.id === el.dataset.id);
+  if (!c) return false;
+  chat.turns = (c.turns || []).map((t) => ({ role: t.role, text: t.text, tools: t.tools || [], proposals: [], sent: [], links: [], saved: true }));
+  chat.savedId = c.id; chat.from = c.from || null; chat.error = null;
+  return true;
+};
+R.acts["ask-del"] = (el) => {
+  const c = (H.state().library?.askchats || []).find((x) => x.id === el.dataset.id);
+  if (!c || !confirm(`Delete the saved conversation "${c.title}"?`)) return false;
+  deleteRecord("askchat", c.id);
+  if (chat.savedId === c.id) chat.savedId = null;
+  return true;
 };

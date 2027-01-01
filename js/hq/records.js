@@ -590,6 +590,16 @@ export const KINDS = {
       reference: t(120), provider: t(120), cost: pos(1e8), notes: ta(4000), status: ch(["active", "done", "cancelled"]),
     },
   },
+  /* Sprint 11: an Ask Ash conversation you chose to keep (only when you press Save). Answers can mention money,
+     trips or people, so it stays with private items: off the off-site copy unless you allow it. */
+  askchat: {
+    label: "Saved conversation", dept: "mind", sensitive: "private",
+    fields: {
+      title: t(200, { required: true }),
+      turns: { type: "list", maxItems: 40, of: { role: ch(["user", "assistant"]), text: { type: "textarea", max: 8000, required: true }, tools: { type: "strings", max: 40, maxItems: 20 } } },
+      model: t(60), from: t(20), tags: { type: "tags" },
+    },
+  },
   checklist: {
     label: "Checklist", dept: "lifestyle",
     fields: { title: t(200, { required: true }), items: { type: "list", maxItems: 200, of: { text: t(300, { required: true }), done: B } }, template: B },
@@ -1212,7 +1222,7 @@ export const DEFAULT_HQ = {
   // Sprint 09: the server's background automation: pause all or one job; simulate (automatic runs only say what they'd do)
   automation: { paused: false, simulate: false, jobs: {} },
   // Ash AI: off, and nothing allowed, until you choose (server/assistant.mjs). Limits apply on the server.
-  ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
+  ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true, memory: [] },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {}, freq: {}, never: {}, learning: true },
   // Sprint 10 memory: kinds you let it draw from (finance, documents and private decisions only if you switch them on),
@@ -1426,6 +1436,8 @@ export function cleanHQ(raw) {
         daily: intIn(r.ai?.limits?.daily, 1, 500, 30), monthlyTokens: intIn(r.ai?.limits?.monthlyTokens, 10000, 50000000, 1000000),
       },
       log: r.ai?.log !== false,
+      // notes you write for Ash to keep in mind (sent with each question while Ash is on; yours to edit or clear)
+      memory: strList(r.ai?.memory, 300, 20) || [],
     },
     actions: (() => {
       const pick = (m) => { const out = {}; for (const [k, v] of Object.entries(m && typeof m === "object" ? m : {}).slice(-400)) if (typeof k === "string" && k.length <= 200 && DATE_RE.test(v)) out[k] = v; return out; };

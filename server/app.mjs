@@ -775,7 +775,8 @@ export async function createApp({
     }
     if (path === "/api/ask" && method === "POST") {
       try {
-        return json(res, 200, await assistant.ask((await readJson(req))?.messages));
+        const body = await readJson(req);
+        return json(res, 200, await assistant.ask(body?.messages, { from: typeof body?.from === "string" ? body.from.slice(0, 20) : undefined }));
       } catch (e) { return json(res, e.status || 500, { error: e.message || "Ash AI couldn't answer" }); }
     }
     if (path === "/api/ask/usage" && method === "GET") {

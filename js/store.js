@@ -143,7 +143,7 @@ export const api = {
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   // automation rules: test (changes nothing), apply to older items (confirmed), history
-  ask: (messages) => call("POST", "/api/ask", { messages }),
+  ask: (messages, from) => call("POST", "/api/ask", { messages, ...(from ? { from } : {}) }),
   askUsage: () => call("GET", "/api/ask/usage"),
   security: () => call("GET", "/api/security"),
   // Sprint 09: background automation on the server
