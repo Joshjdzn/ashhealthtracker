@@ -397,7 +397,7 @@ export const KINDS = {
   },
   // a reusable packing or preparation list
   travelkit: {
-    label: "Travel template", dept: "travel",
+    label: "Travel template", dept: "travel", sensitive: "travel", // packing lists can name personal items (medication and the like)
     fields: {
       name: t(120, { required: true }), type: ch(["packing", "prep"]),
       tripType: ch(["any", "international", "domestic", "road", "weekend", "business", "beach", "cold"]),
