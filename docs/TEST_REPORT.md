@@ -1,3 +1,58 @@
+# Test report: Sprint 09
+
+All results are from this environment on invented data. No real Google, bank, broker, Venmo, Anthropic or Apple account was connected, and no production data was touched.
+
+## Automated tests (`npm test`, node:test)
+
+| Run | Result |
+|---|---|
+| `npm test` | **726 passed, 0 failed** |
+| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **718 passed, 0 failed, 8 skipped** (they read plaintext storage, which doesn't apply when everything is sealed) |
+| `TEST_DATABASE_URL=… node --test --test-concurrency=1 test/s9jobs.test.js test/backup.test.js` (scratch Postgres) | **25 passed, 0 failed** (run one file at a time: two files sharing one scratch database interfere with each other) |
+| `npm run smoke` | **All pages passed** at 1440, 1280, 390, 360 and 430 wide, dark and light, after every checkpoint |
+
+New this sprint (62 tests in 12 files):
+
+| File | Tests | What it covers |
+|---|---|---|
+| `s9teardown` | 3 | The old delayed-write race that left folders behind; `close()` flushes; `shutdown()` waits for work |
+| `s9jobs` | 11 (+2 on Postgres) | Atomic writes, leases, one run across engines, backoff, recovery, pause and simulate, sync triggers, atomic apply and undo, skipped changed records, server API end to end, big batches split, headless evidence |
+| `s9autopilot` | 9 | Levels, departments and the new checks (finance, travel, lifestyle, goals, relationships, admin) |
+| `s9connect` | 6 | Integration catalogue and status (never "connected" without proof) |
+| `s9notify` | 6 | Findings become notifications (combined, discreet), failure alerts, snooze, history |
+| `s9ask` | 5 | New Ask Ash tools behind permissions; no health or private records; internal links only |
+| `s9travel` | 6 | Readiness checks from records; the offline copy leaves sensitive fields out and expires; the service worker caches no data |
+| `s9pwa` | 2 | A signed-out save is kept, not lost; recovery hooks |
+| `s9perf` | 2 | Compression only where safe |
+| `s9migration` | 3 | Pre-Sprint 09 settings; backups, restores and import with split history |
+| `s9security` | 4 | Auto needs a recent sign-in; routes need a session and refuse other sites; forged approvals refused; offline script public and empty; run history sealed |
+| `s9ios` | 3 | Shortcuts actions confirm first and refuse bad input; manifest shortcuts and share target |
+
+## Browser checks (Playwright, Chromium, scratch servers)
+
+| Check | Widths / profiles | Result |
+|---|---|---|
+| Autopilot page on real (invented) data: engine card, dry run, Auto after confirmation, Run now, Undo, duplicates | 1440 | Works; no console errors |
+| Connections Centre | 1440, 390 | Works |
+| Notifications: snooze, delivery history | 1440, 390 | Works |
+| Trip readiness, Travel dashboard summary | 1440, 390 | Works |
+| Offline itinerary: keep, preview, go offline (service worker page), reconnect | 1440, 390 | Works; the kept copy has no confirmation codes or costs |
+| Overview: department sections, remembered open state, Customize (arrange, quick actions), trip card | 1440, 390 | Works; 3,866 px tall → 2,742 px (desktop), 6,951 → 4,605 (phone) |
+| Session ends mid-edit, then sign in again; connection drops, then returns | 1280 | Both changes reached the server |
+| Checklist and Plan editors, Add and start another | 1440, 390 | Works |
+| Settings groups, index jumps, `?s=` links | 1440, 390 | Works; 13,724 px → 4,068 px (desktop) |
+| Tap-target audit | 390 | Small targets fixed (remaining: tall chart columns and controls with invisible hit areas) |
+| iPhone and iPad profiles: layout, Shortcuts actions, share target, camera button, haptics hook, offline | iPhone SE, 15 Pro, 15 Pro Max landscape, iPad Mini, iPad Pro 11 portrait and landscape | Works; no sideways scroll; no console errors |
+| Performance with 27,366 invented records | 1440, 390 throttled | See `PERFORMANCE_REPORT.md` |
+
+## Not tested
+- Real devices (iPhone, iPad, Android). WebKit itself couldn't be installed here (see `IOS_COMPATIBILITY_REPORT.md`).
+- Real accounts for any integration (everything is synthetic-tested; see `INTEGRATION_MATRIX.md`).
+- Screen readers beyond the structure checks.
+- Production data, production backups and production restores (never touched).
+
+---
+
 # Test report: Sprint 08
 
 All results below are from this environment on invented data. No real Google, bank, broker, Venmo or Anthropic account was connected, and no production data was touched.

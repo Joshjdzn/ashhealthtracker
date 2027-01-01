@@ -223,6 +223,30 @@ Ash HQ uses **your own** Google Cloud client, so no one else's app holds access 
 
 **Success looks like:** a .zip with your files and `ash-documents.json`. **Restore files from an archive** brings them back with their original ids, after checking each file's fingerprint.
 
+## Sprint 09: what's new and what you might do (all optional)
+
+Nothing is required after this update. Your accounts, sign-in, two-step sign-in, passkeys, encryption keys, Google connections, backups and records are untouched. Automation that acted by itself before (a detector you trusted in Sprint 08) still does. Nothing new acts by itself until you switch it on.
+
+1. **Autopilot now runs on the server** (Autopilot page). It checks every 30 minutes and after each sync, even with no browser open. The top card shows when it last ran and when it runs next. You can pause it, simulate, dry-run or run it now. Each check has a level: Off, Observe, Propose or Auto. Only three checks can be set to Auto (categorise, subscription links, trip expense links); doing that asks you to confirm it's you. Every change it makes is in History with Undo.
+2. **Connections Centre** (search "Connections Centre" with ⌘K, or More on a phone; address #/connect) lists every provider with its real status, what it can do, its permissions, the import alternative and how to connect. Nothing shows as connected unless it is.
+3. **Notifications** now include travel, money and automation topics (following your Ash HQ setting until you change them), combined when there are several, with Snooze and a delivery history.
+4. **Ask Ash** (if you use it) can answer "what needs my attention", "how has my spending changed", "what lands during my trip" and "where could I save time next week", with links to the records. It still sees only the categories you allow, never health or private records.
+5. **Trips** show "Ready to go" (bookings, stays, check-in, documents, prep, packing, clashes, what lands at home, costs and time zones), all worked out from your records. **Keep offline on this device** (trip overview) saves a non-sensitive itinerary for when there's no signal; it's removed two days after the trip.
+6. **The Overview** is shorter: Today, Needs you and the week first, then one line per department that opens to its widgets. Customize chooses the quick actions, or switches back to one grid.
+7. **Settings** shows one group at a time (General, Health, Notifications, Security & data, or Everything).
+8. **iPhone and iPad.** Add Ash HQ to the home screen from Safari for full screen, notifications and the icon badge. In Settings → General → iPhone, iPad and Mac you'll find:
+   - the **Shortcuts and Siri** addresses. Make a shortcut with "Open URLs" and, say, "…/#/do?a=water&ml=250", then say its name to Siri. Ash HQ opens and asks you to confirm.
+   - a haptics switch for this device.
+   "Scan a document" (quick add) takes a photo straight into a new document.
+9. **If the session ends while you're editing,** your change is kept and the corner says "Signed out · Sign in again". Sign in in the new tab, come back, and it's sent.
+
+Decisions only you can make (nothing was done about them):
+- Letting any more checks act by themselves.
+- A token-based API for hands-free Siri logging (a new outside permission; see `docs/APPLE_INTEGRATION_ROADMAP.md`).
+- A private calendar feed for Apple Calendar (a new outside-facing link).
+- Whether to build a small native iPhone companion app, which needs the paid Apple Developer Program.
+- Allowing two download hosts in the development environment so Safari's engine can be tested there (`docs/IOS_COMPATIBILITY_REPORT.md`).
+
 ## Your decisions
 
 - Set `TOKEN_KEY` (recommended now).

@@ -2,9 +2,20 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 08, "Experience, Intelligence & Automation", is **done**: report `docs/SPRINT_08_REPORT.md`, review archive `ASH_HQ_SPRINT_08_REVIEW.zip`. Tests: 664 (657 with every write encrypted, 7 not applicable). Sprint 07 (Travel & Wealth, report `docs/SPRINT_07_REPORT.md`) and Sprint 06 (security) are done. Next: whatever the owner asks; the honest list of what's left is at the end of the Sprint 08 report.
+- **Sprint:** 09, "Always-On Intelligence, Integrations & Proactive Assistance" (with the Apple ecosystem addendum), is **done**: report `docs/SPRINT_09_REPORT.md`, review archive `ASH_HQ_SPRINT_09_REVIEW.zip`. Tests: 726 (718 with every write encrypted, 8 not applicable). Sprints 06–08 are done. Next: whatever the owner asks; the honest list of what's left is at the end of the Sprint 09 report.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 09 status (done): always-on intelligence, integrations and proactive assistance
+
+- **CP1–CP2 engine:** review fixes (teardown race, `mailBookings`, atomic `putItems`), leases, `server/jobs.mjs` (schedule, after-sync, state, sealed history, backoff, recovery, pause, simulate, dry run, run now), `server/autopilotsvc.mjs` (apply and undo atomically), `server.shutdown()`. Tests `s9teardown`, `s9jobs`.
+- **CP3 Autopilot 2.0:** levels off, observe, propose and auto (auto only for `AP_TRUSTABLE`, confirmed with a recent sign-in); nine departments; 13 new checks; sources and limitations. `s9autopilot`.
+- **CP4 Connections Centre:** `integrations.js`, `connectcentre.js`. `s9connect`, `INTEGRATION_MATRIX.md`.
+- **CP5:** notifications (`notify-ap.mjs`, snooze, history, combined alerts), Ask Ash tools with record links, trip readiness (`readiness.js`), the offline itinerary and the service-worker offline page. `s9notify`, `s9ask`, `s9travel`.
+- **CP6:** the Overview (department sections, quick actions, trip card, dedupe); session-safe saves and the Offline state; manifest shortcuts; `listedit.js` (Checklist, Plan); "Add and start another"; Settings groups; touch targets. Fixes: the achievement toast's class collision and the Export list's unlabelled Travel choice. `s9pwa`.
+- **CP7:** the performance audit (27k invented records; fixes: split history, gzip, the `eventsBetween` fast path), `s9perf`, `s9migration`, `s9security`; headless scheduler evidence; docs.
+- **Apple addendum:** `ios.js` (Shortcuts and Siri actions with confirmation, share target, camera, haptics, badge, keyboard and safe areas, iPad portrait), `s9ios`, `IOS_COMPATIBILITY_REPORT.md`, `APPLE_INTEGRATION_ROADMAP.md`.
+- **Blocked or left:** WebKit can't be installed here (download hosts not allowed); no real-device or live-account verification; no Coinbase API connector; no token-based Siri API or calendar feed (owner decisions); file store slow for many sequential writes; money checks recomputed per draw.
 
 ## Sprint 08 status (done): experience, intelligence and automation
 

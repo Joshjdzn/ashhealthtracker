@@ -1,3 +1,43 @@
+# Security and privacy regression: Sprint 09
+
+Sprint 09's server-side automation, Connections Centre, notifications, Ask Ash tools, trip readiness, offline itinerary, Overview, session-safe saves, compression and the Apple additions, checked against the Sprint 06 architecture (`SECURITY_AUDIT.md`, `THREAT_MODEL.md`). This is a self-review with automated tests. It is **not** an independent professional audit. Nothing was tested against production data, and no real account was connected.
+
+## What was checked, and how
+
+| Area | Result | Evidence |
+|---|---|---|
+| Automation acts only inside Ash HQ | The server engine applies only `SAFE_FIELDS` on transactions (now also `kind` = transfer or payment and `toAccountId`; nothing else widened), never amounts, dates or text, and never creates, deletes, sends, pays, books, cancels, trades or invites. | `s9jobs`, `s8security` (updated, with value limits), `s9autopilot` |
+| New autonomous actions need the owner | Only `categorize`, `subcharge` and `tripexp` can be set to Auto (`cleanHQ` drops Auto for anything else). Turning one to Auto is treated like widening what leaves the server: it needs a recent sign-in (403 `reauth` otherwise) and a confirmation in the page; turning it off never asks. No detector was set to Auto on anyone's behalf. | `s9security`, `s9migration` |
+| Approvals can't be forged | Applying a suggestion uses the server's own proposal (the client only picks indices). A duplicate pair must be one the suggestion lists and may set only `dupOf`. Forged pairs and extra fields are refused with nothing changed. | `s9security`, `s9jobs` |
+| Atomic and reversible | Records and their history entries are written in one transaction (Postgres) or one write with rollback (file). Big batches are split into history entries that fit, in the same write. (Before this sprint's audit a big run lost part of its history; now fixed.) Undo is atomic and leaves anything you changed since. | `s9jobs`, `s9migration` |
+| One run at a time | Leases (one SQL statement on Postgres) give one scheduler and one run per job across workers, tabs and devices. | `s9jobs` (10 concurrent attempts, 1 winner; two engines, 1 run) |
+| Routes need a session and refuse other sites | New routes: `/api/automation*`, `/api/notifications/snooze`, `/api/notifications/history`. The `s6content` sweep covers every `/api` route; `s9security` checks these explicitly, including a cross-site write refused before anything runs. | `s6content`, `s9security` |
+| Encryption at rest | The engine's run history (`jobrun`) is a sealed ext collection: only the id, time and tags stay readable. Job state holds no record contents. | `s9security`, headless evidence |
+| Ask Ash | New tools (`attention`, `spending_change`, `travel_conflicts`, `week_ahead`) sit behind the existing categories. Autopilot reads only allowed kinds for Ask Ash, never private records, and never health. (A test caught a travel finding naming a bill while money was off; inputs are now filtered by category.) Links returned are internal `#/` addresses only, de-duplicated, at most 8. | `s9ask` |
+| Notifications | New categories inherit the Ash HQ setting. Discreet titles stay on by default (lock screens). Snooze is limited to 14 days. Failure alerts name the job, never record contents. | `s9notify` |
+| Offline copy | Only on request, per device, one trip: times, titles and places (and addresses and phones if chosen). Never confirmation codes, costs, documents, people or notes. Removed two days after the trip, on sign-out, or when the trip is deleted, cancelled or made private. Sample trips and private trips can't be kept. | `s9travel`, browser check |
+| Service worker | Caches no data: only the offline page's own script. Pages always come from the network; the offline page is used only when the network fails. It never handles `/api/`. The offline page has its own content policy and makes no requests. `js/offline.js` is the only new file served without a session, and it holds no data. | `s9travel`, `s9security` |
+| Session expiry | A save refused with 401 keeps the change in the page (like offline) and offers "Sign in again" in a new tab. Reads with nothing unsaved still go to sign-in. Nothing is stored outside the page's memory. | `s9pwa`, browser check |
+| Compression | Only the state read (no credentials, no request input) and the page's own files are compressed; answers that include request text (search) aren't, to avoid BREACH-style leaks. | `s9perf` |
+| Shortcuts and Siri actions | `#/do?a=…` only plans a change that one tap confirms; weight and expense open the editor. There's nothing destructive in the list, unknown actions are refused, and input is bounded. A malicious link can at most show a confirm screen. | `s9ios` |
+| Share Target | Shared text becomes a capture to confirm, never a saved record on arrival. | `s9ios` |
+| Migrations and restore | Sprint 08 settings load with defaults and keep every choice (trusted reads as Auto). Backups and restores carry levels, engine settings and split history, and restored entries still undo. Engine run state isn't backed up (it's rebuilt), so a restore never replays anything. | `s9migration` |
+| Content policy | No inline handlers; no new outside hosts, scripts or images. The offline page is served by the service worker with its own strict policy. | browser console checks (no errors on any checked page) |
+
+## Changes made during the review
+- `applyOps` splits big batches into complete history entries (the bug above).
+- Ask Ash: Autopilot's inputs are filtered by allowed category, not only its outputs.
+- The achievement toast was 120 px tall and its buttons couldn't be tapped on phones: a motion effect shared its class name. Renamed.
+- The Export list's Travel choice had no label.
+
+## Open items (honest)
+- Setting a check to Auto lets it change categories and links by itself. Each change is logged and undoable, and the Autopilot page and notifications show them, but a wrong category could sit unnoticed until you look.
+- The offline copy and unsent changes live in the browser. "Sign out and clear this browser" and a remote wipe clear them; a plain sign-out clears the offline copy. Anyone with the unlocked device can read the offline itinerary (which is why it's opt-in and leaves out sensitive fields).
+- Shortcuts actions rely on the signed-in browser session; there's no token-based (hands-free) API yet. That would be a new external permission for the owner to decide on (see `APPLE_INTEGRATION_ROADMAP.md`).
+- No independent penetration test has been done.
+
+---
+
 # Security and privacy regression: Sprint 08
 
 Sprint 08's automation engine, command centre, calendar additions and editors, checked against the Sprint 06 security architecture (`SECURITY_AUDIT.md`, `THREAT_MODEL.md`) and the Sprint 07 review below. This is a self-review with automated tests. It is **not** an independent professional audit.

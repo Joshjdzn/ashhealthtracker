@@ -1,5 +1,42 @@
 # Automation in Ash HQ (Autopilot)
 
+> **Sprint 09 update (read this first).** Autopilot now runs **on the server** (`server/jobs.mjs`, `server/autopilotsvc.mjs`): on a schedule and after syncs, with no browser open. Sprint 08's in-tab runner is gone. How the engine works (leases, retries, recovery, pause, simulate, dry run, atomic history, Undo) is in [`BACKGROUND_AUTOMATION.md`](BACKGROUND_AUTOMATION.md). What changed for the checks:
+>
+> - **Four levels per check:** Off, Observe (shown only), Propose (you approve each change) and Auto (applied by itself). Auto is possible only for `categorize`, `subcharge` and `tripexp`. Turning one to Auto needs a recent sign-in and a confirmation. Sprint 08's "trusted" switches read as Auto.
+> - **Nine departments:** Health, Time, Wealth, Travel, Lifestyle, Goals, Inbox, Relationships and Personal admin. Each check says what it reads (its source) and what it can't know (its limitations).
+> - **`SAFE_FIELDS`** also allows `kind` (only `transfer` or `payment`) and `toAccountId`, so a transfer between your accounts can be marked as one. Nothing else was widened.
+> - A big run is split into several history entries, all in one write, so every change can be undone (it used to be cut short at 300 field changes).
+>
+> | Check | Department | What it finds | Auto? | Starts at |
+> |---|---|---|---|---|
+> | `categorize` | Wealth | Categorise transactions you've categorised before | Possible | Propose |
+> | `subcharge` | Wealth | Link charges to the subscriptions and bills they pay | Possible | Propose |
+> | `tripexp` | Travel | Link spending during a trip to that trip | Possible | Propose |
+> | `dupes` | Wealth | Possible duplicate transactions | No | Propose |
+> | `newsub` | Wealth | Charges that look like a new subscription | No | Propose |
+> | `renewal` | Wealth | Free trials ending | No | Propose |
+> | `loanpay` | Wealth | Loan payments due or late | No | Propose |
+> | `transfers` | Wealth | Transfers and card payments between your accounts | No | Propose |
+> | `loanmatch` | Wealth | Payments that look like a loan repayment | No | Propose |
+> | `pricechange` | Wealth | Subscription price rises (recorded price history only) | No | Observe |
+> | `unusual` | Wealth | Unusual spending against your own recent months | No | Observe |
+> | `refundmatch` | Wealth | Refunds that match a purchase | No | Observe |
+> | `reimburse` | Relationships | Money people owe you | No | Propose |
+> | `birthdays` | Relationships | Birthdays and anniversaries coming up | No | Observe |
+> | `prep` | Travel | Trip preparation due soon | No | Propose |
+> | `away` | Travel | Things that land while you're away | No | Propose |
+> | `checkin` | Travel | Flight check-in (when its opening time is recorded) | No | Observe |
+> | `traveldocs` | Travel | Travel documents expiring | No | Observe |
+> | `bookings` | Inbox | Bookings found in your email (Travel category, proposals only) | No | Propose |
+> | `healthsync` | Health | Apple Health stopped sending | No | Observe |
+> | `unscheduled` | Time | Tasks due this week with no time set aside | No | Observe |
+> | `supplies` | Lifestyle | Household supplies to buy | No | Observe |
+> | `goalpace` | Goals | Goals behind their pace | No | Observe |
+> | `warranty` | Personal admin | Warranties ending | No | Observe |
+>
+> The sections below are Sprint 08's and still describe the limits and the original checks accurately, except where they mention the in-tab runner.
+
+
 Sprint 08 added Autopilot: an engine that looks across departments, proposes what to do next, and (only where you allow it) organises your own records for you. It sits next to two older pieces:
 
 | Piece | What it does | Where |

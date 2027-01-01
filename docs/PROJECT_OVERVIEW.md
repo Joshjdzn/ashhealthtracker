@@ -21,7 +21,9 @@ Ash HQ is a private, single-owner personal operating system: one installable web
 server.mjs                 entry: reads env, opens storage, starts the app
 server/app.mjs             routes, auth, static files, items API (with version checks), HQ settings, backup link filter
 server/backup.mjs          snapshots, export format, DATA_META / DATA_ITEMS lists
-server/notify*.mjs         notifier, Health rules, Ash HQ rules (notify-hq.mjs)
+server/notify*.mjs         notifier, Health rules, Ash HQ rules (notify-hq.mjs), Autopilot alerts (notify-ap.mjs)
+server/jobs.mjs            Sprint 09 background engine: schedule, after-sync, leases, state, sealed history, retries
+server/autopilotsvc.mjs    Sprint 09 Autopilot on the server: checks, atomic apply and undo, email bookings
 server/calfeeds.mjs        read-only calendar subscriptions (sealed secret iCal addresses, SSRF-guarded)
 server/netguard.mjs        the guard for every request to a supplied address (public https only, no redirects)
 server/vault.mjs           AES-256-GCM sealing, key fingerprint, canary, keyed search tokens, per-purpose keys (domain())
@@ -160,3 +162,15 @@ On Railway: set `APP_PASSWORD`, `SESSION_SECRET`, `DATABASE_URL` and (strongly r
 - **Sprint 05.1** (refinement) fixed the briefing's email sender, made the command center denser on desktop and phones with smoother rearranging, refined chart interactions and feedback, made the Life Map's labels collision-free, and added an optional, off-by-default sleep sync from Apple Health.
 - **Verification:** 664 tests pass (and 657 with every write encrypted, 7 skipped as not applicable), and the smoke test passes in standard, connected (synthetic accounts) and large modes. Everything was tested against stand-ins; no real Google, SimpleFIN or Anthropic account has been connected.
 - **More detail:** `docs/SPRINT_08_REPORT.md` (this sprint), `docs/SPRINT_07_REPORT.md`, `docs/SPRINT_05_1_REPORT.md`, `docs/SPRINT_05_REPORT.md` (Sprint 05), `docs/DESIGN_SYSTEM.md` (look and motion), `docs/SPRINT_04_REPORT.md` (production readiness), `docs/PRIVACY_AND_RECOVERY.md` (what's protected how), `docs/FINANCIAL_PROVIDERS.md` (what's verified), and `OWNER_SETUP.md` (what's left for the owner, in order).
+- **Sprint 09** (always-on intelligence, integrations and proactive assistance, with an Apple addendum) is done. See `SPRINT_09_REPORT.md`:
+  - automation runs on the server (`server/jobs.mjs`, `server/autopilotsvc.mjs`): scheduled and after syncs, leases, atomic history, Undo, pause, simulate and dry run;
+  - Autopilot covers nine areas at four levels (Auto only for three reversible checks, confirmed by you);
+  - the Connections Centre (`#/connect`) shows every provider's real status;
+  - notifications are combined and snoozable, with a delivery history;
+  - Ask Ash answers cross-department questions with record links;
+  - trips show readiness and can be kept offline (non-sensitive fields);
+  - a shorter Overview with department summaries;
+  - saves survive lost connections and expired sessions;
+  - Checklist and Plan editors, and Settings in groups;
+  - gzip and a faster calendar lookup;
+  - iPhone and iPad: Shortcuts and Siri actions, share target, camera, haptics and the badge (`IOS_COMPATIBILITY_REPORT.md`, `APPLE_INTEGRATION_ROADMAP.md`).

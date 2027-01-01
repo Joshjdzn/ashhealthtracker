@@ -278,7 +278,7 @@ test("server: a database write failure during a scheduled run saves nothing, is 
   await j.stop();
 });
 
-test("evidence: a real server process runs scheduled automation with no browser or request", async () => {
+test("evidence: a real server process runs scheduled automation with no browser or request", { skip: process.env.ASH_TEST_SEAL_RECORDS ? "reads the data file directly, which is sealed in this run" : false }, async () => {
   const d = await mkdtemp(join(tmpdir(), "ash-s9headless-"));
   const file = join(d, "data.json");
   const items = { txn: {} };

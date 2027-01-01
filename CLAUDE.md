@@ -36,6 +36,20 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
     - **Motion.** `js/motion.js` adds `pageTransition` (only when the page changes), dialog exits (`close` is wrapped; `open` reads false while leaving), swipe-to-dismiss sheets and FLIP lists (`[data-flip]`, `[data-flip-list]`).
     - **`R.onDraw`.** An array of functions run after every draw (the trusted Autopilot runner uses it).
     - **No inline handlers.** The content policy blocks inline event handlers (`onsubmit=` and the like). Register a form or act instead.
+  - Sprint 09 (docs: `BACKGROUND_AUTOMATION.md`, `ARCHITECTURE.md`, `SPRINT_09_REPORT.md`):
+    - **Server automation.** `server/jobs.mjs` is the engine: leases `jobs:scheduler` and `job:<id>`, state in meta `job.<id>`, history in the sealed ext collection `jobrun`, `ASH_JOBS` and `ASH_JOB_TICK_MS`. `server/autopilotsvc.mjs` has `serverProposals({ keep })`, `applyOps` (splits history at `LOG_OPS` = 300 so Undo stays whole) and `undoLog`. Write records together with their history through `store.putItems` (atomic). A test that starts a server ends with `await server.shutdown()`.
+    - **Autopilot levels.** `hq.autopilot.levels`: off, observe, propose or auto. Auto is possible only for `AP_TRUSTABLE`. Turning Auto on counts in `exposureWidened` (recent sign-in). Never enable a level on the owner's behalf.
+    - **Connections Centre:** `integrations.js` (`CATALOG`) and `connectcentre.js` (`#/connect`). Never show a provider as connected without proof.
+    - **Notifications:** `server/notify-ap.mjs`. The travel, money and automation categories inherit the `hq` mode.
+    - **Ask Ash:** tools return `links` (internal `#/` only). `KIND_CAT` filters Autopilot's inputs by allowed category. Health is never sent.
+    - **Travel:** `readiness.js` (pure). The offline copy is in `travelready.js` (localStorage `ash.offline.v1`: non-sensitive fields only, expires). `sw.js` shows `js/offline.js` when navigation fails and caches nothing else. Never cache API responses.
+    - **Overview:** department sections (`hq.overview.arrange`, `quick`), `R.ovContext` cards that cover widgets, and `R.shownNeeds` (what Needs you showed, so widgets don't repeat it). `packAll` handles several grids.
+    - **Saving:** a 401 on a write goes to `setAuthLostHandler` in app.js, which keeps the change and shows "Sign in again". Reads with nothing unsaved still go to `/login`.
+    - **Editors:** `listedit.js` (Checklist, Plan; one plan per day or week). `rec-next` is "Add and start another", carrying the start preset only.
+    - **Settings** show one group at a time (`SETTINGS_GROUPS` in views.js). Section ids are `sec-<id>`; `#/settings?s=<id>` opens the right group.
+    - **Apple:** `ios.js` has the `#/do?a=…` actions (always a one-tap confirm; nothing destructive), `haptic()`, the app badge, `share_target` intake, `cameraButton(name)` and the `is-ios`, `is-standalone` and `kb-open` classes. Native-only ideas go in `docs/APPLE_INTEGRATION_ROADMAP.md`.
+    - **Compression:** `jsonGz` is only for `/api/state` and static files. Don't compress answers that echo request input.
+    - **Postgres tests:** run with `--test-concurrency=1` when several files share one scratch database.
   - A page can export `mount(view, ctx)`, called after each draw (live clocks, drag, autosave). In-page state such as a calendar view or a task list lives in the address (`H.setRouteParams`), which redraws without a scroll jump.
 - **Your day ends at 3 AM** (prefs `dayStart`). Anything tracked uses that day: `todayKey`/`ctx.today` on the client, `dayKey(instant)` and `dayMinutes()` in `js/hq/recur.js`, and `ownerDay(store)` on the server (its clock is UTC). `localKey` in `time.js` is the calendar date, only for placing things on the calendar. Don't derive a tracking date from `toISOString()` or the bare clock.
 - **Server-side HQ:** `server/notify-hq.mjs` holds the HQ notification rules (discreet for private groups); `server/app.mjs` filters the off-site backup link with `offsiteHidden`.
