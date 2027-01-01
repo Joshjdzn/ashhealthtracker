@@ -423,7 +423,33 @@ export function demoRecords(lib, today) {
     { id: id("dc"), title: "Apartment lease", category: "contract", issuer: "Sample Properties", issued: d(-300), expires: d(65), remindDays: 60, collection: "Home", tags: ["rent"] },
     { id: id("dc"), title: "Dishwasher warranty", category: "warranty", issuer: "Bosch", expires: d(30), collection: "Home" },
   ].map((x) => ({ ...x, ...stamp(d(-60)) }));
+  // Sprint 10: projects, a collection, digital life (references only: no passwords in samples either)
+  const pDesk = id("pj"), pGarage = id("pj");
+  const projects = [
+    { id: pDesk, title: "Build a standing desk", kind: "home", status: "active", start: d(-20), target: d(40), budget: 300, currency: "USD", dependsOn: [pGarage],
+      milestones: [{ id: id("ms"), title: "Design and cut list", done: true, doneOn: d(-15) }, { id: id("ms"), title: "Buy lumber", done: true, doneOn: d(-8) }, { id: id("ms"), title: "Assemble frame", due: d(14) }, { id: id("ms"), title: "Finish and oil", due: d(35) }],
+      costs: [{ id: id("co"), date: d(-8), amount: 184.5, note: "Walnut boards" }, { id: id("co"), date: d(-6), amount: 42, note: "Hardware" }] },
+    { id: pGarage, title: "Clear the garage", kind: "home", status: "planned", target: d(10), checklist: [{ id: id("ck"), text: "Sort into keep, sell, donate", done: true }, { id: id("ck"), text: "Donation run" }, { id: id("ck"), text: "Pegboard for tools" }] },
+    { id: id("pj"), title: "Film photography zine", kind: "creative", status: "idea", resources: [{ id: id("rs"), title: "Local risograph studio", url: "https://example.com/riso" }] },
+    { id: id("pj"), title: "Learn to make sourdough", kind: "learning", status: "done", doneOn: d(-90), start: d(-150), target: d(-90), milestones: [{ id: id("ms"), title: "Starter alive", done: true }, { id: id("ms"), title: "First good loaf", done: true }] },
+  ].map((x) => ({ ...x, ...stamp(d(-30)) }));
+  const colW = id("cl");
+  const collections = [{ id: colW, name: "Watches", type: "watches", fields: ["Movement", "Year"] }].map((x) => ({ ...x, ...stamp(d(-400)) }));
+  const collectibles = [
+    { name: "Steel diver", collectionId: colW, status: "owned", acquired: d(-900), price: 420, currency: "USD", value: 520, valueSource: "Recent sales of the same reference", valueDate: d(-40), condition: "Very good", attrs: [{ id: id("at"), k: "Movement", v: "Automatic" }, { id: id("at"), k: "Year", v: "2019" }] },
+    { name: "Vintage dress watch", collectionId: colW, status: "owned", acquired: d(-1500), price: 650, currency: "USD", value: 900, valueSource: "Dealer quote", valueDate: d(-600), condition: "Serviced", attrs: [{ id: id("at"), k: "Movement", v: "Manual" }, { id: id("at"), k: "Year", v: "1968" }] },
+    { name: "Field chronograph", collectionId: colW, status: "wishlist", price: 1800, currency: "USD" },
+  ].map((x) => ({ id: id("ci"), ...x, ...stamp(d(-100)) }));
+  const digitals = [
+    { name: "Personal email", kind: "account", provider: "Example Mail", secretIn: "password manager", pmEntry: "Email (personal)", twofa: "key", recovery: "set", legacy: "Keep open for a year so people can be told, then close." },
+    { name: "Old photo forum", kind: "account", twofa: "none", recovery: "missing" },
+    { name: "Bank app", kind: "account", provider: "Sample Bank", secretIn: "password manager", pmEntry: "Bank - joint", twofa: "sms", recovery: "set" },
+    { name: "Laptop", kind: "device", provider: "Sample Computers", warrantyUntil: d(200), backupEvery: 7, lastBackup: d(-12), serial4: "8F2K" },
+    { name: "studio-example.com", kind: "domain", provider: "Sample Registrar", renews: d(18), cost: 14, currency: "USD", legacy: "Transfer to the studio." },
+    { name: "Photo library", kind: "service", provider: "Example Cloud" },
+  ].map((x) => ({ id: id("dg"), ...x, ...stamp(d(-200)) }));
   const out = {
+    projects, collections, collectibles, digitals,
     docs, garments, outfits, wears, looks,
     bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions, principles,

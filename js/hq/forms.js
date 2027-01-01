@@ -482,3 +482,47 @@ LAYOUTS.principle = () => [
   { f: "why", label: "Why it matters, or where it came from", rows: 3 },
   { f: "from", label: "Learned from (optional)" }, { f: "date", label: "Date" }, { f: "tags", label: "Tags" },
 ];
+
+/* Sprint 10: projects, collections, digital life */
+LAYOUTS.project = (ctx) => [
+  { f: "title", label: "Project", focus: true, wide: true, ph: "Build a standing desk" },
+  { f: "kind", label: "Kind", opts: [["personal", "Personal"], ["creative", "Creative"], ["side", "Side project"], ["home", "Home"], ["learning", "Learning"], ["other", "Other"]] },
+  { f: "status", label: "Status", opts: [["idea", "Idea"], ["planned", "Planned"], ["active", "Active"], ["paused", "Paused"], ["done", "Done"], ["dropped", "Dropped"]] },
+  { f: "start", label: "Start" }, { f: "target", label: "Target date" },
+  { f: "budget", label: "Budget" }, { f: "currency", label: "Currency", ph: hqOf(ctx.state).wealth.currency },
+  { f: "milestones", label: "Milestones", type: "lines", key: "title", rows: 3 },
+  { f: "checklist", label: "Checklist", type: "lines", key: "text", rows: 4 },
+  { f: "dependsOn", label: "Waits on (other projects)", type: "multi", opts: lib(ctx, "project").filter((p) => p.id !== ctx._editing).map((p) => [p.id, p.title]) },
+  { f: "goalId", label: "Part of a goal", opts: [["", "—"], ...lib(ctx, "goal").map((g) => [g.id, g.title])] },
+  { f: "tags", label: "Tags" }, { f: "notes", label: "Notes", rows: 3 },
+];
+LAYOUTS.collection = () => [
+  { f: "name", label: "Collection", focus: true, wide: true, ph: "Watches" },
+  { f: "type", label: "Kind", opts: [["books", "Books"], ["fragrances", "Fragrances"], ["watches", "Watches"], ["clothing", "Clothing"], ["electronics", "Electronics"], ["collectibles", "Collectibles"], ["games", "Games"], ["memorabilia", "Memorabilia"], ["art", "Art"], ["other", "Other"]] },
+  { f: "fields", label: "Details you track for each item (commas)", rows: 1, ph: "Movement, Year, Reference" }, { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.collectible = (ctx) => [
+  { f: "name", label: "Item", focus: true, wide: true },
+  { f: "collectionId", label: "Collection", opts: lib(ctx, "collection").map((c) => [c.id, c.name]) },
+  { f: "status", label: "Status", opts: [["owned", "Own it"], ["wishlist", "Wishlist"], ["sold", "Sold"], ["gifted", "Gifted"], ["lost", "Lost"]] },
+  { f: "acquired", label: "Acquired" }, { f: "price", label: "Paid" }, { f: "currency", label: "Currency", ph: "USD" },
+  { f: "condition", label: "Condition" }, { f: "location", label: "Kept where" },
+  { f: "value", label: "Estimated value (optional)" }, { f: "valueSource", label: "Where that estimate came from" }, { f: "valueDate", label: "Estimate date" },
+  { f: "attrs", label: "Details (one per line: Name: value)", type: "lines", key: "k", rows: 3 },
+  { f: "docIds", label: "Linked documents (receipt, insurance)", opts: lib(ctx, "doc").map((d) => [d.id, d.title]) },
+  { f: "tags", label: "Tags" }, { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.digital = (ctx) => [
+  { f: "name", label: "Name", focus: true, wide: true, ph: "Personal email" },
+  { f: "kind", label: "Kind", opts: [["account", "Account"], ["service", "Service"], ["software", "Software"], ["device", "Device"], ["domain", "Domain"], ["license", "Licence"], ["asset", "Digital asset"]] },
+  { f: "provider", label: "Provider" }, { f: "url", label: "Link", wide: true }, { f: "owner", label: "Whose" },
+  { f: "secretIn", label: "Where its password lives (never the password)", opts: [["", "Not noted"], ["password manager", "Password manager"], ["hardware key", "Hardware key"], ["written at home", "Written down at home"], ["other", "Somewhere else"]] },
+  { f: "pmEntry", label: "Password-manager entry name (a reference)" },
+  { f: "twofa", label: "Two-step sign-in", opts: [["unknown", "Not sure"], ["app", "Authenticator app"], ["key", "Security key or passkey"], ["sms", "Text message"], ["none", "Off"]] },
+  { f: "recovery", label: "Recovery options", opts: [["unknown", "Not sure"], ["set", "Set up"], ["missing", "Not set up"]] },
+  { f: "renews", label: "Renews" }, { f: "cost", label: "Cost" }, { f: "currency", label: "Currency", ph: hqOf(ctx.state).wealth.currency },
+  { f: "billId", label: "Paid as (a subscription in Wealth)", opts: [["", "—"], ...lib(ctx, "bill").map((b) => [b.id, b.name])] },
+  { f: "warrantyUntil", label: "Warranty until (devices)" }, { f: "serial4", label: "Last 4 of serial (optional)" },
+  { f: "backupEvery", label: "Back up every", unit: "days" }, { f: "lastBackup", label: "Last backup" },
+  { f: "legacy", label: "Legacy: what should happen to it", rows: 2 }, { f: "notes", label: "Notes (no passwords)", rows: 2 },
+];

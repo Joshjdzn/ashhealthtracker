@@ -135,6 +135,8 @@ export const DEPARTMENTS = [
       { id: "archive", label: "Life archive", icon: "timeline" }, // Sprint 10: experiences, trips, moments, milestones
       { id: "rooms", label: "Rooms", icon: "home" }, // Sprint 10: room by room
       { id: "vehicles", label: "Vehicles", icon: "car" },
+      { id: "collections", label: "Collections", icon: "gem" }, // Sprint 10
+      { id: "digital", label: "Digital life", icon: "cloud" }, // Sprint 10
       { id: "supplies", label: "Supplies", icon: "box" },
       { id: "admin", label: "Admin & renewals", icon: "file" },
       { id: "documents", label: "Documents", icon: "file" },
@@ -148,6 +150,7 @@ export const DEPARTMENTS = [
       { id: "goals", label: "Goals", icon: "goals" },
       { id: "habits", label: "Habits", icon: "repeat" },
       { id: "goaltree", label: "Goal map", icon: "network" }, // Sprint 10: hierarchy, commitments, lessons
+      { id: "projects", label: "Projects", icon: "layers" }, // Sprint 10: personal projects studio
       { id: "lifemap", label: "Life Map", icon: "map" },
       { id: "plan", label: "Year plan", icon: "target" },
       { id: "achievements", label: "Achievements", icon: "trophy", count: "achnav" },

@@ -15,6 +15,10 @@ const MAP = {
   task: { t: (r) => r.title, sub: (r) => `Task${r.due ? ` · due ${r.due}` : ""}${r.status === "done" ? " · done" : ""}`, href: () => "#/tasks", f: ["title", "notes", "category"] },
   event: { t: (r) => r.title, sub: (r) => `Event · ${r.start}${r.startTime ? ` ${r.startTime}` : ""}${r.feed ? ` · ${r.feed}` : ""}`, href: (r) => `#/calendar?v=day&d=${r.start}`, f: ["title", "location", "notes", "category"] },
   note: { t: (r) => r.title, sub: (r) => r.kind && r.kind !== "note" ? `Note · ${r.kind}` : "Note", href: (r) => `#/note?id=${encodeURIComponent(r.id)}`, f: ["title", "body", "summary", "author", "cite"] },
+  // Sprint 10: projects, collections, digital life (digital notes are never searched: references only)
+  project: { t: (r) => r.title, sub: (r) => `Project · ${r.status || "idea"}`, href: () => "#/projects", f: ["title", "notes"] },
+  collectible: { t: (r) => r.name, sub: () => "Collection item", href: (r) => `#/collections?c=${encodeURIComponent(r.collectionId || "")}`, f: ["name"] },
+  digital: { t: (r) => r.name, sub: (r) => `Digital · ${r.kind || "account"}`, href: () => "#/digital", f: ["name", "provider"] },
   // Sprint 10: wardrobe
   garment: { t: (r) => r.name, sub: (r) => `Wardrobe${r.brand ? ` · ${r.brand}` : ""}${r.status === "wishlist" ? " · wishlist" : ""}`, href: (r) => (r.status === "wishlist" ? "#/wardrobe?t=wishlist" : "#/wardrobe"), f: ["name", "brand", "material"] },
   outfit: { t: (r) => r.name, sub: () => "Outfit", href: () => "#/wardrobe?t=outfits", f: ["name"] },

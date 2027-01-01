@@ -23,6 +23,8 @@
    relationships and travel stay home unless you switch them on.
    ────────────────────────────────────────────────────────────────────────── */
 
+import { looksSecret } from "./secretscan.js";
+
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DT_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
@@ -287,6 +289,50 @@ export const KINDS = {
     label: "Study session", dept: "mind",
     fields: { date: { ...D, required: true }, minutes: { type: "int", min: 1, max: 1440 }, topicId: REF, what: t(300), notes: ta(4000), confidence: { type: "int", min: 0, max: 100 } },
     required: ["date"],
+  },
+  /* ── Sprint 10: personal projects (business work stays in Specular HQ) ── */
+  project: {
+    label: "Project", dept: "goals",
+    fields: {
+      title: t(200, { required: true }), kind: ch(["personal", "creative", "side", "home", "learning", "other"]),
+      status: ch(["idea", "planned", "active", "paused", "done", "dropped"], "idea"), start: D, target: D, doneOn: D,
+      budget: money(), currency: t(3), goalId: REF, tags: { type: "tags" }, notes: ta(8000),
+      milestones: { type: "list", maxItems: 60, of: { title: t(200, { required: true }), due: D, done: B, doneOn: D } },
+      checklist: { type: "list", maxItems: 200, of: { text: t(200, { required: true }), done: B } },
+      costs: { type: "list", maxItems: 500, of: { date: { ...D, required: true }, amount: money({ required: true }), note: t(200) } },
+      resources: { type: "list", maxItems: 60, of: { title: t(200, { required: true }), url: { type: "url" } } },
+      dependsOn: { type: "strings", max: 60, maxItems: 10 },
+    },
+  },
+  /* ── Sprint 10: collections. Estimated values are labelled with where they came from and when. ── */
+  collection: {
+    label: "Collection", dept: "lifestyle",
+    fields: { name: t(120, { required: true }), type: ch(["books", "fragrances", "watches", "clothing", "electronics", "collectibles", "games", "memorabilia", "art", "other"]), fields: { type: "strings", max: 40, maxItems: 12 }, notes: t(1000) },
+  },
+  collectible: {
+    label: "Collection item", dept: "lifestyle", sensitive: "finance",
+    fields: {
+      collectionId: REF, name: t(200, { required: true }), status: ch(["owned", "wishlist", "sold", "gifted", "lost"]),
+      acquired: D, price: pos(1e9), currency: t(3), condition: t(60), location: t(80),
+      value: pos(1e9), valueSource: t(160), valueDate: D, // an estimate: where it came from and when
+      attrs: { type: "list", maxItems: 20, of: { k: t(40, { required: true }), v: t(200) } },
+      photo: t(70000, { pattern: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/ }),
+      docIds: { type: "refs", maxItems: 10 }, purchaseId: REF, notes: t(2000), tags: { type: "tags" },
+    },
+  },
+  /* ── Sprint 10: digital life. References only: never a password, recovery code or seed phrase. ── */
+  digital: {
+    label: "Digital account or device", dept: "lifestyle", noSecrets: true, // cleanRecord refuses text that looks like a secret
+    fields: {
+      name: t(160, { required: true }), kind: ch(["account", "software", "device", "domain", "license", "service", "asset"]),
+      provider: t(120), url: { type: "url" }, owner: t(80),
+      secretIn: ch(["", "password manager", "hardware key", "written at home", "other"], ""), pmEntry: t(120), // where the secret lives: a reference, never the secret
+      twofa: ch(["unknown", "app", "key", "sms", "none"]), recovery: ch(["unknown", "set", "missing"]),
+      renews: D, cost: pos(1e7), currency: t(3), billId: REF, warrantyUntil: D, serial4: t(4),
+      backupEvery: { type: "int", min: 1, max: 3650 }, lastBackup: D,
+      legacy: ta(2000), // what should happen to it, for whoever handles your affairs
+      notes: t(2000),
+    },
   },
   /* ── Sprint 10: values, boundaries and lessons (Mind). Your words; never scored. ── */
   principle: {
@@ -888,6 +934,8 @@ export function cleanRecord(kind, raw, now = new Date()) {
   const out = cleanShape(def.fields, raw);
   if (!out) return null;
   for (const k of def.required || []) if (out[k] === undefined) return null;
+  // Sprint 10: a kind that must never hold a password, recovery code or seed phrase refuses the whole record
+  if (def.noSecrets && Object.values(out).some((v) => typeof v === "string" && looksSecret(v))) return null;
   out.id = typeof raw.id === "string" && ID_RE.test(raw.id) ? raw.id : newId(kind.slice(0, 2));
   const iso = (v) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? new Date(v).toISOString() : null);
   out.createdAt = iso(raw.createdAt) || now.toISOString();
