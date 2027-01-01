@@ -83,10 +83,11 @@ R.pages.ask = {
     const turns = chat.turns.map((t, i) => t.role === "user" ? `<li class="ask-q"><p>${esc(t.text)}</p></li>`
       : `<li class="ask-a"><span class="ask-av">${icon("spark")}</span><div><p>${esc(t.text).replace(/\n/g, "<br>")}</p>
           ${t.proposals?.length ? `<div class="ask-props">${t.proposals.map((p, j) => `<button type="button" class="btn sm" data-act="ask-prop" data-t="${i}" data-p="${j}">${icon(p.type === "event" ? "calendar" : "plus")}<span>${p.type === "event" ? "Add event: " : "Add task: "}${esc(p.title)}${p.due ? ` (due ${esc(p.due)})` : p.date ? ` (${esc(p.date)}${p.start ? ` ${esc(p.start)}` : ""})` : ""}</span></button>`).join("")}</div>` : ""}
+          ${t.links?.length ? `<nav class="ask-links" aria-label="Records this answer used">${t.links.filter((l) => /^#\/[\w?=&%.-]*$/.test(l.href)).map((l) => `<a class="srcchip" href="${esc(l.href)}">${icon("link")}<span>${esc(l.label)}</span></a>`).join("")}</nav>` : ""}
           <em class="ask-sent">${t.sent?.length ? `Sent to answer: ${esc(t.sent.join(", "))}.` : "Nothing from your records was sent for this answer."}</em></div></li>`).join("");
     return `${head}
       <section class="card ask">
-        ${chat.turns.length ? `<ol class="ask-log">${turns}</ol>` : `<div class="ask-start"><p>Try:</p><div class="ask-try">${["What's due this week?", "When am I free on Thursday afternoon?", "What did I spend on dining out last month?", "Anything in my email I should reply to?"].map((q) => `<button type="button" class="srcchip" data-act="ask-try" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`}
+        ${chat.turns.length ? `<ol class="ask-log">${turns}</ol>` : `<div class="ask-start"><p>Try:</p><div class="ask-try">${["What needs my attention today?", "What do I still need to do before my trip?", "Who owes me money?", "How has my spending changed this month?", "Which goals are behind?", "Where could I save time next week?"].map((q) => `<button type="button" class="srcchip" data-act="ask-try" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`}
         ${chat.busy ? `<p class="ask-busy">${icon("spark")} Thinking…</p>` : ""}
         ${chat.error ? `<p class="ix-err">${esc(chat.error)}</p>` : ""}
         <form class="ask-in" data-form="ask"><span class="inp"><input name="q" placeholder="Ask about your tasks, calendar, money, trips…" autocomplete="off" maxlength="1000"${chat.busy ? " disabled" : ""}></span><button type="submit" class="btn primary"${chat.busy ? " disabled" : ""}>${icon("send")}<span>Ask</span></button></form>
@@ -110,7 +111,7 @@ function send(q) {
   chat.turns.push({ role: "user", text: q });
   chat.busy = true; chat.error = null; H.render();
   H.api.ask(chat.turns.map((t) => ({ role: t.role, text: t.text }))).then((r) => {
-    chat.turns.push({ role: "assistant", text: r.answer || "I couldn't find an answer.", proposals: r.proposals || [], sent: r.sent || [] });
+    chat.turns.push({ role: "assistant", text: r.answer || "I couldn't find an answer.", proposals: r.proposals || [], sent: r.sent || [], links: Array.isArray(r.links) ? r.links.slice(0, 8) : [] });
     meta.log = null; loadUsage(true);
   }).catch((e) => { chat.error = e.message; chat.turns.pop(); }).finally(() => { chat.busy = false; if (H.ctx().page === "ask") H.render(); });
 }

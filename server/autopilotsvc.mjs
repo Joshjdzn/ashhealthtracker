@@ -56,9 +56,10 @@ export async function mailBookings({ mail, reservations = [], trips = [], today,
 }
 
 /** Everything Autopilot would say right now, computed on the server. */
-export async function serverProposals({ store, mail, at = Date.now() } = {}) {
+export async function serverProposals({ store, mail, at = Date.now(), keep = null } = {}) {
   const hq = cleanHQ((await store.getMeta("hq")) || {});
   const lists = await loadLists(store);
+  if (keep) for (const k of Object.keys(lists)) lists[k] = lists[k].filter((r) => keep(r, k)); // e.g. Ask Ash: only allowed categories, never private records
   const today = (await ownerDay(store, at)).key;
   const cur = hq.wealth.currency;
   const notDupes = new Set(Object.keys(hq.actions?.dismiss || {}).filter((k) => k.startsWith("dupe:")).map((k) => k.slice(5)));

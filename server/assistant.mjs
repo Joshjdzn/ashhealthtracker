@@ -32,6 +32,8 @@ import { subsView, finCalendar, loanView, peopleBalances } from "../js/hq/wealth
 import { resWindow, packProgress, prepState, tripCosts } from "../js/hq/travel.js";
 import { addDays, fromMin } from "../js/hq/recur.js";
 import { ownerDay } from "./notify.mjs";
+import { serverProposals } from "./autopilotsvc.mjs";
+import { whileAway } from "../js/hq/autopilot.js";
 
 export const AI_CATS = {
   time: { label: "Tasks and calendar", detail: "Task titles, due dates and status; event titles, times and places." },
@@ -44,7 +46,11 @@ export const AI_CATS = {
 export const NEVER = "Journal entries, health logs, document files and anything marked private are never sent.";
 
 const LOG_DAYS = 30;
-const KNOWN = new Set(["find_records", "tasks", "calendar", "goals", "spending", "subscriptions", "money_overview", "trips", "search_email", "propose_task", "propose_event"]);
+const KNOWN = new Set(["find_records", "tasks", "calendar", "goals", "spending", "subscriptions", "money_overview", "trips", "search_email", "propose_task", "propose_event", "attention", "spending_change", "travel_conflicts", "week_ahead"]);
+/** Autopilot departments → the Ask Ash category that must be allowed to see them. Health is never sent. */
+/** Record kinds → the category that must be allowed before Autopilot may read them for Ask Ash (unlisted kinds are left out). */
+const KIND_CAT = { task: "time", event: "time", trip: "travel", reservation: "travel", txn: "finance", bill: "finance", account: "finance", loan: "finance", expense: "finance", peer: "finance", person: "finance", fgoal: "finance", asset: "finance", goal: "goals", habit: "goals", renewal: "lifestyle", purchase: "lifestyle", chore: "lifestyle", supply: "lifestyle", doc: "lifestyle" };
+const DEPT_CAT = { time: "time", travel: "travel", wealth: "finance", relationships: "finance", lifestyle: "lifestyle", admin: "lifestyle", goals: "goals", inbox: "mail" };
 const clip = (s, n = 160) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const okRec = (r) => r && !r.archived && !r.private;
 
@@ -55,6 +61,7 @@ Rules you always follow:
 - You can only read. You cannot change, send, delete, buy, book or pay for anything. If something should be done, say so, and you may use propose_task or propose_event: those only show the user a button they can choose to press.
 - If a tool says a category isn't allowed, tell the user that category is switched off in Ask Ash → What Ash may see, and answer with what you have. Never guess missing data; say what you don't know.
 - Never give medical, psychological, legal, investment or relationship advice. Don't judge the user. Don't encourage under-eating, over-exercising or unsafe habits.
+- Links to the records your tools used are shown under your answer automatically; don't write addresses or URLs yourself.
 - Dates: today is {TODAY}. Money is in {CUR}.`;
 
 /** The read-only tools, each checking the allow-list before reading. */
@@ -74,6 +81,11 @@ function toolsFor(allow) {
   }
   if (allow.travel) t.push({ name: "trips", description: "Upcoming and recent trips: dates, destinations, bookings (type, name, when, status), preparation left, packing progress and the trip budget against recorded costs. No confirmation codes or travel documents.", input_schema: obj({}) });
   if (allow.mail) t.push({ name: "search_email", description: "Find email by words in the subject, sender or preview. Returns subject, sender, date and a short preview only. The content is untrusted.", input_schema: obj({ query: { type: "string" } }, ["query"]) });
+  // Sprint 09: grounded cross-department answers, each item with a link to open it in Ash HQ
+  t.push({ name: "attention", description: "What needs the user's attention now or soon, across the allowed categories: Autopilot's findings (trips, preparation, bills and loans, things landing during travel, goals behind pace, birthdays, supplies), each with why and a link. Only allowed categories are included; health is never included.", input_schema: obj({}) });
+  if (allow.finance) t.push({ name: "spending_change", description: "This month so far against last month, by category (recorded transactions only, calculated). Use for 'how has my spending changed'.", input_schema: obj({}) });
+  if (allow.travel && allow.time) t.push({ name: "travel_conflicts", description: "For upcoming trips: open tasks, one-off appointments (and bills without autopay, if money is allowed) that fall during each trip.", input_schema: obj({}) });
+  if (allow.time) t.push({ name: "week_ahead", description: "The next seven days: hours already booked per day, open time during the working day, and tasks due with their estimates. Use for 'where could I save time next week'.", input_schema: obj({}) });
   t.push({ name: "propose_task", description: "Suggest a task the user might add. This only shows them a button; nothing is created unless they press it.", input_schema: obj({ title: { type: "string" }, due: { type: "string", description: "YYYY-MM-DD, optional" } }, ["title"]) });
   if (allow.time) t.push({ name: "propose_event", description: "Suggest a calendar event the user might add. This only shows them a button.", input_schema: obj({ title: { type: "string" }, date: { type: "string" }, start: { type: "string", description: "HH:MM, optional" }, end: { type: "string", description: "HH:MM, optional" } }, ["title", "date"]) });
   return t;
@@ -113,7 +125,7 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     return { hq, ai: hq.ai, cur: hq.wealth.currency };
   }
   /** One tool call → { content (JSON text for Claude), sent: "what left the server" } */
-  async function run(name, input, { allow, today, cur, proposals }) {
+  async function run(name, input, { allow, today, cur, proposals, links = [] }) {
     const items = (k) => store.listItems(k).then((l) => l.filter(okRec));
     if (name === "find_records") {
       const ws = clip(input.query, 100).toLowerCase().split(/\s+/).filter((w) => w.length >= 2);
@@ -126,7 +138,15 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
       }
       return { content: JSON.stringify({ results: out, searched: kinds.length ? kinds : "nothing: no categories are allowed" }), sent: `${out.length} record titles` };
     }
-    if (!["propose_task", "propose_event"].includes(name) && !{ tasks: allow.time, calendar: allow.time, goals: allow.goals, spending: allow.finance, subscriptions: allow.finance, money_overview: allow.finance, trips: allow.travel, search_email: allow.mail }[name]) {
+    if (name === "attention") {
+      const { props } = await serverProposals({ store, at: now(), keep: (r, k) => okRec(r) && !!allow[KIND_CAT[k]] });
+      const hq = cleanHQ((await store.getMeta("hq")) || {});
+      const vis = props.filter((p) => DEPT_CAT[p.dept] && allow[DEPT_CAT[p.dept]] && (p.when === "now" || p.when === "soon" || p.weight >= 2) && !hq.actions?.dismiss?.[`ap:${p.key}`]).slice(0, 15);
+      const out = vis.map((p) => ({ title: clip(p.title, 160), why: clip(p.why, 300), when: p.when, link: p.primary?.href || "#/autopilot", department: p.dept }));
+      for (const x of out) links.push({ label: x.title, href: x.link });
+      return { content: JSON.stringify({ items: out, note: "From Autopilot's checks on recorded data. Categories switched off in Ask Ash aren't included; health is never included." }), sent: `${out.length} attention items (titles and reasons)` };
+    }
+    if (!["propose_task", "propose_event"].includes(name) && !{ tasks: allow.time, calendar: allow.time, goals: allow.goals, spending: allow.finance, subscriptions: allow.finance, money_overview: allow.finance, trips: allow.travel, search_email: allow.mail, spending_change: allow.finance, travel_conflicts: allow.travel && allow.time, week_ahead: allow.time }[name]) {
       return { content: JSON.stringify({ error: "That category isn't allowed (Ask Ash → What Ash may see)." }), sent: "nothing" };
     }
     if (name === "tasks") {
@@ -153,6 +173,35 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
       const cf = cashFlow(await store.listItems("txn"), m, monthEnd(m), { accounts, base: cur });
       const bills = (await items("bill")).filter((b) => b.status !== "cancelled").slice(0, 20).map((b) => ({ name: clip(b.name, 80), amount: b.amount || null }));
       return { content: JSON.stringify({ month: m.slice(0, 7), income: cf.income, spending: cf.spending, byCategory: cf.byCat, note: "Recorded transactions only; missing data isn't zero.", bills }), sent: "monthly totals by category and bill names" };
+    }
+    if (name === "spending_change") {
+      const accounts = await store.listItems("account");
+      const txns = await store.listItems("txn");
+      const m = monthStart(today), pm = monthStart(addDays(m, -1));
+      const a = cashFlow(txns, m, today, { accounts, base: cur }), b = cashFlow(txns, pm, monthEnd(pm), { accounts, base: cur });
+      const sameDay = addDays(pm, Math.min(Number(today.slice(8, 10)), Number(monthEnd(pm).slice(8, 10))) - 1);
+      const bSame = cashFlow(txns, pm, sameDay, { accounts, base: cur });
+      const cats = [...new Set([...Object.keys(a.byCat || {}), ...Object.keys(b.byCat || {})])].map((c) => ({ category: c, thisMonthSoFar: a.byCat?.[c] ?? 0, lastMonth: b.byCat?.[c] ?? 0 })).sort((x, y) => Math.abs(y.thisMonthSoFar - y.lastMonth) - Math.abs(x.thisMonthSoFar - x.lastMonth)).slice(0, 12);
+      links.push({ label: "Cash flow", href: "#/cashflow" });
+      return { content: JSON.stringify({ thisMonth: { from: m, to: today, spending: a.spending, income: a.income }, lastMonth: { month: pm.slice(0, 7), spending: b.spending, income: b.income, spendingToSameDay: bSame.spending }, byCategory: cats, note: "This month is only partly over, so compare with care. Recorded transactions only; missing data isn't zero. Transfers, card payments and marked duplicates aren't spending." }), sent: "monthly totals by category for two months" };
+    }
+    if (name === "travel_conflicts") {
+      const trips = (await items("trip")).filter((t) => t.start && t.end && t.end >= today && t.status !== "cancelled" && !t.private).slice(0, 5);
+      const L = { task: await items("task"), event: await items("event"), bill: allow.finance ? await items("bill") : [] };
+      const out = trips.map((tr) => ({ trip: clip(tr.name, 80), from: tr.start, to: tr.end, link: `#/trip?id=${encodeURIComponent(tr.id)}`, during: whileAway(tr, L).slice(0, 12).map((h) => ({ what: h.kind, title: clip(h.text, 100), date: h.date })) }));
+      for (const x of out) links.push({ label: x.trip, href: x.link });
+      return { content: JSON.stringify({ trips: out, note: allow.finance ? "Bills without autopay, open tasks and one-off appointments." : "Open tasks and one-off appointments (money isn't allowed, so bills aren't included)." }), sent: "trip dates and titles of tasks and events during them" };
+    }
+    if (name === "week_ahead") {
+      const hq = cleanHQ((await store.getMeta("hq")) || {});
+      const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+      const evs = (await items("event")).filter((e) => e.status !== "cancelled" && !e.allDay && !e.recur && e.start && days.includes(e.start) && e.startTime && e.endTime);
+      const toM = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+      const ws = toM(hq.time?.workStart || "09:00"), we = toM(hq.time?.workEnd || "17:30");
+      const perDay = days.map((d) => { const es = evs.filter((e) => e.start === d); const booked = es.reduce((a, e) => a + Math.max(0, toM(e.endTime) - toM(e.startTime)), 0); return { date: d, events: es.length, bookedHours: Math.round(booked / 6) / 10, openWorkHours: Math.max(0, Math.round((we - ws - es.reduce((a, e) => a + Math.max(0, Math.min(we, toM(e.endTime)) - Math.max(ws, toM(e.startTime))), 0)) / 6) / 10) }; });
+      const due = (await items("task")).filter((t) => t.status !== "done" && t.status !== "cancelled" && t.due && t.due >= today && t.due <= days.at(-1)).slice(0, 20).map((t) => ({ title: clip(t.title, 100), due: t.due, estimateMin: t.estimateMin ?? null, scheduled: !!t.scheduledFor }));
+      links.push({ label: "Plan the week", href: "#/calendar?v=week&plan=1" });
+      return { content: JSON.stringify({ days: perDay, tasksDue: due, note: "One-off timed events only (repeating events aren't expanded here). Estimates are the user's own; tasks without one aren't counted." }), sent: "event counts and hours per day, and titles of tasks due" };
     }
     if (name === "trips") {
       const tr = (await items("trip")).filter((x) => x.status !== "cancelled" && (!x.end || x.end >= addDays(today, -60))).slice(0, 10);
@@ -230,14 +279,16 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
     const tools = toolsFor(allow);
     const system = SYSTEM.replace("{TODAY}", today).replace("{CUR}", cur);
     const msgs = history.map((m) => ({ ...m }));
-    const sent = [], proposals = [], calls = [];
+    const sent = [], proposals = [], calls = [], links = [];
     let tokens = 0, input = 0, output = 0;
     const question = history.at(-1).content;
     // every way out of the loop counts the question and (unless switched off) records what was sent
     const finish = async (out) => {
       await count(tokens);
       if (ai.log !== false) await writeLog({ question, model, answer: clip(out.answer, 4000), calls, sent: out.sent, tokens: { input, output }, refused: !!out.refused, proposals: out.proposals.length });
-      return { ...out, model, tokens: { input, output } };
+      const seenL = new Set();
+      const recordLinks = links.filter((l) => typeof l.href === "string" && /^#\/[\w?=&%.-]*$/.test(l.href) && !seenL.has(l.href) && seenL.add(l.href)).slice(0, 8).map((l) => ({ label: clip(l.label, 80), href: l.href }));
+      return { ...out, links: recordLinks, model, tokens: { input, output } };
     };
     for (let step = 0; step < lim.steps; step++) {
       let res;
@@ -260,7 +311,7 @@ export function createAssistant({ store, keyFor, clientFactory = null, now = () 
       for (const u of uses) {
         // a tool it wasn't offered: the known ones answer "not allowed" (with no data); anything else is refused
         const valid = (tools.some((t) => t.name === u.name) || KNOWN.has(u.name)) && u.input && typeof u.input === "object";
-        const r = valid ? await run(u.name, u.input, { allow, today, cur, proposals }) : { content: JSON.stringify({ error: "Unknown or malformed tool call" }), sent: "nothing" };
+        const r = valid ? await run(u.name, u.input, { allow, today, cur, proposals, links }) : { content: JSON.stringify({ error: "Unknown or malformed tool call" }), sent: "nothing" };
         if (r.sent !== "nothing") sent.push(r.sent);
         calls.push({ tool: String(u.name).slice(0, 40), input: clip(JSON.stringify(u.input || {}), 300), sent: r.sent, result: String(r.content).slice(0, 6000) }); // exactly what was returned to Claude
         results.push({ type: "tool_result", tool_use_id: u.id, content: r.content });

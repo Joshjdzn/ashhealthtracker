@@ -1113,6 +1113,8 @@ const ACTS = {
   },
   /* notifications */
   "notif-filter": (el) => { ui.notifFilter = el.dataset.v; },
+  "notif-snooze": (el) => { state.notifs.items = state.notifs.items.filter((i) => i.id !== el.dataset.v); render(); toast("Snoozed until tomorrow"); api.notifSnooze([el.dataset.v], 24).then((n) => { state.notifs = n; render(); }).catch(failed); },
+  "notif-history": () => { if (!state.notifHistory) api.notifHistory().then((r) => { state.notifHistory = r.items; render(); }).catch(failed); },
   "notif-dismiss": (el) => { state.notifs.items = state.notifs.items.filter((i) => i.id !== el.dataset.v); api.notifDismiss([el.dataset.v]).then((n) => { state.notifs = n; }).catch(failed); },
   "notif-clear": () => { state.notifs.items = state.notifs.items.filter((i) => !i.readAt || ui.notifFresh?.has(i.id)); api.notifDismiss("read").then(() => reload()).catch(failed); },
   "notif-clear-all": () => {

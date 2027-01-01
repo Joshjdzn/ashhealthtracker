@@ -104,6 +104,7 @@ import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
 import { withHistory } from "../js/hq/links.js";
 import { createJobs } from "./jobs.mjs";
+import { apAlerts, jobFailureAlert } from "./notify-ap.mjs";
 import { autopilotJob, applyOps, undoLog, serverProposals, mailBookings, appliedKeys } from "./autopilotsvc.mjs";
 import { cleanShare, shareHtml } from "../js/hq/share.js";
 import { sealExt, SEALED_COLLS } from "./sealext.mjs";
@@ -130,7 +131,7 @@ const TYPES = {
 };
 /** What a phone needs to add the site to its home screen. Fetched without the
  *  sign-in cookie, so served to anyone — none of it holds any of your data. */
-const PUBLIC_FILES = /^\/(manifest\.webmanifest|icons\/[\w-]+\.(png|svg)|js\/(login|webauthn)\.js)$/;
+const PUBLIC_FILES = /^\/(manifest\.webmanifest|icons\/[\w-]+\.(png|svg)|js\/(login|webauthn|offline)\.js)$/; // offline.js holds no data: the offline page needs it before sign-in
 const HEADERS = {
   "x-content-type-options": "nosniff",
   "referrer-policy": "same-origin",
@@ -316,7 +317,13 @@ export async function createApp({
   // Sprint 09: background automation, in this process (no extra service): scheduled, after syncs, or run by you.
   // Only one worker runs it at a time (leases in the database), and its changes are written atomically with their history.
   var jobs = createJobs({ store, ...(now ? { now } : {}), tickMs: jobTickMs, settings: async () => cleanHQ((await store.getMeta("hq")) || {}).automation });
-  jobs.register(autopilotJob({ store, mail, ...(now ? { now } : {}) }));
+  jobs.register(autopilotJob({ store, mail, ...(now ? { now } : {}), onProposals: async ({ visible, review }) => {
+    // what Autopilot found that matters soon becomes alerts (combined, discreet if you chose it; the notifier's limits apply)
+    const hqs = cleanHQ((await store.getMeta("hq")) || {});
+    const day = (await ownerDay(store, now ? now() : Date.now())).key;
+    for (const a of apAlerts({ visible, review, day, discreet: hqs.privacy.discreet, departments: hqs.departments })) await notifier.emit(a).catch(() => {});
+  } }));
+  jobs.onFailure = async (def, st) => { const a = jobFailureAlert(def, st); if (a) await notifier.emit(a).catch(() => {}); };
   if (jobSchedule) jobs.start({ firstMs: Math.min(15_000, jobTickMs) });
   // whatever is still sealed with the older key (or not sealed yet) moves to the key in use, in the background
   const rekey = createRekey({ store, vault, mail, conns, feeds });
@@ -1155,6 +1162,12 @@ export async function createApp({
     if (path === "/api/notifications" && method === "GET") return json(res, 200, await notifier.list());
     if (path === "/api/notifications/read" && method === "POST") { await notifier.read(ids(await readJson(req))); return json(res, 200, await notifier.list()); }
     if (path === "/api/notifications/dismiss" && method === "POST") { await notifier.dismiss(ids(await readJson(req))); return json(res, 200, await notifier.list()); }
+    if (path === "/api/notifications/snooze" && method === "POST") {
+      const b = await readJson(req);
+      const hours = Math.max(1, Math.min(24 * 14, Number(b?.hours) || 24));
+      return json(res, 200, await notifier.snooze(ids(b), new Date((now ? now() : Date.now()) + hours * 3600_000).toISOString()));
+    }
+    if (path === "/api/notifications/history" && method === "GET") return json(res, 200, { items: await notifier.history(150) });
     if (path === "/api/notifications/check" && method === "POST") { await checkNotifications(); return json(res, 200, await notifier.list()); }
     if (path === "/api/notifications/settings" && method === "GET") {
       return json(res, 200, { settings: await notifier.settings(), categories: CATEGORIES, rules: RULES.map((r) => ({ id: r.id, category: r.category })), push: await notifier.pushInfo(), email: false });

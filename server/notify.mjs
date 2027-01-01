@@ -40,7 +40,13 @@ export const CATEGORIES = {
   phases: "Fitness phases",
   system: "Sync, backups & security",
   hq: "Ash HQ: tasks, events, bills, home & dates",
+  // Sprint 09: alerts from Autopilot's findings (server/notify-ap.mjs)
+  travel: "Travel: check-in, documents, preparation",
+  money: "Money: loans, trials, price rises, repayments",
+  automation: "Autopilot: suggestions to review, failing jobs",
 };
+/** Categories added later start at whatever you chose for Ash HQ, so a new one never sends more than you allowed. */
+const INHERIT = { travel: "hq", money: "hq", automation: "hq" };
 export const MODES = ["on", "daily", "weekly", "off"];
 export const PRIORITIES = ["critical", "important", "info", "reminder"];
 const HM = /^\d{2}:\d{2}$/;
@@ -66,6 +72,7 @@ export function cleanNotifySettings(raw, base = DEFAULT_NOTIFY) {
   const r = raw && typeof raw === "object" ? raw : {};
   const out = structuredClone(base);
   for (const c of Object.keys(CATEGORIES)) if (MODES.includes(r.categories?.[c])) out.categories[c] = r.categories[c];
+    else if (INHERIT[c] && MODES.includes(r.categories?.[INHERIT[c]])) out.categories[c] = r.categories[INHERIT[c]];
   for (const k of Object.keys(DEFAULT_NOTIFY.reminders)) {
     const v = r.reminders?.[k];
     if (!v || typeof v !== "object") continue;
@@ -271,8 +278,9 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   /* ── what the bell shows ── */
   async function list() {
     const st = await loadState();
-    const items = st.items.filter((i) => !i.dismissedAt && !i.held);
-    return { items, unread: items.filter((i) => !i.readAt).length, held: st.items.filter((i) => i.held && !i.dismissedAt).length };
+    const nowIso = new Date(now()).toISOString();
+    const items = st.items.filter((i) => !i.dismissedAt && !i.held && !(i.snoozedUntil && i.snoozedUntil > nowIso));
+    return { items, unread: items.filter((i) => !i.readAt).length, held: st.items.filter((i) => i.held && !i.dismissedAt).length, snoozed: st.items.filter((i) => !i.dismissedAt && i.snoozedUntil && i.snoozedUntil > nowIso).length };
   }
   const mark = (field) => (ids) => serial(async () => {
     const st = await loadState();
@@ -337,5 +345,17 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
     return deliver({ title: "Ash HQ test notification", body: "If you can see this, browser notifications work on this device.", link: "#/settings", key: "test", priority: "info" }, { force: true });
   }
 
-  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };
+  /** Snooze: hidden from the bell until `until` (an ISO time), then back, unread. The same alert isn't sent again meanwhile. */
+  async function snooze(ids, until) {
+    const t = Date.parse(until);
+    if (!Number.isFinite(t)) return list();
+    await serial(async () => { const st = await loadState(); for (const i of st.items) if (ids === "all" || ids.includes(i.id)) { i.snoozedUntil = new Date(t).toISOString(); i.readAt = null; } await saveState(st); });
+    return list();
+  }
+  /** Delivery history: what was sent, held for a digest, pushed, read or dismissed (newest first). */
+  async function history(limit = 100) {
+    const st = await loadState();
+    return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
+  }
+  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };
 }

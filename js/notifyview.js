@@ -14,6 +14,10 @@ const PRIORITY = {
 };
 const MODE_LABEL = { on: "Right away", daily: "Daily digest", weekly: "Weekly digest", off: "Off" };
 const CAT_ICON = {
+  // Sprint 09 categories
+  travel: "M3 11l5.5-1.5L12 3l1.5 1-2 6.5L16 12l1.5-1 1 1-3 3-1-1-3 1.5-2 4-1-1 .5-4.5L4 14l-1-1z",
+  money: "M3 6h14v9H3zM10 8.5a2 2 0 1 0 0 4 2 2 0 0 0 0-4M3 9h2M15 12h2",
+  automation: "M11 2L4 11h5l-1 7 7-9h-5z",
   nutrition: "M5 4v5a2 2 0 0 0 4 0V4M7 9v7M14 4c-1.6 1-2 3-2 5h2v7",
   weight: "M3 6l4.5 5 3-3L17 14",
   fitness: "M3 8v4M17 8v4M5.5 6v8M14.5 6v8M5.5 10h9",
@@ -56,11 +60,12 @@ export function notificationsPage(ctx) {
         <div class="nf-meta"><span class="nf-pri">${p.word}</span><span>${esc(cats[i.category] || i.category)}</span><span>${esc(ago(new Date(i.createdAt)))}</span>
           ${i.link && i.link !== "#/notifications" ? `<a class="linkbtn quiet" href="${esc(i.link)}" data-act="notif-open" data-v="${esc(i.id)}">Open</a>` : ""}</div>
       </div>
-      <button type="button" class="ib" data-act="notif-dismiss" data-v="${esc(i.id)}" title="Dismiss" aria-label="Dismiss">×</button>
+      <div class="nf-side"><button type="button" class="ib" data-act="notif-dismiss" data-v="${esc(i.id)}" title="Dismiss" aria-label="Dismiss">×</button>
+      <button type="button" class="ib nf-snz" data-act="notif-snooze" data-v="${esc(i.id)}" title="Snooze until tomorrow" aria-label="Snooze until tomorrow"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 5v5l3 2M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>
     </div>`;
   }).join("");
   return `<section class="card notifs">
-    <div class="cardhead"><h2>Notifications <span class="sub">${n.unread ? `${n.unread} new` : "all caught up"}${n.held ? ` · ${n.held} waiting for your digest` : ""}</span></h2>
+    <div class="cardhead"><h2>Notifications <span class="sub">${n.unread ? `${n.unread} new` : "all caught up"}${n.held ? ` · ${n.held} waiting for your digest` : ""}${n.snoozed ? ` · ${n.snoozed} snoozed` : ""}</span></h2>
       <div class="actions">
         <button type="button" class="btn" data-act="notif-check">Check now</button>
         ${n.items.some((i) => i.readAt) ? `<button type="button" class="btn" data-act="notif-clear">Clear read</button>` : ""}
@@ -68,6 +73,9 @@ export function notificationsPage(ctx) {
       </div></div>
     <div class="tabs nf-tabs">${chips}</div>
     <div class="nflist">${rows || `<div class="nodata">${f === "all" ? "Nothing yet. Notifications appear here when something meaningful happens — a new best, a sustained trend, a reminder you turned on." : "Nothing in this filter."}</div>`}</div>
+    <details class="nf-hist"${ctx.state.notifHistory ? " open" : ""}><summary data-act="notif-history">Delivery history</summary>
+      ${ctx.state.notifHistory ? `<ul>${ctx.state.notifHistory.slice(0, 60).map((h) => `<li><b>${esc(h.title)}</b><span>${esc(ago(new Date(h.createdAt)))} · ${esc(cats[h.category] || h.category)} · ${esc([h.held ? `held for the ${h.held} digest` : h.pushed ? "sent to your devices" : h.pushLater ? "waiting out quiet hours" : "shown here", h.snoozedUntil && h.snoozedUntil > new Date().toISOString() ? "snoozed" : "", h.dismissedAt ? "dismissed" : h.readAt ? "read" : "unread"].filter(Boolean).join(", "))}</span></li>`).join("")}</ul>` : `<p class="hint small">Loading…</p>`}
+    </details>
     <p class="hint small">Shown here first, and on this device's notifications too if you turned them on in <a href="#/settings" data-jump="sec-notifications">Settings → Notifications</a>. Trends are only reported once they've held for days or weeks — never from a single weigh-in or meal.</p>
   </section>`;
 }

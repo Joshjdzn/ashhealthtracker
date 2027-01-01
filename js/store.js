@@ -102,6 +102,8 @@ export const api = {
   notifications: () => call("GET", "/api/notifications"),
   notifRead: (ids) => call("POST", "/api/notifications/read", { ids }),
   notifDismiss: (ids) => call("POST", "/api/notifications/dismiss", { ids }),
+  notifSnooze: (ids, hours = 24) => call("POST", "/api/notifications/snooze", { ids, hours }),
+  notifHistory: () => call("GET", "/api/notifications/history"),
   notifCheck: () => call("POST", "/api/notifications/check", {}),
   notifSettings: () => call("GET", "/api/notifications/settings"),
   putNotifSettings: (s) => call("PUT", "/api/notifications/settings", s),

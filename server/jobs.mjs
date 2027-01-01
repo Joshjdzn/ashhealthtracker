@@ -109,6 +109,7 @@ export function createJobs({ store, now = () => Date.now(), settings = async () 
         const runId = await record({ job: id, trigger, status: "failed", startedAt, finishedAt, holder, summary: `Failed: ${msg}`, explain: [`Attempt ${failures}. Nothing from this run was saved (changes are written together or not at all).`, `Next try in ${Math.round(backoff(failures) / 60_000)} min.`], error: msg });
         await setState(id, { ...s, running: null, runs: (s.runs || 0) + 1, lastRunAt: finishedAt, failures, lastError: msg, lastErrorAt: finishedAt, nextAt: finishedAt + backoff(failures), lastRunId: runId });
         log.error?.(`[jobs] ${id} failed (${failures}):`, msg);
+        await api.onFailure?.(def, { failures, lastError: msg })?.catch?.(() => {});
         return { status: "failed", summary: msg, runId };
       } finally {
         clearInterval(keep);
@@ -186,5 +187,6 @@ export function createJobs({ store, now = () => Date.now(), settings = async () 
     return { runs: r.rows.map((x) => x.data), next: r.next };
   }
 
-  return { register, run, tick, trigger, start, stop, status, history, recover, holder, defs };
+  const api = { register, run, tick, trigger, start, stop, status, history, recover, holder, defs, onFailure: null };
+  return api;
 }

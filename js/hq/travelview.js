@@ -13,6 +13,7 @@ import { tripGroups, tripState, tripLength, countdown, packProgress, prepState, 
 import { resCard, openRes, personName, tripPeople } from "./resedit.js";
 import { tiles, segmented, people as peoplePick, dateRange, more, avatar, chips } from "./ix.js";
 import { daysBetween } from "./recur.js";
+import { readinessCard, readinessOf, readySummary } from "./travelready.js";
 
 /* ── shared context ── */
 /** Everything a travel page reads, gathered once. */
@@ -103,11 +104,10 @@ function heroSide(t, trip) {
   const pk = packProgress(trip);
   const bk = bookingProgress(trip, t.reservations);
   const next = resOf(t, trip).filter((r) => r.status !== "cancelled").map((r) => ({ r, w: resWindow(r) })).filter((x) => x.w.start && x.w.start.slice(0, 10) >= t.today).sort((a, b) => a.w.start.localeCompare(b.w.start))[0];
-  const cf = conflicts(trip, resOf(t, trip));
   return `<div class="tv-side">
     <div class="tv-rings">${ring(bk.frac, "Booked", bk.total ? `${bk.confirmed}/${bk.total}` : "")}${ring(pr.frac, "Prepared", pr.total ? `${pr.done}/${pr.total}` : "")}${ring(pk.frac, "Packed", pk.total ? `${pk.done}/${pk.total}` : "")}</div>
     ${next ? `<a class="tv-next" href="#/trip?id=${encodeURIComponent(trip.id)}&tab=reservations" style="--rc:${RES_TYPES[next.r.type]?.color}">${icon(RES_TYPES[next.r.type]?.ico || "file")}<span><small>Next booking</small><b>${esc(next.r.name)}</b><em>${esc(dateText(next.w.start.slice(0, 10), t.today))} · ${esc(timeText(next.w.start.slice(11, 16)))}</em></span></a>` : ""}
-    ${cf.length ? `<a class="tv-warn" href="#/trip?id=${encodeURIComponent(trip.id)}&tab=itinerary">${icon("alert")}<span>${plural(cf.length, "thing")} to check on the itinerary</span></a>` : ""}
+    ${(() => { const r = readinessOf(t, trip); return `<a class="tv-ready${r.counts.warn ? " warn" : ""}" href="#/trip?id=${encodeURIComponent(trip.id)}">${icon(r.counts.warn ? "alert" : "check")}<span><small>Ready to go</small><b>${esc(readySummary(r))}</b></span></a>`; })()}
   </div>`;
 }
 const newTripBtn = () => `<button type="button" class="btn primary" data-act="trip-new">${icon("plus")}<span>Plan a trip</span></button>`;
@@ -221,7 +221,7 @@ TAB.overview = (t, trip, ctx) => {
       ${section(todayItems.length ? "Today" : "Next up", todayItems.length ? `<ul class="tw-today">${todayItems.map((x) => `<li><span>${x.time ? esc(timeText(x.time)) : ""}</span><b>${esc(x.title)}</b></li>`).join("")}</ul>` : nextRes.length ? nextRes.map((x) => resCard(x.r, { st: t.st, cur, actions: false })).join("") : `<p class="hint small">No bookings yet.</p><div class="tw-quick">${["flight", "lodging", "car", "dining"].map((ty) => `<button type="button" class="btn sm" data-act="res-new" data-trip="${esc(trip.id)}" data-type="${ty}">${icon(RES_TYPES[ty].ico)}<span>${RES_TYPES[ty].label}</span></button>`).join("")}</div>`, { ico: "plane" })}
       ${section("Deadlines", dl.length ? `<ul class="tv-dl">${dl.map((x) => `<li><span class="dl-d${x.overdue ? " late" : ""}"><b>${esc(shortDate(x.date))}</b><small>${esc(x.overdue ? `overdue · ${relDays(x.date, t.today)}` : relDays(x.date, t.today))}</small></span><span class="dl-t">${icon(x.kind === "cancel" ? "hourglass" : x.kind === "pay" ? "coins" : "check")}<b>${esc(x.text)}</b></span></li>`).join("")}</ul>` : `<p class="hint small">No deadlines ahead.</p>`, { ico: "hourglass" })}
     </div>
-    ${cf.length ? section("Worth checking", `<ul class="tw-cf">${cf.map((c) => `<li class="${esc(c.kind)}">${icon("alert")}<span>${esc(c.text)}${c.date ? ` <em>${esc(shortDate(c.date))}</em>` : ""}</span></li>`).join("")}</ul>`, { ico: "alert" }) : ""}
+    ${["done", "cancelled", "idea"].includes(tripState(trip, t.today)) ? (cf.length ? section("Worth checking", `<ul class="tw-cf">${cf.map((c) => `<li class="${esc(c.kind)}">${icon("alert")}<span>${esc(c.text)}${c.date ? ` <em>${esc(shortDate(c.date))}</em>` : ""}</span></li>`).join("")}</ul>`, { ico: "alert" }) : "") : readinessCard(t, trip)}
     ${trip.notes ? section("Notes", `<p class="tw-notes">${esc(trip.notes).replace(/\n/g, "<br>")}</p>`, { ico: "file" }) : ""}
   </div>`;
 };
