@@ -136,6 +136,12 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
     - Projects: active ones with their next milestone.
     - Metric, dashboards only (`dashOnly`, with a parameter): any Analytics metric, this week against last (via `compare`, which says when the two aren't comparable) and the last 14 days as bars, where a day with no data is a gap, not zero.
   - Tests: `s11dashboards` (4). Browser check at 1440 and 390: templates, create, edit, add metric, move, remove, change the metric, and the Overview still draws. No console errors.
+- [x] D2 Report builder extras (§20; B10's Analytics already had sources, metrics, ranges, grouping, comparison, charts, drill-down and saved reports).
+  - CSV (`reportCSV`): one row a day and one column per metric, with the unit in the header. A day with no data is an empty cell, never 0. A spreadsheet never runs a cell as a formula (`csvCell`).
+  - Print or PDF: the browser's print dialog ("Save as PDF"), with a print stylesheet that drops the navigation and controls, lays out over the full width and adds a heading with the report name, the date and its basis.
+  - Share a copy: a plain-text summary (`reportSummary`). Money, time with people and travel (`METRIC_GROUP`) are left out unless "Include private figures" is ticked, and the panel says how many are left out. Copy or the system share sheet; nothing leaves until you do it.
+  - Repeat: a saved report can be Once, Weekly or Monthly (`every`, cleaned in both `cleanReport` and `cleanHQ`). A new server rule `hq.reports` notifies on Mondays or the 1st, after 8 AM, with no figures (discreet names when discreet previews are on). It links to the report for exactly the period just finished (`reportDue`), worked out then from your records.
+  - Tests: +1 in `s11analytics`. Browser check at 1440 and 390: CSV download, share with private figures off and on, print media, repeat saved. No console errors.
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
 
 ## Sprint 10 checklist (resumable)

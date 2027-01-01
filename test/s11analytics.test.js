@@ -68,3 +68,28 @@ test("analytics: heatmap, spread and saved reports", () => {
   assert.deepEqual([r.metrics, r.kind, r.viz, r.vs], [["sleep.hours", "tasks.done"], "month", "heatmap", "prev"]);
   assert.equal(cleanReport({ metrics: ["nope"] }), null);
 });
+
+// Sprint 11 §20: exports, shared copies and recurring reports
+import { reportCSV, reportSummary, shareableMetrics, reportDue, cleanReport as cleanRep, csvCell } from "../js/hq/analytics.js";
+test("reports: CSV has one row a day with blanks for no data, share copies leave private figures out, repeats fall due", () => {
+  const input = { lib: { tasks: [{ id: "t1", title: "=HYPERLINK(\"x\")", status: "done", doneAt: "2027-01-03T10:00:00Z", done: "2027-01-03" }] }, cats: [], today: "2027-01-05", now: Date.parse("2027-01-05T12:00:00Z"), src: {}, cur: "USD", curOf: () => "USD" };
+  const csv = reportCSV(["sleep.hours", "money.spent"], input, "2027-01-01", "2027-01-03").trim().split("\r\n");
+  assert.equal(csv[0], "date,Sleep (h),Personal spending (USD)");
+  assert.equal(csv.length, 4);
+  assert.match(csv[1], /^2027-01-01,,/, "a day with no sleep logged is an empty cell, not 0");
+  assert.deepEqual(shareableMetrics(["sleep.hours", "money.spent", "social.moments", "travel.away", "nope"]), ["sleep.hours"]);
+  assert.deepEqual(shareableMetrics(["sleep.hours", "money.spent"], true), ["sleep.hours", "money.spent"]);
+  const rows = reportSummary(["sleep.hours"], input, { cur: { a: "2027-01-01", b: "2027-01-03" }, prev: { a: "2026-12-29", b: "2026-12-31" } });
+  assert.equal(rows[0].value, null);
+  assert.equal(rows[0].comparable, false);
+  assert.deepEqual(reportDue("weekly", "2027-01-04"), { a: "2026-12-28", b: "2027-01-03" }, "Monday: last week");
+  assert.equal(reportDue("weekly", "2027-01-05"), null);
+  assert.deepEqual(reportDue("monthly", "2027-03-01"), { a: "2027-02-01", b: "2027-02-28" });
+  assert.equal(reportDue("", "2027-03-01"), null);
+  assert.equal(cleanRep({ metrics: ["sleep.hours"], every: "hourly" }).every, "");
+  assert.equal(cleanRep({ metrics: ["sleep.hours"], every: "monthly" }).every, "monthly");
+  assert.equal(csvCell("=SUM(A1)"), "'=SUM(A1)", "a spreadsheet never runs a cell as a formula");
+  assert.equal(csvCell(-12.5), "-12.5", "negative numbers stay numbers");
+  assert.equal(csvCell('a "b", c'), '"a ""b"", c"');
+  assert.equal(csvCell(null), "");
+});

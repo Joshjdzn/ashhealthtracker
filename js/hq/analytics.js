@@ -209,5 +209,40 @@ export function cleanReport(r = {}) {
   if (!metrics.length) return null;
   const k = /^\d{4}-\d{2}-\d{2}$/;
   return { id: String(r.id || "").slice(0, 40) || `rp${Date.now().toString(36)}`, name: String(r.name || "Report").slice(0, 80), metrics, kind: kinds.includes(r.kind) ? r.kind : "month", vs: r.vs === "year" ? "year" : r.vs === "none" ? "none" : "prev",
-    a: k.test(r.a || "") ? r.a : null, b: k.test(r.b || "") ? r.b : null, viz: vizs.includes(r.viz) ? r.viz : "trend", grain: ["auto", "day", "week", "month"].includes(r.grain) ? r.grain : "auto" };
+    a: k.test(r.a || "") ? r.a : null, b: k.test(r.b || "") ? r.b : null, viz: vizs.includes(r.viz) ? r.viz : "trend", grain: ["auto", "day", "week", "month"].includes(r.grain) ? r.grain : "auto",
+    every: ["weekly", "monthly"].includes(r.every) ? r.every : "" }; // Sprint 11: a notification when the week or month it covers is over
+}
+
+/* ── Sprint 11 §20: reports you can export, print, share and have on a schedule ── */
+
+/** Metrics built from a private group: left out of a shared copy unless you include them. */
+export const METRIC_GROUP = { "money.spent": "finance", "social.moments": "relationships", "travel.away": "travel" };
+export const shareableMetrics = (ids, includePrivate = false) => ids.filter((id) => METRICS[id] && (includePrivate || !METRIC_GROUP[id]));
+
+export const csvCell = (v) => {
+  let s = v == null ? "" : String(v);
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`; // a spreadsheet never runs a cell as a formula
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+/** One row a day, one column per metric. A day with no data is an empty cell, never 0. */
+export function reportCSV(ids, input, a, b) {
+  const sums = ids.filter((id) => METRICS[id]).map((id) => summarize(id, input, a, b));
+  const unitOf = (u) => (u === "money" ? input.cur || "money" : u);
+  const head = ["date", ...sums.map((s) => `${s.m.label} (${unitOf(s.m.unit)})`)];
+  const rows = daysIn(a, b).map((k) => [k, ...sums.map((s) => s.byDay[k] ?? null)]);
+  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+/** The figures a report shows, one row per metric: this period, how much of it has data, and the comparison. */
+export function reportSummary(ids, input, periods) {
+  return ids.filter((id) => METRICS[id]).map((id) => {
+    const c = compare(id, input, periods);
+    return { id, label: c.cur.m.label, unit: c.cur.m.unit, agg: c.cur.m.agg, group: METRIC_GROUP[id] || null, value: c.cur.value, known: c.cur.known, days: c.cur.days,
+      comparable: c.comparable, delta: c.comparable ? c.delta : null, pct: c.comparable ? c.pct : null, basis: c.basis || null, why: c.comparable ? null : c.why };
+  });
+}
+/** When a recurring report is due, and the period it covers: the week (Mon–Sun) or month just finished. */
+export function reportDue(every, today) {
+  if (every === "weekly" && weekdayOf(today) === 1) return { a: addDays(today, -7), b: addDays(today, -1) };
+  if (every === "monthly" && today.slice(8) === "01") { const b = addDays(today, -1); return { a: `${b.slice(0, 7)}-01`, b }; }
+  return null;
 }

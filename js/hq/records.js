@@ -1474,6 +1474,7 @@ export function cleanHQ(raw) {
         id: str(x.id, 40) || null, name: str(x.name, 80) || "Report", metrics: (strList(x.metrics, 40, 6) || []).filter((m) => /^[a-z]+\.[a-z]+$/.test(m)),
         kind: ["week", "month", "quarter", "year", "custom", "life"].includes(x.kind) ? x.kind : "month", vs: ["prev", "year", "none"].includes(x.vs) ? x.vs : "prev",
         a: DATE_RE.test(String(x.a || "")) ? x.a : null, b: DATE_RE.test(String(x.b || "")) ? x.b : null, viz: ["trend", "bars", "heatmap", "distribution"].includes(x.viz) ? x.viz : "trend", grain: ["auto", "day", "week", "month"].includes(x.grain) ? x.grain : "auto",
+        every: ["weekly", "monthly"].includes(x.every) ? x.every : "", // Sprint 11: a notification when the period it covers is over
       } : null)).filter((x) => x && x.id && x.metrics.length),
       periods: (Array.isArray(r.analytics?.periods) ? r.analytics.periods : []).slice(0, 40).map((x) => (x && typeof x === "object" && DATE_RE.test(String(x.a || "")) && DATE_RE.test(String(x.b || "")) && x.a <= x.b ? { id: str(x.id, 40) || `lp${x.a}`, name: str(x.name, 80) || "A period", a: x.a, b: x.b } : null)).filter(Boolean),
     },

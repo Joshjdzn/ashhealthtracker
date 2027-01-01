@@ -74,6 +74,7 @@ const P = {
   percent: '<path d="M15 5 5 15"/><circle cx="6.2" cy="6.2" r="1.8"/><circle cx="13.8" cy="13.8" r="1.8"/>',
   passport: '<rect x="4.5" y="3" width="11" height="14" rx="1.6"/><circle cx="10" cy="9" r="2.6"/><path d="M7.4 9h5.2M10 6.4c.8.8 1 1.7 1 2.6s-.2 1.8-1 2.6c-.8-.8-1-1.7-1-2.6s.2-1.8 1-2.6zM7.5 14h5"/>',
   camera: '<path d="M3.5 7.5a1 1 0 0 1 1-1h2l1.2-2h4.6l1.2 2h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><circle cx="10" cy="11" r="2.6"/>',
+  printer: '<path d="M6 7.5V3.5h8v4M6 14H4.5a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1V13a1 1 0 0 1-1 1H14"/><path d="M6 11.5h8v5H6z"/>',
   share: '<circle cx="5.5" cy="10" r="1.8"/><circle cx="14.5" cy="5" r="1.8"/><circle cx="14.5" cy="15" r="1.8"/><path d="M7.1 9.1l5.8-3.2M7.1 10.9l5.8 3.2"/>',
   copy: '<rect x="7" y="7" width="9" height="9" rx="1.6"/><path d="M13 7V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h2"/>',
   bank: '<path d="M10 3.2l6.5 3.3v1H3.5v-1zM5 8.5v5.5M8.3 8.5v5.5M11.7 8.5v5.5M15 8.5v5.5M3 16.5h14"/>',

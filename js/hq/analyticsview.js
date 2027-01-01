@@ -13,7 +13,7 @@ import { esc, icon, header, section, empty, money, shortDate, plural, dur } from
 import { R, H, list, saveHQ } from "./registry.js";
 import { hqOf } from "./records.js";
 import { sourcesFor } from "./bridge.js";
-import { METRICS, DEPT_ORDER, periodsFor, summarize, buckets, compare, sideBySide, heatmap, distribution, cleanReport } from "./analytics.js";
+import { METRICS, DEPT_ORDER, periodsFor, summarize, buckets, compare, sideBySide, heatmap, distribution, cleanReport, reportCSV, reportSummary, shareableMetrics, METRIC_GROUP } from "./analytics.js";
 
 const DEPT_NAME = { time: "Time", health: "Health", mind: "Mind", people: "People", wealth: "Wealth", travel: "Travel", lifestyle: "Lifestyle", goals: "Goals" };
 const KINDS = [["week", "Week"], ["month", "Month"], ["quarter", "Quarter"], ["year", "Year"], ["custom", "Custom"], ["life", "Life period"]];
@@ -91,7 +91,7 @@ R.pages.analytics = {
     const sbs = s.x && s.y && METRICS[s.x] && METRICS[s.y] ? sideBySide(s.x, s.y, input, P.cur.a, P.cur.b) : null;
     const opt = (sel) => Object.entries(METRICS).map(([id, m]) => `<option value="${id}"${sel === id ? " selected" : ""}>${esc(m.label)}</option>`).join("");
     const saved = hq.analytics.saved || [];
-    return `${header(ctx, { title: "Analytics", sub: "Your records over time, any department, any period. Days with nothing recorded are shown as no data, not as idle. There's no overall score.", actions: `<button type="button" class="btn" data-act="anx-save">${icon("bookmark")}<span>${s.saved ? "Update report" : "Save as report"}</span></button>` })}
+    return `${header(ctx, { title: "Analytics", sub: "Your records over time, any department, any period. Days with nothing recorded are shown as no data, not as idle. There's no overall score.", actions: `<div class="anx-acts"><button type="button" class="btn ghost" data-act="anx-csv" aria-label="Download these figures as a CSV file">${icon("download")}<span>CSV</span></button><button type="button" class="btn ghost" data-act="anx-print">${icon("printer")}<span>Print or PDF</span></button><button type="button" class="btn ghost" data-act="anx-share">${icon("share")}<span>Share a copy</span></button><button type="button" class="btn" data-act="anx-save">${icon("bookmark")}<span>${s.saved ? "Update report" : "Save as report"}</span></button></div>` })}
     <div class="anx-bar">
       <div class="kx-seg sm" role="group" aria-label="Period">${KINDS.map(([v, l]) => `<button type="button" class="kx-sgb${s.kind === v ? " on" : ""}" aria-pressed="${s.kind === v}" data-act="anx-set" data-key="k" data-v="${v}">${l}</button>`).join("")}</div>
       ${s.kind === "custom" ? `<form class="anx-rng" data-form="anx-range"><input type="date" name="a" value="${esc(P.cur.a)}" max="${esc(k)}" aria-label="From"><span>to</span><input type="date" name="b" value="${esc(P.cur.b)}" max="${esc(k)}" aria-label="To"><button class="btn sm">Apply</button></form>` : ""}
@@ -99,6 +99,7 @@ R.pages.analytics = {
       <label class="anx-vs"><span>Compare with</span><select data-act-change="anx-vs"><option value="prev"${s.vs === "prev" ? " selected" : ""}>The period before</option><option value="year"${s.vs === "year" ? " selected" : ""}>A year earlier</option><option value="none"${s.vs === "none" ? " selected" : ""}>Nothing</option></select></label>
       <div class="kx-seg sm" role="group" aria-label="Chart">${VIZ.map(([v, l]) => `<button type="button" class="kx-sgb${s.viz === v ? " on" : ""}" aria-pressed="${s.viz === v}" data-act="anx-set" data-key="v" data-v="${v}">${l}</button>`).join("")}</div>
     </div>
+    <p class="anx-print-h">${esc(s.saved?.name || "Analytics")} · Ash HQ · printed ${esc(shortDate(k))} ${esc(k.slice(0, 4))}. Worked out from your records; days with nothing recorded are no data.</p>
     <p class="anx-per">${esc(P.cur.label)}: ${esc(shortDate(P.cur.a))} – ${esc(shortDate(P.cur.b))}${P.prev ? ` · compared with ${esc(shortDate(P.prev.a))} – ${esc(shortDate(P.prev.b))}` : ""}</p>
     <div class="anx-grid"><div class="anx-main">${cards.join("") || section("", empty({ ico: "chart", title: "Pick something to look at", text: "Add a metric from the list." }))}</div>
     <div class="anx-side" role="complementary" aria-label="Metrics and reports">
@@ -110,7 +111,7 @@ R.pages.analytics = {
         ${sbs ? sbs.enough ? `<p class="anx-sbr">On the ${sbs.high.days} days with more ${esc(sbs.x.label.toLowerCase())} (above ${esc(fmt(sbs.median, sbs.x.unit, cur))}), ${esc(sbs.y.label.toLowerCase())} averaged <b>${esc(fmt(sbs.high.y, sbs.y.unit, cur))}</b>; on the other ${sbs.low.days} days, <b>${esc(fmt(sbs.low.y, sbs.y.unit, cur))}</b>.</p><p class="hint small">${icon("info")} ${esc(sbs.note)} Based on ${sbs.n} days with both.</p>` : `<p class="hint small">${esc(sbs.why)} ${esc(sbs.note)}</p>` : `<p class="hint small">Look at two metrics on the same days. It describes; it never claims one causes the other.</p>`}
       </section>
       <section class="card"><div class="cardhead"><h2 data-ico="bookmark">Saved reports</h2></div>
-        ${saved.length ? `<ul class="anx-saved">${saved.map((r) => `<li class="${s.saved?.id === r.id ? "on" : ""}"><a href="#/analytics?r=${encodeURIComponent(r.id)}"><b>${esc(r.name)}</b><small>${esc(`${r.metrics.length} metric${r.metrics.length === 1 ? "" : "s"} · ${(KINDS.find(([v]) => v === r.kind) || [, r.kind])[1]}`)}</small></a><button type="button" class="x sm" data-act="anx-del" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">×</button></li>`).join("")}</ul>` : `<p class="hint small">Save a set of metrics and a period to come back to.</p>`}
+        ${saved.length ? `<ul class="anx-saved">${saved.map((r) => `<li class="${s.saved?.id === r.id ? "on" : ""}"><a href="#/analytics?r=${encodeURIComponent(r.id)}"><b>${esc(r.name)}</b><small>${esc(`${r.metrics.length} metric${r.metrics.length === 1 ? "" : "s"} · ${(KINDS.find(([v]) => v === r.kind) || [, r.kind])[1]}`)}</small></a><select class="anx-every" data-act-change="anx-every" data-id="${esc(r.id)}" aria-label="Repeat ${esc(r.name)}"><option value=""${!r.every ? " selected" : ""}>Once</option><option value="weekly"${r.every === "weekly" ? " selected" : ""}>Weekly</option><option value="monthly"${r.every === "monthly" ? " selected" : ""}>Monthly</option></select><button type="button" class="x sm" data-act="anx-del" data-id="${esc(r.id)}" aria-label="Delete ${esc(r.name)}">×</button></li>`).join("")}</ul><p class="hint small">Weekly or monthly: a notification when the week (on Mondays) or month (on the 1st) it covers is over, opening it for exactly that period.</p>` : `<p class="hint small">Save a set of metrics and a period to come back to.</p>`}
       </section>
     </div></div>`;
   },
@@ -134,12 +135,65 @@ R.panels["anx-save"] = (ctx, p) => `<form class="rse" data-form="anx-save"><head
 R.forms["anx-save"] = (f) => { const name = f.elements.name.value.trim(); if (!name) return; H.closePanel(); saveReport(name); };
 function saveReport(name) {
   const s = cur(), hq = hqOf(H.state());
-  const r = cleanReport({ id: s.saved?.id, name, metrics: s.metrics, kind: s.kind, vs: s.vs, a: s.a, b: s.b, viz: s.viz, grain: s.grain });
+  const r = cleanReport({ id: s.saved?.id, name, metrics: s.metrics, kind: s.kind, vs: s.vs, a: s.a, b: s.b, viz: s.viz, grain: s.grain, every: s.saved?.every || "" });
   if (!r) { H.toast("Add a metric first"); return; }
   saveHQ({ ...hq, analytics: { ...hq.analytics, saved: [...(hq.analytics.saved || []).filter((x) => x.id !== r.id), r] } });
   H.toast(s.saved ? "Report updated" : "Report saved"); H.setRouteParams({ r: r.id, m: null, k: null, vs: null, v: null, g: null });
 }
 R.acts["anx-del"] = (el) => { const hq = hqOf(H.state()); const before = hq.analytics.saved; saveHQ({ ...hq, analytics: { ...hq.analytics, saved: before.filter((x) => x.id !== el.dataset.id) } }); H.toast("Report deleted", { label: "Undo", run: () => saveHQ({ ...hqOf(H.state()), analytics: { ...hqOf(H.state()).analytics, saved: before } }) }); return false; };
+/* Sprint 11 §20: export, print, share and repeat */
+function reportScope() {
+  const ctx = H.ctx(), st = ctx.state, hq = hqOf(st), k = ctx.today, cur = hq.wealth.currency, s = state(ctx);
+  const periods = hq.analytics.periods || [];
+  const lp = s.kind === "life" ? periods.find((x) => x.id === s.lp) || periods[0] || null : null;
+  const P = periodsFor(s.kind === "life" && !lp ? "custom" : s.kind, k, { a: lp?.a || s.a, b: lp?.b || s.b, vs: s.vs === "none" ? null : s.vs, name: lp?.name });
+  if (s.vs === "none") P.prev = null;
+  const accounts = list(st, "account");
+  const input = { lib: st.library || {}, cats: hq.time.categories, today: k, now: Date.now(), src: sourcesFor(ctx), cur, curOf: (t) => accounts.find((a) => a.id === t.accountId)?.currency || cur };
+  return { s, P, input, cur, name: s.saved?.name || "Analytics" };
+}
+R.acts["anx-csv"] = () => {
+  const { s, P, input, name } = reportScope();
+  if (!s.metrics.length) { H.toast("Add a metric first"); return false; }
+  const blob = new Blob([reportCSV(s.metrics, input, P.cur.a, P.cur.b)], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `ash-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "report"}-${P.cur.a}-to-${P.cur.b}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  H.toast("CSV downloaded: one row a day; empty cells are days with no data");
+  return false;
+};
+R.acts["anx-print"] = () => { window.print(); return false; };
+R.acts["anx-share"] = () => { H.openPanel({ kind: "anx-share", priv: false }); return false; };
+function shareText(includePrivate) {
+  const { s, P, input, cur, name } = reportScope();
+  const ids = shareableMetrics(s.metrics, includePrivate);
+  const rows = reportSummary(ids, input, P);
+  const lines = [`${name}: ${P.cur.label} (${shortDate(P.cur.a)} – ${shortDate(P.cur.b)})`];
+  for (const r of rows) lines.push(`• ${r.label}: ${fmt(r.value, r.unit, cur)}${r.agg === "avg" ? " a day on average" : ""}${r.known < r.days ? ` (${r.known} of ${r.days} days recorded)` : ""}${r.comparable ? `, ${r.delta > 0 ? "up" : r.delta < 0 ? "down" : "same as"} ${r.delta ? fmt(Math.abs(r.delta), r.unit, cur) : ""}${r.pct != null && r.delta ? ` (${Math.abs(r.pct)}%)` : ""} against ${P.prev.label.toLowerCase()}` : ""}`);
+  const left = s.metrics.length - ids.length;
+  lines.push("From Ash HQ, worked out from recorded data. Days with nothing recorded are no data, not zero.");
+  return { text: lines.join("\n"), left, total: s.metrics.length };
+}
+R.panels["anx-share"] = (ctx, p) => {
+  const x = shareText(p.priv);
+  return `<div class="rse"><header class="rse-h"><div><div class="eyebrow">Analytics</div><h2>Share a copy</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <p class="hint small">A plain-text summary you can paste anywhere. Nothing is sent until you copy or share it yourself.</p>
+    <label class="hq-check"><input type="checkbox" data-act-change="anx-share-priv"${p.priv ? " checked" : ""}> <span><b>Include private figures</b><em>Money, time with people and travel are left out unless you tick this.${x.left ? ` ${x.left} of ${x.total} left out now.` : ""}</em></span></label>
+    <pre class="anx-share">${esc(x.text)}</pre>
+    <footer class="rse-f"><button type="button" class="btn" data-close>Close</button>${typeof navigator !== "undefined" && navigator.share ? `<button type="button" class="btn" data-act="anx-share-go">${icon("share")}<span>Share…</span></button>` : ""}<button type="button" class="btn primary" data-act="anx-share-copy">${icon("copy")}<span>Copy</span></button></footer></div>`;
+};
+R.acts["anx-share-priv"] = (el) => { H.openPanel({ kind: "anx-share", priv: el.checked }); return false; };
+const sharedNow = () => shareText(!!document.querySelector('#paneldlg [data-act-change="anx-share-priv"]')?.checked).text;
+R.acts["anx-share-copy"] = () => { navigator.clipboard?.writeText(sharedNow()).then(() => H.toast("Copied"), () => H.toast("Couldn't copy; select the text instead")); return false; };
+R.acts["anx-share-go"] = () => { navigator.share?.({ title: "Ash HQ report", text: sharedNow() }).catch(() => {}); return false; };
+R.acts["anx-every"] = (el) => {
+  const hq = hqOf(H.state());
+  saveHQ({ ...hq, analytics: { ...hq.analytics, saved: (hq.analytics.saved || []).map((r) => (r.id === el.dataset.id ? { ...r, every: el.value } : r)) } });
+  H.toast(el.value ? `It will arrive ${el.value === "weekly" ? "each Monday" : "on the 1st"}` : "It won't repeat");
+  return false;
+};
 R.acts["anx-lp-new"] = () => { H.openPanel({ kind: "anx-lp" }); return false; };
 R.panels["anx-lp"] = (ctx) => `<form class="rse" data-form="anx-lp"><header class="rse-h"><div><div class="eyebrow">Life period</div><h2>Name a period</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
   <p class="hint small">A stretch of your life to look back on: a job, a move, a training block, a year abroad.</p>

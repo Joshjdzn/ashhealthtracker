@@ -16,6 +16,7 @@ import { billsSoon } from "../js/hq/wealth.js";
 import { decisionsToReview } from "../js/hq/mind.js";
 import { addDays, daysBetween } from "../js/hq/recur.js";
 import { briefNotice } from "../js/hq/chiefofstaff.js";
+import { reportDue } from "../js/hq/analytics.js";
 
 const HQ_KINDS = ["task", "event", "bill", "renewal", "chore", "person", "decision", "journal", "mindful", "trip"];
 
@@ -135,6 +136,22 @@ export const HQ_RULES = [
       for (const d of decisionsToReview(hqx.decisions, today)) {
         n.emit({ type: "hq.decision", category: "hq", priority: "info", key: `hq:dec:${d.id}`, fp: d.reviewOn, minGapH: 24 * 7,
           title: discreet ? "A decision is ready to look back on" : `Look back: ${d.title}`, body: "Its review date has come. What actually happened?", link: "#/decisions" });
+      }
+    },
+  },
+  {
+    // Sprint 11 §20: a saved report set to repeat, when the week (Monday) or month (the 1st) it covers is over. The
+    // link opens it for exactly that period, worked out then from your records; the notification carries no figures.
+    id: "hq.reports", category: "hq",
+    run({ today, min, hqx }, n) {
+      if (!hqx || min < hm("08:00")) return;
+      const discreet = hqx.hq.privacy.discreet;
+      for (const r of hqx.hq.analytics.saved || []) {
+        const due = r.every && reportDue(r.every, today);
+        if (!due) continue;
+        n.emit({ type: "hq.report", category: "hq", priority: "info", key: `hq:report:${r.id}:${today}`, fp: today,
+          title: discreet ? `A ${r.every} report is ready` : `Your ${r.every} report: ${r.name}`,
+          body: `${r.every === "weekly" ? "Last week" : "Last month"}, from your records.`, link: `#/analytics?r=${encodeURIComponent(r.id)}&k=custom&a=${due.a}&b=${due.b}` });
       }
     },
   },
