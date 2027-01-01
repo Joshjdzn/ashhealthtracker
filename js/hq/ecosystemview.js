@@ -12,7 +12,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, plural, relDays, timeText, shortDate } from "./kit.js";
 import { R, H, list } from "./registry.js";
-import { APPS, PEERS, CATEGORIES, INBOUND, OUTBOUND, APP_COLOR, CONTRACT, NEVER_SHARED, bridgedSummary } from "./ecosystem.js";
+import { APPS, PEERS, CATEGORIES, INBOUND, OUTBOUND, APP_COLOR, CONTRACT, NEVER_SHARED, bridgedSummary, VERIFY_CHECKS } from "./ecosystem.js";
 import { toggle } from "./ix.js";
 
 const E = { data: null, at: 0, loading: null, error: null, check: {}, preview: {}, issued: null, busy: "" };
@@ -75,6 +75,28 @@ function keysBlock(app, p) {
     <button type="button" class="btn sm" data-act="eco-issue" data-app="${app}">${icon("key")}<span>Issue a key for ${esc(APPS[app].name)}</span></button>`;
 }
 
+/** Sprint 11 §24.1: the step-by-step contract check, as last run (never assumed). */
+const VSTATE = { pass: ["check", "Passed"], fail: ["x", "Failed"], warn: ["alert", "Warning"], untested: ["minus", "Not tested"] };
+function verifyBlock(app, p, today) {
+  const v = p.verify;
+  const can = !!(p.url && p.hasKey);
+  const verdict = !v ? (can ? "Not checked yet" : "Connect it first")
+    : { "not-run": "Couldn't run", problems: `${v.summary.fail} problem${v.summary.fail === 1 ? "" : "s"} found`, "works-with-gaps": `Works; ${v.summary.warn ? `${v.summary.warn} warning${v.summary.warn === 1 ? "" : "s"}` : ""}${v.summary.warn && v.summary.untested ? ", " : ""}${v.summary.untested ? `${v.summary.untested} not tested` : ""}`, "all-passed": `All ${v.checks.length} checks passed` }[v.summary.verdict];
+  return `<details class="eco-d eco-vf"${E.busy === `verify-${app}` || E.vopen === app || (v && v.summary.verdict === "problems") ? " open" : ""}><summary>Contract check <span class="eco-vs v-${v ? v.summary.verdict : "none"}">${esc(verdict)}</span></summary>
+    <p class="hint small">Reads from ${esc(APPS[app].name)} and changes nothing: the address, keys, ${esc(CONTRACT)}, versions, categories, event shapes, cursors, paging, deletions and errors. An app is never called compatible unless this has run.</p>
+    ${v ? `<p class="hint small">Checked ${esc(ago(v.at, today))}${v.url ? ` against ${esc(v.url)}` : ""}.${v.live ? "" : " <b>This ran against a test double, not a live connection.</b>"}</p>
+      <ul class="eco-vl">${v.checks.map((c) => `<li class="v-${c.state}"><span class="eco-vi" aria-label="${VSTATE[c.state]?.[1] || c.state}">${icon(VSTATE[c.state]?.[0] || "minus")}</span><span><b>${esc(c.label)}</b>${c.detail ? `<small>${esc(c.detail)}</small>` : ""}</span></li>`).join("")}</ul>` : ""}
+    <div class="eco-row"><button type="button" class="btn sm" data-act="eco-verify" data-app="${app}"${can && E.busy !== `verify-${app}` ? "" : " disabled"}>${icon("shield")}<span>${E.busy === `verify-${app}` ? "Checking…" : v ? "Check again" : "Run the check"}</span></button></div>
+  </details>`;
+}
+R.acts["eco-verify"] = (el) => {
+  const app = el.dataset.app;
+  E.busy = `verify-${app}`; E.vopen = app; redraw();
+  H.api.ecoVerify(app).then((v) => { if (E.data?.peers?.[app]) E.data.peers[app].verify = v; H.toast(v.summary.verdict === "problems" ? "The check found problems" : "Check finished"); })
+    .catch((e) => H.toast(e.message)).finally(() => { E.busy = ""; redraw(); });
+  return false;
+};
+
 function card(app, p, ctx, sample) {
   const [st, label] = stateOf(p, sample);
   const today = ctx.today;
@@ -92,10 +114,11 @@ function card(app, p, ctx, sample) {
     ${p?.status?.lastError ? `<p class="eco-err" role="status">${icon("shield")}<span>${esc(p.status.lastError)}</span></p>` : ""}
     ${sample ? `<p class="hint small">These are sample records. ${esc(APPS[app].name)} isn't connected; nothing is sent or received in sample mode.</p>${Object.keys(recv).length ? `<ul class="eco-counts">${Object.entries(recv).map(([c, n]) => `<li><b>${n}</b> ${esc(CATEGORIES[c]?.label || c)}</li>`).join("")}</ul>` : ""}`
       : !p ? `<p class="hint">Loading…</p>`
-      : setup ? setupSteps(app, p)
+      : setup ? `${setupSteps(app, p)}${p.url && p.hasKey ? verifyBlock(app, p, today) : ""}`
       : `<details class="eco-d" open><summary>Receiving from ${esc(APPS[app].name)}</summary><form data-form="eco-cats" data-app="${app}" data-dir="receive">${switchList(app, "receive", INBOUND(app), p.receive, recv)}<div class="eco-row"><button class="btn sm">Save choices</button><button type="button" class="btn sm ghost" data-act="eco-sync">${icon("refresh")}<span>Sync now</span></button></div></form></details>
         <details class="eco-d"><summary>Sharing with ${esc(APPS[app].name)}</summary>${shareBlock(app, p)}</details>
         <details class="eco-d"><summary>Keys</summary><p class="hint small">Key from ${esc(APPS[app].name)}: ${p.hasKey ? `saved ${esc(relDays(String(p.keyAddedAt).slice(0, 10), today))}` : "none"}.</p><form data-form="eco-keyin" data-app="${app}" class="eco-row"><span class="kx-sv"><input name="key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste a new key from ${esc(APPS[app].name)}" aria-label="New key from ${esc(APPS[app].name)}"></span><button class="btn sm">Replace</button></form><h3 class="eco-h3">Keys you issued</h3>${keysBlock(app, p)}</details>
+        ${verifyBlock(app, p, today)}
         <details class="eco-d"><summary>History${hist.length ? ` · ${hist.length}` : ""}</summary>${hist.length ? `<ul class="eco-hist">${hist.map((h) => `<li class="${h.ok ? "ok" : "bad"}"><span>${esc(ago(h.at, today))}</span><small>${esc(h.note || (h.ok ? "OK" : "Failed"))}</small></li>`).join("")}</ul>` : `<p class="hint small">No syncs yet.</p>`}</details>
         <details class="eco-d"><summary>Address, pause and disconnect</summary><form data-form="eco-url" data-app="${app}" class="eco-row"><span class="kx-sv"><input name="url" type="url" value="${esc(p.url || "")}" aria-label="Address"></span><button class="btn sm">Save</button></form>
           <div class="eco-row"><button type="button" class="btn sm ghost" data-act="eco-pause" data-app="${app}" data-v="${p.paused ? "0" : "1"}">${p.paused ? "Resume" : "Pause"}</button><button type="button" class="btn sm danger" data-act="eco-disconnect" data-app="${app}">Disconnect…</button></div></details>`}

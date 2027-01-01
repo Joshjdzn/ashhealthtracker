@@ -9,6 +9,8 @@
    matched, only titles and dates. Document contents are never read. */
 
 import { KINDS, KIND_IDS, cleanHQ } from "../js/hq/records.js";
+import { APPS, CATEGORIES, bridgedSummary } from "../js/hq/ecosystem.js";
+import { cleanPeers } from "./ecosystem.mjs";
 
 // what each kind is called, where it opens, and which of its fields are searched
 const MAP = {
@@ -103,5 +105,34 @@ export function createSearch({ store }) {
     const r = await store.extList("mthr", { q: String(q).toLowerCase().slice(0, 200), notTags: ["spam", "trash"], cursor: cursor || undefined, limit: Math.min(50, limit) });
     return { rows: r.rows.map((x) => ({ id: x.data.id, subject: x.data.subject, from: x.data.from, date: x.data.date, snippet: String(x.data.snippet || "").slice(0, 160), acct: x.data.acct })), next: r.next || null };
   }
-  return { records, mail };
+  /**
+   * Sprint 11 §24.2: what your other apps shared with Ash HQ (received copies only; Ash HQ never queries another
+   * app's database). Only categories you still choose to receive; money categories follow "Private items in
+   * search". Each row says which app it's from, when that app last synced, whether it's reachable now, and links
+   * back to the record in its own app (https only).
+   */
+  async function eco(q, { limit = 20 } = {}) {
+    const ws = words(q);
+    if (!ws.length) return { rows: [], total: 0 };
+    const hq = cleanHQ((await store.getMeta("hq")) || {});
+    const peers = cleanPeers((await store.getMeta("eco.peers")) || {});
+    const status = {};
+    const hits = [];
+    for (const r of await store.listItems("bridged")) {
+      if (r.deleted || r.hidden || !r.payload || !peers[r.app]?.receive?.[r.category]) continue;
+      if ((r.private || CATEGORIES[r.category]?.sensitive) && !hq.privacy.searchSensitive) continue;
+      const s = bridgedSummary(r);
+      const hay = [s.title, s.detail, r.payload.project, r.payload.franchise, r.payload.kind, r.note, CATEGORIES[r.category]?.label].filter((v) => typeof v === "string").join(" ").toLowerCase();
+      if (!ws.every((w) => hay.includes(w))) continue;
+      if (!status[r.app]) status[r.app] = (await store.getMeta(`eco.status.${r.app}`)) || {};
+      const st = status[r.app];
+      const avail = peers[r.app].paused ? "paused" : !peers[r.app].url || !peers[r.app].inKey ? "disconnected" : st.lastError ? "unreachable" : st.lastOk ? "connected" : "not synced yet";
+      const title = String(s.title || "").slice(0, 200);
+      const score = ws.reduce((n, w) => n + (title.toLowerCase().startsWith(w) ? 6 : title.toLowerCase().includes(w) ? 3 : 1), 0);
+      hits.push({ kind: "bridged", id: r.id, app: r.app, source: APPS[r.app]?.name || r.app, type: r.type, category: CATEGORIES[r.category]?.label || r.category, title, detail: String(s.detail || "").slice(0, 200), date: s.date || "", synced: st.lastOk || r.updatedAt || null, avail, href: "#/ecosystem", ext: typeof r.payload.url === "string" && /^https:\/\//.test(r.payload.url) ? r.payload.url.slice(0, 500) : null, score });
+    }
+    hits.sort((a, b) => b.score - a.score || (a.date < b.date ? 1 : -1));
+    return { rows: hits.slice(0, Math.min(50, limit)).map(({ score, ...x }) => x), total: hits.length };
+  }
+  return { records, mail, eco };
 }

@@ -218,6 +218,35 @@ export function checkEnvelope(e, { expectFrom = null } = {}) {
   return p.length ? { ok: false, why: p } : { ok: true };
 }
 
+/**
+ * Sprint 11 §24.1: the contract checks run against a connected app (server/ecosystem.mjs verify), in order.
+ * Each ends pass, fail, warn or untested (with why); a summary never calls an app compatible unless it ran.
+ */
+export const VERIFY_CHECKS = [
+  ["reach", "Reachable, and its health route names this contract"],
+  ["authRequired", "Refuses a wrong key"],
+  ["authKey", "Accepts the key it gave Ash HQ"],
+  ["appId", "Says it is the app you connected"],
+  ["contract", "Speaks this contract"],
+  ["versions", "Shares a version with Ash HQ"],
+  ["scopes", "Offers only categories it may send"],
+  ["envelope", "Events match the envelope and their schemas"],
+  ["schemaVersion", "States the schema version"],
+  ["cursor", "Cursors move forward without repeats"],
+  ["pagination", "Pages through more than one page"],
+  ["deletions", "Deletions carry no payload"],
+  ["errors", "Unknown routes answer 404 with a JSON error"],
+  ["retry", "Says when to retry after asking to slow down"],
+];
+/** → { pass, fail, warn, untested, verdict: "not-run" | "problems" | "works-with-gaps" | "all-passed" } */
+export function verifySummary(checks) {
+  const n = { pass: 0, fail: 0, warn: 0, untested: 0 };
+  for (const c of checks || []) if (n[c.state] != null) n[c.state]++;
+  const ran = n.pass + n.fail + n.warn;
+  const verdict = !ran ? "not-run" : n.fail ? "problems" : n.warn || n.untested ? "works-with-gaps" : "all-passed";
+  return { ...n, verdict };
+}
+
 /** Version negotiation: the highest version both sides speak, or null (with why). */
 export function negotiate(caps) {
   if (!caps || caps.contract !== CONTRACT && !String(caps.contract || "").startsWith("ecosystem-bridge/")) return { ok: false, why: "Not an Ecosystem Bridge app" };

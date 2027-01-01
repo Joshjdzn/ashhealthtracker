@@ -72,11 +72,11 @@ test("contract: idempotent import plan: repeats, stale and out-of-order revision
 });
 
 test("contract: what Ash HQ would share is availability only: no titles, places, notes, people or reasons", () => {
-  const events = [ev("e1"), ev("e2", { allDay: true, start: "2027-01-08", end: "2027-01-09", startTime: undefined, endTime: undefined, title: "Kayla's birthday" }), ev("e3", { transparent: true, title: "Free-looking" }), ev("e4", { status: "cancelled" }), ev("e5", { archived: true })];
+  const events = [ev("e1"), ev("e2", { allDay: true, start: "2027-01-08", end: "2027-01-09", startTime: undefined, endTime: undefined, title: "Sam's birthday" }), ev("e3", { transparent: true, title: "Free-looking" }), ev("e4", { status: "cancelled" }), ev("e5", { archived: true })];
   const items = outboundItems("personal.availability", { events, today: "2027-01-05", offset: () => -300 });
   assert.equal(items.length, 2, "transparent, cancelled and archived events aren't busy time");
   const text = JSON.stringify(items);
-  for (const s of ["Dentist", "Harbour", "insurance", "Kayla", "birthday", "Clinic"]) assert.ok(!text.includes(s), `${s} never leaves`);
+  for (const s of ["Dentist", "Harbour", "insurance", "Sam", "birthday", "Clinic"]) assert.ok(!text.includes(s), `${s} never leaves`);
   assert.deepEqual(Object.keys(items[0].payload).sort(), ["allDay", "end", "start"]);
   assert.equal(items[0].payload.start, "2027-01-07T19:00:00.000Z", "local 14:00 in a zone five hours behind UTC");
   const trips = outboundItems("personal.travel", { trips: [{ id: "t1", name: "Greece", destination: "Athens", start: "2027-01-12", end: "2027-01-17", status: "booked" }], today: "2027-01-05" });

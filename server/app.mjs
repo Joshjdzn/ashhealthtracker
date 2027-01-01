@@ -792,8 +792,8 @@ export async function createApp({
       const u = new URL(req.url, "http://x");
       const q = (u.searchParams.get("q") || "").slice(0, 200), scope = u.searchParams.get("scope") || "all", cursor = u.searchParams.get("cursor") || undefined;
       const limit = Math.min(50, Number(u.searchParams.get("limit")) || 20);
-      const [records, mail] = await Promise.all([scope === "mail" ? null : search.records(q, { cursor: scope === "records" ? cursor : 0, limit }), scope === "records" ? null : search.mail(q, { cursor: scope === "mail" ? cursor : undefined, limit })]);
-      return json(res, 200, { q, records, mail });
+      const [records, mail, eco] = await Promise.all([scope === "mail" ? null : search.records(q, { cursor: scope === "records" ? cursor : 0, limit }), scope === "records" ? null : search.mail(q, { cursor: scope === "mail" ? cursor : undefined, limit }), scope === "all" && !cursor ? search.eco(q, { limit: 10 }) : null]);
+      return json(res, 200, { q, records, mail, ...(eco ? { eco } : {}) });
     }
     if (path === "/api/docs/file" && method === "POST") {
       // a document's file: raw bytes, checked, cleaned and encrypted before storing
@@ -1050,7 +1050,7 @@ export async function createApp({
     }
     /* ── Sprint 10: Ecosystem Bridge, the owner's side (settings, keys, checks, preview, sync now) ── */
     if (path === "/api/ecosystem" && method === "GET") return json(res, 200, await eco.overview());
-    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview)?$/);
+    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify)?$/);
     if (ep) {
       const [, app, sub] = ep;
       if (!sub && method === "PUT") {
@@ -1082,6 +1082,10 @@ export async function createApp({
         try { return json(res, 200, await eco.check(app)); } catch (e) { return json(res, 200, { ok: false, why: e.message, code: e.code || "error" }); }
       }
       if (sub === "/preview" && method === "GET") return json(res, 200, { app, categories: await eco.preview(app) });
+      // Sprint 11: the step-by-step contract check (reads only; the result is kept and shown on the Ecosystem page)
+      if (sub === "/verify" && method === "POST") {
+        try { return json(res, 200, await eco.verify(app)); } catch (e) { return json(res, 400, { error: e.message }); }
+      }
     }
     if (path === "/api/ecosystem/keys" && method === "POST") {
       if (!recent(req, res)) return;

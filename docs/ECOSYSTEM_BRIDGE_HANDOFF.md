@@ -156,10 +156,32 @@ Use the same contract. Reserved category names: `media.franchise` (franchise res
 7. As a receiver of Ash HQ's feed: the same event twice changes nothing; an older `rev` after a newer one is ignored; a tombstone deletes; a failure on page 2 keeps page 1 and its cursor, and the next run resumes; `resync` restarts from a snapshot and removes what's gone; events claiming `source` = your own app are ignored.
 8. Run the fixtures through your validator.
 
+## Ash HQ's contract check (Sprint 11)
+
+Once the owner has entered your address and key, **Ecosystem → your app → Contract check** reads from your app, step by step, and changes nothing. Each step ends as passed, failed, warning or not tested, with the reason. Your app is never described as compatible unless the check has run, and a run against a test double is labelled as not live.
+
+| Step | What Ash HQ does | Passes when |
+|---|---|---|
+| Reachable | `GET /api/ecosystem/v1/health` with the key | 200 with `contract: "ecosystem-bridge/1"` (a 404 is a warning) |
+| Refuses a wrong key | `GET …/capabilities` with a made-up key | 401 or 403 |
+| Accepts the key | `GET …/capabilities` with your key | 200 JSON |
+| App id | reads `app` | equals the app the owner connected |
+| Contract, versions | reads `contract`, `versions` | this contract; a shared version |
+| Categories | reads `offers` | every offered category may be sent by you (unknown ones are a warning) |
+| Envelope | `GET …/changes?since=0&limit=2` | every event passes the envelope and its payload schema |
+| Schema version | reads the page's `schemaVersion` | `1` (missing is a warning) |
+| Cursor | follows `next` | 200, and no event repeats |
+| Paging | when `more` is true, the next page | it arrives and isn't empty (not tested if everything fits on one page) |
+| Deletions | deletes in the first page | `payload: null` (not tested if none are seen) |
+| Errors | `GET …/not-a-route` | 404 with a JSON `error` |
+| Retry | any 429 seen (now or in the last sync) | it sends `Retry-After` (not tested if never seen) |
+
+The result is kept until the address changes or the app is disconnected.
+
 ## Owner configuration (what the owner will do, once each)
 
 1. In **your app**: create a key for Ash HQ (Ecosystem/Integrations settings), choose which categories Ash HQ may read, and note your app's https address.
-2. In **Ash HQ** → Ecosystem → your app: enter the address, paste the key, **Check** (confirms the contract version), and choose what Ash HQ receives.
+2. In **Ash HQ** → Ecosystem → your app: enter the address, paste the key, **Check** (confirms the contract version), choose what Ash HQ receives, and run the **Contract check**.
 3. Optional: in Ash HQ, **Issue a key** for your app and choose what Ash HQ shares back. Paste that key into your app's settings together with Ash HQ's address.
 4. Done. Ash HQ syncs every 15 minutes. Either side can pause, rotate keys, revoke, or disconnect (keeping or deleting what it received).
 
@@ -167,4 +189,5 @@ Use the same contract. Reserved category names: `media.franchise` (franchise res
 
 - Ash HQ serves the three endpoints as a source and pulls yours every 15 minutes, with retries and backoff.
 - Received records are kept as read-only copies and appear on Ash HQ's calendar ("Other apps" layer), in its morning briefing and on its Overview, labelled with your app's name. Revenue and income records are treated as private finance data.
+- Sprint 11: received copies are searchable in Ash HQ's Search ("From your other apps"). Search covers only categories the owner still receives, and money categories only when private items are allowed in search. Each result shows your app's name, when the copy was last synced, whether your app is reachable, and your `url` deep link (https only). Ash HQ's coordinator also flags a business week more than 10% over the capacity you state (from `workload` or `forecast`), labelled as an estimate.
 - Tested against mocks of your apps: duplicates, stale and out-of-order revisions, deletions, partial failures with atomic cursors, outages, refused keys, version mismatches, junk responses, resync after compaction, rewinding for newly chosen categories, retention and disconnect. **No live connection has been tested**, because neither app implements the contract yet.

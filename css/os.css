@@ -3742,3 +3742,24 @@ ul.ask-pv li + li { margin-top: 2px; }
 .ask-svl li > .linkbtn { flex: 1; min-width: 0; display: grid; text-align: left; gap: 1px; }
 .ask-svl b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .ask-svl em { font-style: normal; font-size: 12px; color: var(--t4); }
+
+/* Sprint 11 · search results from other apps (received copies) */
+.sr-eco li { display: flex; align-items: center; gap: 8px; }
+.sr-eco li > a:first-child { flex: 1; min-width: 0; margin-right: 0; }
+.sr-eco li > .btn { flex: none; }
+@media (max-width: 560px) { .sr-eco li { flex-wrap: wrap; } .sr-eco li > .btn { margin-left: auto; } }
+
+/* Sprint 11 · Ecosystem contract check */
+.eco-vs { margin-left: auto; font-weight: 500; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--s2, rgba(127,127,127,.1)); color: var(--t3); }
+.eco-vs.v-problems { color: var(--bad, #e66); background: color-mix(in srgb, var(--bad, #e66) 14%, transparent); }
+.eco-vs.v-all-passed { color: var(--ok, #3c9); background: color-mix(in srgb, var(--ok, #3c9) 14%, transparent); }
+.eco-vs.v-works-with-gaps { color: var(--warn, #db3); background: color-mix(in srgb, var(--warn, #db3) 14%, transparent); }
+.eco-vl { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.eco-vl li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.eco-vl li > span:last-child { display: grid; gap: 1px; min-width: 0; }
+.eco-vl small { color: var(--t4); font-size: 12px; overflow-wrap: anywhere; }
+.eco-vi { flex: none; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--s2, rgba(127,127,127,.1)); color: var(--t4); }
+.eco-vi svg { width: 12px; height: 12px; }
+.v-pass .eco-vi { color: var(--ok, #3c9); background: color-mix(in srgb, var(--ok, #3c9) 16%, transparent); }
+.v-fail .eco-vi { color: var(--bad, #e66); background: color-mix(in srgb, var(--bad, #e66) 16%, transparent); }
+.v-warn .eco-vi { color: var(--warn, #db3); background: color-mix(in srgb, var(--warn, #db3) 16%, transparent); }

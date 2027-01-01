@@ -159,6 +159,7 @@ export const api = {
   ecoKeyIn: (app, key) => call("POST", `/api/ecosystem/peers/${app}/key`, { key }),
   ecoCheck: (app) => call("POST", `/api/ecosystem/peers/${app}/check`, {}),
   ecoPreview: (app) => call("GET", `/api/ecosystem/peers/${app}/preview`),
+  ecoVerify: (app) => call("POST", `/api/ecosystem/peers/${app}/verify`, {}),
   ecoDisconnect: (app, deleteData) => call("DELETE", `/api/ecosystem/peers/${app}`, { deleteData }),
   ecoIssue: (app, rotate = null) => call("POST", "/api/ecosystem/keys", { app, ...(rotate ? { rotate } : {}) }),
   ecoRevoke: (id) => call("DELETE", `/api/ecosystem/keys/${id}`),

@@ -28,7 +28,7 @@
    connected a peer and switched a category on.
    ────────────────────────────────────────────────────────────────────────── */
 import { randomBytes } from "node:crypto";
-import { CONTRACT, SCHEMA_VERSION, SUPPORTED_VERSIONS, SELF, APPS, PEERS, MAX_PAGE, CATEGORIES, OUTBOUND, INBOUND, checkEnvelope, negotiate, outboundItems, diffPublished, planImport } from "../js/hq/ecosystem.js";
+import { CONTRACT, SCHEMA_VERSION, SUPPORTED_VERSIONS, SELF, APPS, PEERS, MAX_PAGE, CATEGORIES, PEER_CONVENTIONS, OUTBOUND, INBOUND, checkEnvelope, negotiate, outboundItems, diffPublished, planImport, VERIFY_CHECKS, verifySummary } from "../js/hq/ecosystem.js";
 import { cleanHQ, cleanRecord } from "../js/hq/records.js";
 import { stamp } from "./storeguard.mjs";
 import { guardedFetch, checkPublicUrl } from "./netguard.mjs";
@@ -293,6 +293,86 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     return { ok: true, version: n.version, offers: (caps.offers || []).filter((c) => INBOUND(app).includes(c)), unknown: n.unknown, accepts: caps.accepts || [] };
   }
 
+  /**
+   * Sprint 11 §24.1: check a peer against this contract, step by step, reading only (nothing is imported or
+   * written except the result). Each check passes, fails, warns or says why it couldn't be tested; nothing is
+   * assumed compatible. `live` says whether it ran over the real network (false when the app was started with a
+   * test double, as the tests and fixtures do). The result is kept in meta `eco.verify.<app>`.
+   */
+  async function verify(app) {
+    if (!okApp(app)) throw new Error("Unknown app");
+    const p = (await getPeers())[app];
+    const at = new Date(now()).toISOString();
+    const res = Object.fromEntries(VERIFY_CHECKS.map(([id]) => [id, { state: "untested", detail: "" }]));
+    const set = (id, state, detail) => { res[id] = { state, detail: String(detail || "").slice(0, 300) }; };
+    let rate = null; // a "slow down" seen during this check
+    const raw = async (path, auth) => {
+      try { const r = await fetchPeer(`${p.url}${path}`, { headers: { ...(auth ? { authorization: auth } : {}), accept: "application/json" } }); let body = null; try { body = await r.json(); } catch {} const retryAfter = r.headers?.get?.("retry-after") ?? null; if (r.status === 429) rate = { retryAfter }; return { status: r.status, body, retryAfter }; }
+      catch (e) { return { status: 0, error: e.message }; }
+    };
+    const key = inKeyOf(app, p);
+    const finish = async () => {
+      const last = (await store.getMeta(`eco.status.${app}`)) || {};
+      const slow = rate || (last.lastErrorCode === "rate" ? { retryAfter: last.retryAfter } : null);
+      if (slow) set("retry", slow.retryAfter ? "pass" : "warn", slow.retryAfter ? "It asked Ash HQ to slow down and said when to retry" : "It asked Ash HQ to slow down without saying when to retry");
+      else set("retry", "untested", "Only seen when the app asks Ash HQ to slow down; Ash HQ then waits");
+      const out = { app, at, url: p.url ? new URL(p.url).host : null, live: !fetchImpl, contract: CONTRACT, checks: VERIFY_CHECKS.map(([id, label]) => ({ id, label, ...res[id] })) };
+      out.summary = verifySummary(out.checks);
+      await store.setMeta(`eco.verify.${app}`, out);
+      return out;
+    };
+    if (!p.url) { set("reach", "untested", "No address for this app yet"); return finish(); }
+    if (!key) { set("reach", "untested", "No key from this app yet"); return finish(); }
+    const bearer = `Bearer ${key}`;
+    const h = await raw("/api/ecosystem/v1/health", bearer);
+    if (h.status === 0) { set("reach", "fail", `Couldn't be reached (${h.error})`); return finish(); }
+    if (h.status === 200 && h.body?.contract === CONTRACT) set("reach", "pass", "Health answered with this contract");
+    else if (h.status === 404) set("reach", "warn", "No health route (404); the other checks still run");
+    else set("reach", h.status >= 500 ? "fail" : "warn", `Health answered ${h.status}${h.body?.contract ? ` (${h.body.contract})` : ""}`);
+    // a wrong key must be refused
+    const bad = await raw("/api/ecosystem/v1/capabilities", "Bearer ebk1_000000000000_notarealkeynotarealkey00");
+    set("authRequired", bad.status === 401 || bad.status === 403 ? "pass" : "fail", bad.status === 401 || bad.status === 403 ? `A wrong key was refused (${bad.status})` : `A wrong key got ${bad.status || "no answer"}: it should be refused`);
+    const c = await raw("/api/ecosystem/v1/capabilities", bearer);
+    if (c.status !== 200 || !c.body || typeof c.body !== "object") { set("authKey", "fail", `Capabilities answered ${c.status || "nothing"} with Ash HQ's key`); return finish(); }
+    set("authKey", "pass", "Ash HQ's key was accepted");
+    const caps = c.body;
+    set("appId", caps.app === app ? "pass" : "fail", caps.app === app ? `It says it is ${APPS[app].name}` : `It says it is "${String(caps.app).slice(0, 40)}", not ${app}`);
+    set("contract", caps.contract === CONTRACT ? "pass" : "fail", caps.contract === CONTRACT ? CONTRACT : `It speaks "${String(caps.contract).slice(0, 40)}"`);
+    const n = negotiate(caps);
+    set("versions", n.ok ? "pass" : "fail", n.ok ? `Both speak version ${n.version}` : n.why);
+    const offers = Array.isArray(caps.offers) ? caps.offers : [];
+    const wrongWay = offers.filter((x) => CATEGORIES[x] && !INBOUND(app).includes(x));
+    const unknown = offers.filter((x) => !CATEGORIES[x] && !PEER_CONVENTIONS[x]);
+    set("scopes", wrongWay.length ? "fail" : unknown.length ? "warn" : offers.length ? "pass" : "warn",
+      wrongWay.length ? `Offers categories it can't send: ${wrongWay.join(", ")}` : unknown.length ? `Offers categories this contract doesn't know (ignored): ${unknown.slice(0, 6).join(", ")}` : offers.length ? `${offers.length} categories offered, all known` : "It offers nothing yet");
+    if (!n.ok || caps.app !== app) return finish();
+    // one small page, then the next, to check envelopes, cursors and paging
+    const p1 = await raw("/api/ecosystem/v1/changes?since=0&limit=2", bearer);
+    if (p1.status !== 200 || !Array.isArray(p1.body?.events)) { set("envelope", "fail", `Changes answered ${p1.status || "nothing"}${p1.body ? "" : " (not JSON)"}`); return finish(); }
+    const evs = p1.body.events;
+    const bads = evs.map((e) => checkEnvelope(e, { expectFrom: app })).filter((r) => !r.ok);
+    set("envelope", !evs.length ? "untested" : bads.length ? "fail" : "pass", !evs.length ? "It has nothing to send yet" : bads.length ? `${bads.length} of ${evs.length} events don't match: ${bads[0].why.slice(0, 2).join("; ")}` : `${evs.length} events checked against their schemas`);
+    const sv = p1.body.schemaVersion;
+    set("schemaVersion", sv === SCHEMA_VERSION ? "pass" : sv == null ? "warn" : "fail", sv === SCHEMA_VERSION ? `Schema version ${sv}` : sv == null ? "The page doesn't say its schema version" : `Schema version ${sv}; Ash HQ reads ${SCHEMA_VERSION}`);
+    const next = p1.body.next;
+    if (typeof next !== "string" || !/^[A-Za-z0-9_.:-]{1,120}$/.test(next)) set("cursor", "fail", "The page has no usable next cursor");
+    else {
+      const p2 = await raw(`/api/ecosystem/v1/changes?since=${encodeURIComponent(next)}&limit=2`, bearer);
+      const seen = new Set(evs.map((e) => e.eventId));
+      const repeats = (p2.body?.events || []).filter((e) => seen.has(e.eventId)).length;
+      if (p2.status !== 200 || !Array.isArray(p2.body?.events)) set("cursor", "fail", `Following the cursor answered ${p2.status || "nothing"}`);
+      else set("cursor", repeats ? "fail" : "pass", repeats ? `Following the cursor repeated ${repeats} event(s)` : "Following the cursor moves forward");
+      if (p1.body.more === true) set("pagination", p2.status === 200 && (p2.body?.events || []).length ? "pass" : "fail", p2.status === 200 && (p2.body?.events || []).length ? "More than one page, and the next page arrived" : "It said there was more, but the next page was empty");
+      else set("pagination", "untested", evs.length < 2 ? "Fewer than two events, so paging wasn't exercised" : "Everything fitted on one page");
+    }
+    const dels = evs.filter((e) => e.op === "delete");
+    set("deletions", dels.length ? (dels.every((e) => e.payload === null) ? "pass" : "fail") : "untested", dels.length ? "Deletions carry no payload" : "No deletion seen in the first page");
+    const nf = await raw("/api/ecosystem/v1/not-a-route", bearer);
+    set("errors", nf.status === 404 && nf.body && typeof nf.body.error === "string" ? "pass" : nf.status === 404 ? "warn" : "fail", nf.status === 404 ? (nf.body?.error ? "Unknown routes answer 404 with a JSON error" : "Unknown routes answer 404 without a JSON error") : `An unknown route answered ${nf.status || "nothing"}`);
+    return finish();
+  }
+  const verifyResult = async (app) => (okApp(app) ? (await store.getMeta(`eco.verify.${app}`)) || null : null);
+
   /** Received records for one app: "source|category|recordId" → record. */
   async function keptFor(app) {
     const rows = (await store.listItems("bridged")).filter((r) => r.app === app);
@@ -425,7 +505,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       for (const r of rows) byCat[r.category] = (byCat[r.category] || 0) + 1;
       const status = (await store.getMeta(`eco.status.${app}`)) || {};
       const pubCount = {};
-      out[app] = { ...publicPeer(peers[app]), name: APPS[app].name, inbound: INBOUND(app), outbound: OUTBOUND(app), received: byCat, receivedTotal: rows.length, status, keys: keys.filter((k) => k.app === app), published: pubCount };
+      out[app] = { ...publicPeer(peers[app]), verify: await verifyResult(app), name: APPS[app].name, inbound: INBOUND(app), outbound: OUTBOUND(app), received: byCat, receivedTotal: rows.length, status, keys: keys.filter((k) => k.app === app), published: pubCount };
     }
     return { contract: CONTRACT, versions: SUPPORTED_VERSIONS, peers: out, categories: CATEGORIES };
   }
@@ -452,6 +532,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     const next = cleanPeers({ ...peers, [app]: { ...cur, ...sent, inKey: cur.inKey, inKeyAt: cur.inKeyAt } });
     if (patch.url !== undefined && patch.url && !next[app].url) throw Object.assign(new Error("That address isn't allowed: it must be https on a public name, with no password in it."), { status: 400 });
     await setPeers(next);
+    if (next[app].url !== cur.url) await store.setMeta(`eco.verify.${app}`, null); // a new address hasn't been checked
     // a category newly chosen to receive: its earlier events were dropped as "not chosen", so start again from a
     // snapshot (received records are matched by id and revision, so nothing is duplicated)
     if (Object.keys(next[app].receive).some((c) => !cur.receive[c])) await store.setMeta(`eco.cursor.${app}`, "0");
@@ -475,6 +556,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     for (const k of await getKeys()) if (k.app === app && !k.revokedAt) await revokeKey(k.id);
     await store.setMeta(`eco.cursor.${app}`, null);
     await store.setMeta(`eco.seen.${app}`, null);
+    await store.setMeta(`eco.verify.${app}`, null); // a check of the old connection no longer says anything
     let removed = 0;
     if (deleteData) {
       const rows = (await store.listItems("bridged")).filter((r) => r.app === app);
@@ -484,7 +566,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     return { removed };
   }
 
-  return { peerRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, check, job, overview, preview, savePeer, saveInboundKey, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer };
+  return { peerRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, check, verify, verifyResult, job, overview, preview, savePeer, saveInboundKey, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer };
 }
 
 /** Is a received record about something still ahead (a deadline, a release)? Those are kept past retention. */

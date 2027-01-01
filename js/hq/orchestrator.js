@@ -113,6 +113,21 @@ export function coordinate(d) {
     if (free) out.push({ id: `ent:${b.id}`, kind: "leisure", level: "info", title: `${b.payload?.title || "Something you follow"} on ${dt(date, today)}, a free evening`, why: "Shared by Entertainment OS; your calendar has nothing after 6 PM that day.", basis: "suggestion", evidence: [{ k: "bridged", id: b.id, label: b.payload?.title || "release" }], href: "#/ecosystem" });
   }
 
+  // f2) Sprint 11 §24.3: a heavy business week ahead, from Specular HQ's own workload or forecast against the capacity
+  // it states (or the weekly capacity you share with it). Only weeks starting within the next 3 weeks; an estimate.
+  const weekOf = (b) => String(b.payload?.weekStart || "").slice(0, 10);
+  const wl = bridged.filter((b) => !b.deleted && !b.hidden && b.app === "specular-hq" && ["workload", "forecast"].includes(b.type) && weekOf(b) >= addDays(today, -6) && weekOf(b) <= addDays(today, 21));
+  const byWeek = new Map();
+  for (const b of wl) { const w = weekOf(b); const cur = byWeek.get(w) || {}; if (b.type === "workload") cur.load = b; else cur.fc = b; byWeek.set(w, cur); }
+  for (const [w, { load, fc }] of [...byWeek.entries()].sort()) {
+    const cap = load?.payload?.capacityMinutes || (hqTime.capacityMin > 0 ? hqTime.capacityMin : 0);
+    const planned = load?.payload?.plannedMinutes ?? null, forecast = fc?.payload?.forecastMinutes ?? null;
+    const need = Math.max(planned ?? 0, forecast ?? 0);
+    if (!cap || !need || need <= cap * 1.1) continue; // more than 10% over, or it isn't worth saying
+    const src = need === planned ? "planned" : `forecast (${fc.payload.confidence || "unstated"} confidence)`;
+    out.push({ id: `bizload:${w}`, kind: "capacity", level: "attention", title: `Week of ${dt(w, today)}: ${hours(need)} h of business work ${need === planned ? "planned" : "forecast"} against ${hours(cap)} h`, why: `From Specular HQ's ${src} workload. Worth protecting personal time that week, or moving something.`, basis: "estimate", evidence: [load, fc].filter(Boolean).map((b) => ({ k: "bridged", id: b.id, label: b.type === "workload" ? "Workload" : "Forecast" })), href: "#/ecosystem" });
+  }
+
   // g) two events at once in the next week
   for (const k of rangeDays(today, 7)) {
     const c = conflictsOn(events, k);
