@@ -7,7 +7,7 @@
    H holds the app's helpers (state, commit, render, openPanel, toast…),
    handed over once at start by app.js (initHQ).
    ────────────────────────────────────────────────────────────────────────── */
-import { cleanRecord, cleanHQ, KIND_IDS, KINDS, newId } from "./records.js";
+import { cleanRecord, cleanHQ, dropSampleRefs, KIND_IDS, KINDS, newId } from "./records.js";
 import { recordForm, readRecordForm, rememberFields } from "./kit.js";
 import { previews } from "./ix.js";
 import { layoutFor } from "./forms.js";
@@ -181,11 +181,26 @@ export function patchRecord(kind, id, fields) {
   return saveRecord(kind, { ...rec, ...fields });
 }
 
-/** Save HQ settings (meta "hq"): checked, kept in state at once, then sent. Settings aren't sample data, so they're saved in sample mode too. */
-export function saveHQ(next) {
+/**
+ * Save HQ settings (meta "hq"): checked, kept in state at once, then sent. Every settings change goes through
+ * here (nothing else calls putHQ), so this is where sample mode's rule lives:
+ * - Exploring sample data (state.explore): the change applies in this tab only and is never sent. “Back to my
+ *   data” reloads your real settings from the server, so nothing you tried while exploring sticks.
+ * - Otherwise it's sent, without any reference to a sample record (a `demo_` id: Travel Mode on a sample trip,
+ *   a snoozed sample item…), so sample ids never reach your real settings.
+ * quiet: no redraw (autosave while you type). Resolves with how it went: "sample" (kept in this tab), or what
+ * the save did ("saved", "queued", "failed"…).
+ */
+export function saveHQ(next, { quiet = false } = {}) {
   const st = H.state();
-  st.hq = cleanHQ(next);
-  H.commit(() => H.api.putHQ(st.hq));
+  if (st.explore) {
+    st.hq = cleanHQ(next);
+    if (!quiet) H.render();
+    return Promise.resolve("sample");
+  }
+  const hq = st.hq = cleanHQ(dropSampleRefs(cleanHQ(next)));
+  const send = () => H.api.putHQ(hq);
+  return quiet ? H.deliver(send) : H.commit(send);
 }
 
 /* ── the generic record form and its actions ───────────────────────────── */

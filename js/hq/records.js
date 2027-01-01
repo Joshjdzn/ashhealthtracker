@@ -1084,6 +1084,26 @@ export function cleanMail(m) {
   return { rules, vip: list(x.vip, EMAIL_RE, 200), businessDomains: list(x.businessDomains, DOMAIN_RE, 50), categories, ai: { on: x.ai?.on === true, cats: aiCats }, signatures, openMarksRead: x.openMarksRead !== false, compact: x.compact === true };
 }
 
+/**
+ * HQ settings without any reference to a sample record. Sample records have `demo_` ids and live only on the page;
+ * settings can name records (Travel Mode's trip, an import's account) or keys built from them ("sub:demo_s1",
+ * "stale:a_1,demo_a2:2027-01", "att:time:demo_t1:Call the bank"). Anything naming one is left out: a key, a value,
+ * or a list entry holding one. Keys are always made by the app, so "demo_" at the start or after a separator is
+ * enough; a value must also look like an id (no spaces), so words you typed are kept. Used before settings are
+ * sent (saveHQ) and again by the server before they're stored.
+ */
+const SAMPLE_REF = /(^|[^\w])demo_/;
+const keyNamesSample = (k) => SAMPLE_REF.test(k);
+const namesSample = (v) => typeof v === "string" && SAMPLE_REF.test(v) && !/\s/.test(v);
+const holdsSample = (v) => namesSample(v) || (!!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).some(namesSample));
+export function dropSampleRefs(v) {
+  if (Array.isArray(v)) return v.filter((x) => !holdsSample(x)).map(dropSampleRefs);
+  if (!v || typeof v !== "object") return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (!keyNamesSample(k) && !namesSample(x)) out[k] = dropSampleRefs(x);
+  return out;
+}
+
 /** The HQ settings in force. */
 /** HQ settings in force. Keys a newer version added (and an older server hasn't stored yet) come from the defaults. */
 const filled = new WeakMap();

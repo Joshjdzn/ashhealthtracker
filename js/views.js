@@ -217,7 +217,7 @@ export function demoBanner(ctx) {
   if (!ctx.state.demo) return safety;
   if (ctx.state.explore) {
     return `${safety}<div class="banner sample">
-      <span><b>Exploring sample data.</b> Your own records are hidden and untouched, and nothing you change here is saved.</span>
+      <span><b>Exploring sample data.</b> Your own records are hidden and untouched. Records and Ash HQ settings you change here stay in this tab and aren't saved.</span>
       <button type="button" class="btn light" data-act="demo-clear">Back to my data</button>
     </div>`;
   }
@@ -1472,12 +1472,16 @@ function achievementsSection(ctx) {
   </form>`;
 }
 
-/** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with nothing saved. */
+/* What exploring keeps to the tab, exactly: records and Ash HQ settings (saveRecord and saveHQ in js/hq/registry.js,
+   with js/store.js refusing those writes as a backstop). Theme and motion belong to the device, and the rest named
+   here is saved as usual. */
+const EXPLORE_SAVES = "Records and Ash HQ settings (the Overview layout, departments, calendar, automation and the like) you change stay in this tab until you go back, and aren't saved. Theme and motion are kept on this device. Health goals and routines, the day's end and week's start, notification, connection and sign-in settings, and what you do in your Inbox still save.";
+/** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with records and Ash HQ settings kept there. */
 function sampleRow(ctx) {
   const st = ctx.state;
-  if (st.explore) return row("Sample data", "You're exploring sample data in this tab. Your own records are hidden and untouched, and nothing you change is saved.", `<button type="button" class="btn" data-act="demo-clear">Back to my data</button>`);
+  if (st.explore) return row("Sample data", `You're exploring sample data in this tab. Your own records are hidden and untouched. ${EXPLORE_SAVES}`, `<button type="button" class="btn" data-act="demo-clear">Back to my data</button>`);
   if (st.demo) return row("Sample data", "Made-up records fill the empty pages until you add your own. They're never saved or backed up.", `<button type="button" class="btn" data-act="demo-clear">Turn off sample data</button>`);
-  return row("Sample data", `${st.hasReal ? "Off for good now that you've started using Ash HQ." : "Off."} You can still look around with made-up records in this tab: yours stay hidden and untouched, and nothing is saved.`, `<button type="button" class="btn" data-act="demo-explore">Explore sample data</button>`);
+  return row("Sample data", `${st.hasReal ? "Off for good now that you've started using Ash HQ." : "Off."} You can still look around with made-up records in this tab: yours stay hidden and untouched. ${EXPLORE_SAVES}`, `<button type="button" class="btn" data-act="demo-explore">Explore sample data</button>`);
 }
 
 function themeSeg() {

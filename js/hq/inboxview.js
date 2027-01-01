@@ -400,10 +400,12 @@ R.acts["mail-teach"] = async () => {
   const p = H.panel(); if (!p) return false;
   const hq = hqOf(H.state());
   const rule = { id: `r${Math.random().toString(36).slice(2, 9)}`, name: `Mail from ${p.name}`.slice(0, 80), on: true, when: { from: p.sender }, then: { add: p.add, remove: p.rm }, learned: true };
-  saveHQ({ ...hq, mail: { ...hq.mail, rules: [...(hq.mail.rules || []), rule] } });
+  const stored = saveHQ({ ...hq, mail: { ...hq.mail, rules: [...(hq.mail.rules || []), rule] } });
   H.closePanel();
-  // the rule is stored first, then everything already here is sorted by it
-  try { await H.api.putHQ(hqOf(H.state())); await H.api.reclassifyMail(); } catch { /* applied on the next sync anyway */ }
+  // the rule is stored first, then everything already here is sorted by it (exploring samples: neither happens)
+  const how = await stored;
+  if (how === "sample") { H.toast("You're exploring sample data, so that rule stays in this tab only."); return false; }
+  try { if (how === "saved") await H.api.reclassifyMail(); } catch { /* applied on the next sync anyway */ }
   c.key = null; c.sumAt = 0; loadSummary(true); loadList(params(H.ctx()));
   H.toast(`Done. Mail from ${p.sender} is sorted this way from now on (Inbox → Rules).`);
   return false;

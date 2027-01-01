@@ -6,6 +6,15 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
+## After Sprint 09: sample mode keeps settings in the tab
+
+- **Rule:** while exploring sample data (`state.explore`), Ash HQ settings changes apply in memory only and are never sent; “Back to my data” reloads the real settings. Before this, every settings change made while exploring (Overview layout, Autopilot levels, Inbox rules, Personalize…) was written to the real `hq` meta, sample ids included.
+- **One place:** `saveHQ` in `js/hq/registry.js` (returns "sample", or how the save went; `quiet` for autosave). Its two bypasses now go through it: the Scenarios autosave (`wealthview.js`) and “Always for this sender” (`inboxview.js`, which no longer sends the settings twice and skips reclassifying while exploring). Backstop: `js/store.js` refuses `PUT /api/hq` while exploring, like record writes (`sampleBlocked`).
+- **Sample ids:** `dropSampleRefs` (`records.js`) removes anything naming a `demo_` record (Travel Mode's trip, snooze and dismiss keys, import accounts) before a real save, in `saveHQ` and again in the server's `PUT /api/hq`. First-run sample mode (samples before any real data) still saves settings, so it needed this.
+- **Exceptions, documented in the banner and Settings → General → Sample data:** theme and motion belong to the device (localStorage) and persist. Outside this change, and still saved while exploring: Health goals and routines, prefs (day's end, week's start), notification, connection and sign-in settings, and Inbox actions. Changing them means Health code and other areas, so that's left for the owner to decide.
+- **Tests:** `test/samplehq.test.js` (6). 732 pass (724 sealed, 8 skipped); smoke passes. Browser check: 22/22 at 1440 and 390, and the same script against the old code catches 4 `PUT /api/hq` writes while exploring.
+- The Sprint 10 Memory page (`memoryview.js`) isn't on this branch; once it lands, its `saveMem` can call `saveHQ` instead of its own guard.
+
 ## Sprint 09 status (done): always-on intelligence, integrations and proactive assistance
 
 - **CP1–CP2 engine:** review fixes (teardown race, `mailBookings`, atomic `putItems`), leases, `server/jobs.mjs` (schedule, after-sync, state, sealed history, backoff, recovery, pause, simulate, dry run, run now), `server/autopilotsvc.mjs` (apply and undo atomically), `server.shutdown()`. Tests `s9teardown`, `s9jobs`.

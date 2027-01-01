@@ -11,10 +11,14 @@ import { nutrientsFor } from "./nutrition.js";
 /**
  * While you explore sample data (Settings → Display), writes to your records
  * are refused here, before they leave the page: days, photos, records,
- * imports, restores. Settings still save.
+ * imports, restores, and Ash HQ settings. Settings changes are kept in the tab
+ * by saveHQ (js/hq/registry.js) and never reach this point; refusing /api/hq
+ * here too catches anything that tries to go around it.
  */
 export const sampleGuard = { on: false };
-const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
+const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|hq|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
+/** For tests: would this request be refused while exploring? */
+export const sampleBlocked = (method, path) => method !== "GET" && RECORD_WRITES.test(path);
 
 /**
  * Sprint 06: a sensitive action answers 403 { reauth: true } unless you signed in or confirmed it's you in the
@@ -45,7 +49,7 @@ export async function ensureRecent() {
 }
 
 async function call(method, path, body, retried = false) {
-  if (sampleGuard.on && method !== "GET" && RECORD_WRITES.test(path)) {
+  if (sampleGuard.on && sampleBlocked(method, path)) {
     throw Object.assign(new Error("You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
   }
   const res = await fetch(path, {

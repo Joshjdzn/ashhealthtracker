@@ -87,7 +87,8 @@ async function refresh() {
     s.prefs = { ...s.prefs, showSample: false };
     api.putPrefs({ showSample: false }).catch(() => {});
   }
-  // Exploring is chosen in Settings, for this tab only: your records are hidden and nothing is saved.
+  // Exploring is chosen in Settings, for this tab only: your records are hidden, and records and Ash HQ settings
+  // changed here stay in the tab (saveRecord, saveHQ); leaving reloads everything from the server.
   const explore = exploring();
   const demo = explore || (!real && s.prefs?.showSample !== false);
   sampleGuard.on = explore;
@@ -453,7 +454,7 @@ new ResizeObserver(() => {
  */
 async function commit(send, opts = {}) {
   render();
-  await deliver(send, { loud: true, ...opts });
+  return deliver(send, { loud: true, ...opts }); // how it went: "saved", "queued", "sample", "failed"…
 }
 
 /* ── saving honestly ───────────────────────────────────────────────────────
@@ -575,7 +576,8 @@ async function sendWaiting() {
   let sent = 0, clashed = 0;
   for (const w of list) {
     try { await w.send(); sent += 1; } catch (err) {
-      if (offline(err) || err.signedOut) { saving.waiting.push(w); continue; }
+      // exploring samples: a change made to your own data before you started waits until you're back
+      if (offline(err) || err.signedOut || err.sample) { saving.waiting.push(w); continue; }
       if (err.status === 409 && err.data?.conflict && w.conflict) {
         keepConflict({ kind: w.conflict.kind, rec: w.conflict.rec, label: w.conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
         clashed += 1;
@@ -764,7 +766,7 @@ const ACTS = {
     setExploring(true);
     await refresh();
     if (location.hash !== "#/overview") location.hash = "#/overview"; else render();
-    toast("Exploring sample data. Nothing you change here is saved");
+    toast("Exploring sample data. Records and Ash HQ settings you change here stay in this tab");
     return false;
   },
   jump: (el) => {
