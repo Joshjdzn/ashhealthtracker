@@ -173,7 +173,7 @@ export function weightChart(series, { width, height = 320, goal, start, fmtDay }
     </linearGradient></defs>
     ${grid}${xl}${goalRule}
     ${area ? `<path d="${area}" fill="url(#wfill)"/>` : ""}
-    <path class="wline" d="${path((s) => s.v)}"/>
+    <path class="wline" pathLength="1" d="${path((s) => s.v)}"/>
     ${dots}
     <path class="avgline" d="${avgD}"/>
     ${startMark}${endLab}${hits}
@@ -251,7 +251,7 @@ export function trendChart(rows, { width, height = 280, color, target, zone, uni
 
   return `<svg class="plot trend" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="Daily intake against target">
     ${grid}${ref}
-    <path class="tline" d="${path(rows.map((r) => (r.partial ? null : r.v)))}" style="stroke:${color}"/>
+    <path class="tline" pathLength="1" d="${path(rows.map((r) => (r.partial ? null : r.v)))}" style="stroke:${color}"/>
     <path class="tavg" d="${path(avg)}" style="stroke:${color};--c:${color}"/>
     ${hits}
   </svg>`;
@@ -541,7 +541,7 @@ export function energyChart(weeks, { width, height = 280, fmtDay }) {
   return `<svg class="plot energy" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="Estimated maintenance calories by week, with intake and weight trend">
     ${grid}${xl}
     <path class="eband" d="${band}"/>
-    <path class="eline" d="${line}"/>
+    <path class="eline" pathLength="1" d="${line}"/>
     ${wline ? `<path class="ewline" d="${wline}"/>` : ""}
     ${dots}${hits}
   </svg>`;
@@ -644,7 +644,7 @@ export function liftChart(ex, { width, height = 240, fmtDay, since }) {
       ${s.pr ? `<circle class="lt-pr" cx="${cx}" cy="${cy}" r="7"/>` : ""}<circle class="lt-dot" cx="${cx}" cy="${cy}" r="3.6"/></g>`;
   }).join("");
   return `<svg class="plot lift" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${esc(ex.name)}: ${metric === "reps" ? "best reps" : "estimated one-rep max"} by session, in ${unit}">
-    ${grid}${xl}<path class="lt-line" d="${line}"/>${tl}${pts}
+    ${grid}${xl}<path class="lt-line" pathLength="1" d="${line}"/>${tl}${pts}
   </svg>`;
 }
 
@@ -710,7 +710,7 @@ export function measureChart(series, weights, { width, height = 230, fmtDay, uni
   const wl = Wt.map((w, i) => `${i ? "L" : "M"}${x(w.key).toFixed(1)},${yw(w.v).toFixed(1)}`).join("");
   const line = S.map((s, i) => `${i ? "L" : "M"}${x(s.key).toFixed(1)},${y(s.v).toFixed(1)}`).join("");
   const dots = S.map((s) => `<g class="hit" ${tip(fmtDay(s.key), `${label} ${s.v.toFixed(1)} ${unit}`)}><circle cx="${x(s.key).toFixed(1)}" cy="${y(s.v).toFixed(1)}" r="10" fill="transparent"/><circle class="ms-pt" cx="${x(s.key).toFixed(1)}" cy="${y(s.v).toFixed(1)}" r="4"/></g>`).join("");
-  return `<svg class="plot measure" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${esc(label)} over time in ${unit}, with weight">${grid}${xl}${wl ? `<path class="ewline" d="${wl}"/>` : ""}${S.length > 1 ? `<path class="ms-line" d="${line}"/>` : ""}${dots}</svg>`;
+  return `<svg class="plot measure" viewBox="0 0 ${W} ${height}" width="${W}" height="${height}" role="img" aria-label="${esc(label)} over time in ${unit}, with weight">${grid}${xl}${wl ? `<path class="ewline" d="${wl}"/>` : ""}${S.length > 1 ? `<path class="ms-line" pathLength="1" d="${line}"/>` : ""}${dots}</svg>`;
 }
 
 /**
@@ -804,7 +804,7 @@ export function loadSleepChart(rows, { width, height = 220, fmtDay }) {
     <line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${P.t + ih}" y2="${P.t + ih}"/>
     <text class="axis" x="${P.l - 6}" y="${(P.t + 8).toFixed(1)}" text-anchor="end">load</text>
     <text class="axis" x="${W - P.r + 6}" y="${(ys(shi) + 4).toFixed(1)}">${shi} h</text><text class="axis" x="${W - P.r + 6}" y="${(ys(slo) + 4).toFixed(1)}">${slo} h</text>
-    ${bars}${line ? `<path class="ls-line" d="${line}"/>` : ""}${sdots}${xl}</svg>`;
+    ${bars}${line ? `<path class="ls-line" pathLength="1" d="${line}"/>` : ""}${sdots}${xl}</svg>`;
 }
 
 /** Sleep the night before (x, hours) against session performance (y, % vs recent level). */

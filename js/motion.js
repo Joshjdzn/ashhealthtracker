@@ -162,6 +162,7 @@ export function beforeDraw(view, page) {
     fill: collect(view, FILL, readWidth),
     ring: collect(view, RING, readOffset),
     level: collect(view, LEVEL, readLevel),
+    flip: flipRects(view),
   };
 }
 
@@ -175,6 +176,7 @@ export function afterDraw(view, page) {
     for (const [k, { el, v }] of collect(view, FILL, readWidth)) morphFill(el, before.fill.get(k)?.v, v);
     for (const [k, { el, v }] of collect(view, RING, readOffset)) { const o = before.ring.get(k)?.v; if (o != null) morphRing(el, o, v); }
     for (const [k, { el, v }] of collect(view, LEVEL, readLevel)) { const o = before.level.get(k)?.v; if (o != null) morphLevel(el, o, v); }
+    flipFrom(view, before.flip);
   }
   before = null;
   if (pending) {
@@ -269,4 +271,136 @@ export function initPointerLight(view) {
     if (!frame) frame = requestAnimationFrame(apply);
   }, { passive: true });
   view.addEventListener("pointerleave", () => { hot?.classList.remove("hot"); hot = null; last = null; });
+}
+
+
+/* ── layout transitions (Sprint 08): a list that's filtered, sorted or regrouped glides ──
+   Opt in with data-flip="key" on an element, or data-flip-list on a container whose children
+   carry data-key or data-id (or hold a control with data-id). Between two draws of the same page,
+   an item that stays moves from where it was; a new one fades up; at most 160 items, only those on
+   screen, and nothing at all with reduced motion. */
+const FLIP_MAX = 160;
+/** Lists whose rows glide when they're filtered or re-sorted (their rows hold a control with data-id). */
+const FLIP_LISTS = "[data-flip-list], .hq-list, .tlist, .ac-list, .txl, .ix-list, .trips-g, .tv-grid";
+function flipKey(el) {
+  if (el.dataset.flip) return el.dataset.flip;
+  return el.dataset.key || el.dataset.id || el.querySelector("[data-id]")?.dataset.id || null;
+}
+function flipEls(view) {
+  const out = new Map();
+  const add = (el) => { if (out.size >= FLIP_MAX) return; const k = flipKey(el); if (k && !out.has(k)) out.set(k, el); };
+  for (const el of view.querySelectorAll("[data-flip]")) add(el);
+  for (const list of view.querySelectorAll(FLIP_LISTS)) for (const el of list.children) add(el);
+  return out;
+}
+function flipRects(view) {
+  if (reduced()) return null;
+  const m = new Map(), vh = innerHeight;
+  for (const [k, el] of flipEls(view)) { const r = el.getBoundingClientRect(); if (r.bottom > -40 && r.top < vh + 40) m.set(k, r); }
+  return m;
+}
+function flipFrom(view, rects) {
+  if (!rects || !rects.size) return;
+  const vh = innerHeight;
+  let fresh = 0;
+  for (const [k, el] of flipEls(view)) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom < -40 || r.top > vh + 40) continue;
+    const o = rects.get(k);
+    if (o) {
+      const dx = o.left - r.left, dy = o.top - r.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) continue;
+      el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: dur(260), easing: EASE_OUT });
+    } else if (fresh < 12) {
+      el.animate([{ opacity: 0, transform: "translateY(6px) scale(.985)" }, { opacity: 1, transform: "none" }], { duration: dur(220), delay: fresh++ * 24, easing: EASE_OUT, fill: "backwards" });
+    }
+  }
+}
+
+/* ── dialogs (Sprint 08): they leave the way they came, and on a phone a sheet can be swiped down ──
+   Every dialog's close() plays a short exit first (a sheet slides down on phones; a dialog fades and
+   settles on larger screens). Opening again mid-exit cancels the exit. Escape goes through the same
+   exit. Reduced motion or Motion: Off closes at once. */
+const phoneSheet = () => matchMedia("(max-width: 860px)").matches;
+function initDialogs() {
+  if (typeof HTMLDialogElement === "undefined" || HTMLDialogElement.prototype.__ashMotion) return;
+  const P = HTMLDialogElement.prototype, close0 = P.close, show0 = P.showModal;
+  P.__ashMotion = true;
+  // while a dialog is leaving it reads as closed, so "if (!dlg.open) dlg.showModal()" reopens it
+  const od = Object.getOwnPropertyDescriptor(P, "open");
+  if (od?.get) Object.defineProperty(P, "open", { configurable: true, enumerable: od.enumerable, get() { return this.__closing ? false : od.get.call(this); }, set(v) { od.set.call(this, v); } });
+  P.close = function (rv) {
+    if (!this.open || this.__closing) return;
+    if (reduced() || this.classList.contains("palette")) return close0.call(this, rv);
+    this.__closing = true;
+    this.classList.add("closing");
+    const sheet = phoneSheet();
+    const from = this.style.transform || "none";
+    const kf = sheet ? [{ transform: from }, { transform: "translateY(100%)" }] : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(.97) translateY(4px)" }];
+    const ms = dur(sheet ? 240 : 150);
+    const a = this.animate(kf, { duration: ms, easing: sheet ? "cubic-bezier(0.32, 0.72, 0, 1)" : EASE_OUT, fill: "forwards" });
+    let bd = null;
+    try { bd = this.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: "ease", fill: "forwards", pseudoElement: "::backdrop" }); } catch { /* no backdrop animation here */ }
+    this.__exit = { cancel: () => { a.cancel(); bd?.cancel(); } };
+    const done = () => { if (!this.__closing) return; this.__closing = false; this.__exit = null; this.classList.remove("closing"); this.style.transform = ""; close0.call(this, rv); a.cancel(); bd?.cancel(); };
+    a.onfinish = done;
+    setTimeout(done, 400); // a safety net if the animation never finishes (a hidden tab)
+  };
+  P.showModal = function () {
+    if (this.__closing) { this.__closing = false; this.__exit?.cancel(); this.__exit = null; this.classList.remove("closing"); this.style.transform = ""; return; }
+    return show0.call(this);
+  };
+  // Escape: the same exit as the close button
+  document.addEventListener("cancel", (e) => { const d = e.target; if (d instanceof HTMLDialogElement && !d.classList.contains("palette") && !reduced()) { e.preventDefault(); d.close(); } }, true);
+  initSwipe();
+}
+/** Drag a sheet down from its top edge (or anywhere while it's scrolled to the top) to close it.
+ *  Touch events, with a non-passive move listener only while a finger is on a sheet, so the sheet
+ *  can take the gesture from scrolling; everywhere else scrolling stays passive. */
+function initSwipe() {
+  let g = null;
+  const move = (e) => {
+    if (!g || e.touches.length !== 1) return;
+    const dy = e.touches[0].clientY - g.y0, dx = e.touches[0].clientX - g.x0;
+    if (!g.on) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { stop(); return; } // a sideways gesture (a slider, a carousel)
+      if (dy > 8 && (g.fromTop || g.d.scrollTop <= 0)) { g.on = true; g.d.classList.add("dragging"); }
+      else if (dy < -8 || (dy > 8 && g.d.scrollTop > 0)) { stop(); return; }
+      else return;
+    }
+    e.preventDefault(); // the sheet follows the finger instead of the page scrolling
+    g.dy = dy > 0 ? dy : dy / 4;
+    g.d.style.transform = `translateY(${g.dy}px)`;
+  };
+  const stop = () => { document.removeEventListener("touchmove", move, { passive: false }); g = null; };
+  document.addEventListener("touchstart", (e) => {
+    if (!phoneSheet() || e.touches.length !== 1) return;
+    const d = e.target.closest?.("dialog[open]");
+    if (!d || d.__closing || d.classList.contains("palette")) return;
+    if (e.target.closest("input, textarea, select, [contenteditable], [data-ix=slide], [data-nodrag], .cal-wk, .kx-cal")) return;
+    const y = e.touches[0].clientY, top = d.getBoundingClientRect().top;
+    const fromTop = y - top <= 72;
+    if (!fromTop && d.scrollTop > 0) return; // mid-sheet and scrolled: that's a scroll
+    g = { d, y0: y, x0: e.touches[0].clientX, t0: performance.now(), dy: 0, on: false, fromTop };
+    document.addEventListener("touchmove", move, { passive: false });
+  }, { passive: true });
+  const end = () => {
+    if (!g) return;
+    const { d, dy, t0, on } = g; stop();
+    if (!on) return;
+    d.classList.remove("dragging");
+    const v = dy / Math.max(1, performance.now() - t0);
+    if (dy > Math.min(160, d.offsetHeight * 0.28) || (v > 0.55 && dy > 40)) d.close();
+    else { d.style.transform = ""; if (!reduced()) d.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 260, easing: EASE_OUT }); }
+  };
+  document.addEventListener("touchend", end); document.addEventListener("touchcancel", end);
+}
+if (typeof document !== "undefined") initDialogs();
+
+/* ── page changes (Sprint 08): the old page fades as the new one arrives (View Transitions) ──
+   Only for navigation between pages (the caller decides); a redraw of the same page uses the
+   layout transitions above. Without browser support, or with reduced motion, it just draws. */
+export async function pageTransition(draw) {
+  if (typeof document === "undefined" || !document.startViewTransition || reduced() || document.hidden) { draw(); return; }
+  try { await document.startViewTransition(draw).updateCallbackDone; } catch { /* drawn anyway */ }
 }

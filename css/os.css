@@ -1836,3 +1836,62 @@ form.eve.has-cal[data-cal=""] .eve-g { display: none; }
 .rc-list li > a { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 10px; background: var(--s2); color: var(--t1); text-decoration: none; }
 .rc-list li > a:hover { background: var(--s3); } .rc-list b { font-weight: 580; font-size: 13.5px; } .rc-list small { color: var(--t3); font-size: 12px; overflow-wrap: anywhere; }
 @media (max-width: 640px) { .rc-list li { flex-direction: column; align-items: stretch; } .rc-list li .btn { align-self: flex-start; } }
+
+/* ══ Sprint 08: motion and feel ═════════════════════════════════════════════════════════
+   Page changes cross-fade (View Transitions; the rail and tab bar stay put), dialogs leave
+   the way they came (js/motion.js), sheets show a handle and follow a drag, charts draw their
+   lines on arrival, and a change that landed gets a check that draws itself. */
+aside { view-transition-name: rail; }
+.tabbar { view-transition-name: tabbar; }
+::view-transition-group(rail), ::view-transition-group(tabbar),
+::view-transition-old(rail), ::view-transition-new(rail),
+::view-transition-old(tabbar), ::view-transition-new(tabbar) { animation: none; }
+::view-transition-old(root) { animation: vt-out 140ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+::view-transition-new(root) { animation: vt-in 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes vt-out { to { opacity: 0; transform: scale(.994); } }
+@keyframes vt-in { from { opacity: 0; } }
+
+/* the toast: a check for changes that landed */
+#toast .tk { width: 18px; height: 18px; flex: none; margin: -3px 8px -4px -4px; vertical-align: middle; }
+#toast .tk circle { fill: color-mix(in srgb, var(--acc) 26%, transparent); }
+#toast .tk path { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 14; stroke-dashoffset: 14; animation: tk-draw 340ms cubic-bezier(0.23, 1, 0.32, 1) 90ms forwards; }
+@keyframes tk-draw { to { stroke-dashoffset: 0; } }
+
+/* sheets on phones: a handle, and no transition while a finger holds them */
+@media (max-width: 860px) {
+  dialog[open]:not(.palette)::before { content: ""; position: sticky; top: 0; display: block; width: 38px; height: 5px; margin: 8px auto -13px; border-radius: 3px; background: var(--line2); z-index: 3; pointer-events: none; }
+  dialog.dragging { animation: none !important; transition: none !important; }
+}
+
+/* chart lines draw in when a page arrives (solid lines only; pathLength="1" on the path) */
+[data-enter] path[pathLength="1"] { stroke-dasharray: 1 1; animation: line-draw 900ms cubic-bezier(0.23, 1, 0.32, 1) 160ms both; }
+@keyframes line-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+
+/* cards that open something feel pressed; on a mouse they lift a little */
+a.card, button.card, .card[data-act], .hq-row, .ca-it, .kx-tile, .eve-cat, .w-tap { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms ease, background-color 160ms ease; }
+a.card:active, button.card:active, .card[data-act]:active, .hq-row:active, .w-tap:active { transform: scale(.985); }
+@media (hover: hover) and (pointer: fine) {
+  a.card:hover, button.card:hover, .card[data-act]:hover { transform: translateY(-1px); box-shadow: 0 14px 30px -18px rgb(var(--shade) / calc(.8 * var(--sha))); }
+}
+
+/* skeletons: one shimmer for everything that's still arriving */
+.skel { display: grid; gap: 10px; }
+.skel i { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--s2) 0%, var(--s3) 40%, var(--s2) 80%); background-size: 240% 100%; animation: skel 1.3s ease-in-out infinite; }
+.skel i.h { height: 22px; width: 42%; } .skel i.s { width: 64%; } .skel i.xs { width: 30%; } .skel i.row { height: 44px; border-radius: 12px; }
+@keyframes skel { from { background-position: 100% 0; } to { background-position: -140% 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  #toast .tk path { animation: none; stroke-dashoffset: 0; }
+  [data-enter] path[pathLength="1"] { animation: none; stroke-dasharray: none; }
+  a.card:active, button.card:active, .card[data-act]:active, .hq-row:active, .w-tap:active, a.card:hover, button.card:hover, .card[data-act]:hover { transform: none; }
+  .skel i { animation: none; }
+}
+html[data-motion="off"] ::view-transition-old(root), html[data-motion="off"] ::view-transition-new(root) { animation: none; }
+html[data-motion="off"] [data-enter] path[pathLength="1"] { animation: none; stroke-dasharray: none; }
+/* the first load: a page-shaped shimmer until the first draw replaces it */
+.boot-skel { display: grid; gap: 26px; padding: 8px 0 0; max-width: 1100px; }
+.boot-skel > .skel i.h { height: 40px; width: 38%; }
+.boot-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
+.boot-grid .skel { padding: 18px; border-radius: 18px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 860px) { .boot-grid { grid-template-columns: 1fr; } }

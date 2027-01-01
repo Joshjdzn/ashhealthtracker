@@ -125,6 +125,11 @@ export function section(title, body, { id = "", cls = "", action = "", sub = "",
   </section>`;
 }
 
+/** Something still arriving: a shimmer in the shape of what's coming (rows, or lines of text). */
+export function skeleton({ rows = 0, lines = 3, label = "Loading" } = {}) {
+  const body = rows ? Array.from({ length: rows }, () => '<i class="row"></i>').join("") : `<i class="h"></i>${Array.from({ length: lines }, (_, i) => `<i class="${i % 3 === 1 ? "s" : i % 3 === 2 ? "xs" : ""}"></i>`).join("")}`;
+  return `<div class="skel" role="status" aria-label="${esc(label)}">${body}</div>`;
+}
 export function empty({ ico = "spark", title, text = "", action = "" }) {
   return `<div class="hq-empty">${icon(ico, "ei")}<div><b>${esc(title)}</b>${text ? `<p>${text}</p>` : ""}${action ? `<div class="ea">${action}</div>` : ""}</div></div>`;
 }

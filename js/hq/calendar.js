@@ -17,7 +17,7 @@
 
    Planned only: what actually happened lives in the time log.
    ────────────────────────────────────────────────────────────────────────── */
-import { esc, icon, header, empty, timeText, clock24, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays } from "./kit.js";
+import { esc, icon, header, empty, timeText, clock24, shortDate, dur, WD, WD_LONG, MO, MO_LONG, plural, relDays, skeleton } from "./kit.js";
 import { R, H, list, byId, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf } from "./records.js";
 import { addDays, parseKey, weekdayOf, daysBetween, fromMin, toMin, isKey, ruleText, keyOf, dayMinutes } from "./recur.js";
@@ -462,7 +462,7 @@ R.panels.calfeeds = (ctx, p) => {
   return `<div class="qk cfp">
     <header><div><div class="eyebrow">Calendar</div><h2>Your other calendars</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <p class="hint">Subscribed calendars are read every few hours and shown here, read-only: Ash HQ never adds, moves or deletes anything in them.</p>
-    ${feeds == null ? `<p class="hint">Loading…</p>` : fl.length ? `<ul class="cf-list">${fl.map(row).join("")}</ul>` : `<p class="hint">No calendars subscribed yet.</p>`}
+    ${feeds == null ? skeleton({ rows: 2, label: "Loading your calendars" }) : fl.length ? `<ul class="cf-list">${fl.map(row).join("")}</ul>` : `<p class="hint">No calendars subscribed yet.</p>`}
     ${p.busy ? `<p class="hint">${esc(p.busy)}</p>` : ""}
     <form data-form="cf-add" class="cf-add">
       <h3 class="sub-h">Subscribe to a calendar</h3>

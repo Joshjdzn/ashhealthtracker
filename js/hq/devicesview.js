@@ -14,7 +14,7 @@
    passkeys, exports, restores, permission changes), never a password, code
    or token.
    ────────────────────────────────────────────────────────────────────────── */
-import { esc, icon, header, plural } from "./kit.js";
+import { esc, icon, header, plural, skeleton } from "./kit.js";
 import { R, H } from "./registry.js";
 import { idleText } from "./securityview.js";
 
@@ -70,7 +70,7 @@ R.pages.devices = {
   render: (ctx) => {
     const head = header(ctx, { title: "Devices & sessions", eyebrow: "Privacy & security", sub: "Everywhere you're signed in. Signing one out works immediately, on the server.", actions: `<button type="button" class="btn" data-act="sec-end-others">Sign out all others</button>` });
     const d = D.data;
-    if (!d) return `${head}<section class="card"><p class="hint">Loading…</p></section>`;
+    if (!d) return `${head}<section class="card">${skeleton({ rows: 3, label: "Loading your devices" })}</section>`;
     if (d.error) return `${head}<section class="card"><p class="ix-err">${esc(d.error)}</p></section>`;
     const active = d.sessions.filter((s) => s.state === "active"), ended = d.sessions.filter((s) => s.state !== "active");
     const p = d.policy;
@@ -165,7 +165,7 @@ R.pages["security-log"] = {
     for (const e of L.rows || []) { const k = new Date(e.at).toDateString(); if (!days.has(k)) days.set(k, []); days.get(k).push(e); }
     return `${head}<div class="slg">
       <div class="slg-f" role="group" aria-label="Show">${KINDS.map(([k, l]) => `<button type="button" class="hq-chip ${L.kind === k ? "on" : ""}" aria-pressed="${L.kind === k}" data-act="slg-kind" data-k="${k}">${esc(l)}</button>`).join("")}</div>
-      <section class="card">${L.rows == null ? `<p class="hint">Loading…</p>` : L.rows.length ? [...days].map(([k, list]) => `<h3 class="slg-day">${esc(new Date(list[0].at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</h3>
+      <section class="card">${L.rows == null ? skeleton({ rows: 5, label: "Loading security activity" }) : L.rows.length ? [...days].map(([k, list]) => `<h3 class="slg-day">${esc(new Date(list[0].at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }))}</h3>
         <ul class="slg-list">${list.map((e) => `<li><span class="slg-i ${eventIcon(e).cls}">${icon(eventIcon(e).ico)}</span><span class="slg-t"><b>${esc(eventText(e))}</b><span>${esc([new Date(e.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), e.device, e.network ? `network near ${e.network}` : ""].filter(Boolean).join(" · "))}</span></span></li>`).join("")}</ul>`).join("")
         : `<p class="hint">Nothing here yet.</p>`}
         ${L.next ? `<div class="formfoot"><button type="button" class="btn" data-act="slg-more"${L.loading ? " disabled" : ""}>Show older</button></div>` : ""}</section>

@@ -22,7 +22,7 @@
      Whether Railway encrypts its disks is Railway's to say, not checked here.
    - Sign-in: every page and API needs your sign-in (all of the above).
    ────────────────────────────────────────────────────────────────────────── */
-import { esc, icon, header, plural, shortDate } from "./kit.js";
+import { esc, icon, header, plural, shortDate, skeleton } from "./kit.js";
 import { R, H } from "./registry.js";
 import { hqOf } from "./records.js";
 import { passkeysSupported, createPasskey, passkeyErrorText } from "../webauthn.js";
@@ -114,7 +114,7 @@ function activityCard() {
   const ev = S.events;
   return `<section class="card scx-act">
     <div class="cardhead"><h2 data-ico="history">Recent security activity</h2><a class="linkbtn" href="#/security-log">See all</a></div>
-    ${ev == null ? `<p class="hint">Loading…</p>` : ev.length ? `<ul class="slg-list compact">${ev.map((e) => `<li><span class="slg-i ${eventIcon(e).cls}">${icon(eventIcon(e).ico)}</span><span class="slg-t"><b>${esc(eventText(e))}</b><span>${esc([e.device, ago(e.at)].filter(Boolean).join(" · "))}</span></span></li>`).join("")}</ul>` : `<p class="hint">Nothing recorded yet. Sign-ins, sign-outs and security changes appear here.</p>`}
+    ${ev == null ? skeleton({ rows: 3, label: "Loading recent activity" }) : ev.length ? `<ul class="slg-list compact">${ev.map((e) => `<li><span class="slg-i ${eventIcon(e).cls}">${icon(eventIcon(e).ico)}</span><span class="slg-t"><b>${esc(eventText(e))}</b><span>${esc([e.device, ago(e.at)].filter(Boolean).join(" · "))}</span></span></li>`).join("")}</ul>` : `<p class="hint">Nothing recorded yet. Sign-ins, sign-outs and security changes appear here.</p>`}
   </section>`;
 }
 
@@ -325,7 +325,7 @@ R.pages.security = {
   render: (ctx) => {
     const head = header(ctx, { title: "Privacy & security", sub: "How you sign in, which devices are signed in, what's encrypted, and what leaves the server." });
     const d = S.data;
-    if (!d) return `${head}<section class="card"><p class="hint">Checking…</p></section>`;
+    if (!d) return `${head}<section class="card">${skeleton({ lines: 4, label: "Checking" })}</section>`;
     if (d.error) return `${head}<section class="card"><p class="ix-err">${esc(d.error)}</p></section>`;
     const recovered = ctx.params?.recovery === "used" ? `<div class="card scx-alert" role="status">${icon("alert")}<p><b>You signed in with a recovery code.</b> ${d.auth.mfa.recoveryLeft} left. If you lost your phone, replace your authenticator below and make new codes.</p></div>` : "";
     const broken = d.auth.broken ? `<div class="card scx-alert bad" role="alert">${icon("alert")}<p><b>The security settings couldn't be read, so new sign-ins are paused.</b> This device stays signed in. If TOKEN_KEY was changed on Railway, put the previous value back; otherwise follow the recovery guide (SECURITY_RESET).</p></div>` : "";

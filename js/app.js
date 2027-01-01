@@ -10,7 +10,7 @@ import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, g
 import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } from "./views.js";
 import { esc } from "./charts.js";
-import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate } from "./motion.js";
+import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate, pageTransition } from "./motion.js";
 import { decorateHeads } from "./hud.js";
 import { R, initHQ, rememberStamps, putRecord } from "./hq/registry.js";
 import { paintIx } from "./hq/ix.js";
@@ -183,8 +183,10 @@ function setRouteParams(p) {
 
 let lastJourney = 0;
 
+let drawnPage = null; // the page last drawn: a navigation to another page cross-fades
 function render() {
   const p = page();
+  drawnPage = p;
   evaluateAll();
   const ledger = ledgerNow();
   const unseen = unseenUnlocks(ach, ledger);
@@ -1502,8 +1504,13 @@ function failed(err) {
 const toastEl = document.getElementById("toast");
 let toastTimer;
 /** A short notice. `action`: { label, run } adds one button (Undo), and the notice stays a little longer. */
+const TOAST_OK = /^(Done|Kept|Marked|Sorted)\b|(^|\s)(saved|added|recorded|linked|updated|created|moved|copied|imported|restored|logged|applied|confirmed|scheduled|categori[sz]ed|matched|archived|completed|paid)\b/i;
+const TOAST_NO = /\b(couldn'?t|could not|can'?t|cannot|not|nothing|no|failed|error|isn'?t|wasn'?t|didn'?t)\b/i;
 function toast(msg, action) {
   toastEl.textContent = msg;
+  // a change that landed gets a check that draws itself (no icon for questions or warnings)
+  toastEl.classList.toggle("ok", TOAST_OK.test(String(msg)) && !TOAST_NO.test(String(msg)));
+  if (toastEl.classList.contains("ok")) toastEl.insertAdjacentHTML("afterbegin", '<svg class="tk" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9"/><path d="M5.8 10.4l2.8 2.8 5.6-6"/></svg>');
   if (action?.label && typeof action.run === "function") {
     const b = document.createElement("button");
     b.type = "button"; b.className = "toast-act"; b.textContent = action.label;
@@ -1527,12 +1534,14 @@ document.addEventListener("click", (e) => {
   if (a) pendingJump = a.dataset.jump;
 });
 addEventListener("hashchange", async () => {
-  scrollTo(0, 0);
   if (panel && paneldlg.open) closePanel();
   closeSheet();
   // Settings shows live status (last sync, token use), so it always fetches fresh.
-  if (page() === "settings") await reload();
-  else render();
+  const to = page(), from = drawnPage;
+  if (to === "settings") { scrollTo(0, 0); await reload(); }
+  // a different page cross-fades in (View Transitions where supported); the same page with new parameters just redraws
+  else if (from && from !== to) await pageTransition(() => { scrollTo(0, 0); render(); });
+  else { scrollTo(0, 0); render(); }
   if (pendingJump) {
     document.getElementById(pendingJump)?.scrollIntoView({ block: "start" });
     pendingJump = null;

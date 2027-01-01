@@ -66,7 +66,7 @@ export function seriesChart(o) {
       ? `<path d="M${x(i).toFixed(1)} ${y(v).toFixed(1)}h0" class="qc-dot"/>` : "")).join("");
     const lastI = s.values.findLastIndex((v) => v != null);
     const end = lastI >= 0 && !s.dashed ? `<path d="M${x(lastI).toFixed(1)} ${y(s.values[lastI]).toFixed(1)}h0" class="qc-end"/>` : "";
-    return `<g class="qc-s${s.dashed ? " dash" : ""}" style="--sc:${s.color || "var(--acc)"}" data-s="${si}"><path d="${d}" class="qc-line"/>${dots}${end}</g>`;
+    return `<g class="qc-s${s.dashed ? " dash" : ""}" style="--sc:${s.color || "var(--acc)"}" data-s="${si}"><path d="${d}" class="qc-line"${s.dashed ? "" : ' pathLength="1"'}/>${dots}${end}</g>`;
   }).join("");
 
   const zeroLine = lo < 0 && hi > 0 ? `<line x1="0" x2="${W}" y1="${y(0).toFixed(1)}" y2="${y(0).toFixed(1)}" class="qc-zero"/>` : "";
