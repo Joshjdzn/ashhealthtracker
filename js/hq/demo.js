@@ -368,7 +368,28 @@ export function demoRecords(lib, today) {
     { title: "Dental cleaning", everyMonths: 6, last: d(-160), providerType: "dentist" },
     { title: "Eye exam", everyMonths: 24, last: d(-690), providerType: "optometrist" },
   ].map((x) => ({ id: id("sc"), ...x, ...stamp(d(-160)) }));
+  // Sprint 10: wardrobe (no photos in samples: colour swatches stand in)
+  const gw = (name, category, x = {}) => ({ id: id("gm"), name, category, status: "owned", ...x, ...stamp(d(-300)) });
+  const garments = [
+    gw("Navy linen shirt", "top", { brand: "Sample Co.", colors: ["navy"], price: 68, currency: "USD", seasons: ["summer"], occasions: ["dinner", "travel"] }),
+    gw("White oxford shirt", "top", { brand: "Sample Co.", colors: ["white"], price: 55, currency: "USD", occasions: ["work"] }),
+    gw("Charcoal chinos", "bottom", { colors: ["charcoal"], price: 80, currency: "USD", occasions: ["work", "dinner"] }),
+    gw("Dark denim", "bottom", { colors: ["indigo"], price: 120, currency: "USD" }),
+    gw("Suede chelsea boots", "shoes", { colors: ["tan"], price: 190, currency: "USD", purchased: d(-400) }),
+    gw("White sneakers", "shoes", { colors: ["white"], price: 95, currency: "USD" }),
+    gw("Wool overcoat", "outerwear", { colors: ["camel"], price: 320, currency: "USD", seasons: ["winter"], purchased: d(-700) }),
+    gw("Steel field watch", "watch", { colors: ["silver"], price: 250, currency: "USD", purchased: d(-900) }),
+    gw("Rain shell", "outerwear", { status: "wishlist", brand: "Example Outdoors", price: 160, currency: "USD", link: "https://example.com/rain-shell" }),
+  ];
+  const G = Object.fromEntries(garments.map((g) => [g.name, g.id]));
+  const outfits = [
+    { id: id("of"), name: "Studio day", items: [G["White oxford shirt"], G["Charcoal chinos"], G["White sneakers"], G["Steel field watch"]], occasions: ["work"], favorite: true },
+    { id: id("of"), name: "Dinner out", items: [G["Navy linen shirt"], G["Dark denim"], G["Suede chelsea boots"]], occasions: ["dinner"] },
+  ].map((x) => ({ ...x, ...stamp(d(-200)) }));
+  const wears = [-1, -3, -6, -8, -10, -13, -15, -20].map((off, i) => ({ id: id("we"), date: d(off), outfitId: outfits[i % 3 === 2 ? 1 : 0].id, ...stamp(d(off)) }));
+  const looks = [-150, -112, -76, -41, -6].map((off) => ({ id: id("lk"), date: d(off), kind: "haircut", where: "Corner Barber", cost: 38, currency: "USD", ...stamp(d(off)) }));
   const out = {
+    garments, outfits, wears, looks,
     bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,

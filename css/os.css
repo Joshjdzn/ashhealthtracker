@@ -2816,3 +2816,54 @@ button.kn-wl.new { color: var(--t2); }
 .mdr-t td { padding: 9px 8px 9px 0; border-bottom: 1px solid var(--line); color: var(--t2); font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) { .mdr-labs { grid-template-columns: minmax(0, 1fr); } .mdr-tests ul { display: flex; overflow-x: auto; scrollbar-width: none; } .mdr-tests li { flex: none; } }
 .mdr-t small { font-size: 11.5px; font-weight: 450; color: var(--t3); }
+
+/* ── Sprint 10: Wardrobe (#/wardrobe; wardrobeview.js). Accent: Appearance. ── */
+.wdr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 0 0 12px; }
+.wdr-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.wdr-stats b { font-family: var(--serif, var(--display)); font-weight: 400; font-size: 26px; line-height: 1.05; color: var(--a-appearance); font-variant-numeric: tabular-nums; }
+.wdr-stats span { font-size: 12px; color: var(--t3); }
+.wdr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr)); gap: 10px; margin: 0 0 14px; }
+.wdr-c { position: relative; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.wdr-open { display: block; padding: 0; border: 0; background: none; cursor: pointer; }
+.wdr-ph { display: grid; place-items: center; width: 100%; aspect-ratio: 1; background-size: cover; background-position: center; }
+.wdr-ph.none { background: linear-gradient(150deg, hsl(var(--h) 45% 58% / .32), hsl(var(--h) 45% 40% / .12)), var(--s2); color: hsl(var(--h) 45% 78%); }
+:root[data-theme="light"] .wdr-ph.none { color: hsl(var(--h) 40% 35%); }
+.wdr-ph.none .i { width: 36%; height: 36%; opacity: .8; }
+.wdr-m { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; min-width: 0; }
+.wdr-m b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wdr-m small { font-size: 12px; color: var(--t3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wdr-m small:empty { display: none; }
+.wdr-cw { margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--a-appearance); font-variant-numeric: tabular-nums; }
+.wdr-cw em { font-style: normal; font-weight: 450; color: var(--t3); margin-left: 4px; }
+.wdr-pbtn { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--s1) 82%, transparent); color: var(--t1); cursor: pointer; backdrop-filter: blur(6px); }
+.wdr-pbtn .i { width: 15px; height: 15px; }
+.wdr-ogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.wdr-o { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 18px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.wdr-ostrip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.wdr-ostrip .wdr-ph { border-radius: 10px; }
+.wdr-o header b { display: flex; align-items: center; gap: 5px; font-size: 15px; } .wdr-o header b .i { width: 14px; height: 14px; color: var(--a-appearance); }
+.wdr-o header small { display: block; font-size: 12px; color: var(--t3); margin-top: 2px; }
+.wdr-o footer { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wdr-pack { min-height: 32px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--s2); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .wdr-pack { font-size: 12.5px; } }
+.wdr-calnav { display: flex; justify-content: flex-end; gap: 4px; margin: -6px 0 8px; }
+.wdr-dow, .wdr-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.wdr-dow span { text-align: center; font-size: 11px; color: var(--t3); padding-bottom: 4px; }
+.wdr-day { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: end; gap: 2px; min-height: 64px; padding: 18px 4px 4px; border-radius: 10px; border: 0; background: var(--s2); cursor: pointer; }
+.wdr-day.pad { background: none; cursor: default; }
+.wdr-day em { position: absolute; top: 4px; left: 6px; font-style: normal; font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.wdr-day.today { box-shadow: inset 0 0 0 1.5px var(--a-appearance); } .wdr-day.today em { color: var(--a-appearance); font-weight: 700; }
+.wdr-day.on { background: color-mix(in srgb, var(--a-appearance) 9%, var(--s2)); }
+.wdr-day .wdr-ph { border-radius: 5px; } .wdr-day .wdr-ph .i { display: none; }
+.wdr-bprev { display: flex; gap: 8px; overflow-x: auto; min-height: 96px; padding: 10px; margin: 0 0 12px; border-radius: 14px; background: var(--s2); scrollbar-width: none; }
+.wdr-bp { flex: none; width: 76px; display: flex; flex-direction: column; gap: 4px; } .wdr-bp .wdr-ph { border-radius: 10px; }
+.wdr-bp small { font-size: 11px; color: var(--t2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wdr-bcat { border: 0; margin: 0 0 10px; padding: 0; } .wdr-bcat legend { font-size: 12.5px; font-weight: 650; color: var(--t2); margin-bottom: 6px; padding: 0; }
+.wdr-bgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.wdr-bt { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: 12px; border: 0; background: none; cursor: pointer; box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--dur-1) ease, transform var(--dur-press) var(--ease-out); }
+.wdr-bt:active { transform: scale(.97); }
+.wdr-bt .wdr-ph { border-radius: 9px; } .wdr-bt small { font-size: 11px; color: var(--t2); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wdr-bt.on { box-shadow: inset 0 0 0 2px var(--a-appearance); background: color-mix(in srgb, var(--a-appearance) 8%, transparent); }
+@media (prefers-reduced-motion: reduce) { .wdr-bt { transition: none; } }
+.wdr-ph.none.real { background: linear-gradient(160deg, color-mix(in srgb, var(--sw) 88%, #fff 12%), var(--sw)); color: var(--ink); }
+.wdr-ph.none.real .i { opacity: .55; }

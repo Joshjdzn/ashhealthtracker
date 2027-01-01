@@ -47,8 +47,8 @@ export const DEPARTMENTS = [
   },
   {
     id: "appearance", name: "Appearance", icon: "appearance", accent: "appearance", home: "grooming",
-    blurb: "Grooming, skincare, self-care",
-    pages: [{ id: "grooming", label: "Routine", icon: "appearance", count: "groomnav" }],
+    blurb: "Grooming, skincare, wardrobe",
+    pages: [{ id: "grooming", label: "Routine", icon: "appearance", count: "groomnav" }, { id: "wardrobe", label: "Wardrobe", icon: "shirt" }], // Sprint 10: wardrobe, outfits, hair
   },
   {
     id: "time", name: "Time", icon: "time", accent: "time", home: "time",

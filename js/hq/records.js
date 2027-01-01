@@ -288,6 +288,31 @@ export const KINDS = {
     fields: { date: { ...D, required: true }, minutes: { type: "int", min: 1, max: 1440 }, topicId: REF, what: t(300), notes: ta(4000), confidence: { type: "int", min: 0, max: 100 } },
     required: ["date"],
   },
+  /* ── Sprint 10: wardrobe (Appearance). Cost per wear comes from wears you record; nothing is scored. ── */
+  garment: {
+    label: "Wardrobe piece", dept: "appearance",
+    fields: {
+      name: t(160, { required: true }), category: ch(["top", "bottom", "dress", "outerwear", "shoes", "accessory", "watch", "jewelry", "bag", "other"]),
+      brand: t(80), size: t(30), colors: { type: "tags" }, material: t(80), purchased: D, price: pos(1e8), currency: t(3),
+      condition: ch(["good", "new", "worn", "needs repair"]), seasons: { type: "strings", max: 20, maxItems: 4 }, occasions: { type: "strings", max: 40, maxItems: 12 },
+      status: ch(["owned", "wishlist", "donated", "sold", "lost"]), link: { type: "url" }, notes: t(1000),
+      photo: t(70000, { pattern: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/ }), // a small picture made on this device
+    },
+  },
+  outfit: {
+    label: "Outfit", dept: "appearance",
+    fields: { name: t(160, { required: true }), items: { type: "refs", maxItems: 20 }, occasions: { type: "strings", max: 40, maxItems: 12 }, seasons: { type: "strings", max: 20, maxItems: 4 }, favorite: B, notes: t(1000) },
+  },
+  wear: {
+    label: "Worn", dept: "appearance",
+    fields: { date: { ...D, required: true }, outfitId: REF, items: { type: "refs", maxItems: 20 }, occasion: t(80), note: t(300), tripId: REF },
+    required: ["date"],
+  },
+  look: {
+    label: "Haircut or appointment", dept: "appearance",
+    fields: { date: { ...D, required: true }, kind: ch(["haircut", "color", "style", "beard", "nails", "brows", "other"]), where: t(120), who: t(80), cost: pos(1e6), currency: t(3), note: ta(2000) },
+    required: ["date"],
+  },
   /* ── Sprint 10: long-term health records (privacy group "medical": off-site copies only when allowed; never sent
      to Ask Ash or a linked app). Values are kept exactly as written; nothing here is interpreted. ── */
   provider: {

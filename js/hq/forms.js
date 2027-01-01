@@ -442,3 +442,23 @@ LAYOUTS.screening = () => [
   { f: "providerType", label: "Who does it", ph: "dentist, optometrist…" },
   { f: "paused", label: "Paused" }, { f: "notes", label: "Notes", rows: 2 },
 ];
+
+/* Sprint 10: wardrobe (photos are added from the closet card, made on this device) */
+LAYOUTS.garment = (ctx) => [
+  { f: "name", label: "Name", focus: true, wide: true, ph: "Navy linen shirt" },
+  { f: "category", label: "Kind", opts: [["top", "Top"], ["bottom", "Bottom"], ["dress", "Dress"], ["outerwear", "Outerwear"], ["shoes", "Shoes"], ["accessory", "Accessory"], ["watch", "Watch"], ["jewelry", "Jewellery"], ["bag", "Bag"], ["other", "Other"]] },
+  { f: "status", label: "Status", opts: [["owned", "I own it"], ["wishlist", "Wishlist"], ["donated", "Donated"], ["sold", "Sold"], ["lost", "Lost"]] },
+  { f: "brand", label: "Brand", type: "suggest", opts: [...new Set(lib(ctx, "garment").map((g) => g.brand).filter(Boolean))] }, { f: "size", label: "Size" },
+  { f: "colors", label: "Colours" }, { f: "material", label: "Material" },
+  { f: "price", label: "Price", unit: "" }, { f: "currency", label: "Currency", ph: "USD" }, { f: "purchased", label: "Bought" },
+  { f: "condition", label: "Condition", opts: [["good", "Good"], ["new", "New"], ["worn", "Worn"], ["needs repair", "Needs repair"]] },
+  { f: "seasons", label: "Seasons", rows: 1, ph: "summer, winter" }, { f: "occasions", label: "Occasions", rows: 1, ph: "work, dinner" },
+  { f: "link", label: "Link (for a wishlist piece)", wide: true }, { f: "notes", label: "Notes", rows: 2 },
+];
+LAYOUTS.look = () => [
+  { f: "date", label: "Date", focus: true },
+  { f: "kind", label: "What", opts: [["haircut", "Haircut"], ["color", "Colour"], ["style", "Styling"], ["beard", "Beard"], ["nails", "Nails"], ["brows", "Brows"], ["other", "Other"]] },
+  { f: "where", label: "Where" }, { f: "who", label: "With" },
+  { f: "cost", label: "Cost", unit: "" }, { f: "currency", label: "Currency", ph: "USD" },
+  { f: "note", label: "Notes (what you asked for, what to say next time)", rows: 3 },
+];

@@ -48,6 +48,7 @@ import "./ecosystemview.js"; // Sprint 10: Ecosystem Bridge (Specular HQ, Entert
 import "./peopleview.js"; // Sprint 10: People 3.0
 import "./knowledgeview.js"; // Sprint 10: Knowledge (notes, links, graph, quiz, study sessions)
 import "./medicalview.js"; // Sprint 10: long-term health records
+import "./wardrobeview.js"; // Sprint 10: wardrobe, outfits, wear log, hair
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form
