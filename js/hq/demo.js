@@ -246,7 +246,12 @@ export function demoRecords(lib, today) {
     { title: "Sunrise hike at the reservoir", kind: "activity", status: "planned", date: d(5) },
     { title: "Try the new tasting menu downtown", kind: "date", status: "someday", cost: 220 },
     { title: "See the northern lights", kind: "bucket", status: "someday" },
-    { title: "Cooking class with friends", kind: "memory", status: "done", date: d(-30), notes: "Handmade pasta — do it again." },
+    { title: "Cooking class with friends", kind: "memory", status: "done", date: d(-30), notes: "Handmade pasta — do it again.", category: "friendship", people: [sam, priya], favorite: true, highlight: true, place: "Little Kitchen School" },
+    // Sprint 10: a few more memories so the life archive has years to revisit
+    { title: "First half marathon", kind: "memory", status: "done", date: d(-220), category: "achievement", place: "Riverside", highlight: true },
+    { title: "Jazz night at the Blue Room", kind: "memory", status: "done", date: d(-150), category: "concert", people: [sam], place: "Blue Room" },
+    { title: "Mom's 60th birthday dinner", kind: "memory", status: "done", date: d(-400), category: "celebration", people: [people[2].id], place: "Osteria Nove", favorite: true, highlight: true },
+    { title: "Learned to surf (mostly)", kind: "memory", status: "done", date: d(-520), endDate: d(-518), category: "first", place: "Half Moon Bay" },
   ].map((x) => ({ id: id("ex"), ...x, ...stamp(d(-80)) }));
 
   /* ── Wealth ── */

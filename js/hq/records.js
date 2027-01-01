@@ -569,6 +569,10 @@ export const KINDS = {
     fields: {
       title: t(300, { required: true }), kind: ch(["idea", "date", "place", "activity", "bucket", "memory"]),
       status: ch(["someday", "planned", "done"]), date: D, with: t(200), place: t(200), cost: pos(1e8), notes: ta(8000),
+      /* Sprint 10: the life archive. People from your list, the trip it was part of, a theme, tags, and whether it's a
+         favourite or one of the year's highlights. A place is only ever what you type: nothing is tracked. */
+      category: ch(["", "adventure", "restaurant", "concert", "event", "celebration", "achievement", "friendship", "travel", "milestone", "first", "other"], ""),
+      people: { type: "refs", maxItems: 30 }, tripId: REF, tags: { type: "tags" }, favorite: B, highlight: B, endDate: D,
     },
   },
 

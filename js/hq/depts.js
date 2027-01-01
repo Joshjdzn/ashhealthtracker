@@ -129,6 +129,7 @@ export const DEPARTMENTS = [
     pages: [
       { id: "lifestyle", label: "Dashboard", icon: "lifestyle" },
       { id: "home", label: "Home care", icon: "home", count: "homenav" },
+      { id: "archive", label: "Life archive", icon: "timeline" }, // Sprint 10: experiences, trips, moments, milestones
       { id: "rooms", label: "Rooms", icon: "home" }, // Sprint 10: room by room
       { id: "vehicles", label: "Vehicles", icon: "car" },
       { id: "supplies", label: "Supplies", icon: "box" },

@@ -176,11 +176,16 @@ export const LAYOUTS = {
     { f: "gifts", label: "Gift ideas", rows: 3 },
     { f: "notes", label: "Notes", rows: 3 },
   ],
-  experience: () => [
+  experience: (ctx) => [
     { f: "title", label: "Experience", focus: true, wide: true },
     { f: "kind", label: "Kind", opts: [["idea", "Idea"], ["date", "Date idea"], ["place", "Place to visit"], ["activity", "Activity to try"], ["bucket", "Bucket list"], ["memory", "Memory"]] },
     { f: "status", label: "Status", opts: opts(["someday", "planned", "done"]) },
-    { f: "date", label: "Date" }, { f: "with", label: "With" }, { f: "place", label: "Where" }, { f: "cost", label: "Cost", unit: "$" },
+    { f: "date", label: "Date" }, { f: "endDate", label: "Until (if it lasted)" }, { f: "with", label: "With" }, { f: "place", label: "Where (your words)" }, { f: "cost", label: "Cost", unit: "$" },
+    // Sprint 10: the life archive
+    { f: "category", label: "Theme", opts: [["", "—"], ["adventure", "Adventure"], ["restaurant", "Restaurant"], ["concert", "Concert"], ["event", "Event"], ["celebration", "Celebration"], ["achievement", "Achievement"], ["friendship", "Friendship"], ["travel", "Travel"], ["milestone", "Milestone"], ["first", "A first"], ["other", "Other"]] },
+    { f: "people", label: "People", opts: lib(ctx, "person").map((p) => [p.id, p.name]) },
+    { f: "tripId", label: "Part of a trip", opts: [["", "—"], ...lib(ctx, "trip").map((t) => [t.id, t.name])] },
+    { f: "tags", label: "Tags" }, { f: "favorite", label: "A favourite" }, { f: "highlight", label: "One of the year's highlights" },
     { f: "notes", label: "Notes", rows: 3 },
   ],
   account: (ctx) => [
@@ -324,7 +329,7 @@ const ENHANCE = {
   supply: { adv: ["purchased", "everyDays", "preferred", "note", "who"], quick: { purchased: "past" }, remember: ["category"], stepper: { everyDays: { min: 1, max: 365, step: 1 } } },
   renewal: { adv: ["remindDays", "provider", "cost", "reference", "status", "notes"], icons: { type: ICO.renewal }, quick: { due: "future" }, stepper: { remindDays: { min: 0, max: 120, step: 1 } } },
   person: { adv: ["anniversary", "gifts", "notes"], presets: { relation: ["Partner", "Family", "Friend", "Colleague", "Client"] } },
-  experience: { adv: ["with", "place", "cost", "notes"], icons: { kind: ICO.experience }, quick: { date: "future" } },
+  experience: { adv: ["with", "place", "cost", "endDate", "category", "people", "tripId", "tags", "favorite", "highlight", "notes"], icons: { kind: ICO.experience }, quick: { date: "future" } },
   account: { adv: ["currency", "last4", "scope", "liquid", "exclude", "notes"], icons: { type: ICO.account } },
   txn: { adv: ["toAccountId", "exceptional", "tripId", "note"], icons: { kind: ICO.txn }, quick: { date: "past" }, remember: ["accountId"], order: ["amount", "kind", "merchant", "category", "date", "accountId"],
     relabel: { kind: { transfer: "Transfer", reimbursement: "Reimbursement", payment: "Card or loan payment" } } },
