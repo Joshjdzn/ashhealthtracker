@@ -203,7 +203,7 @@ export function recordForm({ kind, rec, title, layout, eyebrow = "", footExtra =
       ${hasPreview ? `<div class="hf-side" role="complementary"><span class="kx-prev-l">Preview</span>${preview(`rec-${kind}`)}</div>` : ""}
     </div>
     <footer class="rse-f">${!isNew ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="${kind}" data-id="${esc(v.id)}">Delete</button>` : ""}${footExtra}
-      <button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">${isNew ? "Add" : "Save"}</button></footer>
+      <button type="button" class="btn" data-close>Cancel</button>${isNew ? `<button type="button" class="btn" data-act="rec-next" title="Add this one and open a fresh form with the same starting details">Add and start another</button>` : ""}<button type="submit" class="btn primary">${isNew ? "Add" : "Save"}</button></footer>
   </form>`;
 }
 

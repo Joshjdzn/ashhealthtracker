@@ -509,7 +509,9 @@ R.widgets.loans = {
 R.widgets.moneyalerts = {
   label: "Money: worth knowing", dept: "wealth", ico: "spark", sizes: [2, 4],
   render: (ctx, w) => {
-    const obs = buildObs(wctx(ctx));
+    const all = buildObs(wctx(ctx));
+    const obs = all.filter((o) => !R.shownNeeds?.has(String(o.title).toLowerCase())); // "Needs you" above already shows these
+    if (!obs.length && all.length) return wframe("moneyalerts", w, { label: "Money: worth knowing", ico: "spark", href: "#/reports", body: wEmpty("check", `${plural(all.length, "thing")} worth knowing ${all.length === 1 ? "is" : "are"} in Needs you above.`) });
     if (!obs.length) return wframe("moneyalerts", w, { label: "Money: worth knowing", ico: "spark", href: "#/reports", body: wEmpty("check", "Nothing stands out in what's recorded.") });
     return wframe("moneyalerts", w, { label: "Money: worth knowing", ico: "spark", href: "#/reports", body: `<ul class="wo-list">${obs.slice(0, w >= 4 ? 6 : 3).map((o) => `<li><a href="${esc(o.href)}"><b>${esc(o.title)}</b><small>${esc(o.basis)}</small></a></li>`).join("")}</ul>` });
   },

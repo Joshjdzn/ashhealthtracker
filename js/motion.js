@@ -225,7 +225,7 @@ export function celebrate(el) {
   if (!el || reduced()) return;
   const r = el.getBoundingClientRect();
   const burst = document.createElement("div");
-  burst.className = "celebrate";
+  burst.className = "mo-burst"; // not "celebrate": that is the achievement toast (#celebrate)
   burst.setAttribute("aria-hidden", "true");
   burst.style.left = `${r.left + r.width / 2}px`;
   burst.style.top = `${r.top + r.height / 2}px`;

@@ -7,7 +7,7 @@
    trophy room, the sidebar count, rewards and the unlock moment.
    ────────────────────────────────────────────────────────────────────────── */
 import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
-import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard } from "./store.js";
+import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard, setAuthLostHandler } from "./store.js";
 import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } from "./views.js";
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate, pageTransition } from "./motion.js";
@@ -462,16 +462,45 @@ async function commit(send, opts = {}) {
    you're back online — the page says so and never claims it was saved. A
    save the server refuses is reported and the page redraws from what the
    server holds. Leaving the page while anything is unsent asks first. */
-const saving = { pending: 0, waiting: [], failed: null };
+const saving = { pending: 0, waiting: [], failed: null, signedOut: false, netOff: typeof navigator !== "undefined" && navigator.onLine === false };
 const offline = (err) => err instanceof TypeError || (typeof navigator !== "undefined" && navigator.onLine === false);
 const saveEl = document.getElementById("savestate");
 function showSaving() {
   if (!saveEl) return;
   const n = saving.waiting.length;
-  saveEl.hidden = !(saving.pending || n);
-  saveEl.className = `savestate${n ? " off" : ""}`;
-  saveEl.textContent = n ? `Offline · ${n} change${n === 1 ? "" : "s"} not saved yet` : "Saving…";
+  const changes = `${n} change${n === 1 ? "" : "s"} not saved yet`;
+  saveEl.hidden = !(saving.pending || n || saving.netOff || saving.signedOut);
+  saveEl.className = `savestate${n || saving.netOff || saving.signedOut ? " off" : ""}${saving.signedOut ? " signin" : ""}`;
+  if (saving.signedOut) {
+    // the session ended: what you changed stays here; signing in (another tab) lets it be sent
+    saveEl.innerHTML = `Signed out${n ? ` · ${changes}` : ""} · <button type="button" data-act="save-signin">Sign in again</button>`;
+    return;
+  }
+  saveEl.textContent = n ? `Offline · ${changes}` : saving.netOff ? "Offline · changes wait here until you're back" : "Saving…";
 }
+/* The session ended mid-edit: keep the change (like offline) rather than leaving for the sign-in page.
+   Reads with nothing unsaved still go to sign-in as before. */
+setAuthLostHandler(({ write }) => {
+  if (!write && !saving.waiting.length && !saving.pending) return false;
+  saving.signedOut = true; showSaving();
+  return true;
+});
+async function afterSignIn() {
+  if (!saving.signedOut) return;
+  try { const r = await fetch("/api/security/fresh", { credentials: "same-origin" }); if (r.status === 401) return; } catch { return; }
+  saving.signedOut = false; showSaving();
+  await sendWaiting();
+}
+addEventListener("focus", afterSignIn);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) afterSignIn(); });
+/* network state: a plain "Offline" note while the connection is gone; back online, waiting changes go first,
+   then the page catches up with anything that changed elsewhere meanwhile */
+addEventListener("offline", () => { saving.netOff = true; showSaving(); });
+addEventListener("online", async () => {
+  saving.netOff = false; showSaving();
+  await sendWaiting();
+  if (!saving.waiting.length && !saving.signedOut && !busyHere()) { try { await refresh(); render(); } catch { /* the next save or refresh will catch up */ } }
+});
 /**
  * Send one save. Resolves "saved", "queued" (offline: retried later),
  * "sample" (exploring) or "failed". loud: on a refusal, alert and redraw from
@@ -507,6 +536,12 @@ async function deliverNow(send, { loud = false, key = null, conflict = null } = 
     announce();
     return "saved";
   } catch (err) {
+    if (err.signedOut) {
+      if (key) saving.waiting = saving.waiting.filter((w) => w.key !== key);
+      saving.waiting.push({ send, key, conflict });
+      toast("You're signed out, so that change isn't saved yet. Sign in again and it's sent.");
+      return "queued";
+    }
     if (err.message === "Signed out") return "failed";
     if (err.sample) { toast(err.message); return "sample"; } // exploring samples: the change stays on this page only
     if (offline(err)) {
@@ -540,7 +575,7 @@ async function sendWaiting() {
   let sent = 0, clashed = 0;
   for (const w of list) {
     try { await w.send(); sent += 1; } catch (err) {
-      if (offline(err)) { saving.waiting.push(w); continue; }
+      if (offline(err) || err.signedOut) { saving.waiting.push(w); continue; }
       if (err.status === 409 && err.data?.conflict && w.conflict) {
         keepConflict({ kind: w.conflict.kind, rec: w.conflict.rec, label: w.conflict.label, theirs: err.data.current || null, at: new Date().toISOString() });
         clashed += 1;
@@ -553,8 +588,7 @@ async function sendWaiting() {
   showSaving();
   if (sent && !saving.waiting.length) { toast(`Back online: ${sent} change${sent === 1 ? "" : "s"} saved`); queueCopy(); announce(); }
 }
-addEventListener("online", sendWaiting);
-setInterval(() => { if (saving.waiting.length && navigator.onLine !== false) sendWaiting(); }, 30_000);
+setInterval(() => { if (saving.waiting.length && navigator.onLine !== false && !saving.signedOut) sendWaiting(); }, 30_000);
 addEventListener("beforeunload", (e) => {
   if (saving.pending || saving.waiting.length) { e.preventDefault(); e.returnValue = ""; }
 });
@@ -2999,6 +3033,7 @@ setPageNotices(demoBanner); // Ash HQ pages show the same recovery, storage and 
 setPageHints(pageHint); // and, now and then, one suggestion about what you just did there (Setup Center)
 // After initShell, so the shell's own actions (palette, quick add) are included.
 Object.assign(PAGES, R.pages);
+ACTS["save-signin"] = () => { window.open("/login", "_blank", "noopener"); return false; }; // a lost session: sign in elsewhere, keep this page's unsaved changes
 for (const [k, fn] of Object.entries(R.acts)) if (!ACTS[k]) ACTS[k] = fn;
 for (const [k, fn] of Object.entries(R.forms)) if (!FORMS[k]) FORMS[k] = fn;
 // Forms that only hold live controls: Enter must not submit them (inline handlers are blocked by the CSP).

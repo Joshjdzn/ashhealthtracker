@@ -23,6 +23,18 @@ const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/le
  */
 let reauthHandler = null;
 export const setReauthHandler = (fn) => { reauthHandler = fn; };
+/**
+ * Sprint 09: when the session ends while something is unsaved, the page keeps the change and asks you to sign in
+ * again (in another tab), instead of leaving for the sign-in page and losing it. The handler answers true when it
+ * took care of it; otherwise the page goes to sign-in as before.
+ */
+let authLostHandler = null;
+export const setAuthLostHandler = (fn) => { authLostHandler = fn; };
+const signedOut = (write) => {
+  if (authLostHandler?.({ write })) return Object.assign(new Error("Signed out"), { signedOut: true });
+  location.href = "/login";
+  return new Error("Signed out");
+};
 /** Before something that isn't a JSON call (a download link, an upload): make sure this session can do it. */
 export async function ensureRecent() {
   const res = await fetch("/api/security/fresh", { credentials: "same-origin" });
@@ -42,10 +54,7 @@ async function call(method, path, body, retried = false) {
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) {
-    location.href = "/login";
-    throw new Error("Signed out");
-  }
+  if (res.status === 401) throw signedOut(method !== "GET");
   const data = await res.json().catch(() => ({}));
   if (res.status === 403 && data.reauth && reauthHandler && !retried) {
     if (await reauthHandler(data)) return call(method, path, body, true);

@@ -89,6 +89,7 @@ function needsSection(ctx) {
   let items = [];
   try { items = actionItems(ctx); } catch (err) { console.warn("actions", err); }
   const top = items.slice(0, 5);
+  for (const x of top) R.shownNeeds.add(String(x.title).toLowerCase());
   const urgent = items.filter((x) => x.when === "now").length; // the same count as the Action Center's badge
   const btn = (p) => (!p ? "" : p.href ? `<a class="btn sm" href="${esc(p.href)}">${esc(p.label)}</a>` : `<button type="button" class="btn sm" data-act="${esc(p.act)}"${Object.entries(p.data || {}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")}>${esc(p.label)}</button>`);
   const body = top.length
@@ -128,6 +129,7 @@ function weekSection(ctx) {
 
 /** The command centre, as the Overview draws it (sections you switched off are left out). */
 R.command = (ctx) => {
+  R.shownNeeds = new Set();
   const c = hqOf(ctx.state).overview.command || {};
   const today = c.today !== false, needs = c.needs !== false, week = c.week !== false;
   if (!today && !needs && !week) return "";
@@ -136,7 +138,9 @@ R.command = (ctx) => {
 /** Widgets the command centre already shows, left out of the grid while it's on. */
 R.commandCovers = (ctx) => {
   const c = hqOf(ctx.state).overview.command || {};
-  return new Set([...(c.today !== false ? ["agenda", "priorities"] : []), ...(c.needs !== false ? ["attention"] : [])]);
+  // the Morning briefing widget repeats Today, Needs you and Coming up: while all three show, it stays on its own page
+  const all = c.today !== false && c.needs !== false && c.week !== false;
+  return new Set([...(c.today !== false ? ["agenda", "priorities"] : []), ...(c.needs !== false ? ["attention"] : []), ...(all ? ["brief"] : [])]);
 };
 R.acts["cmd-all"] = () => { H.ui.cmdAll = true; H.render(); return false; };
 document.addEventListener("toggle", (e) => { const d = e.target; if (d?.dataset?.uiToggle) H.ui[d.dataset.uiToggle] = d.open; }, true);

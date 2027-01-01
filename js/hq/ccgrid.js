@@ -27,19 +27,27 @@ const cellsOf = (grid) => [...grid.children].filter((c) => c.classList.contains(
 /* ── pack ──────────────────────────────────────────────────────────────── */
 
 let observer = null;
-export function pack(grid) {
+export function pack(grid) { packAll(grid ? [grid] : []); }
+/** Pack several grids (the Overview's department sections), watched by one observer. */
+export function packAll(grids) {
   observer?.disconnect();
-  const cells = cellsOf(grid);
-  const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
-  if (cols < 2 || !cells.length) { grid.classList.remove("packed"); for (const c of cells) c.style.gridRowEnd = ""; return; }
-  grid.classList.add("packed");
-  const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
-  const span = (c) => `span ${Math.max(1, Math.ceil((c.offsetHeight + gap) / ROW))}`;
-  const spans = cells.map(span); // read everything, then write: one layout pass
-  cells.forEach((c, i) => { c.style.gridRowEnd = spans[i]; });
-  if (typeof ResizeObserver === "function") {
-    observer = new ResizeObserver((entries) => { for (const e of entries) { const s = span(e.target); if (e.target.style.gridRowEnd !== s) e.target.style.gridRowEnd = s; } });
-    for (const c of cells) observer.observe(c);
+  observer = null;
+  const watch = [];
+  for (const grid of grids) {
+    const cells = cellsOf(grid);
+    const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean).length;
+    if (cols < 2 || !cells.length) { grid.classList.remove("packed"); for (const c of cells) c.style.gridRowEnd = ""; continue; }
+    grid.classList.add("packed");
+    const gap = parseFloat(getComputedStyle(grid).columnGap) || 16;
+    const span = (c) => `span ${Math.max(1, Math.ceil((c.offsetHeight + gap) / ROW))}`;
+    const spans = cells.map(span); // read everything, then write: one layout pass
+    cells.forEach((c, i) => { c.style.gridRowEnd = spans[i]; });
+    for (const c of cells) watch.push([c, span]);
+  }
+  if (watch.length && typeof ResizeObserver === "function") {
+    const spanOf = new Map(watch);
+    observer = new ResizeObserver((entries) => { for (const e of entries) { const s = spanOf.get(e.target)?.(e.target); if (s && e.target.style.gridRowEnd !== s) e.target.style.gridRowEnd = s; } });
+    for (const [c] of watch) observer.observe(c);
   }
 }
 

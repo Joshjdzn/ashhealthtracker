@@ -27,6 +27,8 @@ export const R = {
   counts: {},  // nav count element id → fn(ctx) → number or "" (the small numbers in the rail)
   drafts: {},  // record kind → fn(rec) → the draft its form opens with (e.g. split an instant into date and time)
   widgets: {}, // command-center widgets other modules add: id → { label, dept, ico, sizes, render(ctx, w) } (see widgets.js)
+  ovContext: [], // Overview cards shown only when they matter: { id, covers: [widget ids it replaces], render(ctx) → html | "" }
+  shownNeeds: new Set(), // titles "Needs you" showed on this draw, so widgets below don't repeat them
 };
 
 export let H = null;
@@ -193,8 +195,9 @@ const parsePreset = (s) => { try { return s ? JSON.parse(s) : {}; } catch { retu
 R.acts["hq-new"] = (el) => {
   const kind = el.dataset.kind;
   if (!KINDS[kind]) return false;
-  const draft = { _new: true, ...parsePreset(el.dataset.preset) };
-  H.openPanel({ kind: "record", rk: kind, draft: R.drafts[kind]?.(draft) || draft });
+  const start = parsePreset(el.dataset.preset);
+  const draft = { _new: true, ...start };
+  H.openPanel({ kind: "record", rk: kind, draft: R.drafts[kind]?.(draft) || draft, start });
   return false;
 };
 R.acts["hq-edit"] = (el) => {
@@ -236,8 +239,15 @@ R.forms.record = (f) => {
     raw = hooked || raw;
   }
   const rec = saveRecord(kind, raw);
-  if (rec) { rememberFields(kind, layoutFor(kind, H.ctx()), rec); H.closePanel(); H.toast(_new ? `${KINDS[kind].label} added` : "Saved"); }
+  if (!rec) return;
+  rememberFields(kind, layoutFor(kind, H.ctx()), rec);
+  H.closePanel();
+  H.toast(_new ? `${KINDS[kind].label} added` : "Saved");
+  // "Add and start another": a fresh form with the same starting details (the preset it opened with, e.g. a trip
+  // or an account) and the fields marked remember; never the values just typed
+  if (_new && f.dataset.next === "1") setTimeout(() => { const d = { _new: true, ...(panel?.start || {}) }; H.openPanel({ kind: "record", rk: kind, draft: R.drafts[kind]?.(d) || d, start: panel?.start || {} }); }, 0);
 };
+R.acts["rec-next"] = (el) => { const f = el.closest("form"); if (!f) return false; f.dataset.next = "1"; if (!f.reportValidity || f.reportValidity()) f.requestSubmit(); else delete f.dataset.next; return false; };
 
 R.panels.record = (ctx, p) => recordForm({ kind: p.rk, rec: p.draft, layout: layoutFor(p.rk, { ...ctx, _editing: p.draft?.id }), today: ctx.today, hasPreview: !!previews[`rec-${p.rk}`], ...(p.opts || {}) });
 

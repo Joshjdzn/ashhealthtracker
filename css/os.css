@@ -43,7 +43,7 @@
 @keyframes changed { 30% { box-shadow: var(--edge), 0 0 0 1px color-mix(in srgb, var(--acc) 45%, transparent), 0 18px 40px -24px color-mix(in srgb, var(--acc) 60%, transparent); } }
 
 /* a genuine milestone: one ring of light */
-.celebrate { position: fixed; z-index: 90; width: 120px; height: 120px; border-radius: 50%; pointer-events: none;
+.mo-burst { position: fixed; z-index: 90; width: 120px; height: 120px; border-radius: 50%; pointer-events: none;
   border: 2px solid color-mix(in srgb, var(--acc) 85%, white); box-shadow: 0 0 40px color-mix(in srgb, var(--acc) 45%, transparent); }
 
 /* ── segmented control ─────────────────────────────────────────────────── */
@@ -2237,3 +2237,89 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
   .toff { flex-wrap: wrap; } .toff-a { width: 100%; justify-content: stretch; } .toff-a .btn { flex: 1; min-height: 44px; }
   .trd-list { grid-template-columns: 1fr; }
 }
+
+/* Sprint 09: the Overview's department summaries, quick actions and contextual cards */
+.ovq-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ov-qa { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 13px 0 10px; border-radius: 999px; border: 0; background: var(--s1); box-shadow: var(--edge); color: var(--t1); font: inherit; font-size: 13px; font-weight: 560; cursor: pointer; transition: transform 160ms var(--ease-out, cubic-bezier(.23,1,.32,1)), background-color 160ms ease; }
+.ov-qa .i { width: 15px; height: 15px; color: var(--acc); }
+.ov-qa:active { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { .ov-qa:hover { background: var(--s2); } }
+.ov-context { margin: 0 0 18px; }
+.ovc-trip { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(0, 1.4fr) minmax(0, 1fr); gap: 10px 18px; align-items: center; padding: 14px 16px; }
+.ovc-trip a { color: var(--t1); text-decoration: none; }
+.ovc-main { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ovc-i { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; color: var(--acc); background: color-mix(in srgb, var(--acc) 15%, var(--s2)); }
+.ovc-i .i { width: 18px; height: 18px; }
+.ovc-t, .ovc-next, .ovc-ready span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ovc-t small, .ovc-next small, .ovc-ready small { color: var(--t3); font-size: 11.5px; }
+.ovc-t b { font-size: 16px; font-weight: 640; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ovc-next b, .ovc-ready b { font-size: 13.5px; font-weight: 600; }
+.ovc-next em { font-style: normal; color: var(--t2); font-size: 12.5px; }
+.ovc-ready { display: flex; align-items: center; gap: 10px; }
+.ovc-ready .i { width: 18px; height: 18px; color: var(--ok); flex: none; } .ovc-ready.warn .i { color: var(--warn); }
+.ovc-today { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
+.ovc-today li span { display: inline-block; min-width: 64px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.ovs-list { display: flex; flex-direction: column; gap: 10px; }
+.ovs { border-radius: var(--r, 18px); background: var(--s1); box-shadow: var(--edge); }
+.ovs > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-height: 56px; cursor: pointer; border-radius: inherit; }
+.ovs > summary::-webkit-details-marker { display: none; }
+.ovs > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .ovs > summary:hover { background: var(--s2); } }
+.ovs-i { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; flex: none; color: var(--acc); background: color-mix(in srgb, var(--acc) 14%, var(--s2)); }
+.ovs-i .i { width: 16px; height: 16px; }
+.ovs-n { font-weight: 640; font-size: 14.5px; flex: none; min-width: 92px; }
+.ovs-s { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 13.5px; }
+.ovs-s b { font-weight: 650; font-variant-numeric: tabular-nums; } .ovs-s b small { font-weight: 500; color: var(--t3); }
+.ovs-s span { color: var(--t2); }
+.ovs-s em { font-style: normal; color: var(--t3); overflow: hidden; text-overflow: ellipsis; }
+.ovs-s em::before { content: "·"; margin-right: 6px; color: var(--t3); }
+.ovs-s b + em::before, .ovs-s:not(:has(b, span)) em::before { content: none; margin: 0; }
+.ovs-c { flex: none; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--s2); color: var(--t3); font-size: 11.5px; font-weight: 600; display: grid; place-items: center; }
+.ovs-chev { flex: none; color: var(--t3); display: grid; transition: transform 200ms var(--ease-out, cubic-bezier(.23,1,.32,1)); }
+.ovs-chev .i { width: 16px; height: 16px; }
+.ovs[open] > summary .ovs-chev { transform: rotate(180deg); }
+.ovs[open] > summary { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.ovs-grid { padding: 4px 12px 12px; }
+.ovs:not([open]) .ovs-grid { display: none; }
+.ovs-grid .cc-cell > .card, .ovs-grid .cc-cell > section { box-shadow: none; background: var(--s2); }
+@media (prefers-reduced-motion: reduce) { .ovs-chev, .ov-qa { transition: none; } }
+@media (max-width: 760px) {
+  .ovc-trip { grid-template-columns: 1fr; gap: 10px; }
+  .ovs > summary { padding: 12px 14px; gap: 10px; flex-wrap: wrap; }
+  .ovs-n { min-width: 0; }
+  .ovs-s { order: 5; flex-basis: 100%; padding-left: 42px; white-space: normal; flex-wrap: wrap; row-gap: 2px; }
+  .ovs-c { margin-left: auto; }
+  .ovs-grid { padding: 4px 8px 10px; }
+  .ovq-row { flex-wrap: nowrap; overflow-x: auto; margin-right: -16px; padding-right: 16px; scrollbar-width: none; }
+  .ovq-row::-webkit-scrollbar { display: none; }
+  .ov-qa { flex: none; min-height: 40px; }
+}
+
+/* Sprint 09: the save state when the session ended (changes kept, sign in again in another tab) */
+.savestate.signin { pointer-events: auto; }
+.savestate.signin button { font: inherit; font-weight: 650; color: inherit; background: none; border: 0; padding: 0 2px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; min-height: 24px; }
+
+/* Sprint 09: the list row editor (checklists, plan priorities) */
+.lxe-list { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lxe-list:empty { display: none; }
+.lxe-r { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 10px; border-radius: 12px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); }
+.lxe-ck { display: grid; place-items: center; width: 32px; height: 40px; flex: none; cursor: pointer; }
+.lxe-ck input { width: 20px; height: 20px; accent-color: var(--acc, var(--a-time)); }
+.lxe-text { flex: 1; min-width: 0; min-height: 40px; border: 0; background: transparent; color: var(--t1); font: inherit; font-size: 15px; padding: 0 4px; }
+.lxe-text:focus { outline: none; }
+.lxe-r:focus-within { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc, var(--a-time)) 60%, var(--line)); }
+.lxe-r:has(.lxe-done:checked) .lxe-text { color: var(--t3); text-decoration: line-through; }
+.lxe-tools { display: flex; gap: 2px; flex: none; }
+.lxe-b { width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--t3); display: grid; place-items: center; cursor: pointer; }
+.lxe-b .i { width: 15px; height: 15px; }
+.lxe-b[data-v="-1"] .i { transform: rotate(180deg); }
+.lxe-b:focus-visible { outline: 2px solid var(--acc, var(--a-time)); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .lxe-b:hover { background: var(--s3); color: var(--t1); } .lxe-b.rm:hover { color: var(--bad); } }
+.lxe-add { display: flex; gap: 8px; }
+.lxe-new { flex: 1; min-width: 0; min-height: 44px; border-radius: 12px; border: 1px dashed var(--line2, var(--line)); background: transparent; color: var(--t1); font: inherit; font-size: 15px; padding: 0 12px; }
+.lxe-new:focus { outline: none; border-style: solid; border-color: var(--acc, var(--a-time)); }
+.lxe-add .btn { min-height: 44px; }
+.lxe-sum { margin: -2px 0 6px; color: var(--t3); font-size: 12.5px; }
+.lxe-tpls { display: flex; flex-wrap: wrap; gap: 6px; }
+.lxe-form .kx-tog { margin-top: 6px; }
+@media (max-width: 640px) { .lxe-text, .lxe-new { font-size: 16px; } .lxe-b { width: 40px; height: 40px; } }

@@ -5,7 +5,11 @@
    documents, people or notes. It's refreshed as the trip changes, removed two days after the trip ends, when the
    trip is deleted, cancelled or made private, when you sign out, or when you remove it. The service worker shows
    it when a page can't load for want of a connection; nothing else is stored for offline use. */
-import { esc, icon, timeText, clock24, money } from "./kit.js";
+import { esc, icon, timeText, clock24, money, relDays, dateText } from "./kit.js";
+import { tctx } from "./travelview.js"; // a cycle, used only at draw time (function declarations are ready)
+import { tripState, resWindow, itinerary } from "./travel.js";
+import { daysBetween } from "./recur.js";
+import { hqOf } from "./records.js";
 import { R, H, list, byId, isDemo } from "./registry.js";
 import { readiness, offlineItinerary, offlineExpired } from "./readiness.js";
 import { segmented } from "./ix.js";
@@ -132,3 +136,28 @@ function wrapTravelMode() {
     return baseForm(f);
   };
 }
+
+/* ── the Overview's trip card: only while a trip is close (14 days) or under way; it replaces the Travel widget then ── */
+R.ovContext.push({
+  id: "trip", covers: ["travel"],
+  render: (ctx) => {
+    if (hqOf(ctx.state).departments.travel === false) return "";
+    const t = tctx(ctx);
+    const trip = t.trips.filter((x) => x.start && !x.private && ["planned", "booked", "active"].includes(tripState(x, t.today)) && daysBetween(t.today, x.start) <= 14 && (x.end || x.start) >= t.today)
+      .sort((a, b) => a.start.localeCompare(b.start))[0];
+    if (!trip) return "";
+    const r = readinessOf(t, trip);
+    const away = trip.start <= t.today;
+    const res = t.reservations.filter((x) => x.tripId === trip.id && x.status !== "cancelled");
+    const next = res.map((x) => ({ x, w: resWindow(x) })).filter((y) => y.w.start && y.w.start.slice(0, 10) >= t.today).sort((a, b) => a.w.start.localeCompare(b.w.start))[0];
+    const todayItems = away ? (itinerary(trip, res).days.find((d) => d.date === t.today)?.items || []).filter((i) => i.kind !== "stay").slice(0, 4) : [];
+    const href = `#/trip?id=${encodeURIComponent(trip.id)}`;
+    return `<section class="card ovc-trip" style="--acc:var(--a-travel)" aria-label="Trip">
+      <a class="ovc-main" href="${href}"><span class="ovc-i" aria-hidden="true">${icon("plane")}</span>
+        <span class="ovc-t"><small>${away ? `Day ${daysBetween(trip.start, t.today) + 1} of ${daysBetween(trip.start, trip.end || trip.start) + 1}` : esc(relDays(trip.start, t.today))}</small><b>${esc(trip.name)}</b></span></a>
+      ${todayItems.length ? `<ul class="ovc-today">${todayItems.map((i) => `<li><span>${esc(timeText(i.time))}</span>${esc(i.title)}</li>`).join("")}</ul>`
+        : next ? `<a class="ovc-next" href="${href}&tab=reservations"><small>Next booking</small><b>${esc(next.x.name)}</b><em>${esc(dateText(next.w.start.slice(0, 10), t.today))}${next.w.start.length > 10 ? ` · ${esc(timeText(next.w.start.slice(11, 16)))}` : ""}</em></a>` : ""}
+      <a class="ovc-ready${r.counts.warn ? " warn" : ""}" href="${href}">${icon(r.counts.warn ? "alert" : "check")}<span><small>Ready to go</small><b>${esc(readySummary(r))}</b></span></a>
+    </section>`;
+  },
+});

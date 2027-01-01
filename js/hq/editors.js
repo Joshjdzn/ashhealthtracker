@@ -18,6 +18,7 @@ import { rewardView } from "./wealth2.js";
 import { openRes } from "./resedit.js";
 import { openBill } from "./wealthplus.js";
 import { openExp } from "./tripplan.js";
+import { openChecklist, openPlan } from "./listedit.js";
 
 const preset = (el) => { try { return el.dataset.preset ? JSON.parse(el.dataset.preset) : {}; } catch { return {}; } };
 const cur = () => hqOf(H.state()).wealth.currency;
@@ -32,8 +33,11 @@ const ROUTES = {
   // Sprint 08: rules open the Rules editor; rewards balances get their own editor (they had a title-only form)
   autorule: (rec, isNew) => (isNew ? R.acts["ru-new"]?.() : R.acts["ru-edit"]?.({ dataset: { id: rec.id } })),
   loyalty: (rec, isNew) => H.openPanel({ kind: "loyedit", draft: isNew ? { _new: true, type: "points", balances: [], ...rec } : structuredClone(rec), wide: true }),
+  // Sprint 09: checklists and plans get list editors (listedit.js)
+  checklist: (rec, isNew) => openChecklist(rec, isNew),
+  plan: (rec, isNew) => openPlan(rec, isNew),
 };
-const PANEL_OF = { trip: "tripedit", reservation: "resedit", bill: "billedit", loan: "loanedit", expense: "expedit", peer: "peeredit", place: "placeedit", autorule: "ruleedit", loyalty: "loyedit" };
+const PANEL_OF = { trip: "tripedit", reservation: "resedit", bill: "billedit", loan: "loanedit", expense: "expedit", peer: "peeredit", place: "placeedit", autorule: "ruleedit", loyalty: "loyedit", checklist: "checkedit", plan: "planedit" };
 export const routedKinds = Object.keys(ROUTES);
 
 const baseNew = R.acts["hq-new"], baseEdit = R.acts["hq-edit"];

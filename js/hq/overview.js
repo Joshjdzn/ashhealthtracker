@@ -8,7 +8,7 @@
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
-import { pack, clamp, snapshot, play, leave, drag, confirmTaps } from "./ccgrid.js";
+import { pack, packAll, clamp, snapshot, play, leave, drag, confirmTaps } from "./ccgrid.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
 import { hqOf, OVERVIEW_WIDGETS, cleanHQ } from "./records.js";
 import { DEPARTMENTS, visibleDepts } from "./depts.js";
@@ -176,6 +176,7 @@ function briefing(ctx) {
       <p class="ob-line">${bits.join(" <span>·</span> ")}</p>
       ${briefMore(ctx, ag, att, b)}
       ${captureBox(ctx, { id: "cap-hero" })}
+      ${quickRow(ctx)}
     </div>
     <div class="ob-act">
       <button type="button" class="btn ghost" data-act="ov-edit" title="Add, remove, resize and rearrange widgets">${icon("layout")}<span>Customize</span></button>
@@ -377,6 +378,8 @@ function tray(ctx, layout) {
   return `<section class="card cc-tray" aria-label="Customize the overview">
     <div class="cardhead"><h2 data-ico="layout">Customize ${isPhone() ? "the phone layout" : "the desktop layout"}</h2><div class="cc-tray-a"><button type="button" class="btn ghost" data-act="cc-reset">Reset to recommended</button><button type="button" class="btn primary" data-act="ov-edit">Done</button></div></div>
     <p class="hint small">Drag a widget by its handle, or use the arrows. ${isPhone() ? "The phone keeps its own order, separate from a desktop's." : "S, M, L and XL set the width. The phone keeps its own layout."} Departments you switch off in Personalize leave the overview too.</p>
+    <div class="cc-cmd"><span class="cc-cmd-l">Arrange</span>${[["depts", "Department summaries (recommended)"], ["grid", "One grid, in my order"]].map(([v, l]) => `<label class="kx-chip"><input type="radio" name="ov-arrange" data-act="ov-arrange" value="${v}"${(hq.overview.arrange || "depts") === v ? " checked" : ""}><span>${l}</span></label>`).join("")}</div>
+    <div class="cc-cmd"><span class="cc-cmd-l">Quick actions</span>${R.quick.filter((q) => hq.departments[q.dept || "overview"] !== false).map((q) => `<label class="kx-chip"><input type="checkbox" data-act="ov-quick" data-q="${esc(q.id)}"${quickIds(hq).includes(q.id) ? " checked" : ""}><span>${esc(q.label)}</span></label>`).join("")}</div>
     <div class="cc-cmd"><span class="cc-cmd-l">At the top</span>${[["today", "Today: timeline and priorities"], ["needs", "Needs you"], ["week", "Coming up this week"]].map(([k, l]) => `<label class="kx-chip"><input type="checkbox" data-act="cmd-sec" data-k="${k}"${hq.overview.command?.[k] !== false ? " checked" : ""}><span>${l}</span></label>`).join("")}</div>
     ${off.length ? `<div class="cc-add">${off.map(([id, d]) => `<button type="button" class="cap-chip" data-act="cc-add" data-w="${id}" style="--acc:var(--a-${deptAccent(d.dept)})">${icon("plus")}<span>${esc(d.label)}</span></button>`).join("")}</div>` : `<p class="hint small">Every widget is on the overview.</p>`}
   </section>`;
@@ -386,7 +389,14 @@ function tray(ctx, layout) {
    others make room as it passes, and the order saves on release. Arrows do the
    same from a keyboard. */
 function mountGrid(view) {
-  const grid = view.querySelector(".cc-grid");
+  const grids = [...view.querySelectorAll(".cc-grid")].filter((g) => g.children.length);
+  if (grids.length > 1 || view.querySelector(".ovs-list")) { // department sections: each its own small grid
+    for (const g of grids) if (isPhone()) clamp(g, new Set(H.ui.ccOpen || []));
+    packAll(grids);
+    for (const g of grids) { play(g); confirmTaps(g); }
+    return;
+  }
+  const grid = grids[0];
   if (!grid) return;
   if (isPhone()) clamp(grid, new Set(H.ui.ccOpen || []));
   pack(grid);
@@ -416,17 +426,100 @@ function mountResize() {
   matchMedia(PHONE).addEventListener?.("change", () => { phoneWas = isPhone(); if (H.ctx().page === "overview") H.render(); });
 }
 
+/* ── Sprint 09: department summaries, quick actions, contextual cards ─────
+   The Overview shows Today, Needs you and the week first; below, each
+   department is one line (what matters there today) that opens to its
+   widgets. Widgets render only while their section is open, and nothing
+   the command centre or a contextual card already shows appears twice. */
+const SECTION_ORDER = ["health", "time", "goals", "wealth", "travel", "mind", "appearance", "lifestyle", "overview"];
+const OPEN_KEY = "ash.ov.open";
+// desktops open Health (the numbers you add to through the day); phones start folded (the quick actions cover water and food)
+const defaultOpen = () => (isPhone() ? {} : { health: true });
+function openSections() { try { return { ...defaultOpen(), ...(JSON.parse(localStorage.getItem(OPEN_KEY) || "null") || {}) }; } catch { return defaultOpen(); } }
+function sectionLine(ctx, d, ids) {
+  const k = ctx.today;
+  if (d === "travel") {
+    const tv = tripsView(list(ctx.state, "trip"), k);
+    return tv.next ? { value: tv.current ? "Away" : esc(relDays(tv.next.start, k)), label: tv.current ? "travelling now" : "next trip", detail: tv.next.name } : { value: "—", label: "no trips planned", detail: "Plan one from Travel" };
+  }
+  if (d === "overview") return { value: "", label: "", detail: ids.map((id) => allWidgets()[id]?.label).filter(Boolean).join(" · ") };
+  let lines;
+  try { lines = deptLines(ctx); } catch { lines = {}; }
+  return lines[d] || { value: "", label: "", detail: ids.map((id) => allWidgets()[id]?.label).filter(Boolean).join(" · ") };
+}
+function sections(ctx, layout) {
+  const all = allWidgets();
+  const groups = new Map();
+  for (const x of layout) { const d = all[x.id].dept || "overview"; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(x); }
+  const open = openSections();
+  return [...groups.keys()].sort((a, b) => SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b)).map((d) => {
+    const dep = DEPARTMENTS.find((x) => x.id === d);
+    const items = groups.get(d);
+    const isOpen = open[d] === true;
+    const l = sectionLine(ctx, d, items.map((x) => x.id));
+    const name = d === "overview" ? "Inbox and insights" : dep?.name || d;
+    return `<details class="ovs" data-ovs="${esc(d)}"${isOpen ? " open" : ""} style="--acc:var(--a-${deptAccent(d)})">
+      <summary><span class="ovs-i" aria-hidden="true">${icon(dep?.icon || "grid")}</span><span class="ovs-n">${esc(name)}</span>
+        <span class="ovs-s">${l.value ? `<b>${l.value}</b> ` : ""}${l.label ? `<span>${esc(l.label)}</span>` : ""}${l.detail ? `<em>${esc(l.detail)}</em>` : ""}</span>
+        <span class="ovs-c" aria-label="${plural(items.length, "widget")}">${items.length}</span><span class="ovs-chev" aria-hidden="true">${icon("chevd")}</span></summary>
+      <div class="cc-grid ovs-grid">${isOpen ? items.map((x, i) => cell(ctx, x, i, items.length, false)).join("") : ""}</div>
+    </details>`;
+  }).join("");
+}
+// opening a section draws its widgets; the choice is remembered on this device
+if (typeof document !== "undefined") document.addEventListener("toggle", (e) => {
+  const el = e.target;
+  if (!el?.matches?.("details.ovs")) return;
+  const open = openSections();
+  if (open[el.dataset.ovs] === el.open) return;
+  open[el.dataset.ovs] = el.open;
+  try { localStorage.setItem(OPEN_KEY, JSON.stringify(open)); } catch {}
+  if (el.open && !el.querySelector(".cc-cell")) H.render();
+}, true);
+
+const QUICK_DEFAULT = ["log-water", "log-food", "task", "event", "expense"];
+const quickIds = (hq) => hq.overview.quick || QUICK_DEFAULT;
+function quickRow(ctx) {
+  const hq = hqOf(ctx.state);
+  const qs = quickIds(hq).map((id) => R.quick.find((q) => q.id === id)).filter((q) => q && hq.departments[q.dept || "overview"] !== false && (!q.when || q.when(ctx)));
+  if (!qs.length) return "";
+  return `<nav class="ovq-row" aria-label="Quick actions">${qs.map((q) => `<button type="button" class="ov-qa" data-act="quick-run" data-q="${esc(q.id)}" style="--acc:var(--a-${deptAccent(q.dept)})">${icon(q.icon)}<span>${esc(q.label)}</span></button>`).join("")}</nav>`;
+}
+R.acts["ov-quick"] = (el) => {
+  const hq = hqOf(H.state());
+  const cur = quickIds(hq).filter((x) => x !== el.dataset.q);
+  saveHQ({ ...hq, overview: { ...hq.overview, quick: el.checked ? [...cur, el.dataset.q].slice(0, 8) : cur } });
+};
+R.acts["ov-arrange"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, overview: { ...hq.overview, arrange: el.value === "grid" ? "grid" : "depts" } }); };
+
+/** Cards that show only when they matter (a trip that's close, …). Departments register them in R.ovContext. */
+function contextCards(ctx) {
+  const covers = new Set();
+  const html = (R.ovContext || []).map((c) => {
+    let h = "";
+    try { h = c.render(ctx) || ""; } catch (err) { console.warn("context card", err); }
+    if (h) for (const id of c.covers || []) covers.add(id);
+    return h;
+  }).join("");
+  return { html: html ? `<div class="ov-context">${html}</div>` : "", covers };
+}
+
 R.pages.overview = {
   title: "Overview",
   render: (ctx) => {
     const hq = hqOf(ctx.state);
     const editing = !!ctx.ui.ovEdit;
     const covered = R.commandCovers?.(ctx) || new Set(); // the command centre already shows these
+    const context = contextCards(ctx); // e.g. a trip that's close: it replaces the Travel widget while it shows
+    for (const id of context.covers) covered.add(id);
     const layout = layoutOf(hq).filter((x) => !covered.has(x.id));
-    const cells = layout.map((x, i) => cell(ctx, x, i, layout.length, editing)).join("");
-    return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}${R.command?.(ctx) || ""}
-      ${cells ? `<h2 class="cc-h">At a glance</h2>` : ""}
-      <div class="cc-grid${editing ? " editing" : ""}">${cells || `<section class="card">${empty({ ico: "layout", title: "The overview is empty", text: "Add the widgets you want to see first.", action: `<button type="button" class="btn" data-act="ov-edit">Customize</button>` })}</section>`}</div>`;
+    const grouped = !editing && hq.overview.arrange !== "grid";
+    const emptyCard = `<section class="card">${empty({ ico: "layout", title: "The overview is empty", text: "Add the widgets you want to see first.", action: `<button type="button" class="btn" data-act="ov-edit">Customize</button>` })}</section>`;
+    const body = grouped
+      ? (layout.length ? `<h2 class="cc-h">Departments</h2><div class="ovs-list">${sections(ctx, layout)}</div>` : emptyCard)
+      : (() => { const cells = layout.map((x, i) => cell(ctx, x, i, layout.length, editing)).join(""); return `${cells ? `<h2 class="cc-h">At a glance</h2>` : ""}<div class="cc-grid${editing ? " editing" : ""}">${cells || emptyCard}</div>`; })();
+    return `${demoBanner(ctx)}${setupStrip(ctx)}${briefing(ctx)}${editing ? tray(ctx, layout) : ""}${R.command?.(ctx) || ""}${context.html}
+      ${body}`;
   },
   mount: (view) => { mountGrid(view); mountClocks(view); mountResize(); mountCapture(view); },
 };
