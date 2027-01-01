@@ -2034,3 +2034,41 @@ button.cmt-b:active { transform: scale(.985); }
   .cmt-now::before { left: 58px; } .cmt-earlier details > summary, .cmt-more { padding-left: 66px; margin-left: 0; }
   .cmn-r { grid-template-columns: auto minmax(0, 1fr); } .cmn-a { grid-column: 2; }
 }
+
+/* ── Sprint 08: calendar additions (calplus.js) ── */
+.cal-planw { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; align-items: start; }
+.plan-tray { position: sticky; top: 12px; display: grid; gap: 8px; align-content: start; max-height: calc(100vh - 40px); overflow: auto; padding: 14px; border-radius: 18px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); }
+.plan-h { margin: 0; font-size: 12.5px; color: var(--t3); }
+.plan-l { font-size: 12px; font-weight: 650; color: var(--t3); margin-top: 6px; }
+.plan-list { display: grid; gap: 6px; }
+.plan-it { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 9px; align-items: center; width: 100%; min-height: 44px; padding: 7px 10px; border: 0; border-radius: 12px; background: var(--s2); color: inherit; font: inherit; text-align: left; cursor: grab;
+  box-shadow: inset 3px 0 0 var(--ec), inset 0 0 0 1px var(--line); touch-action: manipulation; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 160ms ease, opacity 160ms ease; }
+.plan-it .i { width: 24px; height: 24px; padding: 5px; border-radius: 7px; box-sizing: border-box; color: var(--ec); background: color-mix(in srgb, var(--ec) 16%, var(--s3)); }
+.plan-it span { display: grid; min-width: 0; } .plan-it b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plan-it small { font-size: 11.5px; color: var(--t3); }
+.plan-it em { font-style: normal; font-size: 11.5px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.plan-it.on { box-shadow: inset 3px 0 0 var(--ec), inset 0 0 0 2px var(--ec); background: color-mix(in srgb, var(--ec) 10%, var(--s2)); }
+.plan-it.lifted { opacity: .4; }
+.plan-ghost { position: fixed; left: 0; top: 0; z-index: 90; pointer-events: none; box-shadow: inset 3px 0 0 var(--ec), 0 18px 40px -12px rgb(var(--shade) / .6); transform-origin: top left; }
+body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-select: none; }
+.plan-drop { position: absolute; left: 3px; right: 3px; z-index: 6; border-radius: 10px; border: 2px dashed var(--acc); background: color-mix(in srgb, var(--acc) 14%, transparent); font-size: 11.5px; font-weight: 700; color: var(--acc); padding: 3px 6px; pointer-events: none; transition: top 80ms linear; }
+.cw-sp .i { width: 12px; height: 12px; vertical-align: -1px; margin-left: 4px; opacity: .85; }
+.cal-full.on, .cal-planb[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--acc); }
+.cal-spf { display: grid; gap: 8px; } .cal-spf input[name="kw"] { min-height: 38px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--s2); color: var(--t1); font: inherit; box-shadow: inset 0 0 0 1px var(--line2); }
+.cal-spf .btn { justify-self: start; }
+.cal-tpls { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; } .cal-tpls li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; } .cal-tpls em { font-style: normal; color: var(--t3); font-size: 12px; }
+.eve-sugw:empty { display: none; }
+.eve-sugw { margin: 2px 0 6px; }
+.eve-sg { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 6px 0 10px; border: 0; border-radius: 99px; background: color-mix(in srgb, var(--ec) 14%, var(--s2)); color: var(--t1); font: inherit; font-size: 13px; cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ec) 40%, var(--line)); animation: sg-in 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.eve-sg .i { width: 15px; height: 15px; color: var(--ec); } .eve-sg em { font-style: normal; color: var(--t3); }
+.eve-sg-u { padding: 4px 10px; border-radius: 99px; background: var(--ec); color: #fff; font-weight: 650; font-size: 12px; }
+@keyframes sg-in { from { opacity: 0; transform: translateY(-3px); } }
+.eve-usual:empty { display: none; } .eve-us-l { font-size: 12px; color: var(--t3); align-self: center; margin: 0 2px 0 4px; }
+.kx-pb.usual { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 50%, transparent); }
+@media (max-width: 1100px) { .cal-planw { grid-template-columns: minmax(0, 1fr) 230px; } }
+@media (max-width: 860px) {
+  .cal-planw { grid-template-columns: minmax(0, 1fr); }
+  .plan-tray { position: static; order: -1; max-height: none; padding: 10px; }
+  .plan-list { display: flex; gap: 6px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 2px; }
+  .plan-it { flex: 0 0 auto; width: auto; max-width: 240px; scroll-snap-align: start; }
+}
+@media (prefers-reduced-motion: reduce) { .eve-sg { animation: none; } .plan-drop { transition: none; } }

@@ -96,6 +96,7 @@ export const scopeOf = (hq, ev) => (catStyle(hq, ruleCategory(hq, ev)).group ===
  * everything personal-side (home tasks, dates, trips, money) is personal. "all" keeps everything.
  */
 export function inScope(hq, it, scope = "all") {
+  if (scope === "specular") return !!it.specular || (it.kind === "event" && isSpecular(hq, it.rec));
   if (scope !== "work" && scope !== "personal") return true;
   let side;
   if (it.kind === "event") side = scopeOf(hq, it.rec);
@@ -180,3 +181,80 @@ export function gaps(items, min = 120, window = { s: 7 * 60, f: 21 * 60 }) {
 
 /** Density modes: pixels per hour in the day and week grids. */
 export const DENSITY = { compact: 36, cozy: 48, roomy: 64 };
+
+
+/* ── Sprint 08 ───────────────────────────────────────────────────────────── */
+
+/**
+ * The hours worth showing: from an hour before the earliest timed item (or the start of your working day) to an
+ * hour after the latest, whole hours, at least eight. items: [{ s, f }] in minutes; work: { workStart, workEnd }.
+ */
+export function autoHours(items = [], work = {}, { pad = 60, min = 8 } = {}) {
+  const toM = (t, d) => (typeof t === "string" && /^\d{2}:\d{2}$/.test(t) ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) : d);
+  let a = toM(work.workStart, 9 * 60), b = toM(work.workEnd, 17 * 60 + 30);
+  for (const i of items) { if (i.s == null || i.f == null) continue; a = Math.min(a, i.s); b = Math.max(b, i.f); }
+  let from = Math.max(0, Math.floor((a - pad) / 60)), to = Math.min(24, Math.ceil((b + pad) / 60));
+  while (to - from < min) { if (from > 0) from -= 1; if (to - from < min && to < 24) to += 1; if (from === 0 && to === 24) break; }
+  return { from, to };
+}
+
+const KEYWORDS = [
+  [/\b(gym|run|running|workout|training|yoga|pilates|swim|cycling|hike|tennis|padel|climb|lift)\b/i, "Exercise"],
+  [/\b(meeting|call|sync|standup|stand-up|1:1|one-on-one|review|interview|demo|check-in|huddle|retro)\b/i, "Meetings"],
+  [/\b(dentist|doctor|physio|therapy|checkup|check-up|clinic|appointment|haircut|barber)\b/i, "Health"],
+  [/\b(dinner|lunch|brunch|drinks|coffee with|date night|birthday|party|wedding)\b/i, "Relationships"],
+  [/\b(flight|train|airport|check-in|hotel|trip)\b/i, "Travel"],
+  [/\b(deep work|focus|write|writing|plan|planning|strategy)\b/i, "Strategic work"],
+  [/\b(invoice|taxes|bank|admin|paperwork|renew|bills?)\b/i, "Admin"],
+  [/\b(clean|laundry|groceries|repair|plumber|electrician)\b/i, "Household"],
+  [/\b(course|class|lesson|lecture|study|read)\b/i, "Learning"],
+];
+const normT = (t) => String(t || "").toLowerCase().replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ").trim();
+/**
+ * A category for a title you're typing, with why: your naming rules first, then your own past events with the same
+ * or a similar title (three in four agreeing), then common words. Only categories you have. → { cat, why } | null
+ */
+export function suggestCategory(title, { hq, events = [] } = {}) {
+  const t = normT(title);
+  if (t.length < 3) return null;
+  const have = new Set((hq?.time?.categories || []).map((c) => c.name));
+  const ok = (c) => c && (have.size === 0 || have.has(c));
+  const rule = (hq?.calendar?.rules || []).find((r) => r.m && t.includes(String(r.m).toLowerCase()));
+  if (rule && ok(rule.c)) return { cat: rule.c, why: `your rule for “${rule.m}”` };
+  const first = t.split(" ").slice(0, 2).join(" ");
+  const counts = new Map(); let n = 0;
+  for (const e of events) {
+    if (!e.category || e.archived) continue;
+    const et = normT(e.title);
+    if (et === t || (first.length >= 4 && et.startsWith(first))) { counts.set(e.category, (counts.get(e.category) || 0) + 1); n += 1; }
+  }
+  if (n >= 2) { const [c, k] = [...counts].sort((x, y) => y[1] - x[1])[0]; if (k / n >= 0.75 && ok(c)) return { cat: c, why: `like ${k} of your past events named like this` }; }
+  for (const [re, c] of KEYWORDS) if (re.test(t) && ok(c)) return { cat: c, why: `the word “${t.match(re)[0]}”` };
+  return null;
+}
+
+/** When you usually do this kind of thing: the start times you've used most for a category (at least twice). → ["07:00", …] */
+export function usualTimes(cat, events = [], { today = "", days = 120, max = 2 } = {}) {
+  if (!cat) return [];
+  const since = today ? (() => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - days); return d.toISOString().slice(0, 10); })() : "";
+  const counts = new Map();
+  for (const e of events) {
+    if (e.archived || e.allDay || !e.startTime || (e.category || "") !== cat) continue;
+    if (since && e.start && e.start < since && !e.recur) continue;
+    counts.set(e.startTime, (counts.get(e.startTime) || 0) + (e.recur ? 2 : 1)); // a repeating event shows a habit
+  }
+  return [...counts].filter(([, k]) => k >= 2).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, max).map(([t]) => t);
+}
+
+/**
+ * A Specular commitment (the business, kept in Specular HQ): from the calendars, categories or words you chose in
+ * View options. Only marks it: nothing is copied to or from Specular HQ.
+ */
+export function isSpecular(hq, ev) {
+  const sp = hq?.calendar?.specular;
+  if (!ev || !sp) return false;
+  if ((sp.calendars || []).length && ev.gcal && sp.calendars.includes(String(ev.gcal).split("|")[1])) return true;
+  if ((sp.categories || []).length && ev.category && sp.categories.includes(ev.category)) return true;
+  const t = String(ev.title || "").toLowerCase();
+  return (sp.keywords || []).some((k) => k && new RegExp(`\\b${String(k).toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t));
+}

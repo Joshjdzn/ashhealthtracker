@@ -990,7 +990,11 @@ export function cleanHQ(raw) {
       return {
         show: Object.fromEntries(Object.keys(d.calendar.show).map((k) => [k, bool(cal[k], d.calendar.show[k])])), from, to, workweek: bool(c.workweek, false), view,
         density: ["compact", "cozy", "roomy"].includes(c.density) ? c.density : "cozy", colorBy: c.colorBy === "calendar" ? "calendar" : "category",
-        allDayMax: intIn(c.allDayMax, 0, 20, 3), scope: ["all", "personal", "work"].includes(c.scope) ? c.scope : "all", shade: bool(c.shade, true),
+        allDayMax: intIn(c.allDayMax, 0, 20, 3), scope: ["all", "personal", "work", "specular"].includes(c.scope) ? c.scope : "all", shade: bool(c.shade, true),
+        // Sprint 08: fit the hours to what's on (a range you chose before stays yours); templates; what counts as Specular
+        auto: typeof c.auto === "boolean" ? c.auto : from === 0 && to === 24,
+        templates: (Array.isArray(c.templates) ? c.templates : []).map((x) => ({ id: ID_RE.test(x?.id || "") ? x.id : `tp${Math.random().toString(36).slice(2, 9)}`, title: str(x?.title, 120), category: str(x?.category, 40) || undefined, dur: intIn(x?.dur, 5, 1439, 60), location: str(x?.location, 200) || undefined, notes: str(x?.notes, 500) || undefined })).filter((x) => x.title).slice(0, 30),
+        specular: { keywords: (strList(c.specular?.keywords, 40, 20) || []), categories: (strList(c.specular?.categories, 40, 20) || []), calendars: (strList(c.specular?.calendars, 200, 20) || []) },
         // "show events named like this as…": a local layer for events that aren't yours to edit (never written to Google)
         rules: (Array.isArray(c.rules) ? c.rules : []).map((x) => ({ m: str(x?.m, 60), c: str(x?.c, 40) })).filter((x) => x.m && x.c).slice(0, 60),
       };

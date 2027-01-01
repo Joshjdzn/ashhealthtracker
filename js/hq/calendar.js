@@ -24,7 +24,7 @@ import { addDays, parseKey, weekdayOf, daysBetween, fromMin, toMin, isKey, ruleT
 import { parseEvent, eventFromParse } from "./nlparse.js";
 import { detachOccurrence, skipOccurrence, shiftSeries, conflictsOn, eventsBetween } from "./time.js";
 import { calendarItems, lanes, eventColor, SOURCES } from "./calitems.js";
-import { tidyAllDay, inScope, daySummary, allocation, gaps, DENSITY, KIND_STYLE } from "./calstyle.js";
+import { tidyAllDay, inScope, daySummary, allocation, gaps, DENSITY, KIND_STYLE, autoHours } from "./calstyle.js";
 import { isMeeting } from "./schedule.js";
 import { saveHQ } from "./overview.js";
 import { parseICS } from "./ics.js";
@@ -95,7 +95,9 @@ function gridView(ctx, days, items) {
   const today = ctx.today;
   const hq = hqOf(ctx.state);
   const cal = hq.calendar;
-  const from = cal.from * 60, to = cal.to * 60;
+  // Sprint 08: fit the hours to what's on these days (plus your working day); "Full day" shows all 24
+  const fit = cal.auto && !H.ui.calFull ? autoHours(items.filter((i) => i.s != null && days.includes(i.date)), hq.time || {}) : { from: cal.from, to: cal.to };
+  const from = fit.from * 60, to = fit.to * 60;
   // outside the hours shown: listed with the all-day items (with their time), never silently dropped
   const inRange = (i) => i.s != null && i.f > from && i.s < to;
   const timed = items.filter(inRange);
@@ -127,7 +129,7 @@ function gridView(ctx, days, items) {
       const tag = it.block ? "div" : attrs.startsWith("href") ? "a" : "button type=\"button\"";
       const bits = statusBits(it);
       return `<${tag} class="cw-ev k-${it.kind}${it.block ? " blk" : ""}${it.tentative ? " tent" : ""}${h < 34 ? " short" : ""}${h >= 70 ? " tall" : ""}${clash ? " clash" : ""}${it.readOnly ? " ro" : ""}" style="top:${top}px;height:${h}px;left:calc(${it.lane * w}% + 2px);width:calc(${w}% - 4px);--ec:${esc(it.color)}" ${it.block ? "" : attrs}${clash ? ` title="${esc(`Overlaps “${clash}”`)}"` : ""}${it.drag ? ` data-drag="${esc(it.id)}" data-s="${it.s}" data-f="${it.f}" data-date="${it.date}"${it.recurs ? " data-series" : ""}` : ""}>
-        <b>${it.block ? "" : `<i class="cw-i">${itemIco(it)}</i>`}${esc(it.title)}</b><span>${timeText(fromMin(it.s))}–${timeText(fromMin(Math.min(it.f, 1439)))}${it.sub && h >= 52 ? ` · ${esc(it.sub)}` : ""}</span>${it.recurs ? icon("repeat", "rp") : ""}${it.rec?.private ? icon("lock", "rp pv") : ""}${bits.length ? `<span class="sr-only">${esc(bits.join(", "))}.</span>` : ""}${clash ? `<span class="sr-only">Overlaps another event.</span>` : ""}${it.drag ? `<i class="cw-rs" aria-hidden="true"></i>` : ""}
+        <b>${it.block ? "" : `<i class="cw-i">${itemIco(it)}</i>`}${esc(it.title)}</b><span>${timeText(fromMin(it.s))}–${timeText(fromMin(Math.min(it.f, 1439)))}${it.sub && h >= 52 ? ` · ${esc(it.sub)}` : ""}</span>${it.specular ? `<i class="cw-sp" title="Specular">${icon("briefcase")}</i>` : ""}${it.recurs ? icon("repeat", "rp") : ""}${it.rec?.private ? icon("lock", "rp pv") : ""}${bits.length ? `<span class="sr-only">${esc(bits.join(", "))}.</span>` : ""}${clash ? `<span class="sr-only">Overlaps another event.</span>` : ""}${it.drag ? `<i class="cw-rs" aria-hidden="true"></i>` : ""}
       </${tag.split(" ")[0]}>`;
     }).join("");
     const now = k === calNow && nowMin >= from && nowMin < to ? `<i class="cw-now" style="top:${((nowMin - from) / 60) * HOUR}px" aria-hidden="true"><em>${timeText(fromMin(nowMin))}</em></i>` : "";
@@ -245,7 +247,9 @@ R.pages.calendar = {
     const { v, d } = viewOf(ctx);
     const [a, b0] = rangeOf(v, d);
     const b = v === "week" && cal.workweek ? addDays(a, 4) : b0;
-    const scope = ["personal", "work"].includes(ctx.params?.scope) ? ctx.params.scope : cal.scope || "all";
+    const spOn = !!(cal.specular?.keywords?.length || cal.specular?.categories?.length || cal.specular?.calendars?.length);
+    const scope0 = ["personal", "work", "specular"].includes(ctx.params?.scope) ? ctx.params.scope : cal.scope || "all";
+    const scope = scope0 === "specular" && !spOn ? "all" : scope0;
     const all = calendarItems(ctx.state, v === "day" && isPhone() ? weekStart(d) : a, v === "day" && isPhone() ? addDays(weekStart(d), 6) : b, cal.show, { calColor: R.calColor });
     const items = all.filter((it) => inScope(hq, it, scope));
     const show = cal.show;
@@ -278,26 +282,29 @@ R.pages.calendar = {
         <button type="button" class="nav" data-act="cal-go" data-d="${step(v, d, 1)}" aria-label="Next">${icon("chevr")}</button>
         <h2 class="cal-title">${esc(title(v, d, a, b))}</h2>
         ${grid ? `<button type="button" class="btn sm ghost cal-nowb" data-act="cal-now" title="Jump to the current time">${icon("clock")}<span>Now</span></button>` : ""}
+        ${grid && cal.auto ? `<button type="button" class="btn sm ghost cal-full${H.ui.calFull ? " on" : ""}" data-act="cal-full" aria-pressed="${!!H.ui.calFull}" title="${H.ui.calFull ? "Back to the hours that matter" : "Show all 24 hours"}">${icon(H.ui.calFull ? "sliders" : "clock")}<span>${H.ui.calFull ? "Fit" : "Full day"}</span></button>` : ""}
+        ${grid ? `<button type="button" class="btn sm ${ctx.params?.plan ? "primary" : "ghost"} cal-planb" data-act="cal-plan" aria-pressed="${!!ctx.params?.plan}" title="Drag tasks and templates onto the week">${icon("plan")}<span>Plan</span></button>` : ""}
       </div>
       <form class="hq-search cal-q" data-form="cal-search" role="search">${icon("search")}<input name="q" value="${esc(q)}" placeholder="Search events" aria-label="Search events"></form>
       <div class="cal-vw"><div class="tabs hq-seg cal-views" role="tablist">${[["day", "Day"], ["3day", "3 days"], ["week", cal.workweek ? "Work week" : "Week"], ["month", "Month"], ["agenda", "Agenda"]].map(([id, l]) => `<button type="button" role="tab" class="tab${v === id && !q ? " on" : ""}" aria-selected="${v === id && !q}" data-act="cal-go" data-v="${id}">${l}</button>`).join("")}</div>
       <details class="cal-opts"><summary class="btn sm ghost">${icon("sliders")}<span>View</span></summary><div class="cal-optp">
-        ${grid ? `<span class="hs-l">Hours shown</span><div class="tabs hq-seg">${[[0, 24, "All"], [6, 22, "6–22"], [7, 20, "7–20"], [8, 18, "8–18"]].map(([f, t, l]) => `<button type="button" class="tab${cal.from === f && cal.to === t ? " on" : ""}" data-act="cal-hours" data-f="${f}" data-t="${t}">${l}</button>`).join("")}</div>
+        ${grid ? `<span class="hs-l">Hours shown</span><div class="tabs hq-seg"><button type="button" class="tab${cal.auto ? " on" : ""}" data-act="cal-hours" data-auto="1" title="From just before your first event (or your working day) to just after your last">Fit to the day</button>${[[0, 24, "All"], [6, 22, "6–22"], [7, 20, "7–20"], [8, 18, "8–18"]].map(([f, t, l]) => `<button type="button" class="tab${!cal.auto && cal.from === f && cal.to === t ? " on" : ""}" data-act="cal-hours" data-f="${f}" data-t="${t}">${l}</button>`).join("")}</div>
         <span class="hs-l">Density</span><div class="tabs hq-seg">${[["compact", "Compact"], ["cozy", "Comfortable"], ["roomy", "Spacious"]].map(([k, l]) => `<button type="button" class="tab${cal.density === k ? " on" : ""}" data-act="cal-set" data-k="density" data-v="${k}">${l}</button>`).join("")}</div>
         <span class="hs-l">Week</span><div class="tabs hq-seg"><button type="button" class="tab${cal.workweek ? "" : " on"}" data-act="cal-ww" data-on="0">7 days</button><button type="button" class="tab${cal.workweek ? " on" : ""}" data-act="cal-ww" data-on="1">Mon–Fri</button></div>
         <span class="hs-l">Working hours</span><div class="tabs hq-seg"><button type="button" class="tab${cal.shade ? " on" : ""}" data-act="cal-set" data-k="shade" data-v="1">Shade the rest</button><button type="button" class="tab${cal.shade ? "" : " on"}" data-act="cal-set" data-k="shade" data-v="0">Off</button></div>` : ""}
         <span class="hs-l">All-day items per day</span><div class="tabs hq-seg">${[[2, "2"], [3, "3"], [5, "5"], [0, "All"]].map(([n, l]) => `<button type="button" class="tab${cal.allDayMax === n ? " on" : ""}" data-act="cal-set" data-k="allDayMax" data-v="${n}">${l}</button>`).join("")}</div>
         <span class="hs-l">Colour events by</span><div class="tabs hq-seg"><button type="button" class="tab${cal.colorBy === "category" ? " on" : ""}" data-act="cal-set" data-k="colorBy" data-v="category">Category</button><button type="button" class="tab${cal.colorBy === "calendar" ? " on" : ""}" data-act="cal-set" data-k="colorBy" data-v="calendar">Calendar</button></div>
+        ${R.calOptionsExtra?.(ctx) || ""}
         <p class="hint small">Colours only change how things look here: nothing is changed in Google. Set category colours under Time log → Categories. Items outside the hours shown are listed at the top with their time.</p></div></details></div>
     </div>
     <div class="cal-layers">
-      <div class="kx-seg sm cal-scope" role="group" aria-label="Whose calendar">${[["all", "Everything"], ["personal", "Personal"], ["work", "Work"]].map(([k, l]) => `<button type="button" class="kx-sgb${scope === k ? " on" : ""}" aria-pressed="${scope === k}" data-act="cal-scope" data-v="${k}">${l}</button>`).join("")}</div>
+      <div class="kx-seg sm cal-scope" role="group" aria-label="Whose calendar">${[["all", "Everything"], ["personal", "Personal"], ["work", "Work"], ...(spOn ? [["specular", "Specular"]] : [])].map(([k, l]) => `<button type="button" class="kx-sgb${scope === k ? " on" : ""}" aria-pressed="${scope === k}" data-act="cal-scope" data-v="${k}">${l}</button>`).join("")}</div>
       <div class="cal-src" role="group" aria-label="Show on the calendar">${SOURCES.map(([k, l]) => `<button type="button" class="srcchip${show[k] ? " on" : ""}" data-act="cal-src" data-k="${k}" aria-pressed="${!!show[k]}" style="--ec:${esc(KIND_STYLE[SRC_KIND[k]]?.color || "#8A91A1")}">${icon(SRC_ICO[k] || "calendar")}${l}</button>`).join("")}</div>
       ${hidden && scope !== "all" ? `<span class="hint small cal-hid">${plural(hidden, "item")} hidden by the ${scope} view</span>` : ""}
     </div>
     ${(v === "week" || v === "3day") && !q ? weekLoad(ctx, days, inView) : ""}
     ${v === "day" && isPhone() && !q ? weekStrip(ctx, d, items) : ""}
-    ${v === "day" && !q ? `<div class="cal-dayw">${body}${dayAside(ctx, d, inView)}</div>` : body}
+    ${grid && ctx.params?.plan && !q ? `<div class="cal-planw">${body}${R.calPlanTray?.(ctx) || ""}</div>` : v === "day" && !q ? `<div class="cal-dayw">${body}${dayAside(ctx, d, inView)}</div>` : body}
     ${imported ? `<p class="hint small cal-foot">${plural(imported, "event")} imported from .ics files: copies, edited at their source and imported again.</p>` : ""}`;
   },
   mount: (view) => { mountGrid(view); mountNl(view); if (calFeeds() == null) loadFeeds().then(() => { if (H.ctx().page === "calendar") H.render(); }); },
@@ -316,7 +323,9 @@ function searchView(ctx, q) {
 }
 R.forms["cal-search"] = (f) => { const q = f.elements.q.value.trim(); H.setRouteParams({ ...(H.ctx().params || {}), q: q || undefined }); };
 R.acts["cal-q-clear"] = () => { const p = { ...(H.ctx().params || {}) }; delete p.q; H.setRouteParams(p); return false; };
-R.acts["cal-hours"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, calendar: { ...hq.calendar, from: Number(el.dataset.f), to: Number(el.dataset.t) } }); return false; };
+R.acts["cal-hours"] = (el) => { const hq = hqOf(H.state()); H.ui.calFull = false; saveHQ({ ...hq, calendar: { ...hq.calendar, ...(el.dataset.auto ? { auto: true } : { auto: false, from: Number(el.dataset.f), to: Number(el.dataset.t) }) } }); return false; };
+R.acts["cal-full"] = () => { H.ui.calFull = !H.ui.calFull; H.render(); return false; };
+R.acts["cal-plan"] = () => { const p = { ...(H.ctx().params || {}) }; if (p.plan) delete p.plan; else p.plan = "1"; H.setRouteParams(p); return false; };
 R.acts["cal-ww"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, calendar: { ...hq.calendar, workweek: el.dataset.on === "1" } }); return false; };
 R.acts["cal-set"] = (el) => {
   const hq = hqOf(H.state());
@@ -553,6 +562,7 @@ function mountGrid(view) {
     if (!col) return;
     const r = col.getBoundingClientRect();
     const m = Math.max(0, Math.min(1410, from + Math.floor(((e.clientY - r.top) / HOUR) * 2) * 30));
+    if (H.ui.planPick) { R.planDrop?.(col.dataset.day, from + Math.floor(((e.clientY - r.top) / HOUR) * 4) * 15); return; } // Plan: tap a task, then a time
     H.runAct("hq-new", { kind: "event", preset: JSON.stringify({ start: col.dataset.day, startTime: fromMin(m), endTime: fromMin(Math.min(1439, m + 60)) }) });
   });
   // the keyboard way to drag: Alt+↑/↓ moves a focused event 15 minutes, Alt+←/→ a day, Alt+Shift+↑/↓ changes its length

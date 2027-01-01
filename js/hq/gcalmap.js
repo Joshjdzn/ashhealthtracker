@@ -72,6 +72,8 @@ export function exdates(recurrence = [], tz) {
   return out;
 }
 
+/** Google Calendar's fixed event colours (colorId 1–11), so an event you coloured in Google looks the same here. */
+export const GCOLORS = { 1: "#7986CB", 2: "#33B679", 3: "#8E24AA", 4: "#E67C73", 5: "#F6BF26", 6: "#F4511E", 7: "#039BE5", 8: "#616161", 9: "#3F51B5", 10: "#0B8043", 11: "#D50000" };
 /** A Google event → Ash HQ event fields (no id/createdAt). ctx: { connId, calId, calName, tz } */
 export function fromGoogle(ev, { connId, calId, calName = "", tz } = {}) {
   const timed = !!ev.start?.dateTime;
@@ -97,6 +99,7 @@ export function fromGoogle(ev, { connId, calId, calName = "", tz } = {}) {
   const notes = stripHtml(ev.description);
   return {
     title: String(ev.summary || "(No title)").slice(0, 300),
+    color: GCOLORS[ev.colorId] || undefined, // read only: a colour chosen here never changes Google's
     notes: [notes, unsupported ? "Repeats in a way Ash HQ can't show: open it in Google Calendar to see every date." : ""].filter(Boolean).join("\n\n").slice(0, 8000) || undefined,
     location: ev.location ? String(ev.location).slice(0, 300) : undefined,
     allDay: !timed, start: s.date, startTime: timed ? s.time : undefined,
