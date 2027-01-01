@@ -119,6 +119,7 @@ import { createGcal } from "./gcal.mjs";
 import { createFinanceSync } from "./simplefin.mjs";
 import { createRules } from "./rules.mjs";
 import { createEcosystem } from "./ecosystem.mjs";
+import { createCompanion } from "./companion.mjs";
 import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
@@ -328,6 +329,7 @@ export async function createApp({
   } }));
   // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS). Off until you connect an app and switch categories on;
   // peers call /api/ecosystem/v1/* with a key you issued; Ash HQ pulls theirs with the key they issued (sealed).
+  const companion = createCompanion({ store, vault, ...(now ? { now } : {}), secLog: (...a) => secLog(...a) }); // Sprint 11 §29
   const eco = createEcosystem({ store, vault, ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
   jobs.register(eco.job());
   jobs.onFailure = async (def, st) => { const a = jobFailureAlert(def, st); if (a) await notifier.emit(a).catch(() => {}); };
@@ -523,6 +525,8 @@ export async function createApp({
     // Sprint 10: Ecosystem Bridge machine routes ("/api/ecosystem/v1/capabilities", "/api/ecosystem/v1/changes",
     // "/api/ecosystem/v1/health"). No session: the caller is another app with a key you issued it; 401 without one.
     if (path.startsWith("/api/ecosystem/v1/")) { await eco.peerRoute(req, res, path, json); return; }
+    // Sprint 11 §29: Shortcuts, widgets and a companion app, each with its own scoped key (glance, capture); 401 without one
+    if (path.startsWith("/api/companion/v1/")) { await companion.route(req, res, path, json, readJson); return; }
 
     // A daily copy kept off this server (the Google Sheet fetches it every night).
     // The link can only download; an empty log is refused so a good copy is never replaced by nothing.
@@ -1049,6 +1053,23 @@ export async function createApp({
       }
     }
     /* ── Sprint 10: Ecosystem Bridge, the owner's side (settings, keys, checks, preview, sync now) ── */
+    if (path === "/api/companion/devices" && method === "GET") return json(res, 200, { devices: await companion.list() });
+    if (path === "/api/companion/devices" && method === "POST") {
+      if (!recent(req, res)) return;
+      const body = await readJson(req);
+      try {
+        const d = await companion.create(body?.name, body?.scopes);
+        await secLog("companion.key.issued", { id: d.id, scopes: d.scopes.join(", ") }, req); // never the key
+        res.setHeader("cache-control", "no-store");
+        return json(res, 200, { ok: true, ...d, note: "Shown once. Ash HQ keeps only a fingerprint." });
+      } catch (e) { return json(res, e.status || 400, { error: e.message }); }
+    }
+    const cd = path.match(/^\/api\/companion\/devices\/([a-f0-9]{12})$/);
+    if (cd && method === "DELETE") {
+      const ok = await companion.revoke(cd[1]);
+      if (ok) await secLog("companion.key.revoked", { id: cd[1] }, req);
+      return json(res, ok ? 200 : 404, ok ? { ok: true } : { error: "No such device" });
+    }
     if (path === "/api/ecosystem" && method === "GET") return json(res, 200, await eco.overview());
     const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify)?$/);
     if (ep) {

@@ -3940,3 +3940,9 @@ ul.ask-pv li + li { margin-top: 2px; }
 .ps-check input { margin-top: 3px; }
 .ps-check span { display: grid; gap: 3px; }
 .ps-check em { font-style: normal; font-size: 12.5px; color: var(--t3); line-height: 1.45; }
+
+/* Sprint 11 · companion keys (Devices page) */
+.cpk-new { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin-top: 10px; }
+.cpk-new .kxf { flex: 1 1 200px; }
+.cpk-sc { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.cpk-sc legend { margin-bottom: 4px; }

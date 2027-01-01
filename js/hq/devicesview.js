@@ -89,10 +89,44 @@ R.pages.devices = {
         <p class="hint small">Shorter limits apply to sessions already signed in, too. Changing these asks you to confirm it's you.</p>
       </section>
       ${ended.length ? `<section class="card dv-card"><h2 data-ico="history">Recently ended <span class="sub">${ended.length}</span></h2><ul class="dv-list">${ended.slice(0, 20).map(sessionRow).join("")}</ul></section>` : ""}
+      ${companionCard()}
       <form method="post" action="/logout?forget=1" class="hint small dv-foot">On a shared computer? <button type="submit" class="linkbtn">Sign out and clear this browser</button> removes its copy of your data too.</form>
     </div>`;
   },
-  mount: () => load(),
+  mount: () => { load(); loadCompanion(); },
+};
+
+/* Sprint 11 §29: keys for Shortcuts, widgets and a companion app (server/companion.mjs) */
+const C = { list: null, issued: null, loading: false };
+function loadCompanion(force = false) {
+  if (C.loading || (C.list && !force)) return;
+  C.loading = true;
+  H.api.companionList().then((r) => { C.list = r.devices || []; }).catch(() => { C.list = C.list || []; }).finally(() => { C.loading = false; if (H.ctx().page === "devices") H.render(); });
+}
+const SCOPE_LABEL = { glance: "Today at a glance (counts only)", capture: "Send a capture" };
+function companionCard() {
+  const live = (C.list || []).filter((d) => !d.revokedAt), gone = (C.list || []).filter((d) => d.revokedAt).slice(0, 5);
+  return `<section class="card dv-card" id="companion"><div class="cardhead"><h2 data-ico="phone">Shortcuts, widgets and apps <span class="sub">${live.length}</span></h2></div>
+    <p class="hint small">A key for something that isn't a browser: an iPhone Shortcut, a home-screen widget, or a companion app. Each key can do only what you tick: <b>glance</b> reads today's counts (tasks due and overdue, the time of the next event, captures waiting) with no titles, names or amounts, so it's safe on a lock screen; <b>capture</b> sends one line into Captures. No key can read your records or change anything else. Shown once; revoke any time.</p>
+    ${C.issued ? `<div class="eco-issued" role="alert"><b>Key for “${esc(C.issued.name)}”: shown once</b><code>${esc(C.issued.key)}</code><div class="eco-row"><button type="button" class="btn sm" data-act="cp-copy">${icon("copy")}<span>Copy</span></button><button type="button" class="btn sm ghost" data-act="cp-done">I've saved it</button></div><small>Use it as the Authorization header: <code>Bearer …</code>. Glance: GET /api/companion/v1/glance. Capture: POST /api/companion/v1/capture with {"text": "…"}.</small></div>` : ""}
+    ${C.list == null ? `<p class="hint small">Loading…</p>` : live.length ? `<ul class="dv-list">${live.map((d) => `<li class="dv-row"><div><b>${esc(d.name)}</b><small>${d.scopes.map((x) => esc(SCOPE_LABEL[x] || x)).join(" · ")} · made ${esc(String(d.createdAt).slice(0, 10))} · ${d.lastUsedAt ? `last used ${esc(String(d.lastUsedAt).slice(0, 10))}` : "never used"}</small></div><button type="button" class="btn sm ghost danger" data-act="cp-revoke" data-id="${esc(d.id)}" data-name="${esc(d.name)}">Revoke</button></li>`).join("")}</ul>` : `<p class="hint small">No keys yet.</p>`}
+    ${gone.length ? `<p class="hint small">Revoked: ${gone.map((d) => esc(d.name)).join(", ")}.</p>` : ""}
+    <form class="cpk-new" data-form="cp-new"><label class="kxf"><span class="kxf-l">Name</span><span class="kx-sv"><input name="name" maxlength="60" placeholder="e.g. iPhone Shortcut" required></span></label>
+      <fieldset class="cpk-sc"><legend class="kxf-l">It may</legend>${Object.entries(SCOPE_LABEL).map(([k, l]) => `<label class="kx-chip"><input type="checkbox" name="scope" value="${k}"${k === "glance" ? " checked" : ""}> <span>${esc(l)}</span></label>`).join("")}</fieldset>
+      <button class="btn sm primary">${icon("key")}<span>Make a key</span></button></form>
+  </section>`;
+}
+R.forms["cp-new"] = (f) => {
+  const name = f.elements.name.value.trim(), scopes = [...f.querySelectorAll('input[name="scope"]:checked')].map((x) => x.value);
+  if (!name || !scopes.length) { H.toast("Add a name and tick at least one thing it may do"); return; }
+  H.api.companionCreate(name, scopes).then((r) => { C.issued = { name: r.name, key: r.key }; C.list = null; loadCompanion(true); }).catch((e) => H.toast(e.message));
+};
+R.acts["cp-copy"] = () => { navigator.clipboard?.writeText(C.issued?.key || "").then(() => H.toast("Copied"), () => H.toast("Select the key and copy it")); return false; };
+R.acts["cp-done"] = () => { C.issued = null; return true; };
+R.acts["cp-revoke"] = (el) => {
+  if (!confirm(`Revoke the key for “${el.dataset.name}”? Anything using it stops working at once.`)) return false;
+  H.api.companionRevoke(el.dataset.id).then(() => { H.toast("Revoked"); loadCompanion(true); }).catch((e) => H.toast(e.message));
+  return false;
 };
 
 R.acts["dv-end"] = (el) => { H.api.secEndSession(el.dataset.id).then(() => { H.toast("Signed out"); load(true); }).catch((e) => H.toast(e.message)); return false; };
