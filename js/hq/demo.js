@@ -473,7 +473,17 @@ export function demoRecords(lib, today) {
     { title: "Evening ceramics course", type: "learning", site: "Community arts centre", url: "https://example.com/ceramics", deadline: d(12), estCost: 240, currency: "USD", status: "saved", checkedOn: d(-3), why: "Hands-on, near the studio" },
     { title: "Spring jazz festival", type: "event", site: "Festival site", url: "https://example.com/jazz", when: d(95), status: "followup", followUp: d(-1), checkedOn: d(-50) },
   ].map((x) => ({ id: id("op"), ...x, ...stamp(d(-20)) }));
+  // Sprint 10: what-if scenarios (made-up assumptions) and a saved review of last month with its frozen numbers
+  const simBase = { years: 15, startCash: 14000, startInvested: 38000, income: 5200, raisePct: 2, spending: 2400, housing: 1650, travel: 3000, contribution: 500, debt: 6200, debtRatePct: 19.9, debtPayment: 350, returnPct: 5, cashPct: 1, inflationPct: 2.5, sleep: 7.5, workHours: 42, commute: 4, care: 9, exercise: 4, projects: 3, learning: 2, social: 6 };
+  const scenarios = [
+    { name: "Steady as now", ...simBase, events: [{ id: id("se"), label: "Replace the car", year: 3, amount: -18000, every: 0 }], goals: [{ id: id("sg"), goalId: g3, title: "Read 24 books this year", hours: 3, year: 0 }] },
+    { name: "Smaller place closer in", ...simBase, housing: 1250, commute: 1.5, events: [{ id: id("se"), label: "Moving costs", year: 0, amount: -3500, every: 0 }, { id: id("se"), label: "Replace the car", year: 3, amount: -18000, every: 0 }] },
+    { name: "Four-month sabbatical", ...simBase, travel: 6000, events: [{ id: id("se"), label: "Four months without pay", year: 4, amount: -20800, every: 0 }, { id: id("se"), label: "Long trip", year: 4, amount: -7000, every: 0 }], notes: "What if I took four months off in year four?" },
+  ].map((x) => ({ id: id("sc"), ...x, ...stamp(d(-15)) }));
+  const lastMonth = addDays(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
+  const retros = [{ id: `demo_rv-${lastMonth}`, period: lastMonth, kind: "month", title: "Last month's review", wins: "Kept the Sunday plan going every week. Handed the first two ops processes to the new lead.", hard: "Too many late evenings around the launch.", lessons: "Protect one evening a week with nothing on it.", next: "Book the Athens flights; finish the role scorecard.", snapshot: { at: `${d(-1)}T20:00:00.000Z`, period: lastMonth, n: { experiences: 0 } }, ...stamp(d(-1)) }];
   const out = {
+    scenarios, retros,
     restaurants, cooks, menus, experiments, opportunitys,
     projects, collections, collectibles, digitals,
     docs, garments, outfits, wears, looks,

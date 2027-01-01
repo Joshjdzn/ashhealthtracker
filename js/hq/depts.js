@@ -154,6 +154,9 @@ export const DEPARTMENTS = [
       { id: "goaltree", label: "Goal map", icon: "network" }, // Sprint 10: hierarchy, commitments, lessons
       { id: "projects", label: "Projects", icon: "layers" }, // Sprint 10: personal projects studio
       { id: "experiments", label: "Experiments", icon: "flask" }, // Sprint 10
+      { id: "simulate", label: "Simulator", icon: "sliders" }, // Sprint 10: what-if scenarios (money and time)
+      { id: "timemachine", label: "Time Machine", icon: "hourglass" }, // Sprint 10: any month, quarter or year
+      { id: "story", label: "Reviews", icon: "review" }, // Sprint 10: monthly, quarterly and annual stories
       { id: "lifemap", label: "Life Map", icon: "map" },
       { id: "plan", label: "Year plan", icon: "target" },
       { id: "achievements", label: "Achievements", icon: "trophy", count: "achnav" },

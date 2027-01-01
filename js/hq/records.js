@@ -373,6 +373,31 @@ export const KINDS = {
       origin: t(80), // the suggestion it came from ("exp:<id>", "rel:<id>"…), so it isn't suggested again
     },
   },
+  /* ── Sprint 10: life simulator scenarios (Goals). Every number is your assumption; results are calculated, never stored. ── */
+  scenario: {
+    label: "Scenario", dept: "goals", sensitive: "finance",
+    fields: {
+      name: t(80, { required: true }), notes: t(1000), years: { type: "int", min: 1, max: 60 },
+      startCash: money(), startInvested: money(), income: pos(1e8), raisePct: { type: "num", min: -20, max: 50, dp: 1 },
+      spending: pos(1e8), housing: pos(1e8), travel: pos(1e9), contribution: pos(1e8),
+      debt: pos(1e10), debtRatePct: { type: "num", min: 0, max: 60, dp: 2 }, debtPayment: pos(1e8),
+      returnPct: { type: "num", min: -20, max: 30, dp: 1 }, cashPct: { type: "num", min: 0, max: 20, dp: 1 }, inflationPct: { type: "num", min: -5, max: 30, dp: 1 },
+      sleep: { type: "num", min: 0, max: 14, dp: 1 }, workHours: pos(120), commute: pos(60), care: pos(80), exercise: pos(40), projects: pos(80), learning: pos(80), social: pos(80),
+      spread: { type: "obj", of: { upReturn: pos(20), downReturn: pos(20), upInflation: pos(10), downInflation: pos(10), upRaise: pos(20), downRaise: pos(20), downSpend: pos(50) } },
+      events: { type: "list", maxItems: 40, of: { label: t(80, { required: true }), year: { type: "int", min: 0, max: 60 }, amount: money({ required: true }), every: { type: "int", min: 0, max: 60 } } },
+      goals: { type: "list", maxItems: 20, of: { goalId: REF, title: t(200, { required: true }), hours: pos(80), cost: pos(1e10), year: { type: "int", min: 0, max: 60 } } },
+      basis: { type: "json", max: 2000 }, // where the starting numbers came from when you began from your records
+    },
+  },
+  /* ── Sprint 10: a saved monthly, quarterly or annual review, with the numbers frozen when it was written. Never scored. ── */
+  retro: {
+    label: "Review", dept: "goals", sensitive: "journal",
+    fields: {
+      period: t(10, { required: true }), kind: ch(["month", "quarter", "year"]), title: t(200),
+      wins: ta(8000), hard: ta(8000), lessons: ta(8000), next: ta(8000),
+      snapshot: { type: "json", max: 4000 }, // { at, period, n: { section: count }, money } at the time it was saved
+    },
+  },
   /* ── Sprint 10: values, boundaries and lessons (Mind). Your words; never scored. ── */
   principle: {
     label: "Value, boundary or lesson", dept: "mind", sensitive: "private",
