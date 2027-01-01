@@ -101,7 +101,7 @@ function index(ctx) {
     const def = KINDS[kind];
     if ((def?.sensitive || rec?.private) && !sensitiveOk) return;
     if (def?.dept && hq.departments[def.dept] === false) return;
-    out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === def?.dept), label: title, sub, icon: ico, href, words, rk: kind, id: open ? id : null });
+    out.push({ type: "record", dept: DEPARTMENTS.find((d) => d.id === def?.dept), label: title, sub, icon: ico, href, words, rk: kind, rid: id, id: open ? id : null });
   };
   const st = ctx.state;
   for (const t of list(st, "task")) add("task", t.title, `Task${t.due ? ` · due ${t.due}` : ""}${t.status === "done" ? " · done" : ""}`, "#/tasks", `${t.title} ${t.notes || ""} ${t.category || ""} ${(t.tags || []).join(" ")}`, "tasks", t.id, true, t);
@@ -124,6 +124,14 @@ function index(ctx) {
   for (const t of list(st, "txn").slice(-3000)) add("txn", t.merchant || t.category || "Transaction", `${t.date} · ${t.amount}`, `#/transactions?m=${t.date.slice(0, 7)}`, `${t.merchant || ""} ${t.category || ""} ${t.note || ""}`, "receipt", t.id);
   for (const b of list(st, "bill")) add("bill", b.name, `Bill${b.due ? ` · ${b.due}` : ""}`, "#/budget", b.name, "receipt", b.id);
   for (const l of list(st, "leverage")) add("leverage", l.name, `Leverage · ${l.type}`, "#/leverage", `${l.name} ${l.notes || ""}`, "leverage", l.id);
+  // Sprint 11 §33: projects, procedures (start one), places, cases, gifts, purchase research and rules
+  for (const p of list(st, "project")) add("project", p.title, `Project · ${p.status || "idea"}`, "#/projects", `${p.title} ${p.notes || ""}`, "layers", p.id);
+  for (const x of list(st, "sop")) { add("sop", x.title, "Procedure", "#/procedures", `${x.title} ${x.description || ""} procedure checklist`, "list", x.id, false); if (out.at(-1)?.rk === "sop" && out.at(-1).rid === x.id) out.push({ ...out.at(-1), type: "action", label: `Start: ${x.title}`, sub: "Procedure", act: "sop-start", data: { ref: x.id }, words: `start run ${x.title}` }); }
+  for (const x of list(st, "place")) add("place", x.name, `Place${x.city ? ` · ${x.city}` : ""}`, `#/places?id=${encodeURIComponent(x.id)}&k=place`, `${x.name} ${x.city || ""} ${x.category || ""}`, "pin", x.id, false);
+  for (const x of list(st, "admincase")) add("admincase", x.title, `Case · ${x.status || "open"}`, `#/cases?id=${encodeURIComponent(x.id)}`, `${x.title} ${x.org || ""} ${x.ref || ""}`, "file", x.id, false);
+  for (const x of list(st, "gift")) add("gift", x.title, `Gift · ${x.status || "idea"}`, "#/gifts", `${x.title} ${x.occasion || ""}`, "gift", x.id);
+  for (const x of list(st, "research")) add("research", x.title, `Research · ${x.status || "researching"}`, `#/research?id=${encodeURIComponent(x.id)}`, `${x.title} ${x.need || ""}`, "search", x.id, false);
+  for (const x of list(st, "autorule")) add("autorule", x.name, `Rule${x.on === false ? " · off" : ""}`, "#/rules", `${x.name} rule automation`, "bolt", x.id, false);
   return out;
 }
 
@@ -156,26 +164,47 @@ function palMail(q) {
   return [];
 }
 
+/* Sprint 11 §33: favourites (pages and actions you pin) and recents, kept in this browser only. A recent record is
+   kept as its kind and id, never its title, and shown only while it still exists and privacy settings allow it. */
+const PAL_KEY = "ash.palette.v1";
+const palStore = () => { try { const v = JSON.parse(localStorage.getItem(PAL_KEY) || "{}"); return { fav: Array.isArray(v.fav) ? v.fav.slice(0, 12) : [], recent: Array.isArray(v.recent) ? v.recent.slice(0, 8) : [] }; } catch { return { fav: [], recent: [] }; } };
+const palSave = (v) => { try { localStorage.setItem(PAL_KEY, JSON.stringify(v)); } catch {} };
+const keyOf = (it) => (it.type === "record" ? `r:${it.rk}:${it.rid}` : it.quick ? `q:${it.quick}` : it.act ? `a:${it.act}:${it.data?.ref || ""}` : it.href ? `h:${it.href}` : "");
+function remember(it) {
+  const k = keyOf(it);
+  if (!k || it.type === "more" || it.type === "mail") return;
+  const v = palStore();
+  v.recent = [k, ...v.recent.filter((x) => x !== k)].slice(0, 8);
+  palSave(v);
+}
+export function togglePaletteFav(k) { const v = palStore(); v.fav = v.fav.includes(k) ? v.fav.filter((x) => x !== k) : [k, ...v.fav].slice(0, 12); palSave(v); }
+
 function drawPalette() {
   const dlg = palDlg();
   const q = dlg.querySelector("input").value.trim().toLowerCase();
   const words = q.split(/\s+/).filter(Boolean);
   const all = index(H.ctx());
+  const mine = palStore(), byKey = new Map(all.map((it) => [keyOf(it), it]));
+  const favs = mine.fav.map((k) => byKey.get(k)).filter(Boolean).map((it) => ({ ...it, type: "fav" }));
+  const recents = mine.recent.filter((k) => !mine.fav.includes(k)).map((k) => byKey.get(k)).filter(Boolean).slice(0, 5).map((it) => ({ ...it, type: "recent" }));
+  const shown = new Set([...favs, ...recents].map(keyOf));
   palItems = words.length
     ? all.map((it) => [score(it, words), it]).filter(([s]) => s >= 0).sort((a, b) => b[0] - a[0]).slice(0, 40).map(([, it]) => it)
-    : all.filter((it) => it.type !== "record").slice(0, 60);
+    : [...favs, ...recents, ...all.filter((it) => it.type !== "record" && !shown.has(keyOf(it))).slice(0, 60)];
   // email isn't in this page: the server searches it (a few here, everything on the search page)
   if (q.length >= 2) {
     palItems.push(...palMail(q));
     palItems.push({ type: "more", label: `Search everything for “${q}”`, sub: "Records and email", icon: "search", href: `#/search?q=${encodeURIComponent(q)}` });
   }
   palSel = Math.min(palSel, Math.max(0, palItems.length - 1));
-  const groups = { page: "Go to", action: "Actions", record: "Records", mail: "Email", more: "" };
+  const groups = { fav: "Favourites", recent: "Recent", page: "Go to", action: "Actions", record: "Records", mail: "Email", more: "" };
+  const favSet = new Set(mine.fav);
   let last = "";
   dlg.querySelector(".pal-list").innerHTML = palItems.length ? palItems.map((it, i) => {
     const head = it.type !== last && groups[it.type] ? `<li class="pal-g">${groups[it.type]}</li>` : "";
     last = it.type;
-    return `${head}<li><button type="button" class="pal-item${i === palSel ? " sel" : ""}" data-pal="${i}" style="--acc:var(--a-${it.dept?.accent || "overview"})">${icon(it.icon || "spark")}<span class="pl">${esc(it.label)}</span><span class="ps">${esc(it.sub || "")}</span></button></li>`;
+    const k = keyOf(it), pinnable = it.type !== "record" && it.rk == null && it.type !== "mail" && it.type !== "more" && k;
+    return `${head}<li class="pal-li"><button type="button" class="pal-item${i === palSel ? " sel" : ""}${pinnable ? " pin" : ""}" data-pal="${i}" style="--acc:var(--a-${it.dept?.accent || "overview"})">${icon(it.icon || "spark")}<span class="pl">${esc(it.label)}</span><span class="ps">${esc(it.sub || "")}</span></button>${pinnable ? `<button type="button" class="pal-fav${favSet.has(k) ? " on" : ""}" data-pal-fav="${esc(k)}" aria-label="${favSet.has(k) ? "Remove from favourites" : "Add to favourites"}: ${esc(it.label)}" aria-pressed="${favSet.has(k)}">${icon("star")}</button>` : ""}</li>`;
   }).join("") : `<li class="pal-none">Nothing matches “${esc(q)}”.${!hqOf(H.state()).privacy.searchSensitive ? " Journals and finances are left out of search (Settings → Privacy & data)." : ""}</li>`;
   dlg.querySelector(".pal-item.sel")?.scrollIntoView({ block: "nearest" });
 }
@@ -197,6 +226,8 @@ function choose(i) {
   const it = palItems[i];
   if (!it) return;
   palDlg().close();
+  remember(it);
+  if (it.act) { const go = () => H.runAct(it.act, it.data || {}); if (it.href && location.hash !== it.href) { addEventListener("hashchange", () => setTimeout(go, 0), { once: true }); location.hash = it.href; } else go(); return; }
   if (it.quick) runQuick(it.quick);
   else if (it.href) {
     const open = () => { if (it.id && it.rk) H.runAct("hq-edit", { kind: it.rk, id: it.id }); };
@@ -222,6 +253,8 @@ export function initShell() {
     else if (e.key === "Escape") { e.preventDefault(); pal.close(); }
   });
   pal.addEventListener("click", (e) => {
+    const f = e.target.closest("[data-pal-fav]");
+    if (f) { togglePaletteFav(f.dataset.palFav); drawPalette(); pal.querySelector("input").focus(); return; }
     const b = e.target.closest("[data-pal]");
     if (b) choose(Number(b.dataset.pal));
     else if (e.target === pal) pal.close();

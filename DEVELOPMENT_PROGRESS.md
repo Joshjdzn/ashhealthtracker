@@ -75,7 +75,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Not built (documented for the report): AI drafting stays behind the existing Inbox AI setting; composer templates and extraction dedupe across accounts reuse the Sprint 03–09 composer and booking proposals as they are.
 - Resume notes: browser checks use the scratchpad `s10/*11.mjs` scripts (copy `adm11.mjs`, change the port, folders and steps). New pages must merge their address parameters: `H.setRouteParams({ ...H.ctx().params, ...patch })`.
 
-**Milestone C** (in progress)
+**Milestone C** (complete)
 - [x] C1 Data Health Centre (`js/hq/datahealth.js` pure, `js/hq/datahealthview.js`, `#/datahealth` in Overview).
   - `brokenLinks` checks REFS, plus any ref or refs field named after a kind (`purchaseId`, `docIds`…), and only for kinds that are loaded.
   - `duplicateGroups` applies the kind's own rules for reservations, expenses, peer payments and bills. Transactions are compared only within the same amount, and only at a score of 0.9 or more. Other kinds must have exactly the same normalized name on the same day; documents must also match number, expiry and holder, so a renewed passport isn't a duplicate. Only exact everyday copies are "safe" (Archive the copy, with Undo). Money, people and documents are shown only; for transactions, "It's a copy" sets `dupOf` on the later one, with Undo.
@@ -117,7 +117,14 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Zoom day, week (Monday start), month or year. Earlier and later, Today, and a date picker move through time. Filter chips per source with counts, a words filter, and Highlights. Open an item for Open, That day (calendar), Open in the source app (https), and related items (same trip, then same people, then same day).
   - "On this day" shows lived highlights from earlier years only. The year view caps each month at eight, with "N more in <month>" opening that month. All view state is in the address.
   - Tests: `s11timeline` (4). Browser check in sample mode at 1440 and 390 (week 19 items, month 56, year 96, filters, related), no console errors.
-**Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
+- [x] C9 Command palette (§33, `js/hq/shell.js`):
+  - Favourites: pin pages and actions with the star.
+  - Recents: the last five things chosen.
+  - Both are stored in this browser only (`ash.palette.v1`, wrapped in try/catch). A recent record is kept as kind and id, never its title, and shown only while it exists and privacy settings allow it.
+  - New searchable kinds: projects, procedures (with a "Start: …" action that opens the start panel), places, cases, gifts, purchase research and rules.
+  - Browser-checked at 1440 and 390.
+- **Milestone C complete.** The Google live checks remain owner actions (no credentials in this environment).
+**Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): next
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started
 
 ## Sprint 10 checklist (resumable)
