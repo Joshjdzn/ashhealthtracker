@@ -2153,3 +2153,33 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
   .ap-lv { width: 100%; }
   .ap-lv .tab { flex: 1 1 0; }
 }
+
+/* ── Sprint 09: Connections Centre (connectcentre.js) ── */
+.ccn-sum { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.ccn-sn { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 12px; border-radius: 12px; background: var(--s1); border: 1px solid var(--line); font-size: 13px; color: var(--t2); }
+.ccn-sn b { font-family: var(--display); font-size: 20px; color: var(--t1); }
+.ccn-sn.ccn-attention b { color: var(--bad, #E0705B); } .ccn-sn.ccn-live b { color: var(--good, #5FB98A); }
+.ccn-h small.ccn-cat { font-size: 11.5px; letter-spacing: .01em; }
+.ccn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-bottom: 14px; align-items: start; }
+.ccn { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--s1); border: 1px solid var(--line); box-shadow: var(--el-1, none); }
+.ccn-h { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+.ccn-h h3 { margin: 0; font-size: 15.5px; }
+.ccn-h small { display: block; color: var(--t3); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+.ccn-i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--s2); color: var(--t2); }
+.ccn-i .i { width: 17px; height: 17px; }
+.ccn-st { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--s2); color: var(--t2); white-space: nowrap; }
+.ccn-live .ccn-st { color: var(--good, #5FB98A); background: color-mix(in srgb, var(--good, #5FB98A) 13%, transparent); }
+.ccn-attention { border-color: color-mix(in srgb, var(--bad, #E0705B) 45%, var(--line)); }
+.ccn-attention .ccn-st { color: var(--bad, #E0705B); background: color-mix(in srgb, var(--bad, #E0705B) 13%, transparent); }
+.ccn-files .ccn-st { color: var(--acc); background: color-mix(in srgb, var(--acc) 13%, transparent); }
+.ccn-l { margin: 0; font-size: 13.5px; color: var(--t2); }
+.ccn-l b { color: var(--t1); }
+.ccn-err, .ccn-todo { display: flex; gap: 7px; align-items: flex-start; margin: 0; font-size: 12.5px; line-height: 1.45; }
+.ccn-err { color: var(--bad, #E0705B); } .ccn-todo { color: var(--t2); }
+.ccn-err .i, .ccn-todo .i { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.ccn-more summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--t2); width: fit-content; }
+.ccn-more dl { display: grid; gap: 7px; margin: 8px 0 0; }
+.ccn-more dt { font-size: 11.5px; color: var(--t3); }
+.ccn-more dd { margin: 1px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--t2); }
+.ccn-a { margin-top: auto; display: flex; gap: 6px; }
+@media (max-width: 600px) { .ccn-grid { grid-template-columns: minmax(0, 1fr); } }

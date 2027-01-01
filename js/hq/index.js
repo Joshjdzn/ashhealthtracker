@@ -42,6 +42,7 @@ import "./cashflowview.js";
 import "./personalizeview.js";
 import "./evedit.js"; // late: it wraps the event panels of calendar.js and gcalview.js
 import "./autopilotview.js"; // Sprint 08: proposals, trusted changes, history
+import "./connectcentre.js"; // Sprint 09: every outside account, honest statuses
 import "./calplus.js"; // Sprint 08: plan tray, templates, suggestions, swipe
 import "./command.js"; // Sprint 08: the Overview's command centre
 import "./recprev.js"; // previews for the generic record form
