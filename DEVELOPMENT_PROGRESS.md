@@ -64,7 +64,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - Charts: a trend line (gaps are gaps), bars, a calendar heatmap and a spread. Tapping a day, week or month lists the records behind it. `sideBySide` describes two metrics on the same days (above or below the median), needs 10 days with both, and always says it doesn't show cause. There is no overall score.
   - Saved reports (`hq.analytics.saved`, cleaned in `cleanHQ`; unknown metrics are dropped when opened) and named life periods. Like other settings, they're saved in sample mode too (by design; see the registry note).
   - Fixed: the new pages now merge their address parameters (`setRouteParams` replaces them), so the places search keeps its filter and analytics keeps its view.
-- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete. Milestone C: `s11datahealth` (4), `s11recommend` (3), `s11capture3` (2), `s11notify` (1), `s11automation` (4), `s11ask` (4), `s11eco` (4), `s11timeline` (4), `s11dashboards` (4), `s11fields` (5), `s11offline` (3), `s11companion` (3).
+- Tests: `s11orchestrator` (4), `s11chief` (3), `s11sops` (3), `s11admin` (5), `s11places` (4), `s11gifts` (3), `s11research` (3), `s11wealth` (4), `s11analytics` (4), `s11mail` (4). Milestone B complete. Milestone C: `s11datahealth` (4), `s11recommend` (3), `s11capture3` (2), `s11notify` (1), `s11automation` (4), `s11ask` (4), `s11eco` (4), `s11timeline` (4), `s11dashboards` (4), `s11fields` (5), `s11offline` (3), `s11companion` (3), `s11workflows` (6).
 - Fixed the intermittent `s10ecosystem` failure: the test cut the key at every `_`, but base64url secrets contain `_` too. It was a test bug only; see `docs/SPRINT_10_AUDIT.md`.
 - [x] B11 Email Intelligence 2.0. Gmail accounts, OAuth, sync and duplicate-send protection are unchanged.
   - `mail.js` gains six built-in categories. Family and Friends come only from the relation you gave a person you saved, matched by their saved email (server `mailstore.mjs` builds `rel`); words in an email never make someone family. Security alerts only come from services, and phishing always goes to Possible spam. Subscriptions, Reservations (not travel) and Admin are also new. New categories apply as threads re-sync.
@@ -124,7 +124,17 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - New searchable kinds: projects, procedures (with a "Start: …" action that opens the start panel), places, cases, gifts, purchase research and rules.
   - Browser-checked at 1440 and 390.
 - **Milestone C complete.** The Google live checks remain owner actions (no credentials in this environment).
-**Milestone D/E** (in progress)
+**Milestone F** (in progress)
+- [x] F1 Workflows A–F (`test/s11workflows.test.js`, through the real server and the shared logic). G runs in the browser (D4).
+  - A: trip with bookings, prep procedure, packing, shared costs, dates-only work availability, timeline relations and a memory.
+  - B: CSV import, re-import flagged line by line and never merged, money report marked private.
+  - C: person, place, event, shared expense, moment and follow-up, all linked.
+  - D: goal, sources, a flashcard due, study time in analytics.
+  - E: mock Specular deadline during the trip flagged, verify says not live, busy times without titles.
+  - F: refund case overdue on the promised date, refund found in transactions, resolved and linked.
+  - Found and fixed: a place's people, an experience's trip and people, and a moment's people weren't registered links (`REFS` in `links.js`), so data health and delete plans didn't see them.
+- Full runs: standard 922/0 (one intermittent failure of `hqintegrity` "a partial import…" seen once while three suites ran in parallel; not reproduced in isolation or in three further full runs). Sealed records (`ASH_TEST_SEAL_RECORDS=1`): 908 pass, 8 skipped, 0 fail. Postgres (the 10 files using `TEST_DATABASE_URL`, on a local scratch database): 90/90.
+**Milestone D/E** (complete)
 - [x] D1 Dashboards (§19; `js/hq/dashboards.js` pure, `js/hq/dashview.js` at `#/dashboards` in Overview; `hq.dashboards` cleaned by `cleanDashboards`).
   - The Overview is unchanged and needs no setup. Dashboards are extra named boards, up to 12, each with up to 24 widgets.
   - Templates: Daily, Financial, Travel, Projects, Weekly review, Health, Growth and Business awareness, or a blank board.

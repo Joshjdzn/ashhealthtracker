@@ -36,7 +36,9 @@ export const REFS = {
   fgoal: { accountId: "account", accountIds: "account*", goalId: "goal", tripId: "trip" },
   doc: { purchaseId: "purchase", tripId: "trip", loanId: "loan" },
   purchase: { docId: "doc", txnId: "txn" },
-  place: { tripIds: "trip*" },
+  place: { tripIds: "trip*", personIds: "person*" }, // Sprint 11: the people you go there with
+  experience: { tripId: "trip", people: "person*" }, // Sprint 11: the trip it was part of, who was there
+  interaction: { people: "person*" }, // Sprint 11: who the moment was with
   trip: { with: "person*", goalId: "goal" },
   habit: { goalId: "goal" },
   goal: { parent: "goal" },
