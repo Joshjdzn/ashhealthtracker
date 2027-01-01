@@ -28,7 +28,7 @@ import { addDays, daysBetween } from "./recur.js";
 /** The detectors, in the order they're shown. trustable: its ops may run automatically once you allow it. */
 export const DETECTORS = {
   categorize: { label: "Categorise transactions you've categorised before", dept: "wealth", ico: "tag", trustable: true,
-    does: "Sets the category of an uncategorised transaction when at least two earlier transactions from the same merchant, and three in four of them, have that category. Marked as set by Autopilot." },
+    does: "Sets the category of an uncategorised transaction when at least two earlier transactions from the same merchant, and three in four of them, have that category. Marked as coming from your history, so a category you set yourself is never overwritten." },
   subcharge: { label: "Link charges to the subscriptions and bills they pay", dept: "wealth", ico: "repeat", trustable: true,
     does: "Links an unlinked charge to a subscription or bill when the names match closely and the amount is within 20%." },
   tripexp: { label: "Link spending during a trip to that trip", dept: "travel", ico: "plane", trustable: true,
@@ -61,7 +61,8 @@ const spendish = (t) => !t.kind || ["expense", "income", "refund"].includes(t.ki
 export function categorySuggestions(txns = [], { today, days = 120 } = {}) {
   const hist = new Map(); // merchant → Map(category → count)
   for (const t of txns) {
-    if (!live(t) || !t.category || !t.merchant || t.catBy === "auto") continue;
+    // learn only from categories you (or your rules) chose: never from ones filled in from history, or the bank's
+    if (!live(t) || !t.category || !t.merchant || (t.catBy && t.catBy !== "you" && t.catBy !== "rule")) continue;
     const k = norm(t.merchant); if (!k) continue;
     const m = hist.get(k) || new Map(); m.set(t.category, (m.get(t.category) || 0) + 1); hist.set(k, m);
   }
@@ -146,7 +147,7 @@ export function proposals(input) {
     const eg = [...new Map(cs.map((x) => [norm(x.t.merchant), x])).values()].slice(0, 3).map((x) => `${x.t.merchant} → ${x.category} (${x.n} of ${x.total})`);
     add({ key: `categorize:${cs.length}:${cs.map((x) => x.t.id).sort().join(",").slice(0, 120)}`, det: "categorize", weight: 2, when: "soon",
       title: `Categorise ${cs.length} transaction${cs.length === 1 ? "" : "s"} from merchants you've categorised before`, why: `From your own earlier choices: ${eg.join("; ")}${cs.length > 3 ? "; …" : ""}`,
-      ops: cs.map((x) => ({ kind: "txn", id: x.t.id, set: { category: x.category, catBy: "auto" }, label: `${x.t.merchant}: ${x.category}` })), primary: { label: "Review", href: "#/transactions?t=" } });
+      ops: cs.map((x) => ({ kind: "txn", id: x.t.id, set: { category: x.category, catBy: "history" }, label: `${x.t.merchant}: ${x.category}` })), primary: { label: "Review", href: "#/transactions?t=" } });
   }
   const cl = chargeLinks(txns, bills, { today });
   if (cl.length) add({ key: `subcharge:${cl.map((x) => x.t.id).sort().join(",").slice(0, 120)}`, det: "subcharge", weight: 2, when: "soon",

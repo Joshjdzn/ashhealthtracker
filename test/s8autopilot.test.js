@@ -18,8 +18,9 @@ test("a category is suggested only when your own history agrees (twice, three in
   assert.equal(categorySuggestions([tx("h1", { merchant: "Cafe Uno", category: "Dining" }), tx("n1", { merchant: "Cafe Uno" })], { today: T }).length, 0);
   // split history (2 vs 2): nothing
   assert.equal(categorySuggestions([tx("a", { merchant: "Shop", category: "A" }), tx("b", { merchant: "Shop", category: "A" }), tx("c", { merchant: "Shop", category: "B" }), tx("d", { merchant: "Shop", category: "B" }), tx("n", { merchant: "Shop" })], { today: T }).length, 0);
-  // Autopilot's own earlier choices don't count as history (no self-reinforcing)
-  assert.equal(categorySuggestions([tx("a", { merchant: "Shop", category: "A", catBy: "auto" }), tx("b", { merchant: "Shop", category: "A", catBy: "auto" }), tx("n", { merchant: "Shop" })], { today: T }).length, 0);
+  // categories filled in from history (by Autopilot or an import) or from the bank don't count (no self-reinforcing)
+  assert.equal(categorySuggestions([tx("a", { merchant: "Shop", category: "A", catBy: "history" }), tx("b", { merchant: "Shop", category: "A", catBy: "bank" }), tx("n", { merchant: "Shop" })], { today: T }).length, 0);
+  assert.equal(categorySuggestions([tx("a", { merchant: "Shop", category: "A", catBy: "you" }), tx("b", { merchant: "Shop", category: "A", catBy: "rule" }), tx("n", { merchant: "Shop" })], { today: T }).length, 1);
   // old transactions are left alone; transfers are never categorised this way
   assert.equal(categorySuggestions([...hist, tx("old", { merchant: "Fresh Market", date: "2026-06-01" })], { today: T }).length, 0);
   assert.equal(categorySuggestions([...hist, tx("tr", { merchant: "Fresh Market", kind: "transfer" })], { today: T }).length, 0);
@@ -48,7 +49,7 @@ test("possible duplicates: same account, amount and merchant within a day; 'both
 
 test("ops can only change safe internal fields", () => {
   assert.deepEqual(Object.keys(SAFE_FIELDS), ["txn"]);
-  const ok = { kind: "txn", id: "t1", set: { category: "Groceries", catBy: "auto" } };
+  const ok = { kind: "txn", id: "t1", set: { category: "Groceries", catBy: "history" } };
   assert.equal(safeOps([ok]).length, 1);
   for (const bad of [{ kind: "txn", id: "t1", set: { amount: 0 } }, { kind: "txn", id: "t1", set: { date: "2027-01-01" } }, { kind: "bill", id: "b", set: { status: "cancelled" } },
     { kind: "txn", id: "t1", set: { category: { x: 1 } } }, { kind: "txn", id: 5, set: { category: "A" } }, { kind: "txn", id: "t1", set: {} }, { kind: "peer", id: "p", set: { amount: 100 } }]) assert.equal(safeOps([bad]).length, 0, JSON.stringify(bad));
@@ -102,6 +103,11 @@ test("the history kind is private and backed up; trust settings accept only trus
   assert.equal(r.ops.length, 1);
   assert.deepEqual(cleanHQ({ autopilot: { trust: { categorize: true, dupes: true, reimburse: true, subcharge: "yes" } } }).autopilot, { trust: { categorize: true } });
   assert.deepEqual(cleanHQ({}).autopilot, { trust: {} });
+});
+
+test("the values Autopilot writes survive the record schema", () => {
+  const r = cleanRecord("txn", { id: "t1", date: "2027-01-10", amount: -5, kind: "expense", merchant: "Shop", category: "Groceries", catBy: "history", billId: "b1", tripId: "tr", dupOf: "t0" });
+  assert.equal(r.catBy, "history"); assert.equal(r.billId, "b1"); assert.equal(r.tripId, "tr"); assert.equal(r.dupOf, "t0");
 });
 
 test("a transaction marked as a copy is kept but not counted twice", () => {
