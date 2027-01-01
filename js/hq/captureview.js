@@ -16,6 +16,7 @@ import { parseKey } from "./recur.js";
 import { R, H, list, byId, saveRecord, patchRecord, deleteRecord } from "./registry.js";
 import { classifyCapture, eventFromParse, parseEvent, CAPTURE_KINDS } from "./nlparse.js";
 import { frame } from "./widgets.js";
+import { planFor } from "./capturereview.js";
 
 /** "today", "tomorrow", else "Fri Jan 1". */
 const dayWord = (k, today) => { const r = relDays(k, today); return /^(today|tomorrow|yesterday)$/i.test(r) ? r : `${WD[parseKey(k).getDay()]} ${shortDate(k)}`; };
@@ -47,6 +48,15 @@ function preview(form, today) {
   const d = detail(c, today);
   const amb = c.fields.ambiguous?.length ? `<em class="cap-amb">${icon("alert")}${esc(c.fields.ambiguous.join("; "))}</em>` : "";
   out.hidden = false;
+  // Capture 2.0: a line that reads as several things (a dinner with people and a price, a call, a birthday) is reviewed as a set
+  const plan = planFor(text);
+  if (plan.items.length) {
+    const kinds = [...new Set(plan.items.filter((x) => x.on).map((x) => ({ restaurant: "a visit", interaction: "People", txn: "a charge", expense: "trip spending", experience: "a memory", person: "a person" }[x.kind])))];
+    out.innerHTML = `<span class="cap-k" style="--acc:var(--a-people)">${icon("layers")}<b>${plural(plan.items.length, "thing")} to review</b>${kinds.length ? `<span>${esc(kinds.join(", "))}</span>` : ""}</span>
+      <span class="cap-why">Read from your words and your records</span>
+      <button type="button" class="btn sm primary" data-act="cap-review">Review</button>`;
+    return;
+  }
   out.innerHTML = `<span class="cap-k" style="--acc:var(--a-${k.dept})">${icon(k.ico)}<b>${esc(k.label)}</b>${d ? `<span>${esc(d)}</span>` : ""}</span>
     <span class="cap-why">${esc(c.why)}</span>${amb}
     <button type="button" class="btn sm primary" data-act="cap-now">${c.kind === "event" && (c.fields.ambiguous?.length) || c.kind === "goal" ? "Review & file" : "File now"}</button>`;
@@ -107,11 +117,13 @@ R.pages.capture = {
       const s = classifyCapture(c.text, ctx.today);
       const k = CAPTURE_KINDS[s.kind];
       const d = detail(s, ctx.today);
+      const many = planFor(c.text, ctx.state, ctx.today).items.length;
       return `<li class="card cap-row" id="cap-${esc(c.id)}">
         <p class="cap-t">${esc(c.text)}</p>
         <div class="cap-s"><span class="cap-k" style="--acc:var(--a-${k.dept})">${icon(k.ico)}<b>${esc(k.label)}</b>${d ? `<span>${esc(d)}</span>` : ""}</span><span class="cap-why">${esc(s.why)}</span></div>
         <div class="cap-a">
-          <button type="button" class="btn sm primary" data-act="cap-file" data-id="${esc(c.id)}" data-k="${s.kind}">File as ${esc(k.label.toLowerCase())}</button>
+          ${many ? `<button type="button" class="btn sm primary" data-act="cap-review" data-id="${esc(c.id)}">${icon("layers")}<span>Review as several</span></button>` : ""}
+          <button type="button" class="btn sm${many ? "" : " primary"}" data-act="cap-file" data-id="${esc(c.id)}" data-k="${s.kind}">File as ${esc(k.label.toLowerCase())}</button>
           <label class="cap-other"><span class="sr-only">File as something else</span><select data-cap-other="${esc(c.id)}"><option value="">Something else…</option>${Object.entries(CAPTURE_KINDS).filter(([id]) => id !== s.kind).map(([id, x]) => `<option value="${id}">${esc(x.label)}</option>`).join("")}</select></label>
           <button type="button" class="btn sm ghost" data-act="cap-dismiss" data-id="${esc(c.id)}">Dismiss</button>
           <span class="cap-when">${c.createdAt ? esc(shortDate(c.createdAt.slice(0, 10))) : ""}</span>
@@ -121,7 +133,7 @@ R.pages.capture = {
     return `${header(ctx, { title: "Captures", sub: "Things you jotted down without deciding where they go. Each has a suggestion; file it, pick another place, or let it go." })}
       <section class="card cap-hero">${captureBox(ctx, { id: "cap-page" })}<p class="hint small">Prefixes skip the guess: <b>e:</b> event, <b>t:</b> task, <b>s:</b> shopping, <b>n:</b> note, <b>i:</b> idea, <b>g:</b> goal, <b>j:</b> journal, <b>trip:</b> travel, <b>a:</b> admin. Suggestions come from the words, not from AI.</p></section>
       ${inbox.length ? `<ul class="cap-list">${rows}</ul>` : `<section class="card">${empty({ ico: "capture", title: "Nothing waiting", text: "Captures you keep for later collect here with a suggestion each." })}</section>`}
-      ${done.length ? `<details class="card cap-done"><summary>Recently filed or dismissed (${done.length})</summary><ul>${done.map((c) => `<li><span>${esc(c.text)}</span><em>${c.status === "filed" ? `filed as ${esc(CAPTURE_KINDS[c.filedKind]?.label.toLowerCase() || c.filedKind)}` : "dismissed"}</em><button type="button" class="linkbtn" data-act="cap-restore" data-id="${esc(c.id)}">Back to Captures</button></li>`).join("")}</ul></details>` : ""}`;
+      ${done.length ? `<details class="card cap-done"><summary>Recently filed or dismissed (${done.length})</summary><ul>${done.map((c) => `<li><span>${esc(c.text)}</span><em>${c.status === "filed" ? (c.filedKind === "several" ? "filed as several linked records" : `filed as ${esc(CAPTURE_KINDS[c.filedKind]?.label.toLowerCase() || c.filedKind)}`) : "dismissed"}</em><button type="button" class="linkbtn" data-act="cap-restore" data-id="${esc(c.id)}">Back to Captures</button></li>`).join("")}</ul></details>` : ""}`;
   },
   mount: (view) => {
     mountCapture(view);

@@ -2550,7 +2550,7 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
 .prs-lbl li > span small { display: block; color: var(--t3); font-size: 11.5px; }
 .prs-lbl li.done > span { color: var(--t3); text-decoration: line-through; text-decoration-color: var(--line3); }
 .prs-lbl .x.sm { background: none; border: 0; color: var(--t4); font-size: 16px; cursor: pointer; width: 28px; height: 28px; }
-.prs-tlh { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.prs-tlh { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-bottom: 8px; }
 .prs-tl section { margin-bottom: 8px; }
 .prs-yr { font-family: var(--serif, var(--display)); font-weight: 400; font-size: 26px; margin: 6px 0 8px; color: var(--t2); }
 .prs-tl ol { list-style: none; margin: 0; padding: 0 0 0 4px; position: relative; }
@@ -3192,3 +3192,67 @@ a.dcard { text-decoration: none; }
 .rvw-fa { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 @media (max-width: 980px) { .rvw-grid { grid-template-columns: minmax(0, 1fr); } .tmx-years { margin-left: 0; } }
 @media (max-width: 560px) { .rvw-story { padding: 16px; } .rvw-p { font-size: 17px; } .tmx-pick .cal-nav { flex: 1 0 100%; } }
+
+/* ── Sprint 10: Memory (memoryview.js). Accent: Mind. Each memory's icon takes a hue from its kind. ── */
+.mem-q { display: flex; gap: 10px; align-items: center; padding: 12px 14px; margin-bottom: 14px; }
+.mem-q .kx-sv { flex: 1; display: flex; align-items: center; gap: 8px; }
+.mem-q .kx-sv .i { width: 16px; height: 16px; color: var(--a-mind); flex: none; }
+.mem-q input { flex: 1; min-width: 0; min-height: 44px; border: 0; background: transparent; color: var(--t1); font: inherit; font-size: 17px; }
+.mem-q input:focus-visible { outline: none; } .mem-q:focus-within { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-mind) 60%, transparent); }
+.mem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.mem-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mem-chips .srcchip small { margin-left: 2px; font-size: 11px; color: var(--t4); }
+.mem-chips .kx-av { width: 20px; height: 20px; font-size: 9px; }
+.mem-hero { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; background: linear-gradient(120deg, hsl(var(--h, 260) 45% 50% / .12), transparent 60%), var(--s1); }
+.mem-hero.place { --h: 200; }
+.mem-hero > div { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.mem-h { margin: 0; font-family: var(--serif, var(--display)); font-weight: 400; font-size: clamp(24px, 3vw, 32px); line-height: 1.15; color: var(--t1); }
+.mem-hero p { margin: 0; font-size: 14px; color: var(--t2); } .mem-hero p a { color: var(--t1); }
+.kx-av.lg { width: 56px; height: 56px; font-size: 18px; }
+.mem-pin { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; flex: none; color: var(--a-mind); background: color-mix(in srgb, var(--a-mind) 14%, var(--s2)); }
+.mem-pin .i { width: 24px; height: 24px; }
+.mem-y { margin: 14px 0 6px; font-size: 12px; font-weight: 650; color: var(--t3); letter-spacing: .02em; }
+.mem-y:first-child { margin-top: 0; }
+.mem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.mem-i { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 6px; border-radius: 12px; }
+@media (hover: hover) and (pointer: fine) { .mem-i:hover { background: var(--s2); } }
+.mem-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: hsl(var(--h) 60% 72%); background: hsl(var(--h) 45% 50% / .14); }
+:root[data-theme="light"] .mem-ico { color: hsl(var(--h) 55% 38%); }
+.mem-ico .i { width: 16px; height: 16px; }
+.mem-b { min-width: 0; display: grid; gap: 1px; color: inherit; text-decoration: none; }
+.mem-b b { font-size: 14px; font-weight: 580; color: var(--t1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-b small { font-size: 12px; color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-why { font-style: normal; font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 6px; color: var(--t3); background: var(--s3); white-space: nowrap; }
+.mem-why.linked { color: color-mix(in oklab, var(--a-mind) 80%, var(--t1)); background: color-mix(in srgb, var(--a-mind) 14%, transparent); }
+.mem-why.with { color: color-mix(in oklab, var(--a-people) 80%, var(--t1)); background: color-mix(in srgb, var(--a-people) 14%, transparent); }
+.mem-why.place { box-shadow: inset 0 0 0 1px var(--line2); background: transparent; }
+.mem-act { display: flex; gap: 10px; opacity: .0; transition: opacity var(--dur-1) ease; }
+.mem-i:hover .mem-act, .mem-i:focus-within .mem-act { opacity: 1; }
+@media (hover: none) { .mem-act { opacity: 1; } }
+.mem-act .linkbtn { font-size: 12px; color: var(--t3); }
+.mem-set { margin-top: 14px; } .mem-set > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--t2); list-style: none; }
+.mem-set > summary::-webkit-details-marker { display: none; } .mem-set > summary .i { width: 15px; height: 15px; color: var(--a-mind); }
+.mem-set[open] > summary { margin-bottom: 10px; }
+@media (max-width: 640px) {
+  .mem-i { grid-template-columns: 32px minmax(0, 1fr) auto; }
+  .mem-act { grid-column: 2 / -1; }
+  .mem-hero { flex-wrap: wrap; align-items: flex-start; }
+  .mem-hero > div { flex: 1 1 calc(100% - 72px); }
+  .mem-hero > .btn { margin-left: 72px; }
+}
+
+/* ── Sprint 10: Capture 2.0 review sheet (capturereview.js) ── */
+.crv-ctx { display: flex; align-items: center; gap: 6px; margin: -6px 0 12px; font-size: 13px; color: var(--t2); } .crv-ctx .i { width: 14px; height: 14px; color: var(--a-travel); }
+.crv-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.crv-i { border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow var(--dur-1) ease, background-color var(--dur-1) ease; }
+.crv-i.on { background: color-mix(in srgb, var(--a-people) 7%, var(--s1)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--a-people) 45%, transparent); }
+.crv-l { display: grid; grid-template-columns: auto 32px minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px; cursor: pointer; }
+.crv-l input { width: 18px; height: 18px; margin: 7px 0 0; accent-color: var(--a-people); }
+.crv-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; color: var(--a-people); background: color-mix(in srgb, var(--a-people) 13%, var(--s2)); } .crv-ico .i { width: 16px; height: 16px; }
+.crv-b { display: grid; gap: 2px; min-width: 0; }
+.crv-b b { font-size: 14.5px; font-weight: 600; color: var(--t1); } .crv-b small { font-size: 12.5px; color: var(--t2); } .crv-b em { font-style: normal; font-size: 12px; color: var(--t3); }
+.crv-dup { display: flex; gap: 6px; align-items: center; margin-top: 4px; font-size: 12px; color: var(--warn); } .crv-dup .i { width: 13px; height: 13px; flex: none; }
+.crv-a { font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 6px; white-space: nowrap; color: var(--t3); background: var(--s3); }
+.crv-a.link { color: color-mix(in oklab, var(--a-mind) 80%, var(--t1)); background: color-mix(in srgb, var(--a-mind) 14%, transparent); }
+.crv-a.update { color: color-mix(in oklab, var(--a-lifestyle) 80%, var(--t1)); background: color-mix(in srgb, var(--a-lifestyle) 14%, transparent); }
+@media (max-width: 520px) { .crv-l { grid-template-columns: auto minmax(0, 1fr) auto; } .crv-ico { display: none; } }

@@ -1112,6 +1112,9 @@ export const DEFAULT_HQ = {
   ai: { on: false, allow: {}, limits: { steps: 6, maxTokens: 4000, daily: 30, monthlyTokens: 1000000 }, log: true },
   // what you said about suggestions: dismissed, snoozed, useful or not relevant (with the numbers they had), and kinds switched off
   recs: { items: {}, off: {} },
+  // Sprint 10 memory: kinds you let it draw from (finance, documents and private decisions only if you switch them on),
+  // connections you said aren't related ("context|kind:id"), and records kept out of recall altogether ("kind:id")
+  memory: { kinds: {}, hidden: [], restricted: [] },
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
   mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false },
@@ -1326,6 +1329,11 @@ export function cleanHQ(raw) {
       trust: Object.fromEntries(AP_TRUSTABLE.filter((k) => r.autopilot?.trust?.[k] === true).map((k) => [k, true])),
       levels: Object.fromEntries(Object.entries(r.autopilot?.levels && typeof r.autopilot.levels === "object" ? r.autopilot.levels : {})
         .filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && ["off", "observe", "propose", "auto"].includes(v) && (v !== "auto" || AP_TRUSTABLE.includes(k))).slice(0, 60)),
+    },
+    memory: {
+      kinds: Object.fromEntries(Object.entries(r.memory?.kinds || {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "boolean").slice(0, 80)),
+      hidden: (strList(r.memory?.hidden, 200, 500) || []).filter((x) => /^[a-z]+:[^|]{1,160}\|[a-z]+:[\w-]{1,80}$/.test(x)),
+      restricted: (strList(r.memory?.restricted, 100, 1000) || []).filter((x) => /^[a-z]+:[\w-]{1,80}$/.test(x)),
     },
     recs: (() => {
       const items = {};
