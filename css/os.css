@@ -3701,3 +3701,16 @@ a.dcard { text-decoration: none; }
 .lrx-how { display: inline-block; padding: 1px 7px; border-radius: 99px; background: var(--s2); color: var(--t2); font-size: 11px; } .lrx-how.h-inferred { color: var(--a-overview); } .lrx-how.h-temporary { color: var(--a-time); }
 .lrx-never { margin-top: 14px; } .lrx-never p { margin: 6px 0 0; font-size: 13.5px; color: var(--t2); line-height: 1.55; }
 @media (max-width: 600px) { .lrx-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Sprint 11 §25/§26: dictation and the capture inbox's states (captureview.js) ── */
+.cap-mic { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; border: 0; background: var(--s2); color: var(--t2); cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
+.cap-mic .i { width: 17px; height: 17px; } .cap-mic[hidden] { display: none; }
+.cap-mic.on { background: color-mix(in srgb, var(--bad, #e5484d) 18%, var(--s2)); color: var(--bad, #e5484d); }
+.cap-live { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t1); }
+.cap-live[hidden] { display: none; }
+.cap-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad, #e5484d); box-shadow: 0 0 0 0 color-mix(in srgb, var(--bad, #e5484d) 50%, transparent); animation: cap-rec 1.2s ease-out infinite; }
+@keyframes cap-rec { to { box-shadow: 0 0 0 8px transparent; } }
+.cap-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.cap-st { display: inline-flex; gap: 6px; align-items: baseline; padding: 5px 10px; border-radius: 99px; background: var(--s2); font-size: 12.5px; color: var(--t2); } .cap-st b { color: var(--t1); font-variant-numeric: tabular-nums; }
+.cap-st.s-failed b, .cap-st.s-correction b { color: var(--warn); } .cap-st.s-waiting b { color: var(--a-time); }
+@media (prefers-reduced-motion: reduce) { .cap-live i { animation: none; } .cap-mic { transition: none; } }
