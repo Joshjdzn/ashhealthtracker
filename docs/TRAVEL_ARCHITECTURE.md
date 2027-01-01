@@ -7,7 +7,7 @@ Travel is its own department (accent `--a-travel`, shortcut **V**). Earlier, tri
 | Kind | What it holds | Privacy group |
 |---|---|---|
 | `trip` | Name, dates, status (idea, planned, booked, active, done, cancelled), destinations, purpose, travellers (`with`, People ids), budgets (total and personal), currency, home and destination zones, cover, tags, itinerary items, packing list (quantity, who, bag), preparation list, highlights, reflection, lessons. | travel |
-| `reservation` | One booking: type (flight, lodging, train, bus, ferry, cruise, car, transfer, activity, attraction, dining, event, other), status, payment state, confirmation, provider, segments (legs with zones, carrier, number, seat), check-in/out, costs (estimate, actual, payments), who paid and the split, cancellation terms. | travel |
+| `reservation` | One booking: type (flight, lodging, train, bus, ferry, cruise, car, transfer, activity, attraction, dining, concert, event, other), status, payment state, confirmation, provider, segments (legs with zones, carrier, number, seat), check-in/out, costs (estimate, actual, payments), who paid and the split, cancellation terms. | travel |
 | `place` | A place on the trip: category, notes, a link out. No coordinates are invented: "Open in maps" is a link, with a privacy note. | travel |
 | `travelkit` | A reusable packing or preparation template (items can be per day). | travel |
 | `expense` | A trip cost not tied to a booking (with a split). Shared with Wealth. | finance |

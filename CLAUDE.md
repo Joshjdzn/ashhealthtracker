@@ -1,6 +1,6 @@
 # Ash HQ: working notes for Claude Code
 
-Ash HQ (formerly Ash Health Tracker) is a **single-user personal operating system** with departments: Overview, Health, Appearance, Time, Mind, Wealth, Lifestyle and Goals. It belongs to one owner, for private use, and has no multi-user, billing or public sign-up.
+Ash HQ (formerly Ash Health Tracker) is a **single-user personal operating system** with departments: Overview, Health, Appearance, Time, Mind, Wealth, Travel, Lifestyle and Goals. It belongs to one owner, for private use, and has no multi-user, billing or public sign-up.
 
 Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
 
@@ -26,6 +26,8 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
   - Logic (pure, tested, Node-importable): `time.js`, `calitems.js` (everything the calendar shows), `ics.js`, `mind.js`, `lifestyle.js`, `wealth.js`, `csv.js`, `goals.js`, `bridge.js` (reads Health data for habits and goals), `demo.js` (sample records).
   - Pages: `overview.js` (the command center; widgets in `widgets.js`, others add theirs to `R.widgets`; the grid's packing, phone folding, layout transitions and drag in `ccgrid.js`), `calendar.js`, `tasksview.js`, `timeview.js`, `mindview.js`, `lifestyleview.js`, `wealthview.js`, `cashflowview.js`, `goalsview.js` (goals, habits, weekly review), `lifemapview.js`, `planview.js`, `captureview.js`, `briefingview.js`, `personalizeview.js`.
   - More pure logic: `lifemap.js`, `nlparse.js` (plain words → events, capture types; no AI), `briefing.js` (sections with a status and a basis; unavailable is never zero).
+  - Sprint 07 (Travel, Wealth, calendar): `money.js` (all money maths in integer minor units; `convert` never invents a rate; `sharesIn` splits in the cost's own currency, then converts), `links.js` (REFS, back-links, provenance, delete plans), `travel.js`, `wealth2.js` (incl. `reconcile`) and `calstyle.js` are pure and tested (`test/s7*.test.js`). Pages: `travelview.js`/`resedit.js`/`tripplan.js`/`travelmore.js` (Travel), `wealthplus.js`/`loansview.js`/`sharedview.js` (Wealth 2.0), `evedit.js` (event editor and card), `editors.js` (routes generic new/edit to purpose-built editors; imported last). `bookings.js` reads bookings from email as proposals only; `share.js` builds share copies.
+  - The interaction kit is `ix.js` (class prefix `kx-`; `ix-` belongs to the Inbox). New editors use it: exact entry always available, real form controls, a live `preview()`, collapsible `more()` sections. See `docs/INTERACTION_DESIGN.md`.
   - A page can export `mount(view, ctx)`, called after each draw (live clocks, drag, autosave). In-page state such as a calendar view or a task list lives in the address (`H.setRouteParams`), which redraws without a scroll jump.
 - **Your day ends at 3 AM** (prefs `dayStart`). Anything tracked uses that day: `todayKey`/`ctx.today` on the client, `dayKey(instant)` and `dayMinutes()` in `js/hq/recur.js`, and `ownerDay(store)` on the server (its clock is UTC). `localKey` in `time.js` is the calendar date, only for placing things on the calendar. Don't derive a tracking date from `toISOString()` or the bare clock.
 - **Server-side HQ:** `server/notify-hq.mjs` holds the HQ notification rules (discreet for private groups); `server/app.mjs` filters the off-site backup link with `offsiteHidden`.
@@ -64,6 +66,8 @@ There are no pull requests or review gates.
 - Bespoke and premium, not a dashboard template.
 - Each department has an accent (`--a-<dept>` tokens in `css/theme.css`).
 - Motion is purposeful and interruptible, and respects reduced motion. It goes through `js/motion.js` (animate only what changed; opt in with `data-count`, `data-fill`, `.oring .arc`, `data-level`) and the tokens in `css/os.css`; Personalize sets Full, Subtle or Off per device. See `docs/DESIGN_SYSTEM.md`.
+- Don't put an `<aside>` in page or panel content: the global `aside` style is the app's sidebar and hides it on phones. Use a `div` with `role="complementary"`.
+- The page's policy blocks outside images (`img-src 'self' data: blob:`). Use `ownImage()` (travelview.js) for user-supplied image links; it keeps only Ash HQ's own images and encodes them for CSS.
 - New styles go in `css/os.css`, written in tokens so both themes follow. Don't hand-edit `css/light-app.css` (it's generated). Before naming a class, grep `css/app.css` and `css/theme.css` for it: short names like `.cf`, `.gw` and `.rf` were already taken by Health styles and broke new widgets.
 - Times go through `timeText` in `kit.js`, which follows the 12/24-hour clock in Personalize.
 - Phone layouts are designed for phones: bottom tab bar, sheets, 16px inputs, safe areas.
