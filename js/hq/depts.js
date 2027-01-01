@@ -15,6 +15,7 @@ export const DEPARTMENTS = [
     pages: [
       { id: "overview", label: "Today at HQ", icon: "hq" },
       { id: "briefing", label: "Briefing", icon: "brief" },
+      { id: "orchestrate", label: "Orchestrator", icon: "network" }, // Sprint 11 §4: where departments meet, capacity, schedule proposals
       { id: "review", label: "Weekly review", icon: "review" },
       { id: "month", label: "Monthly review", icon: "calendar" },
       { id: "insights", label: "Insights", icon: "spark" },

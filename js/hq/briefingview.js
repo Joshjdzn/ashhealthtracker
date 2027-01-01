@@ -11,6 +11,9 @@ import { morningBriefing, eveningReview, weeklyReview } from "./briefing.js";
 import { sourcesFor } from "./bridge.js";
 import { dayKey, dayMinutes } from "./recur.js";
 import { frame } from "./widgets.js";
+import { chiefSections } from "./chiefofstaff.js";
+import { orchData } from "./orchestrateview.js";
+import { saveHQ } from "./registry.js";
 import { inboxCache } from "./inboxview.js";
 import { sleepMinutes } from "../metrics.js";
 import { plannedFor } from "../training.js";
@@ -50,16 +53,43 @@ R.pages.briefing = {
     const kind = KINDS[ctx.params?.k] ? ctx.params.k : timeKind();
     const [title, fn] = KINDS[kind];
     const data = briefData(ctx);
-    const secs = shownSecs(ctx, fn(data));
+    // Sprint 11: the chief of staff's sections first (only those with something to say), then the day's briefing
+    let chief = [];
+    try { chief = chiefSections(kind, { ...orchData(ctx), nowMin: data.nowMin }); } catch (err) { console.warn("chief of staff", err); }
+    const hqb = hqOf(ctx.state).briefing;
+    const secs = [...chief, ...shownSecs(ctx, fn(data))].slice(0, hqb.detail === "short" && ctx.params?.all !== "1" ? 8 : 40);
     const off = Object.entries(hqOf(ctx.state).briefing?.depts || {}).filter(([, v]) => v === false).map(([k]) => k);
     return `${header(ctx, { title, sub: "Built from what's recorded here. Sections that aren't connected say so; nothing missing is shown as zero, and each observation says what it's based on." })}
       <div class="seg bf-tabs" role="tablist">${Object.entries(KINDS).map(([k, [l]]) => `<button type="button" role="tab" data-act="bf-kind" data-v="${k}" aria-pressed="${k === kind}">${esc(l)}</button>`).join("")}</div>
       <div class="bf-grid">${sections(secs)}</div>
       ${!data.mail ? `<p class="hint small">${icon("mail")} Email sections appear once Gmail is connected (Get connected).</p>` : ""}
-      ${off.length ? `<p class="hint small">Departments left out of briefings: ${off.map(esc).join(", ")} (Personalize).</p>` : ""}`;
+      ${off.length ? `<p class="hint small">Departments left out of briefings: ${off.map(esc).join(", ")} (Personalize).</p>` : ""}
+      ${hqb.detail === "short" && ctx.params?.all !== "1" ? `<p class="hint small"><a href="#/briefing?k=${kind}&all=1">Show every section</a></p>` : ""}
+      ${deliveryCard(hqb)}`;
   },
 };
 R.acts["bf-kind"] = (el) => { H.setRouteParams({ k: el.dataset.v }); return false; };
+
+/* ── delivery: when briefings arrive as notifications (off until you switch them on) ── */
+const WDN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function deliveryCard(b) {
+  const row = (k, label, time, extra = "") => `<div class="bfd-row"><label class="kx-tog sm"><input type="checkbox" role="switch" data-bfd="${k}"${b.deliver[k] ? " checked" : ""}><i></i><span><b>${label}</b></span></label>${extra}<input type="time" data-bfd-at="${k}" value="${esc(time)}" aria-label="${label} time"></div>`;
+  return `<details class="card bfd"${Object.values(b.deliver).some(Boolean) ? "" : ""}><summary>${icon("bell")} Delivery <small>${Object.entries(b.deliver).filter(([, v]) => v).map(([k]) => k).join(", ") || "off"}</small></summary>
+    <p class="hint small">A short notification at the time you choose, through your notification settings (quiet hours, digests, life modes). It shows counts only, never names or amounts; the full briefing opens here.</p>
+    ${row("morning", "Morning briefing", b.morningAt)}${row("evening", "Tomorrow at a glance (evening)", b.eveningAt)}${row("weekly", "Week ahead", b.weeklyAt, `<select data-bfd-day aria-label="Day of the week">${WDN.map((d, i) => `<option value="${i}"${i === b.weeklyDay ? " selected" : ""}>${d}</option>`).join("")}</select>`)}
+    <div class="bfd-row"><span class="kxf-l">Detail on this page</span><select data-bfd-detail><option value="short"${b.detail === "short" ? " selected" : ""}>Short: the most relevant</option><option value="full"${b.detail === "full" ? " selected" : ""}>Full: every section</option></select></div>
+    <p class="hint small"><a href="#/notifications">Notification settings</a> · <a href="#/personalize">Departments in briefings</a></p></details>`;
+}
+document.addEventListener("change", (e) => {
+  const t = e.target; if (!t.closest?.(".bfd")) return;
+  const hq = hqOf(H.state()), b = structuredClone(hq.briefing);
+  if (t.dataset.bfd) b.deliver[t.dataset.bfd] = t.checked;
+  else if (t.dataset.bfdAt) b[t.dataset.bfdAt === "weekly" ? "weeklyAt" : `${t.dataset.bfdAt}At`] = t.value;
+  else if (t.matches("[data-bfd-day]")) b.weeklyDay = Number(t.value);
+  else if (t.matches("[data-bfd-detail]")) b.detail = t.value;
+  else return;
+  saveHQ({ ...hq, briefing: b });
+});
 
 R.widgets.brief = {
   label: "Briefing", dept: "overview", ico: "brief", sizes: [2, 3, 4],

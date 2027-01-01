@@ -17,7 +17,14 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
 - [x] A2 Life Modes (`js/hq/modes.js` pure, also read by the server; `js/hq/modesview.js`). Nine modes are kept in `hq.modes` {active, since, until, custom, suggest, dismissed}. A mode reorders the Overview's departments and quick actions, nothing hidden. The notifier (`server/notify.mjs` emit) holds priorities the mode doesn't let through for the digest (`held: "daily"`, `heldMode`); critical always comes through. Suggestions come from records (trip, gym event, work hours, evening, review day), with a reason, and are never switched on for you. The sidebar has a Modes button; the Overview has a mode card; quick add has "Switch life mode".
 - [x] A3 Milestone A committed. Tests: `s11emergency` (3), `s11modes` (5). Full suite: 837 pass.
 
-**Milestone B** (orchestrator, chief of staff, analytics, SOPs, email 2.0, places, admin, wealth, purchases, appointments, people): not started
+**Milestone B**
+- [x] B1 Life orchestrator (`js/hq/orchestrator.js` pure, `js/hq/orchestrateview.js`, `#/orchestrate` in Overview).
+  - `coordinate()` signals, each with a basis of confirmed, estimate or suggestion, plus evidence records: Specular commitments during a trip; your own events and tasks while away; passport expiry against the trip plus six months; goal hours against free personal time; bills before a large wishlist purchase; a catch-up that's due, with a free evening ("Hold the evening" makes a tentative event and invites nobody); an Entertainment OS release on a free evening; overlapping events; duplicate tasks (never merged); preparation for appointments.
+  - `capacity()` over a week, a month or a quarter: free work and personal time from the calendar against task estimates and goal hours, with tradeoffs listed lowest priority first.
+  - `proposeSchedules()` offers "As soon as possible", "Spread out" (at most two blocks a day) and "Evenings protected" (personal work before 6 PM). Prep and travel time are added, trips are skipped and deadlines are respected. Apply adds tentative local events that link back to their task or goal, with Undo; other calendars are never touched.
+- [x] B2 Chief of staff (`js/hq/chiefofstaff.js` pure): the Briefing page shows "Worth your attention" (orchestrator), "Free time today" or "tomorrow", and People (promises and plans due), only when there's something to say. Short or full detail.
+  - Delivery: `hq.briefing` {morningAt, eveningAt, weeklyDay, weeklyAt, deliver, detail} is off until chosen. The server rule `hq.briefing` (notify-hq) sends counts only, never names or amounts, through the notifier (quiet hours, digests, modes). The evening briefing stays silent when tomorrow is empty.
+- Tests: `s11orchestrator` (4), `s11chief` (3).
 **Milestone C** (personalization, recommendations, Automation 3.0, notifications, data health, Ecosystem 2.0, Capture 3.0, voice, Ask Ash 3.0): not started
 **Milestone D/E** (visual, dashboards, reports, custom fields, mobile/tablet, a11y, performance, offline, native companion): not started
 **Milestone F** (tests, workflows, security, docs, matrix, archive, report, push): not started

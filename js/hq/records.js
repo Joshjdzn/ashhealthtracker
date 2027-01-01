@@ -1115,7 +1115,7 @@ export const DEFAULT_HQ = {
   // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
   display: { clock: "12" },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },
-  briefing: { depts: {}, evening: 16 }, // evening: the hour the briefing turns into the evening review
+  briefing: { depts: {}, evening: 16, morningAt: "07:30", eveningAt: "19:00", weeklyDay: 0, weeklyAt: "17:00", deliver: { morning: false, evening: false, weekly: false }, detail: "short" }, // evening: the hour the page turns into the evening review; the rest: delivery (Sprint 11, off until chosen)
   // Life Map: areas you've hidden; year plans: { "2027": { theme, words, focus: [area ids], objectives: { area: text }, why, review } }
   lifemap: { hidden: [] },
   plans: {},
@@ -1319,7 +1319,13 @@ export function cleanHQ(raw) {
     })(),
     display: { clock: r.display?.clock === "24" ? "24" : "12" },
     privacy: { offsite, local, browserCopy: bool(r.privacy?.browserCopy, true), searchSensitive: bool(r.privacy?.searchSensitive, true), discreet: bool(r.privacy?.discreet, true) },
-    briefing: { depts: briefDepts, evening: Math.max(12, Math.min(23, Math.round(Number(r.briefing?.evening)) || 16)) },
+    briefing: {
+      depts: briefDepts, evening: Math.max(12, Math.min(23, Math.round(Number(r.briefing?.evening)) || 16)),
+      morningAt: TIME_RE.test(r.briefing?.morningAt || "") ? r.briefing.morningAt : "07:30", eveningAt: TIME_RE.test(r.briefing?.eveningAt || "") ? r.briefing.eveningAt : "19:00",
+      weeklyDay: Number.isInteger(r.briefing?.weeklyDay) && r.briefing.weeklyDay >= 0 && r.briefing.weeklyDay <= 6 ? r.briefing.weeklyDay : 0, weeklyAt: TIME_RE.test(r.briefing?.weeklyAt || "") ? r.briefing.weeklyAt : "17:00",
+      deliver: { morning: r.briefing?.deliver?.morning === true, evening: r.briefing?.deliver?.evening === true, weekly: r.briefing?.deliver?.weekly === true },
+      detail: r.briefing?.detail === "full" ? "full" : "short",
+    },
     lifemap: { hidden: (strList(r.lifemap?.hidden, 30, 20) || []).filter((x) => GOAL_AREAS.some((a) => a.id === x)) },
     travel: cleanTravel(r.travel),
     plans: cleanPlans(r.plans),

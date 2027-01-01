@@ -3312,3 +3312,54 @@ a.dcard { text-decoration: none; }
 .mdx-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .mdx-auto { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .mdx-t, .r-mode { transition: none; } .mdx-t:active { transform: none; } }
+
+/* ── Sprint 11 §4: the Orchestrator (orchestrateview.js). Levels: attention (warm), prepare (calm), info (quiet). ── */
+.orx-tabs { display: flex; gap: 4px; margin: 0 0 14px; padding: 4px; border-radius: 14px; background: var(--s1); box-shadow: inset 0 0 0 1px var(--line); width: fit-content; max-width: 100%; overflow-x: auto; }
+.orx-tabs a { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 14px; border-radius: 10px; color: var(--t2); font-size: 13.5px; font-weight: 560; text-decoration: none; white-space: nowrap; }
+.orx-tabs a .i { width: 15px; height: 15px; }
+.orx-tabs a.on { background: var(--s4); color: var(--t1); box-shadow: inset 0 0 0 1px var(--line2); }
+.orx-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
+.orx-s { --lv: var(--t3); display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 4px 14px; align-items: start; padding: 14px 16px; border-radius: 16px; background: var(--s1); box-shadow: inset 3px 0 0 var(--lv), inset 0 0 0 1px var(--line); }
+.orx-s.attention { --lv: var(--warn); } .orx-s.prepare { --lv: var(--a-time); } .orx-s.info { --lv: var(--a-goals); }
+.orx-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; color: var(--lv); background: color-mix(in srgb, var(--lv) 13%, var(--s2)); } .orx-ico .i { width: 17px; height: 17px; }
+.orx-b { min-width: 0; } .orx-b a { color: var(--t1); text-decoration: none; } .orx-b b { font-size: 15px; font-weight: 620; } .orx-b p { margin: 3px 0 6px; font-size: 13.5px; color: var(--t2); }
+.orx-ev { display: flex; flex-wrap: wrap; gap: 5px; }
+.orx-chip { padding: 2px 8px; border-radius: 7px; font-size: 11.5px; color: var(--t2); background: var(--s3); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.orx-basis { font-size: 10.5px; font-weight: 650; padding: 2px 7px; border-radius: 6px; white-space: nowrap; color: var(--t3); background: var(--s3); }
+.orx-basis.confirmed { color: color-mix(in oklab, var(--ok) 80%, var(--t1)); background: color-mix(in srgb, var(--ok) 13%, transparent); }
+.orx-basis.estimate { color: color-mix(in oklab, var(--a-time) 80%, var(--t1)); background: color-mix(in srgb, var(--a-time) 13%, transparent); }
+.orx-basis.suggestion { color: var(--t2); background: transparent; box-shadow: inset 0 0 0 1px var(--line2); }
+.orx-s > .btn { grid-column: 2 / -1; justify-self: start; }
+.orx-hz { margin-bottom: 12px; }
+.orx-cap { display: grid; gap: 6px; margin-bottom: 16px; }
+.orx-capl { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; } .orx-capl span { font-size: 13px; color: var(--t3); font-variant-numeric: tabular-nums; }
+.orx-capb { position: relative; height: 22px; border-radius: 8px; background: var(--s2); overflow: hidden; }
+.orx-capb i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 8px; transition: width var(--dur-2, .24s) var(--ease-out, ease); }
+.orx-capb i.free { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+.orx-capb i.ask { top: 6px; bottom: 6px; background: var(--a-time); } .orx-capb i.ask.over { background: var(--warn); }
+.orx-cap em { font-style: normal; font-size: 12.5px; color: var(--t3); }
+.orx-sch { display: grid; gap: 14px; }
+.orx-items { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 6px; }
+.orx-items label { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 12px; background: var(--s2); cursor: pointer; }
+.orx-items input { margin-top: 3px; accent-color: var(--a-time); width: 17px; height: 17px; }
+.orx-items b { display: block; font-size: 14px; } .orx-items small { font-size: 12px; color: var(--t3); }
+.orx-props { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+.orx-prop { display: flex; flex-direction: column; gap: 8px; }
+.orx-meta { margin: 0; font-size: 12.5px; color: var(--t3); } .orx-meta .neg { color: var(--warn); }
+.orx-blocks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1; }
+.orx-blocks li { display: grid; gap: 1px; padding: 8px 10px; border-radius: 10px; background: var(--s2); box-shadow: inset 3px 0 0 var(--a-time); }
+.orx-blocks time { font-size: 12px; color: var(--t3); font-variant-numeric: tabular-nums; } .orx-blocks span { font-size: 13.5px; color: var(--t1); } .orx-blocks small { color: var(--t3); }
+.orx-un { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--warn); }
+.orx-prop > .btn { align-self: flex-start; }
+@media (max-width: 640px) { .orx-s { grid-template-columns: 36px minmax(0, 1fr); } .orx-basis { grid-column: 2; justify-self: start; } }
+@media (prefers-reduced-motion: reduce) { .orx-capb i { transition: none; } }
+
+/* ── Sprint 11 §5: briefing delivery (briefingview.js) ── */
+.bfd { margin-top: 14px; }
+.bfd > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; font-size: 14px; font-weight: 600; color: var(--t2); }
+.bfd > summary::-webkit-details-marker { display: none; } .bfd > summary .i { width: 15px; height: 15px; color: var(--a-overview); } .bfd > summary small { margin-left: auto; font-weight: 450; color: var(--t3); }
+.bfd[open] > summary { margin-bottom: 10px; }
+.bfd-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.bfd-row .kx-tog { flex: 1; min-width: 200px; }
+.bfd-row input[type="time"], .bfd-row select { min-height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); font: inherit; font-size: 16px; }
+@media (min-width: 700px) { .bfd-row input[type="time"], .bfd-row select { font-size: 14px; } }
