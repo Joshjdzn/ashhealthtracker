@@ -403,8 +403,17 @@ export function demoRecords(lib, today) {
   ].map((x) => ({ ...x, ...stamp(d(-200)) }));
   const wears = [-1, -3, -6, -8, -10, -13, -15, -20].map((off, i) => ({ id: id("we"), date: d(off), outfitId: outfits[i % 3 === 2 ? 1 : 0].id, ...stamp(d(off)) }));
   const looks = [-150, -112, -76, -41, -6].map((off) => ({ id: id("lk"), date: d(off), kind: "haircut", where: "Corner Barber", cost: 38, currency: "USD", ...stamp(d(off)) }));
+  // Sprint 10: documents (details only: sample mode never holds files)
+  const pOld = id("dc");
+  const docs = [
+    { id: pOld, title: "Passport", category: "identity", identity: true, issuer: "Sample State Dept.", number4: "0000", issued: d(-3700), expires: d(-50), collection: "Travel documents", holder: "Me" },
+    { id: id("dc"), title: "Passport", category: "identity", identity: true, issuer: "Sample State Dept.", number4: "0001", issued: d(-60), expires: d(3590), renewedFrom: pOld, collection: "Travel documents", holder: "Me" },
+    { id: id("dc"), title: "Car insurance card", category: "insurance", issuer: "Sample Insurance", number4: "4821", expires: d(75), remindDays: 30, collection: "Car" },
+    { id: id("dc"), title: "Apartment lease", category: "contract", issuer: "Sample Properties", issued: d(-300), expires: d(65), remindDays: 60, collection: "Home", tags: ["rent"] },
+    { id: id("dc"), title: "Dishwasher warranty", category: "warranty", issuer: "Bosch", expires: d(30), collection: "Home" },
+  ].map((x) => ({ ...x, ...stamp(d(-60)) }));
   const out = {
-    garments, outfits, wears, looks,
+    docs, garments, outfits, wears, looks,
     bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,

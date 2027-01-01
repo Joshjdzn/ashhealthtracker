@@ -499,12 +499,14 @@ export const KINDS = {
   doc: {
     label: "Document", dept: "lifestyle", sensitive: "documents",
     fields: {
-      title: t(200, { required: true }), category: ch(["insurance", "home", "vehicle", "medical", "tax", "warranty", "receipt", "travel", "legal", "identity", "other", "statement", "income", "agreement", "ticket", "booking"], "other"),
+      title: t(200, { required: true }), category: ch(["insurance", "home", "vehicle", "medical", "tax", "warranty", "receipt", "travel", "legal", "identity", "other", "statement", "income", "agreement", "ticket", "booking", "contract", "certificate", "correspondence", "education", "loan"], "other"),
       identity: B, // a passport, licence or ID card: kept to the strictest handling (see server/docs.mjs)
       expires: D, remindDays: { type: "int", min: 0, max: 365 }, issuer: t(120), number4: t(4), notes: ta(4000),
       file: t(60), fileName: t(200), mime: t(60), size: { type: "int", min: 0, max: 50e6 }, sha: t(80),
       purchaseId: REF, tripId: REF, loanId: REF, reservationId: REF,
       taxYear: { type: "int", min: 1990, max: 2100 }, tags: { type: "tags" }, scope: ch(["personal", "business"]),
+      /* Sprint 10: a folder of your own, whose document it is, when it was issued, the one it renewed (history), related ones */
+      collection: t(80), holder: t(80), issued: D, renewedFrom: REF, related: { type: "refs", maxItems: 20 },
     },
   },
   // something you bought: status only ever from an email or from you, with the evidence kept
