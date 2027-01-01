@@ -146,6 +146,7 @@ export const GLOBAL_PAGES = [
   { id: "automation", label: "Automation", icon: "bolt" },
   { id: "rules", label: "Rules", icon: "bolt" },
   { id: "connect", label: "Connections Centre", icon: "link" },
+  { id: "ecosystem", label: "Ecosystem (Specular HQ, Entertainment OS)", icon: "network" },
   { id: "activate", label: "Get connected", icon: "pulse" },
   { id: "connections", label: "Connections", icon: "link" },
   { id: "security", label: "Privacy & security", icon: "shield" },

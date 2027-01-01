@@ -1,0 +1,229 @@
+{
+  "contract": "ecosystem-bridge/1",
+  "app": "specular-hq",
+  "schemaVersion": 1,
+  "events": [
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0002",
+      "recordId": "meeting-1",
+      "type": "meeting",
+      "category": "business.meetings",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000002",
+      "payload": {
+        "title": "Client review",
+        "start": "2027-01-06T16:00:00Z",
+        "end": "2027-01-06T17:00:00Z",
+        "status": "confirmed"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0003",
+      "recordId": "workload-1",
+      "type": "workload",
+      "category": "business.workload",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000003",
+      "payload": {
+        "weekStart": "2027-01-04",
+        "plannedMinutes": 1980,
+        "capacityMinutes": 2400,
+        "openTasks": 14
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0004",
+      "recordId": "task-1",
+      "type": "task",
+      "category": "business.tasks",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000004",
+      "payload": {
+        "title": "Approve the colour grade",
+        "due": "2027-01-08",
+        "status": "open",
+        "priority": "medium",
+        "estimateMin": 45
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0005",
+      "recordId": "production-1",
+      "type": "production",
+      "category": "business.production",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000005",
+      "payload": {
+        "title": "Studio shoot",
+        "date": "2027-01-20",
+        "kind": "shoot",
+        "note": "Full day on site"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0006",
+      "recordId": "forecast-1",
+      "type": "forecast",
+      "category": "business.forecast",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000006",
+      "payload": {
+        "weekStart": "2027-01-11",
+        "forecastMinutes": 2700,
+        "confidence": "medium"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0007",
+      "recordId": "metric-1",
+      "type": "metric",
+      "category": "business.metrics",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000007",
+      "payload": {
+        "name": "Active projects",
+        "period": "2026-12",
+        "value": 9,
+        "unit": "count"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0008",
+      "recordId": "revenue-1",
+      "type": "revenue",
+      "category": "business.revenue",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000008",
+      "payload": {
+        "period": "2026-12",
+        "amountMinor": 1850000,
+        "currency": "USD"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0009",
+      "recordId": "income-1",
+      "type": "income",
+      "category": "business.income",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000009",
+      "payload": {
+        "date": "2027-01-31",
+        "amountMinor": 500000,
+        "currency": "USD",
+        "kind": "distribution",
+        "status": "expected"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0010",
+      "recordId": "alert-1",
+      "type": "alert",
+      "category": "business.alerts",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000010",
+      "payload": {
+        "title": "Render farm queue is stalled",
+        "severity": "warning",
+        "at": "2027-01-05T09:12:00Z"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0011",
+      "recordId": "commitment-1",
+      "type": "commitment",
+      "category": "business.commitments",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000011",
+      "payload": {
+        "title": "Portfolio review",
+        "date": "2027-01-09",
+        "time": "10:00",
+        "durationMin": 60,
+        "tz": "America/New_York"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0012",
+      "recordId": "availreq-1",
+      "type": "availreq",
+      "category": "business.availability",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000012",
+      "payload": {
+        "title": "On set (required)",
+        "start": "2027-01-20T13:00:00Z",
+        "end": "2027-01-20T23:00:00Z",
+        "required": true
+      }
+    }
+  ],
+  "next": "00000012",
+  "more": false
+}

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/availreq.schema.json",
+  "title": "Payload: availreq",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "start": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "end": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "required": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "title",
+    "start",
+    "end"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/planned.schema.json",
+  "title": "Payload: planned",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "kind": {
+      "enum": [
+        "movie",
+        "show",
+        "season",
+        "episode",
+        "game",
+        "book",
+        "album",
+        "podcast",
+        "other"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "kind"
+  ],
+  "additionalProperties": false
+}

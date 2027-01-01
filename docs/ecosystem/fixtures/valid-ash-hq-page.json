@@ -1,0 +1,224 @@
+{
+  "contract": "ecosystem-bridge/1",
+  "app": "ash-hq",
+  "schemaVersion": 1,
+  "events": [
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0023",
+      "recordId": "busy-1",
+      "type": "busy",
+      "category": "personal.availability",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000023",
+      "payload": {
+        "start": "2027-01-07T19:00:00Z",
+        "end": "2027-01-07T20:30:00Z",
+        "allDay": false
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0024",
+      "recordId": "unavailable-1",
+      "type": "unavailable",
+      "category": "personal.unavailable",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000024",
+      "payload": {
+        "startDate": "2027-01-22",
+        "endDate": "2027-01-22"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0025",
+      "recordId": "travelrestrict-1",
+      "type": "travelrestrict",
+      "category": "personal.travel",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000025",
+      "payload": {
+        "startDate": "2027-01-12",
+        "endDate": "2027-01-17",
+        "availability": "none"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0026",
+      "recordId": "vacation-1",
+      "type": "vacation",
+      "category": "personal.vacation",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000026",
+      "payload": {
+        "startDate": "2027-01-12",
+        "endDate": "2027-01-17"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0027",
+      "recordId": "schedprefs-1",
+      "type": "schedprefs",
+      "category": "personal.workprefs",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000027",
+      "payload": {
+        "workdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "workStart": "09:00",
+        "workEnd": "17:30",
+        "tz": "America/New_York"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0028",
+      "recordId": "capacity-1",
+      "type": "capacity",
+      "category": "personal.capacity",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000028",
+      "payload": {
+        "weekStart": "2027-01-04",
+        "availableMinutes": 1800
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0029",
+      "recordId": "leisure-1",
+      "type": "leisure",
+      "category": "personal.leisure",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000029",
+      "payload": {
+        "start": "2027-01-09T00:00:00Z",
+        "end": "2027-01-09T03:30:00Z"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0030",
+      "recordId": "entwindow-1",
+      "type": "entwindow",
+      "category": "personal.entwindows",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000030",
+      "payload": {
+        "weekday": 5,
+        "start": "19:30",
+        "end": "23:00"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0031",
+      "recordId": "interest-1",
+      "type": "interest",
+      "category": "personal.interests",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000031",
+      "payload": {
+        "name": "Film scoring"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0032",
+      "recordId": "entgoal-1",
+      "type": "entgoal",
+      "category": "personal.entgoals",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000032",
+      "payload": {
+        "title": "Read 24 books",
+        "target": 24,
+        "progress": 1,
+        "unit": "books",
+        "period": "year"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0033",
+      "recordId": "socialplan-1",
+      "type": "socialplan",
+      "category": "personal.socialplans",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000033",
+      "payload": {
+        "title": "Movie night",
+        "date": "2027-01-15",
+        "time": "20:00",
+        "durationMin": 180
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "ash-hq",
+      "eventId": "ash-hq.fixture.0034",
+      "recordId": "schedprefs-1",
+      "type": "schedprefs",
+      "category": "personal.entprefs",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000034",
+      "payload": {
+        "workdays": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "workStart": "09:00",
+        "workEnd": "17:30",
+        "tz": "America/New_York"
+      }
+    }
+  ],
+  "next": "00000034",
+  "more": false
+}

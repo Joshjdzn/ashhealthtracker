@@ -153,6 +153,16 @@ export const api = {
   automationProposals: () => call("GET", "/api/automation/proposals"),
   automationApply: (det, key, pick, ops = null, revs = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}), ...(revs ? { revs } : {}) }),
   automationUndo: (id) => call("POST", "/api/automation/undo", { id }),
+  // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS)
+  ecosystem: () => call("GET", "/api/ecosystem"),
+  ecoPeer: (app, body) => call("PUT", `/api/ecosystem/peers/${app}`, body),
+  ecoKeyIn: (app, key) => call("POST", `/api/ecosystem/peers/${app}/key`, { key }),
+  ecoCheck: (app) => call("POST", `/api/ecosystem/peers/${app}/check`, {}),
+  ecoPreview: (app) => call("GET", `/api/ecosystem/peers/${app}/preview`),
+  ecoDisconnect: (app, deleteData) => call("DELETE", `/api/ecosystem/peers/${app}`, { deleteData }),
+  ecoIssue: (app, rotate = null) => call("POST", "/api/ecosystem/keys", { app, ...(rotate ? { rotate } : {}) }),
+  ecoRevoke: (id) => call("DELETE", `/api/ecosystem/keys/${id}`),
+  ecoSync: () => call("POST", "/api/ecosystem/sync", {}),
   // Sprint 06: sign-in security
   secSessions: () => call("GET", "/api/security/sessions"),
   secEndSession: (id, wipe = false) => call("DELETE", `/api/security/sessions/${encodeURIComponent(id)}${wipe ? "?wipe=1" : ""}`),

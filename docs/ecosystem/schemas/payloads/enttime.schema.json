@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/enttime.schema.json",
+  "title": "Payload: enttime",
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "kind": {
+      "enum": [
+        "watch",
+        "game",
+        "read",
+        "listen",
+        "other"
+      ]
+    }
+  },
+  "required": [
+    "date",
+    "minutes"
+  ],
+  "additionalProperties": false
+}

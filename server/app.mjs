@@ -118,6 +118,7 @@ import { createConnectApi } from "./connectapi.mjs";
 import { createGcal } from "./gcal.mjs";
 import { createFinanceSync } from "./simplefin.mjs";
 import { createRules } from "./rules.mjs";
+import { createEcosystem } from "./ecosystem.mjs";
 import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
@@ -194,7 +195,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
-  publicUrl = "", securityReset = "",
+  publicUrl = "", securityReset = "", ecosystemFetch = null,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -325,6 +326,10 @@ export async function createApp({
     const day = (await ownerDay(store, now ? now() : Date.now())).key;
     for (const a of apAlerts({ visible, review, day, discreet: hqs.privacy.discreet, departments: hqs.departments })) await notifier.emit(a).catch(() => {});
   } }));
+  // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS). Off until you connect an app and switch categories on;
+  // peers call /api/ecosystem/v1/* with a key you issued; Ash HQ pulls theirs with the key they issued (sealed).
+  const eco = createEcosystem({ store, vault, ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
+  jobs.register(eco.job());
   jobs.onFailure = async (def, st) => { const a = jobFailureAlert(def, st); if (a) await notifier.emit(a).catch(() => {}); };
   if (jobSchedule) jobs.start({ firstMs: Math.min(15_000, jobTickMs) });
   // whatever is still sealed with the older key (or not sealed yet) moves to the key in use, in the background
@@ -512,6 +517,10 @@ export async function createApp({
     if (!hasPassword() && requireAuth) {
       return send(res, 503, "APP_PASSWORD is not set. Add it in Railway → Variables, then redeploy.", "text/plain");
     }
+
+    // Sprint 10: Ecosystem Bridge machine routes ("/api/ecosystem/v1/capabilities", "/api/ecosystem/v1/changes",
+    // "/api/ecosystem/v1/health"). No session: the caller is another app with a key you issued it; 401 without one.
+    if (path.startsWith("/api/ecosystem/v1/")) { await eco.peerRoute(req, res, path, json); return; }
 
     // A daily copy kept off this server (the Google Sheet fetches it every night).
     // The link can only download; an empty log is refused so a good copy is never replaced by nothing.
@@ -1029,6 +1038,58 @@ export async function createApp({
         throw e;
       }
     }
+    /* ── Sprint 10: Ecosystem Bridge, the owner's side (settings, keys, checks, preview, sync now) ── */
+    if (path === "/api/ecosystem" && method === "GET") return json(res, 200, await eco.overview());
+    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview)?$/);
+    if (ep) {
+      const [, app, sub] = ep;
+      if (!sub && method === "PUT") {
+        const body = await readJson(req);
+        const before = (await eco.getPeers())[app];
+        // sharing more with another app, or pointing it at a new address, is a sensitive change: confirm it's you
+        const widens = Object.keys(body?.share || {}).some((c) => body.share[c] === true && !before.share[c]) || (typeof body?.url === "string" && body.url.replace(/\/+$/, "") !== before.url);
+        if (widens && !recent(req, res)) return;
+        try {
+          const p = await eco.savePeer(app, { url: body?.url, receive: body?.receive, share: body?.share, paused: body?.paused, keepDays: body?.keepDays });
+          if (widens) await secLog("ecosystem.share.changed", { app, share: Object.keys(p.share).join(", ") || "nothing", url: p.url ? new URL(p.url).host : null }, req);
+          return json(res, 200, { ok: true, peer: p });
+        } catch (e) { return json(res, e.status || 400, { error: e.message }); }
+      }
+      if (!sub && method === "DELETE") {
+        if (!recent(req, res)) return;
+        const body = await readJson(req).catch(() => ({}));
+        const r = await eco.disconnect(app, { deleteData: body?.deleteData === true });
+        await secLog("ecosystem.disconnected", { app, deletedData: body?.deleteData === true, removed: r.removed }, req);
+        return json(res, 200, { ok: true, ...r });
+      }
+      if (sub === "/key" && method === "POST") {
+        if (!recent(req, res)) return;
+        const body = await readJson(req);
+        try { const p = await eco.saveInboundKey(app, body?.key); await secLog("ecosystem.key.received", { app }, req); return json(res, 200, { ok: true, peer: p }); }
+        catch (e) { return json(res, e.status || 400, { error: e.message }); }
+      }
+      if (sub === "/check" && method === "POST") {
+        try { return json(res, 200, await eco.check(app)); } catch (e) { return json(res, 200, { ok: false, why: e.message, code: e.code || "error" }); }
+      }
+      if (sub === "/preview" && method === "GET") return json(res, 200, { app, categories: await eco.preview(app) });
+    }
+    if (path === "/api/ecosystem/keys" && method === "POST") {
+      if (!recent(req, res)) return;
+      const body = await readJson(req);
+      if (!["specular-hq", "entertainment-os"].includes(body?.app)) return json(res, 400, { error: "Which app is this key for?" });
+      const k = await eco.issueKey(body.app, { rotateOf: typeof body?.rotate === "string" ? body.rotate : null });
+      await secLog(body?.rotate ? "ecosystem.key.rotated" : "ecosystem.key.issued", { app: body.app, id: k.id }, req); // never the key itself
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, { ok: true, ...k, note: "Shown once. Give it to the other app; Ash HQ keeps only a fingerprint." });
+    }
+    const ek = path.match(/^\/api\/ecosystem\/keys\/([a-f0-9]{12})$/);
+    if (ek && method === "DELETE") {
+      const ok = await eco.revokeKey(ek[1]);
+      if (ok) await secLog("ecosystem.key.revoked", { id: ek[1] }, req);
+      return json(res, ok ? 200 : 404, ok ? { ok: true } : { error: "No such key" });
+    }
+    if (path === "/api/ecosystem/sync" && method === "POST") return json(res, 200, await jobs.run("ecosystem", { trigger: "manual" }));
+
     /* ── Sprint 09: background automation (status, history, run now / dry run, apply after review, undo) ── */
     if (path === "/api/automation" && method === "GET") {
       return json(res, 200, { ...(await jobs.status()), summary: (await store.getMeta("autopilot.summary")) || null });

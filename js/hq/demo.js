@@ -276,7 +276,20 @@ export function demoRecords(lib, today) {
 
   // monthly contributions into the brokerage (facts); growth is what's left of the change, calculated
   const trades = [-120, -90, -60, -30].map((n) => ({ date: d(n), accountId: inv, action: "deposit", amount: 500, text: "Monthly contribution" })).map((x) => ({ id: id("tr"), ...x, ...stamp(x.date) }));
+  // Sprint 10: what Specular HQ and Entertainment OS might send once connected (invented; sample mode only)
+  const bz = (app, category, type, payload, off) => ({ id: id("br"), app, category, type, recordId: `sample-${n}`, rev: 1, at: iso(d(off), "09:00"), payload, source: "connected", ...stamp(d(off)) });
+  const bridgeds = [
+    bz("specular-hq", "business.deadlines", "deadline", { title: "Spring campaign: final cut due", due: d(3), dueTime: "17:00", project: "Spring campaign", priority: "high", status: "open" }, -2),
+    bz("specular-hq", "business.meetings", "meeting", { title: "Production sync", start: iso(d(1), "15:00"), end: iso(d(1), "15:45"), status: "confirmed" }, -1),
+    bz("specular-hq", "business.production", "production", { title: "Studio shoot", date: d(9), kind: "shoot" }, -3),
+    bz("specular-hq", "business.workload", "workload", { weekStart: monday, plannedMinutes: 1980, capacityMinutes: 2400, openTasks: 14 }, -1),
+    bz("entertainment-os", "entertainment.releases", "release", { title: "Example Saga: season 2", date: d(6), kind: "season", franchise: "Example Saga" }, -4),
+    bz("entertainment-os", "entertainment.active", "series", { title: "Example Saga", kind: "show", progress: "S1 E6", nextDate: d(1) }, -1),
+    bz("entertainment-os", "entertainment.completed", "completed", { title: "A quiet novel", kind: "book", completedAt: d(-5), rating: 8 }, -5),
+    bz("entertainment-os", "entertainment.time", "enttime", { date: d(-1), minutes: 95, kind: "watch" }, -1),
+  ];
   const out = {
+    bridgeds,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,

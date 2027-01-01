@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/release.schema.json",
+  "title": "Payload: release",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "kind": {
+      "enum": [
+        "movie",
+        "show",
+        "season",
+        "episode",
+        "game",
+        "book",
+        "album",
+        "podcast",
+        "other"
+      ]
+    },
+    "franchise": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "date",
+    "kind"
+  ],
+  "additionalProperties": false
+}

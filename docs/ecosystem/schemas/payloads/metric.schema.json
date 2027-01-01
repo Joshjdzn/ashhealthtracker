@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/metric.schema.json",
+  "title": "Payload: metric",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "period": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "value": {
+      "type": "number",
+      "minimum": -1000000000000,
+      "maximum": 1000000000000
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "name",
+    "period",
+    "value",
+    "unit"
+  ],
+  "additionalProperties": false
+}

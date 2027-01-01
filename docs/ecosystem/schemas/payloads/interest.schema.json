@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/interest.schema.json",
+  "title": "Payload: interest",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

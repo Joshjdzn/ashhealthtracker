@@ -628,6 +628,18 @@ export const KINDS = {
       undoneAt: { type: "instant" },
     },
   },
+  /* ── Sprint 10: data received from another app through the Ecosystem Bridge (server/ecosystem.mjs) ── */
+  bridged: {
+    // a read-only copy of a record that belongs to Specular HQ or Entertainment OS; it changes only at its source
+    label: "From another app", dept: "overview",
+    fields: {
+      app: ch(["specular-hq", "entertainment-os"]), category: t(60, { required: true }), type: t(30), recordId: t(120, { required: true }),
+      rev: { type: "int", min: 1, max: 9007199254740991 }, eventId: t(120), at: { type: "instant" },
+      deleted: B, payload: { type: "json", max: 4000 },
+      hidden: B, note: t(500), // the owner's own marks, kept through updates
+      private: B, // money categories are kept off-site like the finance group
+    },
+  },
   habit: {
     label: "Habit", dept: "goals",
     fields: {
@@ -807,7 +819,7 @@ export const DEFAULT_HQ = {
   lifestyle: { areas: DEFAULT_AREAS },
   travel: { mode: null },
   wealth: { currency: "USD", spend: DEFAULT_SPEND_CATEGORIES, income: DEFAULT_INCOME_CATEGORIES, budgets: [], fx: {}, rules: [], mappings: {}, imports: [], dismissed: {}, includeBusiness: false, scenarios: null },
-  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, reservations: true, money: true, birthdays: true, milestones: true, health: true, blocks: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" }, density: "cozy", colorBy: "category", allDayMax: 3, scope: "all", shade: true },
+  calendar: { show: { tasks: true, chores: false, renewals: true, bills: true, trips: true, reservations: true, money: true, birthdays: true, milestones: true, health: true, blocks: true, linked: true }, from: 0, to: 24, workweek: false, view: { desktop: "week", phone: "agenda" }, density: "cozy", colorBy: "category", allDayMax: 3, scope: "all", shade: true },
   // how times read across Ash HQ: "12" (2:30 PM) or "24" (14:30)
   display: { clock: "12" },
   privacy: { offsite: {}, local: {}, browserCopy: true, searchSensitive: true, discreet: true },

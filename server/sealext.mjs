@@ -26,7 +26,7 @@
    lost or changed) is left out of lists and reads as missing, and the count
    is kept for the status page. */
 
-export const SEALED_COLLS = ["mmsg", "mthr", "mdraft", "msent", "rulelog", "ailog", "seclog", "bin", "jobrun"];
+export const SEALED_COLLS = ["mmsg", "mthr", "mdraft", "msent", "rulelog", "ailog", "seclog", "bin", "jobrun", "ecoevt", "ecopub"];
 const MAX_TOKENS = 5000;
 const WORD = /[\p{L}\p{N}]+/gu;
 

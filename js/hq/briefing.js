@@ -74,6 +74,26 @@ export function moneyDatesSection(d, { days = 7 } = {}) {
   return sec("moneydates", "Money dates", "ok", rows.slice(0, 5).map((m) => item(`${dayName(m.date, k)}: ${m.title}${amt(m)}${m.minimum ? " (minimum)" : ""}`, { href: m.ref?.k === "loan" ? `#/loans?id=${encodeURIComponent(m.ref.id)}` : "#/bills", tag: m.expected ? "expected" : m.autopay ? "autopay" : "" })), "From the due dates, terms and expected payments you recorded.");
 }
 
+/**
+ * Sprint 10: what your other apps sent that matters soon (Ecosystem Bridge): Specular HQ deadlines, meetings and
+ * commitments in the next two days, Entertainment OS releases this week. Only when something was received; each
+ * item says which app it came from. Nothing received: no section (not "nothing due").
+ */
+export function linkedSection(d, { days = 2 } = {}) {
+  const rows = (d.bridged || []).filter((r) => !r.deleted && !r.hidden && r.payload);
+  if (!rows.length) return null;
+  const k = d.today, until = addDays(k, days), week = addDays(k, 7), items = [];
+  const on = (r) => r.payload.due || r.payload.date || String(r.payload.start || "").slice(0, 10);
+  const src = { "specular-hq": "Specular HQ", "entertainment-os": "Entertainment OS" };
+  const biz = rows.filter((r) => r.app === "specular-hq" && ["deadline", "meeting", "commitment", "production"].includes(r.type) && on(r) >= k && on(r) <= until && r.payload.status !== "cancelled" && r.payload.status !== "done")
+    .sort((a, b) => on(a).localeCompare(on(b)));
+  for (const r of biz.slice(0, 4)) items.push(item(`${r.payload.title}: ${r.type === "deadline" ? "due" : r.type === "production" ? "production" : "meeting"} ${on(r) === k ? "today" : dayName(on(r), k)}`, { href: "#/ecosystem?app=specular-hq", basis: src[r.app], tag: r.type === "deadline" ? "deadline" : undefined }));
+  const rel = rows.filter((r) => r.app === "entertainment-os" && r.type === "release" && on(r) >= k && on(r) <= week).sort((a, b) => on(a).localeCompare(on(b)));
+  for (const r of rel.slice(0, 2)) items.push(item(`${r.payload.title} comes out ${on(r) === k ? "today" : dayName(on(r), k)}`, { href: "#/ecosystem?app=entertainment-os", basis: src[r.app] }));
+  if (!items.length) return null;
+  return sec("linked", "From your other apps", "ok", items);
+}
+
 export function morningBriefing(d) {
   const k = d.today, out = [];
   // the day's schedule
@@ -136,6 +156,8 @@ export function morningBriefing(d) {
   if (md) out.push(md);
   const tr = travelSection(d);
   if (tr) out.splice(1, 0, tr); // right after the schedule: a trip shapes the day
+  const ln = linkedSection(d);
+  if (ln) out.splice(tr ? 2 : 1, 0, ln); // business commitments shape the day too
   return out;
 }
 

@@ -1,0 +1,13 @@
+{
+  "schema": "ecosystem-bridge/1",
+  "source": "specular-hq",
+  "eventId": "specular-hq.fixture.9001",
+  "recordId": "deadline-1",
+  "type": "deadline",
+  "category": "business.deadlines",
+  "rev": 2,
+  "op": "delete",
+  "at": "2027-01-05T10:00:00Z",
+  "cursor": "00009001",
+  "payload": null
+}

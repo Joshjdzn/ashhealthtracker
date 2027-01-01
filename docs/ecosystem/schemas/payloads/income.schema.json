@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/income.schema.json",
+  "title": "Payload: income",
+  "type": "object",
+  "properties": {
+    "date": {
+      "type": "string",
+      "format": "date"
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": -10000000000000,
+      "maximum": 10000000000000
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "kind": {
+      "enum": [
+        "distribution",
+        "salary",
+        "reimbursement",
+        "other"
+      ]
+    },
+    "status": {
+      "enum": [
+        "expected",
+        "paid"
+      ]
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "date",
+    "amountMinor",
+    "currency",
+    "kind",
+    "status"
+  ],
+  "additionalProperties": false
+}

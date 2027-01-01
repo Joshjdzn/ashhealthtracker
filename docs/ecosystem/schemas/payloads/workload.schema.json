@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/workload.schema.json",
+  "title": "Payload: workload",
+  "type": "object",
+  "properties": {
+    "weekStart": {
+      "type": "string",
+      "format": "date"
+    },
+    "plannedMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10080
+    },
+    "capacityMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10080
+    },
+    "openTasks": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "label": {
+      "type": "string",
+      "maxLength": 120
+    }
+  },
+  "required": [
+    "weekStart",
+    "plannedMinutes"
+  ],
+  "additionalProperties": false
+}

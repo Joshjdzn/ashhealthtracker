@@ -66,6 +66,7 @@ R.pages.connect = {
     return `${header(ctx, { title: "Connections Centre", sub: "Every outside account Ash HQ reads from: what it gives you, whether it's working, and what to do if it isn't. Financial connections are read-only; nothing here can move money, trade or send." })}
       ${sample ? `<div class="banner sample" role="note"><span><b>Sample data.</b> Statuses below come from sample records; your own connections show once you're using your data.</span></div>` : ""}
       ${C.error ? `<p class="ix-err">Couldn't read your connections: ${esc(C.error)}</p>` : ""}
+      <a class="eco-link" href="#/ecosystem">${icon("network")}<span><b>Your other apps</b><small>Specular HQ and Entertainment OS: connect, choose what's shared, see what arrived</small></span>${icon("chevr")}</a>
       <div class="ccn-sum" role="list">${order.map((k) => `<span role="listitem" class="ccn-sn ccn-${k}"><b>${n(k)}</b>${esc(STATE_TXT[k])}</span>`).join("")}</div>
       <div class="ccn-grid" data-flip-list>${rows.slice().sort((a, b) => order.indexOf(a.s.state) - order.indexOf(b.s.state)).map((r) => card(r.e, r.s, ctx)).join("")}</div>
       <p class="hint small">"Working" and "Needs you" come from what actually arrived on your deployment. Anything marked "Limited by the provider" has no authorised automatic route: Ash HQ never asks for bank passwords or uses unofficial connections, so those use file imports. The full matrix, with test evidence, is in the Sprint 09 integration status document.</p>`;

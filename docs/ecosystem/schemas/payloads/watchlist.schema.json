@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/watchlist.schema.json",
+  "title": "Payload: watchlist",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "kind": {
+      "enum": [
+        "movie",
+        "show",
+        "season",
+        "episode",
+        "game",
+        "book",
+        "album",
+        "podcast",
+        "other"
+      ]
+    },
+    "addedAt": {
+      "type": "string",
+      "format": "date"
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "kind"
+  ],
+  "additionalProperties": false
+}

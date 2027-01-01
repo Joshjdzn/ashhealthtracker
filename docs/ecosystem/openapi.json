@@ -1,0 +1,1607 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Ecosystem Bridge v1",
+    "version": "1",
+    "summary": "ecosystem-bridge/1: how Ash HQ, Specular HQ and Entertainment OS exchange selected data",
+    "description": "Every app implements these endpoints as a SOURCE for the categories it offers. Readers pull with a bearer key the source issued them. The source decides what the caller may read, from its own owner's choices; sharing starts off. HTTPS only."
+  },
+  "servers": [
+    {
+      "url": "https://{app-host}",
+      "variables": {
+        "app-host": {
+          "default": "your-app.example.com"
+        }
+      }
+    }
+  ],
+  "security": [
+    {
+      "bridgeKey": []
+    }
+  ],
+  "paths": {
+    "/api/ecosystem/v1/capabilities": {
+      "get": {
+        "summary": "What this app speaks and what the caller may read",
+        "responses": {
+          "200": {
+            "description": "Capabilities",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/api/ecosystem/v1/changes": {
+      "get": {
+        "summary": "Changes after a cursor (or a snapshot with since=0)",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "0"
+            },
+            "description": "A cursor from a previous page, or 0 for a snapshot of the current state"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of change envelopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A cursor this app didn't give"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooMany"
+          }
+        }
+      }
+    },
+    "/api/ecosystem/v1/health": {
+      "get": {
+        "summary": "Reachability and key check",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bridgeKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A key the SOURCE app issued to the caller (Ash HQ's format: ebk1_<id>_<secret>). Scoped to one calling app, revocable, expiring. Never in a URL."
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "Missing, unknown, revoked or expired key"
+      },
+      "TooMany": {
+        "description": "Rate limited; honour Retry-After",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Envelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "source",
+          "eventId",
+          "recordId",
+          "type",
+          "category",
+          "rev",
+          "op",
+          "at",
+          "cursor",
+          "payload"
+        ],
+        "properties": {
+          "schema": {
+            "enum": [
+              "ecosystem-bridge/1"
+            ]
+          },
+          "source": {
+            "enum": [
+              "ash-hq",
+              "specular-hq",
+              "entertainment-os"
+            ]
+          },
+          "eventId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{6,120}$"
+          },
+          "recordId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$"
+          },
+          "type": {
+            "enum": [
+              "deadline",
+              "meeting",
+              "workload",
+              "task",
+              "production",
+              "forecast",
+              "metric",
+              "revenue",
+              "income",
+              "alert",
+              "commitment",
+              "availreq",
+              "activity",
+              "enttime",
+              "release",
+              "series",
+              "planned",
+              "genre",
+              "watchlist",
+              "completed",
+              "interest",
+              "entgoal",
+              "busy",
+              "unavailable",
+              "travelrestrict",
+              "vacation",
+              "schedprefs",
+              "capacity",
+              "leisure",
+              "entwindow",
+              "socialplan"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "pattern": "^[a-z]+\\.[a-z]+$",
+            "maxLength": 60
+          },
+          "rev": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "op": {
+            "enum": [
+              "create",
+              "update",
+              "delete"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cursor": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.:-]{1,120}$"
+          },
+          "payload": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "contract",
+          "app",
+          "versions",
+          "schemaVersion",
+          "offers",
+          "accepts"
+        ],
+        "properties": {
+          "contract": {
+            "type": "string",
+            "pattern": "^ecosystem-bridge/\\d+$"
+          },
+          "app": {
+            "enum": [
+              "ash-hq",
+              "specular-hq",
+              "entertainment-os"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "schemaVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "offers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Categories the CALLER may read now (decided by this app from its owner's choices)"
+          },
+          "accepts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Categories this app's owner chose to receive from the caller"
+          },
+          "endpoints": {
+            "type": "object"
+          },
+          "limits": {
+            "type": "object"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ChangesPage": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "contract",
+          "app",
+          "events",
+          "next",
+          "more"
+        ],
+        "properties": {
+          "contract": {
+            "enum": [
+              "ecosystem-bridge/1"
+            ]
+          },
+          "app": {
+            "enum": [
+              "ash-hq",
+              "specular-hq",
+              "entertainment-os"
+            ]
+          },
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/Envelope"
+            }
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Opaque cursor: pass it back as ?since= to continue"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "True if another page is ready now"
+          },
+          "resync": {
+            "type": "boolean",
+            "description": "The cursor given was older than what's retained: start again with since=0 (a snapshot)"
+          },
+          "snapshot": {
+            "type": "boolean",
+            "description": "This page is part of a snapshot of the current state (since=0)"
+          },
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Payload_deadline": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "due": {
+            "type": "string",
+            "format": "date"
+          },
+          "dueTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "tz": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "status": {
+            "enum": [
+              "open",
+              "done",
+              "cancelled"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "due"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_meeting": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allDay": {
+            "type": "boolean"
+          },
+          "tz": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "tentative",
+              "cancelled"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_workload": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "plannedMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10080
+          },
+          "capacityMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10080
+          },
+          "openTasks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "weekStart",
+          "plannedMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_task": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "due": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "done",
+              "cancelled"
+            ]
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "urgent"
+            ]
+          },
+          "estimateMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_production": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_forecast": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "forecastMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10080
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        },
+        "required": [
+          "weekStart",
+          "forecastMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_metric": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "period": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "value": {
+            "type": "number",
+            "minimum": -1000000000000,
+            "maximum": 1000000000000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "name",
+          "period",
+          "value",
+          "unit"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_revenue": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": -10000000000000,
+            "maximum": 10000000000000
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "period",
+          "amountMinor",
+          "currency"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_income": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": -10000000000000,
+            "maximum": 10000000000000
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "kind": {
+            "enum": [
+              "distribution",
+              "salary",
+              "reimbursement",
+              "other"
+            ]
+          },
+          "status": {
+            "enum": [
+              "expected",
+              "paid"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "date",
+          "amountMinor",
+          "currency",
+          "kind",
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_alert": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "severity",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_commitment": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "durationMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "tz": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "date"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_availreq": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_activity": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "watch",
+              "game",
+              "read",
+              "listen"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "start",
+          "minutes"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_enttime": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "kind": {
+            "enum": [
+              "watch",
+              "game",
+              "read",
+              "listen",
+              "other"
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "minutes"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_release": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "game",
+              "book",
+              "album",
+              "podcast",
+              "other"
+            ]
+          },
+          "franchise": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "date",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_series": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "game",
+              "book",
+              "album",
+              "podcast",
+              "other"
+            ]
+          },
+          "progress": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "nextDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_planned": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "game",
+              "book",
+              "album",
+              "podcast",
+              "other"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_genre": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "weight": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_watchlist": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "game",
+              "book",
+              "album",
+              "podcast",
+              "other"
+            ]
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_completed": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "kind": {
+            "enum": [
+              "movie",
+              "show",
+              "season",
+              "episode",
+              "game",
+              "book",
+              "album",
+              "podcast",
+              "other"
+            ]
+          },
+          "completedAt": {
+            "type": "string",
+            "format": "date"
+          },
+          "rating": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "completedAt"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_interest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_entgoal": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "target": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "progress": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "period": {
+            "enum": [
+              "week",
+              "month",
+              "year"
+            ]
+          }
+        },
+        "required": [
+          "title",
+          "target",
+          "unit",
+          "period"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_busy": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "allDay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_unavailable": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_travelrestrict": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "availability": {
+            "enum": [
+              "none",
+              "limited"
+            ]
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "availability"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_vacation": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_schedprefs": {
+        "type": "object",
+        "properties": {
+          "workdays": {
+            "type": "array",
+            "maxItems": 7,
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            }
+          },
+          "workStart": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "workEnd": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "tz": {
+            "type": "string",
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "workdays"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_capacity": {
+        "type": "object",
+        "properties": {
+          "weekStart": {
+            "type": "string",
+            "format": "date"
+          },
+          "availableMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10080
+          }
+        },
+        "required": [
+          "weekStart",
+          "availableMinutes"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_leisure": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_entwindow": {
+        "type": "object",
+        "properties": {
+          "weekday": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 6
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "required": [
+          "weekday",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "Payload_socialplan": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "durationMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "title",
+          "date"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "x-categories": {
+    "business.deadlines": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Upcoming business deadlines",
+      "type": "deadline",
+      "use": "Calendar layer, planning, briefings, overcommitment"
+    },
+    "business.meetings": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Important meetings",
+      "type": "meeting",
+      "use": "Calendar layer, time planning, travel preparation"
+    },
+    "business.workload": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Your personal workload",
+      "type": "workload",
+      "use": "Work-life balance, weekly planning"
+    },
+    "business.tasks": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Tasks assigned to you",
+      "type": "task",
+      "use": "Shown read-only; they stay in Specular HQ"
+    },
+    "business.production": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Upcoming production requirements",
+      "type": "production",
+      "use": "Calendar and travel preparation"
+    },
+    "business.forecast": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Workload forecasts",
+      "type": "forecast",
+      "use": "Planning and overcommitment checks"
+    },
+    "business.metrics": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Selected company metrics",
+      "type": "metric",
+      "use": "Overview and reviews (only the metrics you pick there)"
+    },
+    "business.revenue": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Selected revenue summaries",
+      "type": "revenue",
+      "use": "Financial summaries, labelled as business"
+    },
+    "business.income": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Approved business income and distributions",
+      "type": "income",
+      "use": "Expected income in Wealth, kept apart from bank transactions",
+      "sensitive": "finance"
+    },
+    "business.alerts": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Important operational alerts",
+      "type": "alert",
+      "use": "Action Center"
+    },
+    "business.commitments": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Personal commitments for Specular",
+      "type": "commitment",
+      "use": "Calendar, briefings"
+    },
+    "business.availability": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Business availability requirements",
+      "type": "availreq",
+      "use": "Planning and travel preparation"
+    },
+    "entertainment.activity": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Watching, gaming and reading activity",
+      "type": "activity",
+      "use": "Leisure time, weekly reviews, time analysis"
+    },
+    "entertainment.time": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Entertainment time per day",
+      "type": "enttime",
+      "use": "Life balance and the 168-hour week"
+    },
+    "entertainment.releases": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Upcoming releases",
+      "type": "release",
+      "use": "Leisure planning, Opportunity Radar"
+    },
+    "entertainment.active": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Series you're in the middle of",
+      "type": "series",
+      "use": "Leisure planning"
+    },
+    "entertainment.planned": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Planned entertainment",
+      "type": "planned",
+      "use": "Scheduling into free time"
+    },
+    "entertainment.genres": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Favourite genres",
+      "type": "genre",
+      "use": "Personal interests"
+    },
+    "entertainment.watchlists": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Selected watchlists",
+      "type": "watchlist",
+      "use": "Leisure planning"
+    },
+    "entertainment.completed": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Completed entertainment",
+      "type": "completed",
+      "use": "Personal memory, annual retrospectives"
+    },
+    "entertainment.interests": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Personal interests",
+      "type": "interest",
+      "use": "Interests and Opportunity Radar"
+    },
+    "entertainment.goals": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Entertainment goals",
+      "type": "entgoal",
+      "use": "Goals"
+    },
+    "personal.availability": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Busy times (no titles, reasons or places)",
+      "type": "busy",
+      "use": "Specular schedules around you"
+    },
+    "personal.unavailable": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Days you're unavailable (no reason)",
+      "type": "unavailable",
+      "use": "Specular schedules around you"
+    },
+    "personal.travel": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Travel-related work limits (dates only, never where)",
+      "type": "travelrestrict",
+      "use": "Specular knows when you're away"
+    },
+    "personal.vacation": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Vacation dates",
+      "type": "vacation",
+      "use": "Specular plans around your time off"
+    },
+    "personal.workprefs": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Working days and hours",
+      "type": "schedprefs",
+      "use": "Specular suggests times inside them"
+    },
+    "personal.capacity": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Your weekly work capacity",
+      "type": "capacity",
+      "use": "Specular's workload planning"
+    },
+    "personal.leisure": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Free time for entertainment",
+      "type": "leisure",
+      "use": "Entertainment OS suggests what fits"
+    },
+    "personal.entwindows": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Preferred entertainment windows",
+      "type": "entwindow",
+      "use": "Entertainment OS schedules releases and sessions"
+    },
+    "personal.interests": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Selected personal interests",
+      "type": "interest",
+      "use": "Discovery in Entertainment OS"
+    },
+    "personal.entgoals": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Entertainment-related goals",
+      "type": "entgoal",
+      "use": "Entertainment OS tracks them"
+    },
+    "personal.socialplans": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Approved social entertainment plans (no names)",
+      "type": "socialplan",
+      "use": "Entertainment OS prepares for them"
+    },
+    "personal.entprefs": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "General scheduling preferences",
+      "type": "schedprefs",
+      "use": "Entertainment OS schedules sensibly"
+    }
+  },
+  "x-peer-conventions": {
+    "media.franchise": "Franchise research (public franchise metadata only)",
+    "media.trends": "Entertainment trends (aggregate, public)",
+    "media.releases": "Relevant release calendars",
+    "media.priorities": "Approved content research priorities",
+    "media.metadata": "Shared public franchise metadata"
+  },
+  "x-never-shared-by-ash-hq": [
+    "health",
+    "people",
+    "relationships",
+    "location",
+    "journal",
+    "finance",
+    "documents",
+    "communications",
+    "calendar titles and notes",
+    "private records"
+  ],
+  "x-supported-versions": [
+    1
+  ]
+}

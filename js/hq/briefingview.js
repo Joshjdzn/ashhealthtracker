@@ -23,7 +23,7 @@ export function briefData(ctx) {
   return {
     today: ctx.today, nowMin: dayMinutes(), hq, src: sourcesFor(ctx), days: ctx.days, g: ctx.g, mail,
     events: list(st, "event"), tasks: list(st, "task"), habits: list(st, "habit"), goals: list(st, "goal"), bills: list(st, "bill"),
-    renewals: list(st, "renewal"), txns: list(st, "txn"), accounts: list(st, "account"), trips: list(st, "trip"), reservations: list(st, "reservation"), docs: list(st, "doc"), loans: list(st, "loan"), entries: list(st, "timeentry"), captures: list(st, "capture"),
+    renewals: list(st, "renewal"), txns: list(st, "txn"), accounts: list(st, "account"), trips: list(st, "trip"), reservations: list(st, "reservation"), bridged: list(st, "bridged"), docs: list(st, "doc"), loans: list(st, "loan"), entries: list(st, "timeentry"), captures: list(st, "capture"),
     plan: byId(st, "plan", `d-${ctx.today}`), sleepOf: (day) => (day ? sleepMinutes(day) : null), trainingToday: plannedFor(ctx.g?.plan, ctx.today),
     stepTarget: (() => { try { return stepsNow(ctx).target; } catch { return null; } })(), dayOf: (iso) => dayKey(iso),
   };
