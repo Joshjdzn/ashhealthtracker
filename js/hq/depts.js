@@ -73,6 +73,17 @@ export const DEPARTMENTS = [
     ],
   },
   {
+    // Sprint 10: People 3.0. Records stay in Lifestyle's data group (exports, privacy); this is their home in the app.
+    id: "people", name: "People", icon: "people", accent: "people", home: "people",
+    blurb: "Relationships, conversations, plans",
+    pages: [
+      { id: "people", label: "People", icon: "people" },
+      { id: "circles", label: "Circles & map", icon: "network" },
+      { id: "social", label: "Plans & follow-ups", icon: "calendar", count: "socialnav" },
+      { id: "person", label: "Person", icon: "user", hidden: true }, // one person's workspace (#/person?id=…)
+    ],
+  },
+  {
     id: "wealth", name: "Wealth", icon: "wealth", accent: "wealth", home: "wealth",
     blurb: "Accounts, spending, debts, plans",
     pages: [
@@ -118,7 +129,6 @@ export const DEPARTMENTS = [
       { id: "admin", label: "Admin & renewals", icon: "file" },
       { id: "documents", label: "Documents", icon: "file" },
       { id: "purchases", label: "Purchases", icon: "box" },
-      { id: "people", label: "People & experiences", icon: "people" },
     ],
   },
   {

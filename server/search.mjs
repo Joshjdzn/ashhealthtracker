@@ -22,7 +22,9 @@ const MAP = {
   supply: { t: (r) => r.name, sub: () => "Supply", href: () => "#/supplies", f: ["name", "category"] },
   renewal: { t: (r) => r.title, sub: (r) => `Admin${r.due ? ` · ${r.due}` : ""}`, href: () => "#/admin", f: ["title", "provider"] },
   trip: { t: (r) => r.name, sub: (r) => `Trip${r.start ? ` · ${r.start}` : ""}`, href: (r) => `#/travel?id=${r.id}`, f: ["name", "destination", "notes"] },
-  person: { t: (r) => r.name, sub: (r) => `Person${r.relation ? ` · ${r.relation}` : ""}`, href: () => "#/people", f: ["name", "relation", "notes", "email"] },
+  // never boundaries (private to the person's page); Sprint 10 adds the name they go by, work and place
+  person: { t: (r) => r.name, sub: (r) => `Person${r.relation ? ` · ${r.relation}` : ""}`, href: (r) => `#/person?id=${encodeURIComponent(r.id)}`, f: ["name", "preferred", "relation", "notes", "email", "work", "location"] },
+  interaction: { t: (r) => r.title || "A moment together", sub: (r) => `People · ${r.date}`, href: (r) => (r.people?.[0] ? `#/person?id=${encodeURIComponent(r.people[0])}&tab=timeline` : "#/people"), f: ["title", "place"] },
   experience: { t: (r) => r.title, sub: () => "Experience", href: () => "#/people", f: ["title", "place"] },
   decision: { t: (r) => r.title, sub: () => "Decision", href: () => "#/decisions", f: ["title", "context"] },
   journal: { t: (r) => r.title || `Journal · ${r.date}`, sub: (r) => `Journal · ${r.date}`, href: (r) => `#/journal?id=${r.id}`, f: ["title"] }, // titles only, never the text

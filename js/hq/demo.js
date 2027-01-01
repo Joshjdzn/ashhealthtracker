@@ -132,11 +132,25 @@ export function demoRecords(lib, today) {
   ].map((x) => ({ id: id("rn"), status: "active", ...x, ...stamp(d(-90)) }));
   const checklists = [{ id: id("cl"), title: "Weekly reset", items: [{ id: id("ci"), text: "Review calendar", done: true }, { id: id("ci"), text: "Plan meals" }, { id: id("ci"), text: "Clear desk" }], ...stamp(d(-30)) }];
   const people = [
-    { name: "Sam Rivera", relation: "Friend", birthday: d(12).slice(5), gifts: ["Coffee subscription", "Climbing day pass"] },
-    { name: "Priya Shah", relation: "Friend", birthday: "07-14" },
-    { name: "Mom", relation: "Family", birthday: d(40).slice(5), anniversary: "06-02", notes: "Loves gardening books." },
+    { name: "Sam Rivera", relation: "Friend", birthday: d(12).slice(5), gifts: ["Coffee subscription", "Climbing day pass"], favorite: true,
+      relations: [{ type: "best friend", since: "2016-09-01" }], circles: ["College", "Climbing"], pronouns: "he/him", location: "Oakland", tz: "America/Los_Angeles", work: "Product designer at a small studio",
+      howMet: "Freshman-year roommates", metOn: "2014-09-01", hobbies: ["Climbing", "Film photography"], movies: ["Arrival", "Past Lives"], music: ["Khruangbin"], restaurants: ["Osteria Nove"], drinks: ["Flat white"],
+      questions: [{ id: id("q"), text: "How did the gallery submission go?", on: d(-9) }], updates: [{ id: id("u"), text: "Applying to a photography residency in spring", on: d(-9) }],
+      promises: [{ id: id("pr"), text: "Send him the Lisbon itinerary", due: d(2) }], plans: [{ id: id("pl"), text: "Bouldering at the new gym", date: d(6) }], contactEvery: 14, prefMethod: "text", topics: ["Photography", "Climbing trips"] },
+    { name: "Priya Shah", relation: "Friend", birthday: "07-14", relations: [{ type: "friend", since: "2019-03-01" }, { type: "colleague", since: "2019-03-01", until: "2023-08-31", note: "Same team at the agency" }], circles: ["Work", "Book club"],
+      pronouns: "she/her", preferred: "Priya", languages: ["English", "Gujarati"], books: ["Tomorrow, and Tomorrow, and Tomorrow"], foods: ["Dosa"], diet: "Vegetarian", hobbies: ["Climbing", "Pottery"],
+      remember: [{ id: id("r"), text: "Her sister's wedding is in June", on: d(-30) }], contactEvery: 30, ties: [] },
+    { name: "Mom", relation: "Family", birthday: d(40).slice(5), anniversary: "06-02", notes: "Loves gardening books.", relations: [{ type: "family" }], circles: ["Family"], prefMethod: "call", prefTimes: "Sunday mornings", contactEvery: 7,
+      hobbies: ["Gardening"], books: ["Gardening books"], gifts: ["A new trowel set", "Seed subscription"], updates: [{ id: id("u"), text: "Planting the spring vegetable bed", on: d(-3) }] },
   ].map((x) => ({ id: id("pp"), ...x, ...stamp(d(-200)) }));
   const [sam, priya] = people.map((p) => p.id);
+  people[1].ties = [{ id: id("ti"), person: sam, rel: "climbing partner" }];
+  const interactions = [
+    { date: d(-9), type: "meal", people: [sam], title: "Dinner at Osteria Nove", place: "Osteria Nove", notes: "He's applying to a residency; wants feedback on his portfolio.", highlight: true },
+    { date: d(-3), type: "call", people: [people[2].id], title: "Sunday call", notes: "Garden plans; she asked about the Lisbon trip." },
+    { date: d(-21), type: "outing", people: [sam, priya], title: "Bouldering and tacos", place: "Mission Cliffs" },
+    { date: d(-60), type: "gift", people: [priya], title: "Her birthday", gift: { dir: "given", item: "Pottery class voucher" } },
+  ].map((x) => ({ id: id("ix"), ...x, ...stamp(x.date) }));
   const trips = [
     { name: "Lisbon & Sintra", destination: "Lisbon, Portugal", destinations: [{ id: id("ds"), name: "Lisbon", city: "Lisbon", country: "Portugal", tz: "Europe/Lisbon" }, { id: id("ds"), name: "Sintra", city: "Sintra", country: "Portugal" }],
       start: d(24), end: d(29), status: "booked", purpose: "leisure", budget: 5200, budgetPersonal: 2400, currency: "USD", homeTz: "America/Los_Angeles", destTz: "Europe/Lisbon", with: [sam, priya], tags: ["food", "walking"], migratedAt: iso(d(-30), "09:00"),
@@ -289,7 +303,7 @@ export function demoRecords(lib, today) {
     bz("entertainment-os", "entertainment.time", "enttime", { date: d(-1), minutes: 95, kind: "watch" }, -1),
   ];
   const out = {
-    bridgeds,
+    bridgeds, interactions,
     tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, decisions,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,

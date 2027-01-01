@@ -44,7 +44,7 @@ const num = (v, f) => {
 /** Clean one value by its field definition; undefined = leave it out. */
 function cleanField(f, v) {
   switch (f.type) {
-    case "text": { const s = str(v, f.max || 200); return s || undefined; }
+    case "text": { const s = str(v, f.max || 200); return s && (!f.pattern || f.pattern.test(s)) ? s : undefined; } // a pattern, when given, must match whole
     case "textarea": { const s = typeof v === "string" ? v.replace(/\u0000/g, "").slice(0, f.max || 20000) : ""; return s.trim() ? s : undefined; }
     case "int": case "num": case "money": return num(v, f);
     case "bool": return v === true ? true : undefined;
@@ -427,12 +427,51 @@ export const KINDS = {
     },
   },
   person: {
-    label: "Person", dept: "lifestyle", sensitive: "relationships",
+    label: "Person", dept: "lifestyle", sensitive: "relationships", // data stays with Lifestyle (exports, privacy); the People department is its home in the navigation
     fields: {
       name: t(120, { required: true }), relation: t(60), birthday: t(10), anniversary: t(10), // "MM-DD" or "YYYY-MM-DD"
       notes: ta(8000), gifts: { type: "strings", max: 200, maxItems: 50 },
       email: t(200), phone: t(40), // the Inbox treats an address you've saved here as someone you know
+      /* Sprint 10, People 3.0 (all optional; a profile grows as you learn things) */
+      preferred: t(80), pronunciation: t(120), pronouns: t(40), photo: t(40000, { pattern: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/ }), location: t(120), tz: t(60), // photo: a small picture you chose (about 10 KB), kept in the record
+      languages: { type: "strings", max: 60, maxItems: 20 }, handles: { type: "strings", max: 120, maxItems: 20 }, address: t(300),
+      howMet: ta(2000), metOn: D,
+      // several classifications at once, each with its own time span: "best friend" and "ex" can both be true now
+      relations: { type: "list", maxItems: 20, of: { type: ch(["friend", "best friend", "family", "partner", "ex", "colleague", "client", "mentor", "mentee", "neighbour", "acquaintance", "other"]), since: D, until: D, note: t(200) } },
+      circles: { type: "tags" }, // social circles and groups ("College", "Climbing", "Work")
+      ties: { type: "list", maxItems: 60, of: { person: REF, rel: t(40) } }, // how they're connected to others you know
+      dates: { type: "list", maxItems: 20, of: { label: t(60, { required: true }), date: t(10, { required: true }) } },
+      education: ta(2000), work: t(200), career: ta(2000), achievements: ta(4000), goals: ta(2000), circumstances: ta(4000),
+      milestones: { type: "list", maxItems: 60, of: { date: D, title: t(200, { required: true }) } },
+      movies: { type: "strings", max: 120, maxItems: 50 }, shows: { type: "strings", max: 120, maxItems: 50 }, games: { type: "strings", max: 120, maxItems: 50 },
+      books: { type: "strings", max: 120, maxItems: 50 }, music: { type: "strings", max: 120, maxItems: 50 }, hobbies: { type: "strings", max: 120, maxItems: 50 },
+      restaurants: { type: "strings", max: 120, maxItems: 50 }, foods: { type: "strings", max: 120, maxItems: 50 }, drinks: { type: "strings", max: 120, maxItems: 50 },
+      colors: { type: "strings", max: 40, maxItems: 20 }, activities: { type: "strings", max: 120, maxItems: 50 }, sports: { type: "strings", max: 120, maxItems: 50 },
+      travel: { type: "strings", max: 120, maxItems: 50 }, diet: t(300),
+      prefMethod: ch(["", "text", "call", "video", "email", "in person", "social"], ""), prefTimes: t(120),
+      topics: { type: "strings", max: 120, maxItems: 50 },
+      questions: { type: "list", maxItems: 100, of: { text: t(300, { required: true }), done: B, on: D } }, // things to ask them
+      remember: { type: "list", maxItems: 100, of: { text: t(300, { required: true }), on: D } }, // things to remember
+      updates: { type: "list", maxItems: 100, of: { text: t(300, { required: true }), on: D } }, // news they shared
+      promises: { type: "list", maxItems: 60, of: { text: t(300, { required: true }), due: D, done: B } }, // things you said you'd do
+      plans: { type: "list", maxItems: 60, of: { text: t(300, { required: true }), date: D, done: B } }, // plans you talked about
+      followUp: D, contactEvery: { type: "int", min: 3, max: 730 }, // your own catch-up rhythm, in days (optional; never a score)
+      boundaries: ta(4000), // what they've told you matters to them; private: never searched, shared or sent to AI
+      private: B, favorite: B,
     },
+  },
+  interaction: {
+    // one moment with people you know: a call, a meal, a trip, a gift… the People timeline is made of these
+    label: "Interaction", dept: "lifestyle", sensitive: "relationships",
+    fields: {
+      date: { ...D, required: true }, time: T,
+      type: ch(["meeting", "call", "message", "outing", "meal", "trip", "conversation", "gift", "celebration", "project", "event", "other"]),
+      people: { type: "refs", maxItems: 30 }, title: t(200), place: t(200), notes: ta(8000),
+      eventId: REF, tripId: REF, txnId: REF, // the calendar event, trip or spending it was part of (links, not copies)
+      gift: { type: "obj", of: { dir: ch(["given", "received"]), item: t(200), cost: pos(1e7) } },
+      highlight: B, private: B,
+    },
+    required: ["date"],
   },
   experience: {
     label: "Experience", dept: "lifestyle", sensitive: "relationships",
@@ -765,7 +804,7 @@ export function departmentExport(doc, depts, { leavePrivate = false } = {}) {
 
 /* ── HQ settings (meta "hq") ───────────────────────────────────────────── */
 
-export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "wealth", "travel", "lifestyle", "goals"];
+export const DEPT_IDS = ["overview", "health", "appearance", "time", "mind", "people", "wealth", "travel", "lifestyle", "goals"];
 /** How a category's hours are classed for leverage (Time → Leverage). Optional, yours to change. */
 export const TIME_CLASSES = { strategic: "Strategic", creative: "Creative", operations: "Routine operations", admin: "Admin", meetings: "Meetings", delegatable: "Could be delegated", automatable: "Could be automated", personal: "Personal" };
 export const DEFAULT_TIME_CATEGORIES = [
