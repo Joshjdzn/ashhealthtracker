@@ -106,7 +106,7 @@ export const LAYOUTS = {
     { f: "chosen", label: "What I chose", wide: true },
     { f: "reasoning", label: "Why: the reasoning", rows: 2 },
     { f: "assumptions", label: "Assumptions", rows: 2 }, { f: "expected", label: "Expected outcome", rows: 2 }, { f: "risks", label: "Risks", rows: 2 },
-    { f: "confidence", label: "Confidence", unit: "%" }, { f: "reviewOn", label: "Review on" },
+    { f: "confidence", label: "Confidence", unit: "%" }, { f: "reviewOn", label: "Review on" }, { f: "deadline", label: "Decide by" },
     { f: "outcome", label: "Actual outcome (at review)", rows: 2 }, { f: "lessons", label: "Lessons", rows: 2 },
     { f: "status", label: "Status", opts: [["open", "Open"], ["reviewed", "Reviewed"]] },
   ],
@@ -473,4 +473,12 @@ LAYOUTS.look = () => [
   { f: "where", label: "Where" }, { f: "who", label: "With" },
   { f: "cost", label: "Cost", unit: "" }, { f: "currency", label: "Currency", ph: "USD" },
   { f: "note", label: "Notes (what you asked for, what to say next time)", rows: 3 },
+];
+
+/* Sprint 10: values, boundaries, rules and lessons */
+LAYOUTS.principle = () => [
+  { f: "text", label: "In a few words", focus: true, wide: true },
+  { f: "kind", label: "Kind", opts: [["value", "A value"], ["boundary", "A boundary"], ["rule", "A rule I live by"], ["lesson", "A lesson"]] },
+  { f: "why", label: "Why it matters, or where it came from", rows: 3 },
+  { f: "from", label: "Learned from (optional)" }, { f: "date", label: "Date" }, { f: "tags", label: "Tags" },
 ];

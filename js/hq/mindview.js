@@ -530,14 +530,14 @@ R.pages.decisions = {
     const due = all.filter((d) => d.status === "open" && d.reviewOn && d.reviewOn <= k);
     const open = all.filter((d) => d.status === "open" && !due.includes(d));
     const done = all.filter((d) => d.status === "reviewed");
-    const card = (d) => `<li><button type="button" class="dcard card" data-act="hq-edit" data-kind="decision" data-id="${esc(d.id)}">
+    const card = (d) => `<li><a class="dcard card" href="#/decision?id=${encodeURIComponent(d.id)}">
       <span class="dc-h"><b>${esc(d.title)}</b>${d.status === "reviewed" ? chip("Reviewed", "ok") : d.reviewOn && d.reviewOn <= k ? chip("Review due", "warn") : d.reviewOn ? chip(`Review ${relDays(d.reviewOn, k)}`, "calm") : ""}</span>
       ${d.chosen ? `<span class="dc-l"><em>Chose</em>${esc(d.chosen)}</span>` : ""}
       ${d.reasoning ? `<span class="dc-l"><em>Because</em>${esc(d.reasoning.slice(0, 240))}</span>` : ""}
       ${d.expected ? `<span class="dc-l"><em>Expected</em>${esc(d.expected)}</span>` : ""}
       ${d.status === "reviewed" && d.outcome ? `<span class="dc-l"><em>Outcome</em>${esc(d.outcome)}</span>` : ""}
-      <span class="dc-m">${[d.date ? shortDate(d.date) : "", d.area, d.confidence != null ? `${d.confidence}% confident at the time` : ""].filter(Boolean).map(esc).join(" · ")}</span>
-    </button></li>`;
+      <span class="dc-m">${[d.date ? shortDate(d.date) : "", d.area, d.confidence != null ? `${d.confidence}% confident at the time` : "", (d.criteria || []).length ? `${d.criteria.length} criteria weighed` : ""].filter(Boolean).map(esc).join(" · ")}</span>
+    </a></li>`;
     return `${header(ctx, { title: "Decisions", sub: `${icon("lock")} A private record of important decisions: what you knew, what you expected, and later, what happened. Left out of the off-site backup link unless you allow it.`, actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="decision" data-preset='${esc(JSON.stringify({ date: k, status: "open", reviewOn: addDays(k, 90) }))}'>${icon("plus")}<span>Record a decision</span></button>` })}
     ${all.length ? `${due.length ? `<h3 class="sec-h">Ready to review</h3><ul class="dlist">${due.map(card).join("")}</ul>` : ""}
       ${open.length ? `<h3 class="sec-h">Open</h3><ul class="dlist">${open.map(card).join("")}</ul>` : ""}

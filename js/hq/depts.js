@@ -72,7 +72,9 @@ export const DEPARTMENTS = [
       { id: "journal", label: "Journal", icon: "journal" },
       { id: "knowledge", label: "Knowledge", icon: "brain" },
       { id: "learning", label: "Study & review", icon: "bulb" },
+      { id: "reflect", label: "Reflections", icon: "heart" }, // Sprint 10: moods, values, boundaries, lessons
       { id: "decisions", label: "Decisions", icon: "decision" },
+      { id: "decision", label: "Decision", icon: "decision", hidden: true }, // one decision with its matrix
       { id: "kgraph", label: "Knowledge graph", icon: "network", hidden: true },
       { id: "note", label: "Note", icon: "file", hidden: true }, // one note (#/note?id=…)
     ],

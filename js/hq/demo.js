@@ -110,9 +110,20 @@ export function demoRecords(lib, today) {
     { date: d(-5), minutes: 25, topicId, what: "Wrote the BATNA template" }, { date: d(-2), minutes: 35, topicId: topic2, what: "Podcast + shadowing" },
   ].map((x) => ({ id: id("sy"), ...x, ...stamp(x.date) }));
   const decisions = [
-    { title: "Hire an operations lead before a second salesperson", date: d(-21), area: "professional", context: "Ops work is eating founder time; pipeline is healthy.", options: ["Ops lead first", "Salesperson first", "Contractors for both"], chosen: "Ops lead first", expected: "Reclaim 8–10 hours a week within two months.", risks: "Slower revenue growth this quarter.", confidence: 70, reviewOn: d(40), status: "open" },
+    { title: "Hire an operations lead before a second salesperson", date: d(-21), area: "professional", context: "Ops work is eating founder time; pipeline is healthy.", options: ["Ops lead first", "Salesperson first", "Contractors for both"], chosen: "Ops lead first",
+      criteria: [{ name: "Time it frees up", weight: 5, kind: "objective" }, { name: "Cost this year", weight: 3, kind: "objective" }, { name: "Revenue upside", weight: 4, kind: "objective" }, { name: "How it feels", weight: 2, kind: "subjective" }],
+      scores: [["Ops lead first", "Time it frees up", 5], ["Ops lead first", "Cost this year", 3], ["Ops lead first", "Revenue upside", 3], ["Ops lead first", "How it feels", 4], ["Salesperson first", "Time it frees up", 1], ["Salesperson first", "Cost this year", 3], ["Salesperson first", "Revenue upside", 5], ["Salesperson first", "How it feels", 3], ["Contractors for both", "Time it frees up", 3], ["Contractors for both", "Cost this year", 4], ["Contractors for both", "Revenue upside", 3]].map(([option, criterion, score]) => ({ option, criterion, score })),
+      uncertainty: "Whether a good ops lead is available this quarter.", sources: ["Notes from the founder peer group, November"], expected: "Reclaim 8–10 hours a week within two months.", risks: "Slower revenue growth this quarter.", confidence: 70, reviewOn: d(40), status: "open" },
     { title: "Switch to a 4-day training split", date: d(-60), area: "health", chosen: "Mon/Wed/Fri/Sat", expected: "Better recovery, same progress.", confidence: 60, reviewOn: d(-5), status: "open" },
   ].map((x) => ({ id: id("dc"), ...x, ...stamp(x.date) }));
+  // Sprint 10: values, boundaries, rules and lessons (Reflections)
+  const principles = [
+    { kind: "value", text: "Time with the people I love", why: "It's what I remember from every good year." },
+    { kind: "value", text: "Making things with care" },
+    { kind: "boundary", text: "No work email after 8 PM" },
+    { kind: "rule", text: "Sleep on any purchase over $500" },
+    { kind: "lesson", text: "Consistency beats intensity", from: "Training for the half marathon", date: d(-200) },
+  ].map((x) => ({ id: id("pr"), ...x, ...stamp(d(-100)) }));
 
   /* ── Lifestyle ── */
   const chore = (title, area, recur, extra = {}) => ({ id: id("c"), title, area, recur, ...extra, ...stamp(d(-45)), startOn: d(-45) });
@@ -415,7 +426,7 @@ export function demoRecords(lib, today) {
   const out = {
     docs, garments, outfits, wears, looks,
     bridgeds, interactions, providers, appointments, labresults, medications, vaccinations, medhistorys, screenings,
-    tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions,
+    tasks, events, timeentrys, plans, leverages, journals, mindfuls, topics, notes, studys, decisions, principles,
     chores, assets, supplys, renewals, checklists, trips, persons: people, experiences, reservations, expenses, peers, places,
     accounts, txns, bills, fgoals, bizmetrics, goals, habits, loans, loyaltys, trades,
   };

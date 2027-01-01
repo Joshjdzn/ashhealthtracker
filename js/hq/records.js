@@ -288,6 +288,11 @@ export const KINDS = {
     fields: { date: { ...D, required: true }, minutes: { type: "int", min: 1, max: 1440 }, topicId: REF, what: t(300), notes: ta(4000), confidence: { type: "int", min: 0, max: 100 } },
     required: ["date"],
   },
+  /* ── Sprint 10: values, boundaries and lessons (Mind). Your words; never scored. ── */
+  principle: {
+    label: "Value, boundary or lesson", dept: "mind", sensitive: "private",
+    fields: { kind: ch(["value", "boundary", "lesson", "rule"]), text: t(300, { required: true }), why: ta(4000), date: D, from: t(160), tags: { type: "tags" } },
+  },
   /* ── Sprint 10: wardrobe (Appearance). Cost per wear comes from wears you record; nothing is scored. ── */
   garment: {
     label: "Wardrobe piece", dept: "appearance",
@@ -359,6 +364,13 @@ export const KINDS = {
       expected: ta(4000), risks: ta(4000), confidence: { type: "int", min: 0, max: 100 },
       reviewOn: D, outcome: ta(8000), lessons: ta(8000), status: ch(["open", "reviewed"]),
       area: ch(["personal", "professional", "financial", "health", "other"], "personal"), tags: { type: "tags" },
+      /* Sprint 10: the decision matrix. Criteria with a weight (1–5) and whether they're a measure or a feeling; your own
+         1–5 score for each option on each; notes per option; a deadline; sources; what's uncertain. Ash sums, never decides. */
+      deadline: D, uncertainty: ta(4000),
+      criteria: { type: "list", maxItems: 20, of: { name: t(120, { required: true }), weight: { type: "int", min: 1, max: 5 }, kind: ch(["subjective", "objective"]) } },
+      scores: { type: "list", maxItems: 240, of: { option: t(300, { required: true }), criterion: t(120, { required: true }), score: { type: "int", min: 1, max: 5 } } },
+      optionNotes: { type: "list", maxItems: 12, of: { option: t(300, { required: true }), pros: t(1000), cons: t(1000), cost: t(120) } },
+      sources: { type: "strings", max: 500, maxItems: 20 },
     },
   },
 
