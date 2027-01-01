@@ -76,7 +76,7 @@ export function hqSettingsSection(ctx) {
   </section>`;
 }
 
-const EXPORT_LABEL = { health: "Health log (with grooming and reading)", time: "Time", mind: "Mind", wealth: "Wealth", lifestyle: "Lifestyle", goals: "Goals & habits" };
+const EXPORT_LABEL = { health: "Health log (with grooming and reading)", time: "Time", mind: "Mind", wealth: "Wealth", travel: "Travel", lifestyle: "Lifestyle", goals: "Goals & habits" };
 
 R.forms["hq-export"] = (f) => {
   const st = H.state();

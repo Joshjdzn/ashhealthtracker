@@ -2323,3 +2323,27 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
 .lxe-tpls { display: flex; flex-wrap: wrap; gap: 6px; }
 .lxe-form .kx-tog { margin-top: 6px; }
 @media (max-width: 640px) { .lxe-text, .lxe-new { font-size: 16px; } .lxe-b { width: 40px; height: 40px; } }
+
+/* Sprint 09: tap targets on touch screens (audit at 390px). Bigger hit areas without moving anything:
+   padding grows the target, an equal negative margin keeps the layout. */
+@media (pointer: coarse) {
+  #view details > summary { min-height: 44px; box-sizing: border-box; }
+  #view details:not(.ovs) > summary { padding-block: 10px; }
+  .linkbtn { padding-block: 12px; margin-block: -12px; }
+  a.linkbtn, .eyebrow a { display: inline-block; }
+  .eyebrow a { padding-block: 12px; margin-block: -12px; }
+  .hqs-sw { padding-block: 10px; margin-block: -10px; }
+  #view button.chip { min-height: 40px; }
+  #view .hq-chip { min-height: 40px; }
+  button.linkish { padding-block: 12px; margin-block: -12px; }
+}
+@media (pointer: coarse) { .ob-act .btn { min-height: 40px; } }
+
+/* Sprint 09: Settings groups (one group at a time; "Everything" keeps the long page) */
+.setg { grid-column: 1 / -1; display: flex; gap: 4px; padding: 4px; margin: 4px 0 2px; border-radius: var(--r-pill, 999px); background: var(--s2); box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; scrollbar-width: none; position: sticky; top: 8px; z-index: 5; }
+.setg::-webkit-scrollbar { display: none; }
+.setg-t { flex: none; display: inline-flex; align-items: center; min-height: 38px; padding: 0 16px; border-radius: var(--r-pill, 999px); color: var(--t2); text-decoration: none; font-size: 13.5px; font-weight: 580; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease; }
+.setg-t.on { background: var(--s1); color: var(--t1); box-shadow: var(--edge); }
+@media (hover: hover) and (pointer: fine) { .setg-t:not(.on):hover { color: var(--t1); } }
+@media (max-width: 760px) { .setg { top: calc(6px + env(safe-area-inset-top)); margin-inline: -4px; } .setg-t { min-height: 40px; padding: 0 14px; } }
+@media (prefers-reduced-motion: reduce) { .setg-t { transition: none; } }

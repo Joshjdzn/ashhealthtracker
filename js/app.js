@@ -8,7 +8,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { ago, addDays, fmtDur, DEFAULT_GOALS, GOAL_IDS, todayKey, setDayStart, getDayStart, DEFAULT_DAY_START, setWeekStart, DEFAULT_WEEK_START } from "./metrics.js";
 import { fetchState, api, readExport, seed, DEMO_PLAN, sampleGuard, setAuthLostHandler } from "./store.js";
-import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner } from "./views.js";
+import { PAGES, CHARTS, fmtDay, dayDetails, foodDay, holdsText, demoBanner, settingsGroupOf } from "./views.js";
 import { esc } from "./charts.js";
 import { beforeDraw, afterDraw, flash as popAfterDraw, initPointerLight, celebrate, pageTransition } from "./motion.js";
 import { decorateHeads } from "./hud.js";
@@ -768,7 +768,10 @@ const ACTS = {
     return false;
   },
   jump: (el) => {
-    document.getElementById(el.dataset.v)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const target = document.getElementById(el.dataset.v);
+    // Settings shows one group at a time: a jump to a section in another group opens that group first
+    if (!target && page() === "settings" && settingsGroupOf(el.dataset.v)) { setRouteParams({ g: settingsGroupOf(el.dataset.v) }); setTimeout(() => document.getElementById(el.dataset.v)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60); return false; }
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
     return false;
   },
   "set-pref": async (el) => {

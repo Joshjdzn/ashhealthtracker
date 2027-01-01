@@ -1650,23 +1650,36 @@ function dataSection(ctx) {
   </section>`;
 }
 
+/* Sprint 09: Settings in groups. The index above lists every section with what it's set to; below, one group shows
+   at a time (the address remembers it: #/settings?g=health). A link to a section (#/settings?s=apple, or a jump
+   from the index) opens its group. "Everything" keeps the single long page. */
+let settingsJumped = "";
+export const SETTINGS_GROUPS = [
+  ["general", "General", ["hq", "display"]], // your name, departments, privacy, theme and dashboard defaults
+  ["health", "Health", ["goals", "apple", "sources", "food", "training", "supplements", "achievements"]],
+  ["alerts", "Notifications", ["notifications"]],
+  ["safety", "Security & data", ["security", "backups", "data", "review"]],
+];
+export const settingsGroupOf = (id) => SETTINGS_GROUPS.find(([, , ids]) => ids.includes(String(id).replace(/^sec-/, "")))?.[0] || null;
+export function settingsGroup(ctx) {
+  const p = ctx.params || {};
+  if (p.g === "all" || SETTINGS_GROUPS.some(([g]) => g === p.g)) return p.g;
+  return settingsGroupOf(p.s) || "general";
+}
 export function settings(ctx) {
+  const g = settingsGroup(ctx);
+  const on = (id) => g === "all" || SETTINGS_GROUPS.find(([k]) => k === g)?.[2].includes(id);
+  const secs = {
+    hq: () => hqSettingsSection(ctx), goals: () => goalsSection(ctx), apple: () => appleSection(ctx), sources: () => sourcesSection(ctx), food: () => foodSection(ctx),
+    training: () => trainingSection(ctx), supplements: () => supplementsSection(ctx), achievements: () => achievementsSection(ctx), display: () => displaySection(ctx),
+    security: () => securitySection(ctx), notifications: () => notificationsSection(ctx, secHead), backups: () => backupsSection(ctx), data: () => dataSection(ctx), review: () => reviewSection(ctx),
+  };
+  const order = ["hq", "display", "goals", "apple", "sources", "food", "training", "supplements", "achievements", "notifications", "security", "backups", "data", "review"];
+  const tabs = `<nav class="setg" aria-label="Settings groups">${[...SETTINGS_GROUPS.map(([k, l]) => [k, l]), ["all", "Everything"]].map(([k, l]) => `<a href="#/settings?g=${k}" class="setg-t${g === k ? " on" : ""}"${g === k ? ' aria-current="page"' : ""}>${esc(l)}</a>`).join("")}</nav>`;
   return `<div class="settingsgrid">
     ${overview(ctx)}
-    ${hqSettingsSection(ctx)}
-    ${goalsSection(ctx)}
-    ${appleSection(ctx)}
-    ${sourcesSection(ctx)}
-    ${foodSection(ctx)}
-    ${trainingSection(ctx)}
-    ${supplementsSection(ctx)}
-    ${achievementsSection(ctx)}
-    ${displaySection(ctx)}
-    ${securitySection(ctx)}
-    ${notificationsSection(ctx, secHead)}
-    ${backupsSection(ctx)}
-    ${dataSection(ctx)}
-    ${reviewSection(ctx)}
+    ${tabs}
+    ${order.filter(on).map((id) => secs[id]()).join("")}
   </div>`;
 }
 
@@ -1771,6 +1784,8 @@ export const PAGES = {
   settings: {
     title: "Settings",
     render: (ctx) => `${pageHeader(ctx, "Settings", false)}${safetyNotices(ctx)}${settings(ctx)}`,
+    // a link to one section (#/settings?s=apple) lands on it
+    mount: (view, ctx) => { const s = ctx.params?.s; if (s && settingsJumped !== location.hash) { settingsJumped = location.hash; setTimeout(() => document.getElementById(`sec-${s}`)?.scrollIntoView({ block: "start" }), 40); } },
   },
 };
 PAGES.activity = PAGES.fitness; // old links
