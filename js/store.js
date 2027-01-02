@@ -30,8 +30,8 @@ export const setReauthHandler = (fn) => { reauthHandler = fn; };
  */
 let authLostHandler = null;
 export const setAuthLostHandler = (fn) => { authLostHandler = fn; };
-const signedOut = (write) => {
-  if (authLostHandler?.({ write })) return Object.assign(new Error("Signed out"), { signedOut: true });
+const signedOut = (write, elsewhere = false) => {
+  if (authLostHandler?.({ write, elsewhere })) return Object.assign(new Error("Signed out"), { signedOut: true, elsewhere });
   location.href = "/login";
   return new Error("Signed out");
 };
@@ -44,9 +44,17 @@ export async function ensureRecent() {
   return reauthHandler ? reauthHandler(d) : false;
 }
 
+/* Sprint 12 (known bug): while exploring samples, settings and actions that touch your real data or an outside service
+   stayed live, so a change made while exploring (a dismissed suggestion, a dashboard, a hidden card, an RSVP) reached
+   your real settings or calendar. They stay in this tab now, as the sample banner promises. Account and security
+   settings (password, sessions, passkeys, backups, connections) aren't sample data and still work. */
+const SAMPLE_BLOCKED = /^\/api\/(hq|prefs|goals|grooming|plan|achievement-tiers|notifications\/(settings|dismiss|read|snooze)|automation\/(apply|undo|run)|rules\/decide|calendar\/(create|rsvp|occurrence)|mail\/(send|thread|reclassify|drafts)|shares|bin\/restore|ecosystem\/sync)(\/|$|\?)/;
+export const sampleBlocked = (method, path) => method !== "GET" && (RECORD_WRITES.test(path) || SAMPLE_BLOCKED.test(path));
+
 async function call(method, path, body, retried = false) {
-  if (sampleGuard.on && method !== "GET" && RECORD_WRITES.test(path)) {
-    throw Object.assign(new Error("You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
+  if (sampleGuard.on && sampleBlocked(method, path)) {
+    const settings = !RECORD_WRITES.test(path);
+    throw Object.assign(new Error(settings ? "You're exploring sample data, so this change stays in this tab and isn't saved." : "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
   }
   const res = await fetch(path, {
     method,
@@ -54,7 +62,7 @@ async function call(method, path, body, retried = false) {
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) throw signedOut(method !== "GET");
+  if (res.status === 401) { const d = await res.json().catch(() => ({})); throw signedOut(method !== "GET", d?.signedOutElsewhere === true); }
   const data = await res.json().catch(() => ({}));
   if (res.status === 403 && data.reauth && reauthHandler && !retried) {
     if (await reauthHandler(data)) return call(method, path, body, true);

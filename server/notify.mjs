@@ -363,5 +363,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
     const st = await loadState();
     return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, type: i.type || null, cls: classOf(i), createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
   }
-  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };
+  // Sprint 12: shutdown waits for notifications still being written (a sign-in raises one without waiting for it)
+  const idle = async () => { for (let i = 0; i < 5; i++) { const c = chain; await c; if (c === chain) return; } };
+  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial, idle };
 }

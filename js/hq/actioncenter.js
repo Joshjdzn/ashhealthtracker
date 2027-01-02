@@ -196,8 +196,8 @@ R.panels.acconflict = (ctx, p) => {
   const keys = [...new Set([...Object.keys(c.rec), ...Object.keys(theirs)])].filter((f) => !["id", "createdAt", "updatedAt", "_base", "source"].includes(f) && JSON.stringify(c.rec[f]) !== JSON.stringify(theirs[f]));
   const show = (v) => (v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v).slice(0, 120) : String(v).slice(0, 160));
   return `<div class="qk acc">
-    <header><div><div class="eyebrow">${esc(KINDS[c.kind]?.label || "Record")} · edit refused ${esc(relDays(String(c.at).slice(0, 10), ctx.today))}</div><h2>${esc(c.rec.title || c.rec.name || "Which version?")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
-    <p class="hint">It was changed somewhere else (another device or tab) before your edit arrived, so your edit wasn't applied. Nothing was lost: pick one.</p>
+    <header><div><div class="eyebrow">${esc(KINDS[c.kind]?.label || "Record")} · ${c.reason === "expired" ? "offline edit not sent" : "edit refused"} ${esc(relDays(String(c.at).slice(0, 10), ctx.today))}</div><h2>${esc(c.rec.title || c.rec.name || "Which version?")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <p class="hint">${c.reason === "expired" ? "You made this change offline more than 7 days ago and it wasn't sent, so it wasn't applied automatically. Nothing was lost: apply it now, or keep what's saved." : "It was changed somewhere else (another device or tab) before your edit arrived, so your edit wasn't applied. Nothing was lost: pick one."}</p>
     ${keys.length ? `<table class="acc-t"><thead><tr><th>Field</th><th>Yours (not applied)</th><th>Now saved</th></tr></thead><tbody>${keys.slice(0, 20).map((f) => `<tr><td>${esc(f)}</td><td>${esc(show(c.rec[f]))}</td><td>${esc(show(theirs[f]))}</td></tr>`).join("")}</tbody></table>` : `<p>The two versions are the same now.</p>`}
     <div class="formfoot"><button type="button" class="btn ghost" data-act="acc-drop">Keep what's saved</button><button type="button" class="btn primary" data-act="acc-apply">Apply mine</button></div>
   </div>`;

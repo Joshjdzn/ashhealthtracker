@@ -229,9 +229,16 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
     if (t - persisted > 5 * 60_000) {
       s._p = t;
       clearTimeout(state.seenFlush);
-      state.seenFlush = setTimeout(() => saveSessions().catch(() => {}), 1500);
+      state.seenFlush = setTimeout(() => { state.seenFlush = null; saveSessions().catch(() => {}); }, 1500);
       state.seenFlush.unref?.();
     }
+  }
+  /** Sprint 12: write a pending "last seen" now (on shutdown), so nothing is written after the store closes. */
+  async function flushPending() {
+    if (!state.seenFlush) return;
+    clearTimeout(state.seenFlush);
+    state.seenFlush = null;
+    await saveSessions().catch(() => {});
   }
   async function revoke(id, { wipe = false, by = "you" } = {}) {
     const s = state.sessions.find((x) => x.id === id);
@@ -450,7 +457,7 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
 
   const api = {
     load, reset, status, policy, setPolicy,
-    issue, lookup, touch, rotate, revoke, revokeAll, wiped, list, alive, expiresAt, markReauth, recent, setMethod, legacyOpen, closeLegacy, freshen,
+    issue, lookup, touch, rotate, revoke, revokeAll, wiped, list, alive, expiresAt, markReauth, recent, setMethod, legacyOpen, closeLegacy, freshen, flushPending,
     deviceOf, trustDevice, gate, fail, cleared, delayFor, codeGate, codeFail,
     openChallenge, challengeOf, closeChallenge,
     mfaOn, startEnroll, confirmEnroll, verifySecond, disableMfa, newRecovery,

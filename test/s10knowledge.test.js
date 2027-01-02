@@ -77,8 +77,8 @@ test("progress by subject adds up what you recorded; nothing is graded", () => {
 test("no record kind reuses a field every record already has (source, links, history…)", async () => {
   const { KINDS } = await import("../js/hq/records.js");
   const reserved = ["id", "createdAt", "updatedAt", "archived", "source", "links", "prov", "hist"];
-  // holding and bizmetric predate this check; their `source` is listed so a new clash still fails
-  const legacy = new Set(["holding.source", "bizmetric.source"]);
+  // holding predates this check (its `source` takes only provenance values); bizmetric's clash was fixed in Sprint 12
+  const legacy = new Set(["holding.source"]);
   const clashes = [];
   for (const [k, d] of Object.entries(KINDS)) for (const f of Object.keys(d.fields || {})) if (reserved.includes(f) && !legacy.has(`${k}.${f}`)) clashes.push(`${k}.${f}`);
   assert.deepEqual(clashes, []);

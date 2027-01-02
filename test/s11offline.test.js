@@ -25,15 +25,20 @@ test("expiry, cap, junk and blocked storage", () => {
   keepUnsent(s, { kind: "task", rec: { id: "old" }, at: "2027-01-01T12:00:00Z" });
   keepUnsent(s, { kind: "task", rec: { id: "new" }, at: "2027-01-09T12:00:00Z" });
   const r = pruneUnsent(s, now);
-  assert.equal(r.expired, 1);
+  // Sprint 12 (independent review): an expired entry is handed back to be reported, not just counted and deleted
+  assert.deepEqual(r.expired.map((e) => e.rec.id), ["old"]);
   assert.deepEqual(r.kept.map((e) => e.rec.id), ["new"]);
-  for (let i = 0; i < OUTBOX_MAX + 20; i++) keepUnsent(s, { kind: "task", rec: { id: `t${i}` } });
+  // Sprint 12: at the limit a new edit is refused (and reported by the page); nothing already stored is pushed out
+  const results = [];
+  for (let i = 0; i < OUTBOX_MAX + 20; i++) results.push(keepUnsent(s, { kind: "task", rec: { id: `t${i}` } }));
   assert.equal(unsent(s).length, OUTBOX_MAX);
+  assert.ok(unsent(s).some((e) => e.rec.id === "new"), "the oldest entry is still there");
+  assert.equal(results.filter((x) => x.ok === false && x.reason === "full").length, 21, "the ones that didn't fit say so");
   s.setItem(OUTBOX_KEY, "{not json"); assert.deepEqual(unsent(s), []);
   s.setItem(OUTBOX_KEY, JSON.stringify([{ kind: "task" }, null, { kind: 3, rec: { id: "x" } }])); assert.deepEqual(unsent(s), []);
   const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); }, removeItem: () => {} };
   assert.deepEqual(unsent(blocked), []);
-  assert.equal(keepUnsent(blocked, { kind: "task", rec: { id: "a" } }), false);
+  assert.deepEqual(keepUnsent(blocked, { kind: "task", rec: { id: "a" } }), { ok: false, reason: "storage" });
 });
 
 test("what may be kept: ordinary records yes; private groups only when allowed here; nothing when switched off", () => {

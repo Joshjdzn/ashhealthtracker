@@ -381,6 +381,22 @@ async function openPg(url) {
         }
       });
     },
+    /**
+     * Sprint 12: write each row only if what's stored is still exactly `expect` (the raw value read earlier). → how
+     * many were written. The re-seal migration uses it, so a row changed meanwhile is never reverted to the old copy.
+     */
+    async extPutIf(coll, rows) {
+      let n = 0;
+      if (!rows.length) return 0;
+      await tx(async (c) => {
+        for (const r of rows) {
+          const q = await c.query("update ext set sort = $3, search = $4, tags = $5, data = $6::jsonb where coll = $1 and id = $2 and data = $7::jsonb",
+            [coll, r.id, r.sort || "", r.search || "", r.tags || [], JSON.stringify(r.data), JSON.stringify(r.expect)]);
+          n += q.rowCount;
+        }
+      });
+      return n;
+    },
     async extGet(coll, id) {
       const r = await pool.query("select id, sort, tags, data from ext where coll = $1 and id = $2", [coll, id]);
       return r.rows[0] || null;
@@ -526,6 +542,13 @@ async function openFile(file) {
       const c = ((await extLoad())[coll] ||= {});
       for (const r of rows) c[r.id] = { id: r.id, sort: r.sort || "", search: r.search || "", tags: r.tags || [], data: r.data };
       extFlush();
+    },
+    async extPutIf(coll, rows) {
+      const c = ((await extLoad())[coll] ||= {});
+      let n = 0;
+      for (const r of rows) { const cur = c[r.id]; if (!cur || JSON.stringify(cur.data) !== JSON.stringify(r.expect)) continue; c[r.id] = { id: r.id, sort: r.sort || "", search: r.search || "", tags: r.tags || [], data: r.data }; n += 1; }
+      if (n) extFlush();
+      return n;
     },
     async extGet(coll, id) { return pub((await extLoad())[coll]?.[id]) || null; },
     async extGetMany(coll, ids) { const c = (await extLoad())[coll] || {}; return ids.map((id) => pub(c[id])).filter(Boolean); },
@@ -714,10 +737,15 @@ async function openFile(file) {
       await writePhotoIndex((await readPhotoIndex()).filter((x) => x.id !== id));
       await rm(join(photoDir, `${id}.jpg`), { force: true });
     },
+    // Sprint 12: keep waiting while writes queued during the close are still arriving, so nothing lands after it returns
     close: async () => {
-      await chain;
-      if (extTimer) { clearTimeout(extTimer); extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }
-      await extChain;
+      for (let i = 0; i < 10; i++) {
+        const c = chain, e = extChain;
+        await c.catch(() => {});
+        if (extTimer) { clearTimeout(extTimer); extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }
+        await extChain.catch(() => {});
+        if (c === chain && e === extChain && !extTimer) return;
+      }
     },
   };
   return api;

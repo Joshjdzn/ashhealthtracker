@@ -90,8 +90,7 @@ before(async () => {
   cookie = res.headers.get("set-cookie").split(";")[0];
 });
 after(async () => {
-  server.close();
-  await store.close();
+  await server.shutdown(); // stops the timers, then closes the store (Sprint 12: no write can land while the folder is removed)
   await rm(dir, { recursive: true, force: true });
 });
 

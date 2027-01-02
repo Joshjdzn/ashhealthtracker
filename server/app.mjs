@@ -651,7 +651,7 @@ export async function createApp({
 
     const who = await authflow.authenticate(req, res);
     if (!who) {
-      if (path.startsWith("/api/")) return json(res, 401, { error: "Signed out" });
+      if (path.startsWith("/api/")) return json(res, 401, { error: "Signed out", ...(req.signedOutElsewhere ? { signedOutElsewhere: true } : {}) });
       return redirect(res, "/login");
     }
     req.ashWho = who;
@@ -1616,7 +1616,8 @@ export async function createApp({
   });
   const stopTimers = () => { jobs?.stop(); backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); };
   server.on("close", stopTimers);
-  server.shutdownHooks = [() => jobs.stop()];
+  // Sprint 12: a pending "last seen" and notifications still being written finish before the store closes
+  server.shutdownHooks = [() => jobs.stop(), () => core.flushPending(), () => notifier.idle?.()];
   server.jobs = jobs;
   /**
    * Stop cleanly (Railway restarts, tests): no new scheduled work, wait a bounded time for work already running

@@ -101,8 +101,10 @@ function offlineCard() {
     <label class="ps-check"><input type="checkbox" data-act-change="ps-outbox"${keep ? " checked" : ""}> <span><b>Keep unsent changes on this device</b><em>If you're offline, what you save waits here until it can be sent, even if you close the app: up to 7 days, cleared when you sign out. Private groups (journal, money, people, trips, documents, medical) only if you allow them on this browser in Privacy &amp; security; otherwise they wait only while the app stays open. A record changed elsewhere meanwhile is never overwritten: your edit goes to the Action Center instead.</em></span></label>
     <p class="hint small">${n ? `${n} change${n === 1 ? "" : "s"} waiting on this device. <button type="button" class="linkbtn danger" data-act="ps-outbox-clear">Discard them</button>` : "Nothing waiting on this device."}</p></section>`;
 }
-R.acts["ps-outbox"] = (el) => { try { localStorage.setItem(OUTBOX_PREF, el.checked ? "1" : "0"); if (!el.checked) clearUnsent(localStorage); } catch {} H.toast(el.checked ? "Unsent changes will be kept on this device" : "Unsent changes will wait only while the app is open"); return true; };
-R.acts["ps-outbox-clear"] = () => { if (!confirm("Discard the changes waiting on this device? They haven't reached the server and can't be recovered.")) return false; try { clearUnsent(localStorage); } catch {} H.toast("Discarded"); return true; };
+// Sprint 12: turning it off moves what's stored back into this tab's memory (said so), never silently dropping it
+R.acts["ps-outbox"] = (el) => { try { localStorage.setItem(OUTBOX_PREF, el.checked ? "1" : "0"); } catch {} if (!el.checked) H.enforceLocalPrivacy?.(); H.toast(el.checked ? "Unsent changes will be kept on this device" : "Unsent changes will wait only while the app is open"); return true; };
+// discarding also stops this tab (and other tabs) from sending them from memory
+R.acts["ps-outbox-clear"] = () => { if (!confirm("Discard the changes waiting on this device? They haven't reached the server and can't be recovered.")) return false; const n = H.discardAllUnsent ? H.discardAllUnsent() : (clearUnsent(localStorage), 0); H.toast(n ? `Discarded ${n} unsent change${n === 1 ? "" : "s"}` : "Discarded"); return true; };
 
 R.acts["ps-motion"] = (el) => { setMotion(el.dataset.v); H.render(); return false; };
 R.acts["ps-demo"] = () => { demo.v = demo.v > 0.6 ? 0.42 : 0.86; H.render(); return false; };

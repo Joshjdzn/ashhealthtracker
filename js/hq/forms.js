@@ -235,7 +235,7 @@ export const LAYOUTS = {
     { f: "period", label: "Month or date" },
     { f: "metric", label: "Metric", opts: [["revenue", "Revenue"], ["profit", "Profit"], ["owner-pay", "Owner pay"], ["hours", "Hours on the business"], ["reclaimed", "Hours reclaimed"], ["milestone", "Milestone"], ["other", "Other"]] },
     { f: "value", label: "Value" }, { f: "label", label: "Label", wide: true },
-    { f: "source", label: "Source", ph: "e.g. Specular HQ monthly report" }, { f: "note", label: "Note", wide: true },
+    { f: "from", label: "Source", ph: "e.g. Specular HQ monthly report" }, { f: "note", label: "Note", wide: true },
   ],
   goal: (ctx) => [
     { f: "title", label: "Goal", focus: true, wide: true },
@@ -336,7 +336,7 @@ const ENHANCE = {
   txn: { adv: ["toAccountId", "exceptional", "tripId", "note"], icons: { kind: ICO.txn }, quick: { date: "past" }, remember: ["accountId"], order: ["amount", "kind", "merchant", "category", "date", "accountId"],
     relabel: { kind: { transfer: "Transfer", reimbursement: "Reimbursement", payment: "Card or loan payment" } } },
   fgoal: { adv: ["accountId", "status", "notes"], icons: { kind: ICO.fgoal }, quick: { deadline: "future" } },
-  bizmetric: { adv: ["label", "source", "note"] },
+  bizmetric: { adv: ["label", "from", "note"] },
   goal: { adv: ["parent", "status", "priority", "start", "hoursPerWeek", "budget", "dependsOn", "related", "motivation", "reviewOn", "description", "lessons"], icons: { measure: ICO.goal, area: null }, quick: { target: "future", reviewOn: "future", start: "past" },
     relabel: { measure: { number: "A number", linked: "Linked number", done: "Done or not" } },
     subs: { measure: { milestones: "Steps you tick off", number: "You update it", linked: "Another department keeps it", done: "Finished or not" } },

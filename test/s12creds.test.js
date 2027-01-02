@@ -240,3 +240,58 @@ test("sessions: a sign-out on one worker is honoured by another, and that worker
   assert.equal(mergeOne({ ...b, h: "rotated", secAt: "2027-01-05T00:00:00.000Z" }, b).h, "rotated", "a rotated secret wins");
   assert.equal(mergeSessions([a], [{ id: "y", createdAt: "2027-01-01T00:00:00.000Z" }]).length, 2, "sessions another worker made are kept");
 });
+
+test("business metrics: where a figure came from is kept (it no longer collides with provenance)", async () => {
+  const { cleanRecord } = await import("../js/hq/records.js");
+  const r = cleanRecord("bizmetric", { period: "2027-01-01", metric: "revenue", value: 1200, from: "Specular HQ monthly report" });
+  assert.equal(r.from, "Specular HQ monthly report");
+  assert.equal(r.source, "manual", "provenance is its own field");
+  const imported = cleanRecord("bizmetric", { period: "2027-01-01", metric: "revenue", value: 1200, from: "Bank CSV", source: "import" });
+  assert.deepEqual([imported.from, imported.source], ["Bank CSV", "import"]);
+  // a record saved before the fix that still carries its text in `source` keeps it, moved to `from`
+  const legacy = cleanRecord("bizmetric", { period: "2026-12-01", metric: "profit", value: 300, source: "Accountant's summary" });
+  assert.deepEqual([legacy.from, legacy.source], ["Accountant's summary", "manual"]);
+});
+
+test("sample mode: settings never hold sample references, and exploring keeps settings and outside actions in the tab", async () => {
+  const { withoutSamples, cleanHQ } = await import("../js/hq/records.js");
+  const hq = { dashboards: [{ id: "d1", widgets: [{ t: "record", p: "demo_task_1" }, { t: "metric", p: "steps" }] }], actions: { dismiss: { "radar:demo_op1": "2027-01-05", "radar:op_real1": "2027-01-05" } }, pinned: ["demo_x", "ta_realid1"], note: "a demo_ in the middle stays" };
+  const out = withoutSamples(hq);
+  assert.deepEqual(out.dashboards[0].widgets, [{ t: "metric", p: "steps" }]);
+  assert.deepEqual(Object.keys(out.actions.dismiss), ["radar:op_real1"]);
+  assert.deepEqual(out.pinned, ["ta_realid1"]);
+  assert.equal(out.note, hq.note);
+  assert.ok(cleanHQ(out), "still valid settings");
+  // the API client: writes that would change real settings, data or outside services are refused while exploring
+  globalThis.sessionStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
+  const { sampleBlocked } = await import("../js/store.js");
+  for (const [m, p] of [["PUT", "/api/hq"], ["PUT", "/api/prefs"], ["POST", "/api/calendar/create"], ["POST", "/api/calendar/rsvp"], ["POST", "/api/mail/send"], ["POST", "/api/automation/apply"], ["PUT", "/api/items/task/x"], ["PUT", "/api/notifications/settings"]]) assert.equal(sampleBlocked(m, p), true, `${m} ${p}`);
+  for (const [m, p] of [["GET", "/api/hq"], ["PUT", "/api/password"], ["DELETE", "/api/security/sessions/abc"], ["POST", "/api/backups"], ["PUT", "/api/security/policy"]]) assert.equal(sampleBlocked(m, p), false, `${m} ${p}`);
+});
+
+test("re-sealing with the key in use never reverts a row or revives a feed changed meanwhile", async () => {
+  const { sealExt } = await import("../server/sealext.mjs");
+  const { createRekey } = await import("../server/rekey.mjs");
+  const store = await fresh();
+  const S = "old-secret-".padEnd(40, "x");
+  const oldV = createVault({ secret: S }), newV = createVault({ tokenKey: "n".repeat(48), secret: S });
+  sealExt(store, newV);
+  // two rows and two feeds sealed with the previous key
+  await store.extRaw.extPut("ailog", [{ id: "a1", sort: "1", data: { __s: oldV.seal({ q: "first" }), __k: oldV.keyId } }, { id: "a2", sort: "2", data: { __s: oldV.seal({ q: "second" }), __k: oldV.keyId } }]);
+  await store.setMeta("calfeeds", [{ id: "f1", url: oldV.seal("https://example.com/a.ics") }, { id: "f2", url: oldV.seal("https://example.com/b.ics") }]);
+  // between the migration's read and its write: a1 is rewritten (with the key in use), f2 is deleted
+  const realList = store.extRaw.extList;
+  store.extRaw.extList = async (coll, o) => { const page = await realList(coll, o); if (coll === "ailog") await store.extPut("ailog", [{ id: "a1", sort: "1", data: { q: "first, edited" } }]); return page; };
+  const realUpd = store.updateMeta.bind(store);
+  let once = true;
+  store.updateMeta = async (k, fn, o) => { if (k === "calfeeds" && once) { once = false; await realUpd(k, (l) => l.filter((f) => f.id !== "f2")); } return realUpd(k, fn, o); };
+  const rk = createRekey({ store, vault: newV, mail: { rethread: async () => {} }, conns: { resealTokens: async () => 0 }, feeds: null, log: { info() {} } });
+  const res = await rk.run();
+  assert.equal((await store.extGet("ailog", "a1")).data.q, "first, edited", "the newer row wasn't reverted");
+  assert.equal((await store.extGet("ailog", "a2")).data.q, "second", "the untouched row moved to the key in use");
+  assert.equal((await store.extRaw.extGet("ailog", "a2")).data.__k, newV.keyId);
+  assert.equal(res.done.changedMeanwhile, 1, "and it says one row changed meanwhile");
+  const feeds = await store.getMeta("calfeeds");
+  assert.deepEqual(feeds.map((f) => f.id), ["f1"], "the deleted feed stayed deleted");
+  assert.equal(newV.open(feeds[0].url), "https://example.com/a.ics");
+});

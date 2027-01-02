@@ -330,9 +330,9 @@ export function demoRecords(lib, today) {
   ].map((x) => ({ id: id("ln"), ...x, ...stamp(d(-150)) }));
   const loyaltys = [{ id: id("ly"), program: "Sample Points", type: "points", accountId: card, valuePer: 1, valueSource: "Statement credit rate", balances: [{ id: id("lb"), date: d(-35), amount: 41200 }, { id: id("lb"), date: d(-5), amount: 43850 }] }].map((x) => ({ ...x, ...stamp(d(-60)) }));
   const bizmetrics = [
-    { period: d(-60).slice(0, 8) + "01", metric: "revenue", value: 48000, label: "Monthly revenue", source: "Sample monthly report" },
-    { period: d(-30).slice(0, 8) + "01", metric: "revenue", value: 52500, label: "Monthly revenue", source: "Sample monthly report" },
-    { period: d(-30).slice(0, 8) + "01", metric: "owner-pay", value: 8400, label: "Owner pay", source: "Sample payroll" },
+    { period: d(-60).slice(0, 8) + "01", metric: "revenue", value: 48000, label: "Monthly revenue", from: "Sample monthly report" },
+    { period: d(-30).slice(0, 8) + "01", metric: "revenue", value: 52500, label: "Monthly revenue", from: "Sample monthly report" },
+    { period: d(-30).slice(0, 8) + "01", metric: "owner-pay", value: 8400, label: "Owner pay", from: "Sample payroll" },
   ].map((b) => ({ id: id("bz"), ...b, ...stamp(d(-30)) }));
 
   /* ── Goals ── */

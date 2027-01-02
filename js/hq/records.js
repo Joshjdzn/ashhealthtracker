@@ -971,7 +971,10 @@ export const KINDS = {
   },
   bizmetric: {
     label: "Business metric", dept: "wealth", sensitive: "finance",
-    fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), source: t(120), note: t(500) },
+    // Sprint 12: `from` is where the figure came from (e.g. "Specular HQ monthly report"). It was `source`, which is every
+    // record's provenance, so cleanRecord overwrote what you typed with "manual"; legacy text is carried over below.
+    fields: { period: { ...D, required: true }, metric: ch(["revenue", "profit", "owner-pay", "hours", "reclaimed", "milestone", "other"]), value: money(), label: t(200), from: t(120), note: t(500) },
+    legacy: (raw, out) => { if (out.from === undefined && typeof raw.source === "string" && !PROVENANCE.includes(raw.source)) out.from = raw.source.replace(/\s+/g, " ").trim().slice(0, 120) || undefined; },
   },
 
   /* ── Goals ── */
@@ -1107,6 +1110,9 @@ export function newId(prefix = "r") {
  * required fields, unknown kind). Timestamps: createdAt kept if valid,
  * updatedAt set now.
  */
+/** Every record's provenance (the shared `source` field). */
+export const PROVENANCE = ["manual", "import", "external", "template", "connected"];
+
 export function cleanRecord(kind, raw, now = new Date()) {
   const def = KINDS[kind];
   if (!def || !raw || typeof raw !== "object") return null;
@@ -1120,7 +1126,8 @@ export function cleanRecord(kind, raw, now = new Date()) {
   out.createdAt = iso(raw.createdAt) || now.toISOString();
   out.updatedAt = now.toISOString();
   if (raw.archived === true) out.archived = true;
-  out.source = ["manual", "import", "external", "template", "connected"].includes(raw.source) ? raw.source : "manual";
+  if (typeof def.legacy === "function") def.legacy(raw, out); // a field renamed away from a shared name (Sprint 12)
+  out.source = PROVENANCE.includes(raw.source) ? raw.source : "manual";
   // shared by every kind (js/hq/links.js): extra links, where it came from, and its change history
   const links = cleanField(GENERIC.links, raw.links); if (links) out.links = links.map((l) => ({ k: l.k, id: l.id, ...(l.rel ? { rel: l.rel } : {}) }));
   const prov = cleanField(GENERIC.prov, raw.prov); if (prov) out.prov = prov;
@@ -1550,3 +1557,21 @@ export const hqOf = (state) => {
   if (!f) { f = Object.keys(DEFAULT_HQ).every((k) => k in hq) ? hq : { ...DEFAULT_HQ, ...hq }; filled.set(hq, f); }
   return f;
 };
+
+/**
+ * Sprint 12: settings as they may be saved: anything that points at a sample record (id "demo_…", only ever shown in
+ * sample mode and never saved) is left out, so the real settings never hold a reference to a record that doesn't
+ * exist. Array entries naming a sample, or objects holding one, are dropped; so are keys and values naming one.
+ */
+const SAMPLE_REF = /(^|[:|/])demo_/;
+export function withoutSamples(v) {
+  const names = (x) => typeof x === "string" && SAMPLE_REF.test(x);
+  const holds = (x) => names(x) || (x && typeof x === "object" && !Array.isArray(x) && Object.values(x).some((y) => typeof y === "string" && names(y)));
+  if (Array.isArray(v)) return v.filter((x) => !holds(x)).map(withoutSamples);
+  if (v && typeof v === "object") {
+    const out = {};
+    for (const [k, x] of Object.entries(v)) { if (names(k) || names(x)) continue; out[k] = withoutSamples(x); }
+    return out;
+  }
+  return v;
+}

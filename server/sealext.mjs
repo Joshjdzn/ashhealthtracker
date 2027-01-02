@@ -50,7 +50,7 @@ export function queryTokens(q, tok) {
 export function sealExt(store, vault, { colls = SEALED_COLLS } = {}) {
   const set = new Set(colls);
   const raw = {
-    extPut: store.extPut.bind(store), extGet: store.extGet.bind(store), extGetMany: store.extGetMany.bind(store),
+    extPut: store.extPut.bind(store), extPutIf: store.extPutIf?.bind(store), extGet: store.extGet.bind(store), extGetMany: store.extGetMany.bind(store),
     extList: store.extList.bind(store), extCount: store.extCount.bind(store), extIds: store.extIds.bind(store), extTagCounts: store.extTagCounts.bind(store),
   };
   const health = { unreadable: 0, lastUnreadableAt: null };
@@ -64,6 +64,8 @@ export function sealExt(store, vault, { colls = SEALED_COLLS } = {}) {
   const q = (o = {}) => (o.q ? { ...o, q: queryTokens(o.q, vault.indexToken) } : o);
 
   store.extPut = (coll, rows) => (set.has(coll) ? raw.extPut(coll, rows.map((r) => ({ ...r, search: r.search ? searchTokens(r.search, vault.indexToken) : "", data: seal(r.data) }))) : raw.extPut(coll, rows));
+  // Sprint 12: conditional write; `expect` is the raw stored value (as extRaw read it), the new data is sealed
+  if (store.extPutIf) store.extPutIf = (coll, rows) => (set.has(coll) ? raw.extPutIf(coll, rows.map((r) => ({ ...r, search: r.search ? searchTokens(r.search, vault.indexToken) : "", data: seal(r.data) }))) : raw.extPutIf(coll, rows));
   store.extGet = async (coll, id) => (set.has(coll) ? openRow(await raw.extGet(coll, id)) : raw.extGet(coll, id));
   store.extGetMany = async (coll, ids) => (set.has(coll) ? (await raw.extGetMany(coll, ids)).map(openRow).filter(Boolean) : raw.extGetMany(coll, ids));
   store.extList = async (coll, o = {}) => {
