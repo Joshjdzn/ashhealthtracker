@@ -305,7 +305,12 @@
 .reservoir.small .rv-mark { width: 6px; }
 .cp-num .reservoir { margin-left: auto; align-self: flex-end; }
 .cpanel:not(.compact) .cp-num .reservoir.tall { margin-top: -40px; }
-@media (max-width: 760px) { .cpanel:not(.compact) .cp-num .reservoir.tall { width: 74px; height: 128px; margin-top: -20px; } }
+/* the tall glass rises into the header row, so the header keeps its controls (the status pill, the day arrows) clear of it */
+.cpanel:not(.compact):has(.cp-num .reservoir.tall) .cp-head { padding-right: calc(96px + 16px); }
+@media (max-width: 760px) {
+  .cpanel:not(.compact) .cp-num .reservoir.tall { width: 74px; height: 128px; margin-top: -20px; }
+  .cpanel:not(.compact):has(.cp-num .reservoir.tall) .cp-head { padding-right: calc(74px + 12px); }
+}
 
 /* ═════════════════════════════════════════════════════════════════════════
    The Life Map (#/lifemap)
@@ -640,7 +645,7 @@ button.ix-chip { border: 0; background: transparent; font: inherit; font-size: 1
 /* ── Sprint 05.1: a denser command center ────────────────────────────────
    The hero is shorter, and a widget in a narrow cell (a quarter on desktop,
    a half tile on a phone) rearranges itself rather than squeezing. */
-.ov-brief { padding: 10px 4px 2px; min-height: 0; gap: 16px; }
+.ov-brief { padding: 10px 4px 2px; min-height: 0; gap: 16px; margin-bottom: 18px; } /* the same gap as between the cards below */
 .ob-hi { font-size: clamp(36px, 4vw, 54px); }
 .ob-date { margin-bottom: 4px; }
 .ob-line { margin-top: 8px; }
@@ -784,7 +789,6 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 .tfa-codes code { font: 600 15px/1.4 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .04em; user-select: all; }
 .tfa-cacts { display: flex; gap: 8px; flex-wrap: wrap; }
 .tfa-saved { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--s2); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* devices */
 .dv { display: grid; gap: 14px; }
@@ -956,6 +960,9 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 .kx-pp { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px 5px 5px; border-radius: 99px; background: var(--s2); box-shadow: inset 0 0 0 1px var(--line2); cursor: pointer; transition: background-color var(--dur-1) ease, box-shadow var(--dur-1) ease; }
 .kx-pp input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .kx-pp b { font-size: 13px; font-weight: 560; color: var(--t2); }
+/* a choice without an avatar ("Someone else"): even padding, and the same height as the chips beside it */
+.kx-pp { min-height: 40px; }
+.kx-pp:not(:has(.kx-av, .prs-face, img)) { padding: 5px 15px; }
 .kx-pp:has(input:checked) { background: color-mix(in srgb, var(--acc) 14%, var(--s2)); box-shadow: inset 0 0 0 1.5px var(--acc); }
 .kx-pp:has(input:checked) b { color: var(--t1); }
 .kx-pp:has(input:focus-visible) { outline: 2px solid var(--acc); outline-offset: 2px; }
@@ -1216,7 +1223,6 @@ dialog.rau[open] { animation: rau-in var(--dur-2) var(--ease-out); }
 .tre-name input:focus { outline: none; box-shadow: inset 0 0 0 1.5px var(--acc); }
 .tre-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: start; } .tre-g > div { display: grid; gap: 14px; }
 .tre-g3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px 12px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 /* delete plan */
 .dlp { display: grid; gap: 12px; } .dlp h2 { margin: 0; }
 .dlp-g { border: 0; margin: 0; padding: 12px; border-radius: 12px; background: var(--s2); display: grid; gap: 6px; } .dlp-g legend { font-size: 12px; font-weight: 650; color: var(--t3); padding: 0 4px; }
@@ -2662,7 +2668,7 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
 .kn-body { margin: 18px 0 0; font-size: 16px; line-height: 1.7; color: var(--t1); max-width: 68ch; overflow-wrap: anywhere; }
 .kn-wl { color: var(--a-mind); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--a-mind) 40%, transparent); text-underline-offset: 3px; font-weight: 560; }
 button.kn-wl { font: inherit; font-weight: 560; background: none; border: 0; padding: 0; cursor: pointer; text-decoration-style: dashed; }
-button.kn-wl.new { color: var(--t2); }
+button.kn-wl.is-new { color: var(--t2); } /* was .new: Health styles .new as a tiny badge */
 .kn-tags { margin-top: 16px; }
 .kn-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--t2); }
 .kn-hist span { display: inline-block; min-width: 92px; color: var(--t3); font-variant-numeric: tabular-nums; }
@@ -2722,7 +2728,7 @@ button.kn-wl.new { color: var(--t2); }
 .lno-ref { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13.5px; color: var(--t2); }
 .lno-ref .i { width: 14px; height: 14px; color: var(--t3); }
 .sb-why { display: block; font-size: 11.5px; color: var(--t3); }
-.cfl-an { margin-top: 0; }
+.cfl-an { margin-top: 14px; } /* the same gap as between the other sections (it sat flush under the grid above) */
 .cfl-sh { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--t2); }
 .cfl-split { list-style: none; margin: 0; padding: 0; display: grid; }
 .cfl-split li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 14px; }
@@ -2779,7 +2785,7 @@ button.kn-wl.new { color: var(--t2); }
 .mdr-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .mdr-list li { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px solid var(--line); }
 .mdr-list li:first-child { border-top: 0; }
-.mdr-list li > span:last-child, .mdr-row > span:not(.mdr-i):not(.mdr-v):not(.dl-d):not(.mdr-dot) { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.mdr-list li > span:last-child, .mdr-list li > span:not([class]):has(> b + small), .mdr-row > span:not(.mdr-i):not(.mdr-v):not(.dl-d):not(.mdr-dot) { display: flex; flex-direction: column; min-width: 0; flex: 1; } /* the title and its line stack even when a button follows */
 .mdr-list b { font-size: 14px; font-weight: 600; color: var(--t1); } .mdr-list b em { font-style: normal; font-weight: 450; color: var(--t2); font-size: 13px; margin-left: 4px; }
 .mdr-list small { font-size: 12px; color: var(--t3); }
 .mdr-list li.late small { color: var(--warn); }
@@ -4322,3 +4328,29 @@ ul.ask-pv li + li { margin-top: 2px; }
 }
 @media (max-width: 340px) { .dp-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .dp-meter i, .dp-opt { transition: none; } }
+
+/* 12. Spacing and alignment pass.
+   `small` in app.css (Health) is a unit after a number: half size, bold, 3px to its left. Ash HQ mostly uses `small` as
+   a line of its own (a relation under a name, a date under a title), where that margin indents it and the weight makes
+   it look bold. So `small` is plain by default, and a unit inside a number keeps the Health style. */
+small { margin-left: 0; font-weight: inherit; }
+:is(b, strong, .n, .big, .v, .rv, .rv-n, .wk-n, .th-count, .jnow, .hs-v, .mc-v, td, dd, h1, h2, h3, .fk span) > small { margin-left: 3px; font-weight: 700; }
+/* `.chk i` is Health's colour swatch (its colour in a style attribute). Ash HQ checkboxes carry an empty `<i>` with no
+   colour: it drew nothing but added two gaps between the box and its words. */
+.chk > i:not([style]) { display: none; }
+/* Page sections never touch: at least 14px between one block and the next (the most common gap already), except right
+   after a heading, which stays close to what it introduces. Margins collapse, so larger gaps stay as they are. */
+:where(#view) > :where(:not(h1, h2, h3, h4, h5, h6, .sec-h, .sub-h, .cc-h, .eyebrow) + *) { margin-top: 14px; }
+/* stacked rows with their own background: room to tell one from the next */
+.lsessions { gap: 8px; }
+.lm-kids, .lm-areas, .lm-ms { gap: 6px; }
+/* Insights (#/insights) reuse Health's `.ins` list, whose paragraphs are bold: explanations read as body text here */
+ul.ins > li p { font-weight: 450; color: var(--t2); }
+/* `.sr` was defined here (twice) as a screen-reader-only helper. Health's Nutrition summary uses `.sr` for its rows, which
+   made the Daily summary card draw empty. Ash HQ uses `.sr-only` (app.css) for hidden labels now. */
+/* People cards: the date badge ("in 12 days") is a line of its own under the text instead of a corner overlay, which
+   covered the favourite star and the end of the name on narrow cards */
+.prs-card > .prs-badge { position: static; grid-column: 2; justify-self: start; margin-top: -6px; }
+/* stacked forms and checkbox groups keep their rows apart (Connections' two invented-data forms, Settings' export) */
+.cn-synth + .cn-synth { margin-top: 12px; }
+.hqs-src + .chk { margin-top: 10px; }

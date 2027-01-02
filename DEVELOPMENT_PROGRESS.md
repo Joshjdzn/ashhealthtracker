@@ -2,10 +2,26 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Latest:** automated backup and disaster recovery ("Data protection", below) is complete.
+- **Latest:** the spacing and alignment pass is complete. Next: the release policy update (OPS), then the master Wealth and Time sprint, then Voice Memory (briefs in the session scratchpad; summary in the task list).
 - **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Spacing and alignment pass (complete)
+
+The owner reported spacing issues (Overview chips flush on the cards, the hydration glass over the day arrows, the People
+relation line, the "Someone else" chip, the goal time marker, the people map labels) and asked for the whole site.
+A browser audit of every page at 1440, 1024 and 390 (now `scripts/layout-audit.mjs`) found the systemic causes:
+
+- [x] `small` inherited Health's unit margin and weight everywhere: 536 secondary lines were indented 3px and bold. `small`
+      is plain now; units inside numbers keep the Health style (inline gaps checked page by page).
+- [x] Class collisions with Health's stylesheet: `.sr` (the Nutrition **Daily summary card drew empty** since Sprint 10),
+      `.gtime` (goal marker as a square), `.jt` (journal templates collapsed to a dot when opened), `.new` (badge style on
+      "new" rows), `.chk i` (an empty swatch doubling checkbox gaps), Health's bold `.ins p` on Insights.
+- [x] Page sections touching (Wealth, Portfolio, Cash flow, Leverage, Autopilot, Overview): 14px minimum between sections.
+- [x] The glass reserves header room; chips without an avatar get even padding and the same height; tighter rows get room
+      (Fitness sessions, Life Map areas); radar rows stack their title and line; people map labels sit clear of names.
+- [x] Guards: `test/layoutguard.test.js`; the audit script for release checks; CLAUDE.md layout rules.
 
 ## Data protection: automated backup and disaster recovery (complete)
 

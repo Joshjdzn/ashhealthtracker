@@ -1212,7 +1212,7 @@ button.ag-b { cursor: pointer; }
 .goal-p { display: flex; flex-direction: column; gap: 6px; }
 .goal-bar { position: relative; display: block; }
 .goal-bar .hq-bar { height: 8px; }
-.goal-bar .gtime { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--t1); opacity: .7; }
+.goal-bar .goal-tm { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--t1); opacity: .7; } /* time passed; was .gtime, which Health uses for grooming chips and turned this line into a square */
 .goal-l { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .goal-l b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .goal-l em { font-style: normal; color: var(--t4); font-size: 12px; }
@@ -1720,7 +1720,7 @@ dialog[open]::backdrop { animation: fade-in 240ms var(--ease-out); }
 .jtags { display: flex; flex-wrap: wrap; gap: 6px; }
 .jtags .hq-chip { cursor: pointer; border: 0; }
 .jtags .hq-chip em { font-style: normal; color: var(--t4); }
-.jt { border: 0; padding: 0 0 10px; margin: 0 0 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.jtpl { border: 0; padding: 0 0 10px; margin: 0 0 10px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; } /* was .jt: Health styles .jt as a 4px dot */
 .med-custom { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 10px 0; }
 .topic-act { margin: 0 0 12px; }
 .t-obj { margin: 0 0 10px; font-size: 14px; }

@@ -349,7 +349,7 @@ function templatesCard(hq) {
   const ts = hq.mind.templates;
   return `<details class="card jprompts"><summary>${icon("journal")}<span>Templates and reminders</span></summary>
     <form data-form="journal-templates">
-      ${[...ts, { id: "", name: "", prompts: [] }].map((t, i) => `<fieldset class="jt"><label class="field"><span>${t.id ? "Template" : "New template"}</span><span class="inp"><input name="n${i}" value="${esc(t.name)}" maxlength="40" placeholder="e.g. Weekly reset"></span></label>
+      ${[...ts, { id: "", name: "", prompts: [] }].map((t, i) => `<fieldset class="jtpl"><label class="field"><span>${t.id ? "Template" : "New template"}</span><span class="inp"><input name="n${i}" value="${esc(t.name)}" maxlength="40" placeholder="e.g. Weekly reset"></span></label>
         <label class="field wide"><span>Questions (one per line)</span><span class="inp ta"><textarea name="p${i}" rows="3">${esc(t.prompts.join("\n"))}</textarea></span></label><input type="hidden" name="id${i}" value="${esc(t.id)}"></fieldset>`).join("")}
       <div class="hq-fields"><label class="field"><span>Journal reminder</span><span class="inp"><input type="time" name="rj" value="${esc(hq.mind.reminder.journal)}"></span></label><label class="field"><span>Meditation reminder</span><span class="inp"><input type="time" name="rm" value="${esc(hq.mind.reminder.meditate)}"></span></label></div>
       <div class="formfoot"><span class="hint small">Clear a template's name to remove it; entries keep their questions. Reminders are optional, only come on days you haven't written or meditated, and never show anything you wrote. Leave a time empty for none.</span><button type="submit" class="btn">Save</button></div>

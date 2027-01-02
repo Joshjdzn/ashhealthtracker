@@ -117,6 +117,12 @@ There are no pull requests or review gates.
 - The page's policy blocks outside images (`img-src 'self' data: blob:`). Use `ownImage()` (travelview.js) for user-supplied image links; it keeps only Ash HQ's own images and encodes them for CSS.
 - New styles go in `css/os.css`, written in tokens so both themes follow. Don't hand-edit `css/light-app.css` (it's generated). Before naming a class, grep `css/app.css` and `css/theme.css` for it: short names like `.cf`, `.gw` and `.rf` were already taken by Health styles and broke new widgets.
 - Times go through `timeText` in `kit.js`, which follows the 12/24-hour clock in Personalize.
+- **Layout rules (from the spacing pass).**
+  - `small` is plain in Ash HQ (no indent, not forced bold). Health's unit style (`165<small>lb</small>`) applies only inside a number element (`b`, `.n`, `.big`, `td`, `h2`…), so a `small` line of its own aligns with the line above it.
+  - Health's class names are taken. Before reusing a short name, check `css/app.css`: `.sr`, `.jt`, `.new`, `.gtime`, `.chk i` (a colour swatch), `.ins`, `.rf`, `.dot` and `.box` already mean something there. Hidden labels use `.sr-only`. `test/layoutguard.test.js` pins the known cases.
+  - Page sections in `#view` keep at least 14px between them (a low-priority rule in os.css); headings stay close to what they introduce.
+  - Art that rises into a header (the hydration glass) reserves room in that header for the controls.
+  - `node scripts/layout-audit.mjs` checks every page at 1440, 1024 and 390 for covered controls, overlapping boxes, touching boxes and indented `small` lines. Run it before a release that changes layout.
 - Phone layouts are designed for phones: bottom tab bar, sheets, 16px inputs, safe areas.
 
 ## Mandatory review archive

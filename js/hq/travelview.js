@@ -257,7 +257,7 @@ R.panels.tripedit = (ctx, p) => {
   const kits = [...DEFAULT_KITS, ...list(st, "travelkit")].filter((k) => k.type === "prep");
   return `<form class="tre hq-form" data-form="tripedit" data-kind="trip" data-id="${esc(d.id || "")}">
     <header><div><div class="eyebrow">Travel</div><h2>${isNew ? "Plan a trip" : `Edit ${esc(d.name)}`}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
-    <label class="tre-name"><span class="sr">Trip name</span><input name="f.name" value="${esc(d.name || "")}" placeholder="Name it: Lisbon in May" required maxlength="200" data-focus></label>
+    <label class="tre-name"><span class="sr-only">Trip name</span><input name="f.name" value="${esc(d.name || "")}" placeholder="Name it: Lisbon in May" required maxlength="200" data-focus></label>
     <div class="tre-g">
       <div>${dateRange({ start: d.start || "", end: d.end || "", names: ["f.start", "f.end"], label: "When", today: ctx.today })}</div>
       <div>

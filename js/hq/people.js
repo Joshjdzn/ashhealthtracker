@@ -190,7 +190,7 @@ export function mapLayout(people, today, { w = 720, h = 520, circle = null } = {
       const ring = ppl.length > 10 && i % 2 ? R * 0.72 : R; // two staggered rings only to avoid overlap
       nodes.push({ id: p.id, name: p.name, x: Math.round(cx + Math.cos(a) * ring), y: Math.round(cy + Math.sin(a) * ring), sector: s.id, dim: !!circle && !(circlesOf([p], today).some((g) => g.id === circle)), fav: !!p.favorite });
     });
-    secs.push({ id: s.id, label: s.label, a0: angle, a1: angle + span, lx: Math.round(cx + Math.cos(angle + span / 2) * (R - 52)), ly: Math.round(cy + Math.sin(angle + span / 2) * (R - 52) + 4), n: s.people.length });
+    secs.push({ id: s.id, label: s.label, a0: angle, a1: angle + span, lx: Math.round(cx + Math.cos(angle + span / 2) * (R - 66)), ly: Math.round(cy + Math.sin(angle + span / 2) * (R - 66) + 4), n: s.people.length });
     angle += span;
   }
   return { nodes, edges: edgesOf(live), sectors: secs, cx, cy, R };

@@ -19,7 +19,7 @@ function linked(text, notes) {
   const byTitle = titleIndex(notes);
   return esc(text || "").replace(/\[\[([^\]|]{1,200})(?:\|([^\]]{0,200}))?\]\]/g, (_, t, shown) => {
     const n = byTitle.get(t.trim().toLowerCase().replace(/\s+/g, " "));
-    return n ? `<a class="kn-wl" href="${noteHref(n)}">${shown || t}</a>` : `<button type="button" class="kn-wl new" data-act="kn-create" data-title="${t}" title="Create this note">${shown || t}</button>`;
+    return n ? `<a class="kn-wl" href="${noteHref(n)}">${shown || t}</a>` : `<button type="button" class="kn-wl is-new" data-act="kn-create" data-title="${t}" title="Create this note">${shown || t}</button>`;
   }).replace(/\n/g, "<br>");
 }
 

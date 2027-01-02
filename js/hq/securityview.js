@@ -433,7 +433,7 @@ R.panels.tfa = () => {
   }
   return `<form class="qk tfa" data-form="tfa-code">${head("Enter the code")}${dots(2)}
     <p class="hint">Type the 6-digit code your authenticator now shows for Ash HQ.</p>${err}
-    <label class="field tfa-cf"><span class="sr">Code</span><span class="inp"><input name="code" data-tfa-code inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="7" placeholder="000000" class="rau-code tfa-big" required></span></label>
+    <label class="field tfa-cf"><span class="sr-only">Code</span><span class="inp"><input name="code" data-tfa-code inputmode="numeric" pattern="[0-9 ]*" autocomplete="one-time-code" maxlength="7" placeholder="000000" class="rau-code tfa-big" required></span></label>
     <div class="formfoot"><button type="button" class="btn" data-act="tfa-back">Back</button><button type="submit" class="btn primary"${E.busy ? " disabled" : ""}>Turn on</button></div></form>`;
 };
 
