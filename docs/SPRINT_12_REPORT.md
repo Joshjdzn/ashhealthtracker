@@ -87,6 +87,33 @@ See `docs/TEST_REPORT.md`. Standard 1023/1023; sealed records 1015 + 8 skipped; 
 widths and themes with the large dataset; WebKit 21 checks; accessibility (names, labels, alt, ids, focus) 0 issues;
 archive tested independently.
 
+## Addendum: automated backup and disaster recovery
+
+Requested after the sprint and delivered as its own milestone (`docs/BACKUP_AND_RECOVERY.md`):
+
+- **Automatic backups:** on a schedule, when each version starts, before every restore and import, and before every
+  deployment through Railway's pre-deploy step (`scripts/predeploy.mjs`), which blocks the deploy if the backup can't
+  be taken and verified or the encryption key no longer opens the data. Pre-migration copies are kept for good
+  (the newest three); deployment copies are pinned for 90 days.
+- **Retention and storage:** daily for 30 days, weekly for 26 weeks and monthly for 2 years, within a storage limit
+  you choose (256 MB to 4 GB). Backups from before the policy are never thinned; the only copy is never removed.
+- **Verification:** SHA-256 checksums, per-kind record fingerprints (counts and hashes only), test restores into an
+  isolated store, integrity checks (database, records, encryption, backups, document files, photos), a daily
+  verification job and a weekly recovery rehearsal.
+- **Off-site:** a weekly archive of everything (records, documents, photos) encrypted to a recovery key made
+  automatically; the owner keeps the kit. The existing Google Sheet stores six weekly copies, reads each back,
+  checks it and confirms receipt. No new service, nothing paid.
+- **Restores:** keep newer work by default (records added or changed after the backup stay), or replace everything;
+  a preview in counts, a typed word and a recent sign-in; the present backed up first; each restore undoable.
+- **Recovery without the server:** `scripts/recover.mjs` checks, decrypts (importable export plus files) or restores
+  into an empty store only.
+- **Dashboard:** Settings → Security & data → Data protection.
+- **Privacy:** runs, alerts, the status and the Ecosystem Bridge's health answer hold states, dates and counts only.
+- **Fix found on the way:** fingerprints had counted an empty field as a change, which would have refused
+  legitimate restores.
+- **Not done for you:** storing the recovery kit, pasting the updated Sheet script, and Railway's own volume backups
+  (a setting in Railway, possibly with a storage cost). See `docs/OWNER_ACTIONS.md`.
+
 ## Honest limitations
 - No physical iPhone/iPad/Mac testing; WebKit tested only as WebKitGTK.
 - No live Ash HQ ↔ Specular HQ connection between deployments; the forum app and Watch Journal have no bridge.

@@ -433,10 +433,12 @@ test("on Postgres: the gate, a rehearsal and a keep-newer restore", { skip: !PG 
   // the scratch database is shared with other test files: start empty, and leave it empty
   const wipeAll = async () => {
     const clean = await openStore({ databaseUrl: PG });
-    await clean.restore({ days: {}, meta: {}, items: {} }, { metaKeys: [...DATA_META, "backupRuns", "backupChecks", "protectState", "dpKey", "backupPolicy", "dataFormat", "backupSettings", "backupState", "vault", "recordSeal", "backupLinks"], itemKinds: DATA_ITEMS });
+    await clean.restore({ days: {}, meta: {}, items: {} }, { metaKeys: [...DATA_META, "backupRuns", "backupChecks", "protectState", "dpKey", "backupPolicy", "dataFormat", "backupSettings", "backupState", "vault", "recordSeal", "backupLinks", "security", "notifications", "push", "sessions", "authDevices", "auth"], itemKinds: DATA_ITEMS });
     for (const s of await clean.listSnapshots()) await clean.deleteSnapshot(s.id);
     for (const b of await clean.listBlobs()) await clean.deleteBlob(b.id);
     for (const p of await clean.listPhotos()) await clean.deletePhoto(p.id);
+    const { SEALED_COLLS } = await import("../server/sealext.mjs");
+    for (const c of SEALED_COLLS) await clean.extDeletePrefix(c, ""); // rows sealed with this test's key mean nothing to the next file
     await clean.close();
   };
   await wipeAll();

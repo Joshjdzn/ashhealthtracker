@@ -2,6 +2,22 @@
 
 Raw output of each run is in the review archive under `evidence/`.
 
+## Data protection (after Sprint 12)
+
+| Run | Command | Result |
+|---|---|---|
+| Standard | `npm test` | 1042 pass, 1 skipped (the Postgres case, run below), 0 fail |
+| Sealed records | `ASH_TEST_SEAL_RECORDS=1 npm test` | 1034 pass, 9 skipped, 0 fail |
+| Postgres | `TEST_DATABASE_URL=… node --test --test-concurrency=1 <12 files>` on a fresh local scratch database | 124 / 124 |
+| Data protection | `test/dataprotect.test.js` (17) | pass: fingerprints, keep-newer merge, secrets scrubbed, sign-in and recent sign-in, recovery kit never cached or backed up, off-site archive sealed and checked (wrong key and tampering refused), receipts, isolated rehearsal, typed-word restores with preview, budget, damaged backup caught (verify, restore refusal, integrity, alert without content), booleans-only health, the deployment gate (pass, pin, pre-migration, damaged store, changed key, override, unreachable database), pre-migration copy at start, `recover.mjs` check/decrypt/restore-into-empty-only, no record content in any run |
+| Retention | `test/backup.test.js` (new tiers, legacy backups kept, budget never removes the only copy) | pass |
+| Sheet script | `test/sheet.test.js` (weekly encrypted copy: stored, read back, checksum, receipt, download dialog, damaged copy refused) | pass |
+| Smoke | `npm run smoke` | all pages passed |
+| Browser | Data protection at 1440 and 390, dark and light; restore dialog submitted through the UI | pass; no horizontal overflow, no page errors |
+| Production | Railway's GitHub deployment for `8d95527` (the first deploy through the pre-deploy gate) | success, reported by Railway; the in-app history line wasn't visible from here (pages need sign-in) |
+
+## Sprint 12
+
 | Run | Command | Result |
 |---|---|---|
 | Standard | `npm test` | 1023 pass, 0 fail |
