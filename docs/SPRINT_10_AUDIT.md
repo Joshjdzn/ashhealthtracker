@@ -1,6 +1,6 @@
 # Sprint 10 completion audit (Sprint 11, Milestone A)
 
-This audit was done at the start of Sprint 11, against the Sprint 10 brief and the source as committed (`7e36b51`). A feature is marked **Complete** only if its workflow, persistence, validation, editing, linking, privacy, backups and phone layout all work. A page existing isn't enough. The final status of every Sprint 10 and Sprint 11 requirement is in the requirements matrix in `docs/SPRINT_11_REPORT.md`; this file records where Sprint 11 started.
+This audit was done at the start of Sprint 11, against the Sprint 10 brief and the source as committed (`e87134e`). A feature is marked **Complete** only if its workflow, persistence, validation, editing, linking, privacy, backups and phone layout all work. A page existing isn't enough. The final status of every Sprint 10 and Sprint 11 requirement is in the requirements matrix in `docs/SPRINT_11_REPORT.md`; this file records where Sprint 11 started.
 
 ## Baseline, before any Sprint 11 change
 
@@ -16,7 +16,7 @@ This audit was done at the start of Sprint 11, against the Sprint 10 brief and t
 
 | § | Area | Status at audit | Notes and remaining work |
 |---|---|---|---|
-| 3 | Review fixes: CAS writes, fencing, true dry run, partial reporting, failed reads, caching | Complete | Milestone A (`9508e44`). Tests: `s10reliability`. |
+| 3 | Review fixes: CAS writes, fencing, true dry run, partial reporting, failed reads, caching | Complete | Milestone A (`d044ad1`). Tests: `s10reliability`. |
 | 4 | Ecosystem Bridge | Mock-tested only | Contract, routes, auth, scopes, sync, Connections Centre and handoff are done. The peer apps aren't reachable from this environment, so there's no live test (Sprint 11 §24). |
 | 5 | People 3.0 | Complete | Profile workspace, relationships over time, timeline, prep briefing, social planning, relationship map. Memory links added in D4. |
 | 6 | Wealth: loans, Venmo, subscriptions, analysis | Complete | Card statement versus current balance was only partial; Sprint 11 §11 finishes it. |
@@ -55,6 +55,6 @@ This audit was done at the start of Sprint 11, against the Sprint 10 brief and t
 
 ## Found and fixed during the audit
 
-- D2 committed with a failing test: the opportunity field `source` collided with provenance. Renamed to `site` (`d7d87ee`).
+- D2 committed with a failing test: the opportunity field `source` collided with provenance. Renamed to `site` (`4625a09`).
 - Settings changes made while exploring sample data are saved to the real settings. This predates Sprint 10. Memory keeps its own sample-mode changes local, and the general fix is queued as a separate task: "Keep settings changes local while exploring samples".
 - `bizmetric.source` collides with provenance. Queued as a separate task: "Fix business metric source text being overwritten".
