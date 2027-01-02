@@ -222,10 +222,11 @@ export function demoBanner(ctx) {
     </div>`;
   }
   if (ctx.ui.demoHidden) return safety;
-  return `${safety}<div class="banner">
-    <span><b>Sample data.</b> Made-up records so every page has something to show. They're never saved, and they go for good once you add something of your own or Apple Health syncs.</span>
-    <button type="button" class="btn" data-act="demo-hide">Keep exploring</button>
-    <button type="button" class="btn light" data-act="demo-clear">Start with my own data</button>
+  // Sprint 12: one slim strip instead of a card on every page (the header's "Sample data" label stays on each page)
+  return `${safety}<div class="banner sample-strip" role="note">
+    <span><b>Sample data:</b> made-up, never saved.<span class="ss-long"> They go once you add something of your own or Apple Health syncs.</span></span>
+    <button type="button" class="btn sm ghost" data-act="demo-hide">Hide</button>
+    <button type="button" class="btn sm light" data-act="demo-clear">Use my own data</button>
   </div>`;
 }
 

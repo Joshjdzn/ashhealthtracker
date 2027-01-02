@@ -30,7 +30,7 @@ export function rail(ctx) {
     const sub = on && d.pages.length > 1 ? `<div class="r-sub">${d.pages.filter((p) => !p.hidden || p.id === page).map((p) => `<a href="#/${p.id}" data-page="${p.id}" class="${p.id === page ? "on" : ""}"${p.id === page ? ' aria-current="page"' : ""}><span class="nl">${esc(p.label)}</span>${p.count ? `<span class="navcount" id="${p.count}"></span>` : ""}</a>`).join("")}</div>`
       : d.pages.filter((p) => p.count).map((p) => `<span class="navcount" id="${p.count}" hidden></span>`).join("");
     return `<div class="r-dept${on ? " on" : ""}" style="--acc:var(--a-${d.accent})">
-      <a class="r-head" href="#/${d.home}" data-page="${d.home}"${on && page === d.home ? ' aria-current="page"' : ""}>${icon(d.icon)}<span class="nl">${esc(d.name)}</span>${on ? "" : `<span class="r-blurb">${esc(d.blurb)}</span>`}</a>
+      <a class="r-head" href="#/${d.home}" data-page="${d.home}" title="${esc(`${d.name}: ${d.blurb}`)}"${on && page === d.home ? ' aria-current="page"' : ""}>${icon(d.icon)}<span class="nl">${esc(d.name)}</span>${on ? "" : `<span class="r-blurb">${esc(d.blurb)}</span>`}</a>
       ${sub}
     </div>`;
   }).join("");

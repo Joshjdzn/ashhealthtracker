@@ -263,7 +263,7 @@ export function celebration(ctx, unseen, ledger) {
   const more = unseen.length - 1;
   return `<div class="cb-inner" style="--c:${color(t)}">
     <div class="cb-badge">${art(t, 64)}</div>
-    <div class="cb-txt"><span class="eyebrow">Achievement unlocked</span><b>${esc(t.name)}</b>
+    <div class="cb-txt"><span class="eyebrow">${ctx?.state?.demo ? "Sample achievement (made-up data)" : "Achievement unlocked"}</span><b>${esc(t.name)}</b>
       <span>${esc(t.unlockedText)} · ${t.dateKnown && t.unlockedAt ? `Unlocked ${esc(shortDate(t.unlockedAt))}` : "Earned historically"}</span>
       ${reward ? `<span class="cb-reward">Reward ready: ${esc(reward.name)}</span>` : ""}
       ${more ? `<span class="cb-more">+${more} more</span>` : ""}</div>
