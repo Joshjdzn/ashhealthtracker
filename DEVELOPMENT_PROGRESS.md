@@ -36,7 +36,9 @@ The owner's brief: `docs/queue/01_PERMANENT_DEPLOY_BACKUP_POLICY.md`. Docs: `doc
   leftover records (tasks, events) made the store non-empty. It now clears every kind (reproduced with a seeded leftover,
   then fixed). A failed release now keeps the full test log and shows each failing assertion and its location. The
   first CI run then caught `test/s12sync.test.js` removing its folder while unclosed file stores still had a timed
-  write pending (ENOTEMPTY on the slower runner); it now closes every store first.
+  write pending (ENOTEMPTY on the slower runner); it now closes every store first. The next release attempt caught a
+  real ordering bug: automation runs finishing in the same millisecond were listed in random order (history sorts by
+  time, then id, and the id's tiebreak was random). Ids now carry a sequence after the time; a frozen-clock test pins it.
 - **Found:** the GitHub repository is public. No data or secrets are in it (the scan covers every push), but the code,
   docs and saved briefs are readable by anyone. Making it private is an owner decision (`docs/OWNER_ACTIONS.md`); every
   release warns until then.

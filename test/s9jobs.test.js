@@ -135,6 +135,18 @@ test("pause all, pause one, and simulate: automatic runs respect them; you can s
   await j.stop();
 });
 
+test("history keeps runs that finish in the same millisecond in the order they happened", async () => {
+  const s = await fileStore();
+  const t = Date.parse("2027-01-05T10:00:00Z"); // a frozen clock: every run finishes at the same instant
+  const j = createJobs({ store: s, tickMs: 1e9, now: () => t, log: { error() {} } });
+  let k = 0;
+  j.register({ id: "one", label: "One", run: async () => ({ summary: `run ${++k}` }) });
+  for (let i = 0; i < 12; i++) await j.run("one", { trigger: "manual" });
+  const { runs } = await j.history({ job: "one" });
+  assert.deepEqual(runs.map((r) => r.summary), Array.from({ length: 12 }, (_, i) => `run ${12 - i}`), "newest first, in order");
+  await j.stop();
+});
+
 test("sync triggers are combined: several syncs finishing together cause one run", async () => {
   const s = await fileStore();
   let runs = 0;

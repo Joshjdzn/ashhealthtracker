@@ -82,6 +82,7 @@ export function createJobs({ store, now = () => Date.now(), settings = async () 
   /** def: { id, label, dept, every (ms), afterSync (bool), timeoutMs, run: async (ctx) → result }
    *  ctx: { dry, trigger, at, store (read-only when dry), fence, signal }
    *  result: { summary, explain[], changes, logId, logIds[], quiet, detail, failed[], skipped[], conflicts[] } */
+  let recordSeq = 0;
   function register(def) {
     if (!/^[a-z][a-z0-9-]{1,30}$/.test(def.id)) throw new Error(`bad job id ${def.id}`);
     defs.set(def.id, { every: 30 * 60_000, afterSync: false, timeoutMs: 10 * 60_000, ...def });
@@ -89,7 +90,8 @@ export function createJobs({ store, now = () => Date.now(), settings = async () 
 
   async function record(row) {
     const at = new Date(row.finishedAt || row.startedAt).toISOString();
-    const id = `${at.replace(/[^0-9]/g, "")}-${row.job}-${randomBytes(3).toString("hex")}`;
+    // history sorts by (time, id): the sequence keeps runs that finish in the same millisecond in the order they happened
+    const id = `${at.replace(/[^0-9]/g, "")}-${String(++recordSeq % 1e6).padStart(6, "0")}-${row.job}-${randomBytes(3).toString("hex")}`;
     await store.extPut("jobrun", [{ id, sort: at, tags: [`job:${row.job}`, `status:${row.status}`, `trigger:${row.trigger}`], data: { id, ...row } }]).catch((e) => log.error?.("[jobs] history write failed:", e.message));
     return id;
   }
