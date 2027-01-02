@@ -128,12 +128,13 @@ R.acts["wx-pack"] = (el) => {
 /* ── finding a place: for your home forecast, or where a trip is (saved as a place with its coordinates) ── */
 R.acts["wx-place"] = (el) => {
   const trip = el.dataset.trip ? byId(H.state(), "trip", el.dataset.trip) : null;
-  const q = el.dataset.for === "home" ? hqOf(H.state()).weather.home?.name || "" : trip?.destinations?.[0]?.name || trip?.destination || "";
-  H.openPanel({ kind: "wxplace", for: el.dataset.for, tripId: trip?.id || null, q });
+  const place = el.dataset.place ? byId(H.state(), "place", el.dataset.place) : null;
+  const q = el.dataset.for === "home" ? hqOf(H.state()).weather.home?.name || "" : place ? [place.name, place.city].filter(Boolean).join(" ").slice(0, 80) : trip?.destinations?.[0]?.name || trip?.destination || "";
+  H.openPanel({ kind: "wxplace", for: el.dataset.for, tripId: trip?.id || null, placeId: place?.id || null, placeName: place?.name || "", q });
   return false;
 };
 R.panels.wxplace = (ctx, p) => `<form class="qk wx-pick" data-form="wx-search">
-  <header><div><div class="eyebrow">${p.for === "home" ? "Weather" : "Travel"}</div><h2>${p.for === "home" ? "Your home place" : "Where is this trip?"}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+  <header><div><div class="eyebrow">${p.for === "home" ? "Weather" : p.for === "place" ? "Map" : "Travel"}</div><h2>${p.for === "home" ? "Your home place" : p.for === "place" ? `Where is ${esc(p.placeName)}?` : "Where is this trip?"}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
   <p class="hint small">Search by city or town. Only the words you type go to Open-Meteo's place search; you pick the right one.</p>
   <div class="wx-q"><span class="inp"><input name="q" value="${esc(p.q || "")}" placeholder="Lisbon, Kyoto, Austin…" required minlength="2" maxlength="80" autocomplete="off" aria-label="Place" data-focus></span><button class="btn primary"${p.busy ? " disabled" : ""}>${icon("search")}<span>Search</span></button></div>
   ${p.busy ? `<p class="hint small wx-wait" aria-live="polite">Searching…</p>` : ""}
@@ -149,6 +150,7 @@ R.forms["wx-search"] = (f) => {
 };
 R.acts["wx-pick"] = (el) => {
   const p = H.panel(), r = p?.results?.[Number(el.dataset.i)]; if (!r) return false;
+  if (p.for === "place") { R.mapPick?.(p, r); return false; } // mapview.js: the place gets this position
   if (p.for === "home") {
     const hq = structuredClone(hqOf(H.state()));
     hq.weather.home = { name: r.name, lat: r.lat, lng: r.lng };

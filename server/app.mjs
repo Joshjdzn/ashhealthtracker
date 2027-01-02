@@ -1626,14 +1626,15 @@ export async function createApp({
     const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
     // sw.js sits at the root so it can show push notifications for the whole site.
     const vendored = /^vendor\/ocr\/[\w.-]+\.(js|wasm|gz)$/.test(rel); // Sprint 12: the OCR engine, after sign-in like every other script
-    const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || vendored || PUBLIC_FILES.test(`/${rel}`);
+    const mapData = rel === "vendor/map/world-110m.json"; // Sprint 12: the world outline the map draws (public-domain Natural Earth, no personal data)
+    const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || vendored || mapData || PUBLIC_FILES.test(`/${rel}`);
     const file = normalize(join(root, rel));
     if (!allowed || !file.startsWith(root + sep)) return send(res, 404, "Not found", "text/plain");
     try {
       const body = await readFile(file);
       const type = TYPES[extname(file)] ?? "application/octet-stream";
       // the vendored engine is large and only changes with a new version: cache it for a week (it holds no data)
-      const cache = vendored ? "private, max-age=604800" : "no-cache";
+      const cache = vendored || mapData ? "private, max-age=604800" : "no-cache";
       const base = vendored || rel === "index.html" ? HEADERS_WASM : HEADERS;
       if (/javascript|css|html|json/.test(type)) return sendMaybeGz(req, res, 200, { ...base, "content-type": type, "cache-control": cache }, body);
       res.writeHead(200, { ...base, "content-type": type, "cache-control": cache });

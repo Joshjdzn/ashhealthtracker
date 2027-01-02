@@ -135,6 +135,7 @@ export const DEPARTMENTS = [
       { id: "trips", label: "My trips", icon: "plane", count: "tripnav" },
       { id: "trip", label: "Trip", icon: "plane", hidden: true }, // one trip's workspace (#/trip?id=…)
       { id: "destinations", label: "Destinations", icon: "pin" },
+      { id: "map", label: "Map", icon: "map" }, // Sprint 12: places and visited countries on a world map (mapview.js)
       { id: "travel-money", label: "Travel money", icon: "coins" },
       { id: "travel-kits", label: "Packing & prep", icon: "bag" },
       { id: "wallet", label: "Travel wallet", icon: "ticket" },
