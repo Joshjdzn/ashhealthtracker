@@ -20,7 +20,10 @@ Ash HQ is a private, single-owner personal operating system: one installable web
 ```
 server.mjs                 entry: reads env, opens storage, starts the app
 server/app.mjs             routes, auth, static files, items API (with version checks), HQ settings, backup link filter
-server/backup.mjs          snapshots, export format, DATA_META / DATA_ITEMS lists
+server/backup.mjs          snapshots, fingerprints, tiered retention, keep-newer restores, export format, DATA_META / DATA_ITEMS lists
+server/protect.mjs         data protection: verification, integrity, rehearsals, encrypted off-site archive, recovery key, deployment gate
+scripts/predeploy.mjs      Railway's pre-deploy step: no verified backup, no deployment
+scripts/recover.mjs        disaster recovery from an encrypted archive (check, decrypt, restore into an empty store)
 server/notify*.mjs         notifier, Health rules, Ash HQ rules (notify-hq.mjs), Autopilot alerts (notify-ap.mjs)
 server/jobs.mjs            Sprint 09 background engine: schedule, after-sync, leases, state, sealed history, retries
 server/autopilotsvc.mjs    Sprint 09 Autopilot on the server: checks, atomic apply and undo, email bookings
@@ -110,7 +113,8 @@ test/*.test.js             node:test suites (622 tests; s6*.test.js are Sprint 0
 - **Connections:** meta key `connections`, server-only, tokens sealed.
 
 ## Privacy and backups
-- Server snapshots and the owner's exports contain every record. Document files, connection tokens and synced mail aren't in them (files are in the database's own backups; tokens are re-made by reconnecting; mail comes back from Google).
+- Server snapshots and the owner's exports contain every record. Connection tokens and synced mail aren't in them (tokens are re-made by reconnecting; mail comes back from Google).
+- Data protection (`docs/BACKUP_AND_RECOVERY.md`): every deployment is backed up and verified first or stopped; backups are fingerprinted, verified by isolated restore and kept in daily, weekly and monthly tiers; restores keep newer work by default; a weekly archive of everything, document files and photos included, is encrypted to a recovery kit the owner keeps and stored by the Google Sheet outside Railway.
 - The read-only backup link (and the Google Sheet that reads it) leaves out private groups (journal, private items, finance, relationships, travel, outside calendars, documents) unless allowed per group; identity documents never leave.
 - No bank passwords are requested; outside access is by OAuth (Google) or a one-time setup token (SimpleFIN), sealed on the server, never sent to the page.
 - Email is untrusted: rendered in a sandbox without scripts or outside images; attachments always download.
