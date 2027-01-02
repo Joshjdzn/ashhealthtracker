@@ -1587,14 +1587,8 @@ const ACTS = {
     await api.setBackupEvery(Number(el.dataset.v)).catch(failed);
     await reload();
   },
-  "backup-restore": async (el) => {
-    if (!confirm(`Roll back to the backup from ${el.dataset.when}?\n\nYour Health log, saved foods, meals, rewards, Ash HQ records (tasks, calendar, journal, money, goals…) and settings go back to how they were then. How things are right now is backed up first, so you can undo this from Settings → Backups.`)) return;
-    const r = await api.restoreBackup(el.dataset.id).catch(failed);
-    if (!r) return;
-    state.localCopy = null;
-    await reload();
-    toast(`Rolled back to ${el.dataset.when}`);
-  },
+  // restores open Data protection's dialog: a preview, keep-newer or replace, and the typed word (js/hq/dataprotect.js)
+  "backup-restore": (el) => R.acts["dp-restore"](el),
   "recover-copy": async () => {
     const copy = state.localCopy || (await loadCopy());
     if (!copy?.doc) return;

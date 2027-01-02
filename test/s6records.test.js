@@ -207,7 +207,7 @@ t("backups: checksums catch damage, verify does a real test restore, older backu
   const bad = (await w.call("GET", `/api/backups/${plain.id}/verify`)).body;
   assert.equal(bad.ok, false);
   assert.match(bad.checks[0].detail, /damaged/);
-  const rs = await w.call("POST", `/api/backups/${plain.id}/restore`, {});
+  const rs = await w.call("POST", `/api/backups/${plain.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   assert.equal(rs.status, 422, "a damaged backup is never restored");
 
   // the protected backup survives pruning however many backups pile up

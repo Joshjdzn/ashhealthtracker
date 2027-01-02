@@ -4257,3 +4257,68 @@ ul.ask-pv li + li { margin-top: 2px; }
   .btn.xs { min-width: 28px; min-height: 28px; }
   .rf-form select, .kxf select, .ps-voice { min-height: 40px; }
 }
+
+/* 11. Data protection (Settings → Security & data, js/hq/dataprotect.js): status tiles, unresolved failures, the storage
+       meter, the recovery kit, the history of runs and the restore dialog. States follow the deployment check's colours. */
+.dp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 6px 0 14px; }
+.dp-tile { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; padding: 12px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
+.dp-tile small { display: block; font-size: 12px; color: var(--t3); }
+.dp-tile b { display: block; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; margin: 1px 0 2px; font-variant-numeric: tabular-nums; }
+.dp-tile span:not(.dp-ti) { display: block; font-size: 12.5px; line-height: 1.4; color: var(--t2); }
+.dp-ti { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: var(--s3); color: var(--t3); }
+.dp-ti .i { width: 15px; height: 15px; }
+.dp-tile.ok .dp-ti, .dp-kit.ok .dp-ti { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--s2)); }
+.dp-tile.bad { border-color: color-mix(in srgb, var(--bad) 45%, var(--line)); }
+.dp-tile.bad .dp-ti, .dp-kit.todo .dp-ti { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--s2)); }
+.dp-fails { margin: 0 0 14px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--line)); background: color-mix(in srgb, var(--bad) 6%, var(--s2)); }
+.dp-fails h3 { margin: 0 0 6px; font-size: 14px; }
+.dp-fails ul, .dp-runs { list-style: none; margin: 0; padding: 0; }
+.dp-fails li, .dp-run { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); }
+.dp-fails li:first-child, .dp-run:first-child { border-top: 0; }
+.dp-fails li > span, .dp-run > span { color: var(--bad); padding-top: 1px; }
+.dp-fails .i, .dp-run > span .i { width: 15px; height: 15px; }
+.dp-fails b, .dp-run b { display: block; font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.dp-fails small, .dp-run small { display: block; font-size: 12px; color: var(--t3); line-height: 1.4; }
+.dp-run.ok > span { color: var(--ok); }
+.dp-run.wait > span { color: var(--t3); }
+.dp-tile .dp-meter { display: block; height: 5px; border-radius: 999px; background: var(--s3); overflow: hidden; margin-top: 8px; }
+.dp-meter i { display: block; height: 100%; width: var(--dp-w, 0%); border-radius: inherit; background: var(--acc); transition: width var(--dur-2, 240ms) var(--ease-out, ease-out); }
+.dp-acts { flex-wrap: wrap; justify-content: flex-end; }
+.dp-kit { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 12px; align-items: start; margin: 12px 0 4px; padding: 14px; border-radius: 14px; background: var(--s2); border: 1px solid var(--line); }
+.dp-kit b { display: block; font-weight: 650; }
+.dp-kit span:not(.dp-ti) { display: block; font-size: 12.5px; color: var(--t2); line-height: 1.45; margin-top: 2px; }
+.dp-kit .dp-kit-s { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-top: 6px; }
+.dp-kit.ok .dp-kit-s { color: var(--ok); } .dp-kit.todo .dp-kit-s { color: var(--bad); }
+.dp-kit .dp-kit-s .i { width: 14px; height: 14px; }
+.dp-kit .actions { flex-wrap: wrap; justify-content: flex-end; }
+.dp-count { font-weight: 500; font-size: 12px; color: var(--t3); margin-left: 6px; }
+.dp-more summary { cursor: pointer; font-size: 13px; color: var(--t2); padding: 6px 0; }
+.bk-tag.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--s2)); }
+.dp-opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 4px 0 12px; }
+.dp-opt { text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s2); color: inherit; font: inherit; cursor: pointer; transition: border-color var(--dur-1, 160ms) var(--ease-out, ease-out), background-color var(--dur-1, 160ms) var(--ease-out, ease-out); }
+.dp-opt b { display: block; font-weight: 650; font-size: 14px; }
+.dp-opt span { display: block; font-size: 12.5px; color: var(--t2); line-height: 1.4; margin-top: 3px; }
+.dp-opt.on { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 9%, var(--s2)); }
+.dp-opt:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.dp-pv { min-height: 52px; padding: 10px 12px; border-radius: 12px; background: var(--s2); margin-bottom: 10px; }
+.dp-pv ul { margin: 0; padding-left: 18px; } .dp-pv li { font-size: 13.5px; line-height: 1.5; }
+.dp-pv .dp-warn { color: var(--bad); font-weight: 600; }
+@media (max-width: 1199px) { .dp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) {
+  .dp-kit { grid-template-columns: 30px minmax(0, 1fr); }
+  .dp-kit .actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .dp-acts { justify-content: flex-start; }
+  .dp-opts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  /* phones: two compact columns; the state shows as the tile's edge instead of the icon */
+  .dp-grid { gap: 8px; }
+  .dp-tile { grid-template-columns: minmax(0, 1fr); padding: 10px 11px; border-left-width: 3px; }
+  .dp-tile .dp-ti { display: none; }
+  .dp-tile.ok { border-left-color: var(--ok); } .dp-tile.bad { border-left-color: var(--bad); }
+  .dp-tile b { font-size: 15px; }
+  .dp-tile span:not(.dp-ti):not(.dp-meter) { font-size: 12px; }
+  .bk-acts { flex-wrap: wrap; }
+}
+@media (max-width: 340px) { .dp-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .dp-meter i, .dp-opt { transition: none; } }

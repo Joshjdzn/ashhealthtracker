@@ -2,9 +2,25 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
+- **Latest:** automated backup and disaster recovery ("Data protection", below) is complete.
 - **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Data protection: automated backup and disaster recovery (complete)
+
+The owner asked for automatic, verified backups consistent with Specular HQ and Entertainment OS, so no manual backup
+is ever needed before an update. Full description: `docs/BACKUP_AND_RECOVERY.md`.
+
+- [x] Engine (`server/backup.mjs`): fingerprinted inventories (`inventory`, `compareInventory`, JSON-faithful `canonJ`), tiered retention with a storage budget (`retentionPlan`: legacy backups never thinned, pre-migration copies, 90-day pins, daily/weekly/monthly, newest verified kept, never the only copy), keep-newer restores (`mergeKeepNewer`), previews, typed confirmation, safety copy or no restore.
+- [x] Protection (`server/protect.mjs`): runs history with no content, recovery key (X25519 + HKDF + AES-256-GCM) and kit, the encrypted full archive (records, documents, photos, bin, scrubbed integration settings), off-site serve and receipt, integrity checks, verification, weekly rehearsals, daily verification job, alerts (`protect-alert`), booleans-only health for the Ecosystem Bridge.
+- [x] Deployment gate: `scripts/predeploy.mjs` via `railway.json` `preDeployCommand` (key canary, integrity, pinned verified backup, pre-migration copies, readability); override `ASH_PREDEPLOY_GATE=off`. The start of a new version takes a protected pre-migration copy when `dataFormat` is older.
+- [x] Off-site: the Google Sheet script keeps six weekly encrypted copies in hidden "Vault" tabs, reads each back, checks its SHA-256 and confirms it; download dialog for recovery.
+- [x] Recovery tool: `scripts/recover.mjs` check, decrypt (importable export + files) and restore into an empty store only.
+- [x] Settings → Security & data → **Data protection** (`js/hq/dataprotect.js`): tiles (last backup, next, off-site, last recovery test, integrity, storage), unresolved failures, storage limit, emergency backup and checks, recovery kit, rollback points with tiers and verification, history, restore dialog with preview and typed word.
+- [x] Fix found on the way: fingerprints had counted an empty (undefined) field as a change, which would have refused legitimate restores.
+- [x] Tests: `test/dataprotect.test.js` (17, incl. Postgres), retention and budget tests in `backup.test.js`, the Sheet's weekly copy in `sheet.test.js`. Restore calls in older tests now pass the typed word (the API changed on purpose).
+- [ ] Owner: store the recovery kit; paste the updated Sheet script and run `setup`; decide on Railway's own volume backups (see `docs/OWNER_ACTIONS.md`).
 
 ## Sprint 12 checklist (complete)
 

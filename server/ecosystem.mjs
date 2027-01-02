@@ -89,7 +89,7 @@ function bumps(cur, next) {
  * @param {Function} [o.fetchImpl]  how peers are reached (default: netguard's guarded HTTPS fetch). Tests pass mocks.
  * @param {Function} [o.secLog]
  */
-export function createEcosystem({ store, vault, now = () => Date.now(), fetchImpl = null, secLog = async () => {} }) {
+export function createEcosystem({ store, vault, now = () => Date.now(), fetchImpl = null, secLog = async () => {}, backupHealth = null }) {
   const dom = vault.domain("ecosystem");
   const fetchPeer = fetchImpl || guardedFetch({ timeoutMs: 15_000, maxBytes: 4_000_000 });
   const getPeers = async () => cleanPeers((await store.getMeta("eco.peers")) || {});
@@ -327,7 +327,13 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     const u = new URL(req.url, "http://x");
     try {
       if (path === "/api/ecosystem/v1/capabilities") { json(res, 200, await capabilitiesFor(who.app)); return true; }
-      if (path === "/api/ecosystem/v1/health") { json(res, 200, { contract: CONTRACT, app: SELF, ok: true, serverTime: new Date(now()).toISOString() }); return true; }
+      if (path === "/api/ecosystem/v1/health") {
+        // backup health is three yes/no answers and nothing else: no dates, sizes, counts or contents cross the bridge
+        let backup;
+        try { backup = backupHealth ? await backupHealth() : undefined; } catch { backup = undefined; }
+        json(res, 200, { contract: CONTRACT, app: SELF, ok: true, serverTime: new Date(now()).toISOString(), ...(backup ? { backup } : {}) });
+        return true;
+      }
       if (path === "/api/ecosystem/v1/changes") { json(res, 200, await changesFor(who.app, { since: u.searchParams.get("since") || "0", limit: u.searchParams.get("limit") })); return true; }
     } catch (e) {
       if (e instanceof PeerError) { json(res, e.status || 400, { error: e.message, code: e.code }); return true; }

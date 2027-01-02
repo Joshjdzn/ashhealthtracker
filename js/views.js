@@ -47,6 +47,7 @@ import { deptOf } from "./hq/depts.js";
 import { SENSITIVE_GROUPS } from "./hq/records.js";
 import { appleSettingsCard } from "./hq/ios.js";
 import { hqSettingsSection, hqSettingsSummary } from "./hq/settings.js";
+import { protectOverview, protectHistory, retentionText, TIER } from "./hq/dataprotect.js";
 import { THEMES, themePref } from "./theme.js";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -1077,7 +1078,7 @@ const SECTIONS = {
   achievements: { title: "Achievements", color: "#F2A79C" },
   security: { title: "Sign-in & security", color: "#9D8CF5" },
   data: { title: "Your data", color: "#62D6C4" },
-  backups: { title: "Backups & rollback", color: "#56C990" },
+  backups: { title: "Data protection", color: "#56C990" },
   notifications: { title: "Notifications", color: "#F3E96C" },
 };
 const ICON_OF = { hq: "sliders", goals: "goals", apple: "apple", sources: "data", display: "sliders", training: "dumbbell", supplements: "pill", food: "search", achievements: "trophy", security: "lock", data: "data", backups: "shield", notifications: "bell" };
@@ -1544,31 +1545,32 @@ function backupsSection(ctx) {
       </ol>`;
   const sched = `<div class="tabs" role="radiogroup">${st.choices.map((h) => `<button type="button" role="radio" class="tab${h === st.everyHours ? " on" : ""}" aria-checked="${h === st.everyHours}"
       data-act="backup-every" data-v="${h}">${h === 0 ? "Off" : h === 24 ? "Daily" : `${h}h`}</button>`).join("")}</div>`;
-  const kindWord = { auto: "Automatic", boot: "Before an update", safety: "Safety", manual: "By you" };
+  const kindWord = { auto: "Automatic", boot: "Before an update", safety: "Safety", manual: "By you", predeploy: "Before a deployment" };
   const kb = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
   const rows = st.snapshots.slice(0, 40).map((b) => {
     const sm = b.summary || {};
     const what = [`${sm.days} Health day${sm.days === 1 ? "" : "s"}`, sm.entries ? `${fmtInt(sm.entries)} diary entries` : null, sm.foods ? `${sm.foods} saved foods` : null, sm.rewards ? `${sm.rewards} rewards` : null, sm.records ? `${fmtInt(sm.records)} Ash HQ record${sm.records === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
     return `<div class="bkrow">
       <div class="bk-main"><b>${esc(whenText(b.createdAt))}</b><span><em class="bkkind ${esc(b.kind)}">${esc(kindWord[b.kind] || b.kind)}</em> ${esc(b.reason)} · ${esc(what)} · ${kb(b.bytes)}</span>
-        <span class="bk-tags">${b.enc ? `<i class="bk-tag enc">Encrypted</i>` : `<i class="bk-tag">Not encrypted</i>`}${b.sum ? `<i class="bk-tag">Checksum</i>` : `<i class="bk-tag dim">No checksum (older)</i>`}${b.protect ? `<i class="bk-tag prot">Kept for good</i>` : ""}</span></div>
+        <span class="bk-tags">${b.verified === true ? `<i class="bk-tag prot">Verified</i>` : b.verified === false ? `<i class="bk-tag bad">Failed verification</i>` : ""}${b.enc ? `<i class="bk-tag enc">Encrypted</i>` : `<i class="bk-tag">Not encrypted</i>`}${b.sum ? `<i class="bk-tag">Checksum</i>` : `<i class="bk-tag dim">No checksum (older)</i>`}${b.inv ? `<i class="bk-tag">Fingerprints</i>` : ""}${b.tier ? `<i class="bk-tag${["premigration", "protected", "pinned", "legacy"].includes(b.tier) ? " prot" : ""}">${esc(TIER[b.tier] || b.tier)}${b.tier === "pinned" && b.pinUntil ? ` until ${esc(fmtDay(b.pinUntil.slice(0, 10), true))}` : ""}</i>` : ""}</span></div>
       <div class="bk-acts"><button type="button" class="btn ghost" data-act="backup-verify" data-id="${esc(b.id)}">Verify</button><a class="btn" href="/api/backups/${encodeURIComponent(b.id)}/download" download>Download</a><button type="button" class="btn ghost" data-act="backup-sealed" data-id="${esc(b.id)}" title="A file only your passphrase opens">Encrypted</button>
-        <button type="button" class="btn" data-act="backup-restore" data-id="${esc(b.id)}" data-when="${esc(whenText(b.createdAt))}">Roll back</button></div>
+        <button type="button" class="btn" data-act="dp-restore" data-id="${esc(b.id)}" data-when="${esc(whenText(b.createdAt))}">Restore…</button></div>
     </div>`;
   }).join("");
   const copy = ctx.state.copyInfo;
   return `<section class="card sc" id="sec-backups">
-    ${secHead("backups", "Rollback points for everything you've logged. Taken automatically, before every update, and before anything that replaces data — and any rollback can itself be undone.")}
+    ${secHead("backups", "Automatic, verified backups of everything in Ash HQ: every department, documents, photos and settings. Taken on a schedule, before every deployment and before anything that replaces data; checked by restoring them in isolation; and copied, encrypted, outside Railway each week. You never need to back up by hand before an update.")}
     ${storage}
-    ${row("Automatic backups", "How often to back up, if anything changed. Unchanged data is never stored twice.", sched)}
-    ${row("Latest", st.lastAt ? `Last backup ${esc(ago(new Date(st.lastAt)))}${st.nextAt && st.everyHours ? ` · next check ${esc(whenText(st.nextAt))}` : ""} · ${st.count} kept` : "No backups yet — one is made as soon as there's data.",
-      `<button type="button" class="btn primary" data-act="backup-now">Back up now</button>`)}
-    <h3>Rollback points</h3>
+    ${protectOverview(ctx)}
+    ${row("Automatic backups", "How often to back up, if anything changed. Unchanged data is never stored twice. Deployments are always backed up and verified first: if that fails, the deployment is stopped and the running version stays.", sched)}
+    <h3>Rollback points <small class="dp-count">${st.count} kept</small></h3>
     <div class="bklist">${rows || `<div class="empty-row">None yet.</div>`}</div>
+    <p class="hint small">${retentionText(st)}</p>
+    ${protectHistory(ctx)}
     ${row("This browser's copy", browserCopyText(ctx, copy),
       copy ? `<div class="actions"><button type="button" class="btn" data-act="copy-download">Download</button><button type="button" class="btn danger ghost" data-act="copy-forget">Forget</button></div>` : "")}
     ${sheetBackup(ctx)}
-    <p class="hint small">Kept: everything from the last 2 days, the newest of each day for 30 days, then one a week for 6 months, plus up to 30 you make yourself. Backups hold your Health days (grooming checklists included), food diary, lifts, saved foods, meals, rewards, goals, training plan, grooming routine and products, achievement settings, and every Ash HQ record and setting (tasks, calendar, time, journal, learning, decisions, home, trips, people, money, goals and habits) — not your password, upload tokens or lookup keys, so a rollback can never lock you out. Rolling back to a backup from before Ash HQ existed leaves your Ash HQ records as they are. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
+    <p class="hint small">Backups hold your Health days (grooming checklists included), food diary, lifts, saved foods, meals, rewards, goals, training plan, grooming routine and products, achievement settings, and every Ash HQ record and setting (tasks, calendar, time, journal, learning, decisions, home, trips, people, money, goals and habits) — not your password, upload tokens, lookup keys or recovery kit, so a rollback can never lock you out. The weekly encrypted off-site copy also holds your document files and photos. Restoring keeps newer work by default: records added or changed after the backup stay. Rolling back to a backup from before Ash HQ existed leaves your Ash HQ records as they are. To roll back the site's <i>code</i>, use Railway → Deployments → Redeploy on an earlier deployment; that never touches your data.</p>
   </section>`;
 }
 
@@ -1603,6 +1605,7 @@ function sheetBackup(ctx) {
   }).join("");
   return `<h3>Google Sheet copy</h3>
     <p class="hint">A copy of everything in a Google Sheet you own, refreshed every night. Read it any time: every day, every diary entry, every lift, your foods and settings. If anything ever happens to this site, the sheet's <b>Ash Health → Restore</b> menu puts it all back.</p>
+    <p class="hint">Each week the sheet also keeps an <b>encrypted copy of everything</b>, documents and photos included, outside Railway. It's sealed to your recovery kit before it leaves this server, so Google can't read it. ${links.length ? "Set up before this was added? Press <b>Show script</b>, paste the new script over the old one and run <b>setup</b> once." : ""}</p>
     ${links.length ? `<div class="toks">${rows}</div>` : `<div class="actions"><button type="button" class="btn primary" data-act="sheet-setup">Set up the Google Sheet copy</button></div>`}
     ${script ? `<div class="sheetsetup">
       <ol class="fixsteps">

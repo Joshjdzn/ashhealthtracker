@@ -72,22 +72,29 @@ Each word of a conversation's search text, and its first 3 to 6 letters, becomes
 
 ## Backups and recovery
 
+Automatic, verified backups, the weekly encrypted off-site archive, the recovery kit, the deployment gate and disaster
+recovery are described in full in `docs/BACKUP_AND_RECOVERY.md`. In short: every deployment is backed up and verified
+first (or stopped); backups are checked by restoring them in isolation; restores keep newer work by default and need a
+typed word; and once a week an archive of everything (document files and photos included) is encrypted to a recovery
+kit you keep outside Ash HQ and stored in your Google Sheet, where Google can't read it.
+
 | What | How it's backed up | How to get it back |
 |---|---|---|
-| Your records (health, tasks, money, calendar, journal, documents' details, rules, settings) | The existing backups: daily snapshots in the database, downloadable JSON, and the off-site copy within its privacy rules | Settings → Backups → Restore (unchanged since Sprint 01) |
+| Your records (health, tasks, money, calendar, journal, documents' details, rules, settings) | Verified rollback points in the database (daily, weekly and monthly tiers, pinned copies before each deployment, pre-migration copies kept for good), the weekly encrypted off-site archive, and the nightly readable Sheet copy within its privacy rules | Settings → Data protection → Restore… (keep newer work, or replace everything) |
 | Financial data | Part of the records above (accounts, transactions, holdings, trades, import mappings) | As above. CSV imports can also simply be imported again: duplicates are skipped |
 | Document details | Part of the records (`doc` items) | As above |
-| **Document files** | **The documents archive:** Privacy & security → Download all files (.zip). It holds the files as uploaded (JPEG location removed) and `ash-documents.json`, which links each file to its record. Identity documents are only included when ticked. The archive isn't encrypted, so keep it somewhere private | Privacy & security → Restore files from an archive. Each file is checked against the SHA-256 recorded when it was archived, encrypted with the current key, and stored under its original id, so restored records find it. Files already present are kept. Identity documents wait until `TOKEN_KEY` is set |
+| **Document files** | **The weekly encrypted off-site archive** holds them (up to 45 MB a copy; recover with `scripts/recover.mjs`). Also **the documents archive:** Privacy & security → Download all files (.zip). It holds the files as uploaded (JPEG location removed) and `ash-documents.json`, which links each file to its record. Identity documents are only included when ticked. The archive isn't encrypted, so keep it somewhere private | Privacy & security → Restore files from an archive. Each file is checked against the SHA-256 recorded when it was archived, encrypted with the current key, and stored under its original id, so restored records find it. Files already present are kept. Identity documents wait until `TOKEN_KEY` is set |
 | Automation rules (`autorule`) and Inbox rules (`hq.mail.rules`) | Part of the records and settings | As above |
-| External account configuration (which accounts, permissions, calendar choices, bank account mapping) | **Not backed up on purpose:** it holds credentials | Reconnect after a restore. The calendar and bank choices are quick to redo, and synced data comes back by syncing |
+| External account configuration (which accounts, permissions, calendar choices, bank account mapping) | **Credentials are never backed up.** The encrypted off-site archive keeps the non-secret settings (providers, choices, statuses) with every key, token and private address removed | Reconnect after a restore. The calendar and bank choices are quick to redo, and synced data comes back by syncing |
 | Email, synced calendar events | Gmail and Google Calendar are the source | Synced again after reconnecting. Synced events are also in the record backups |
 
 ### Restoring on a new server
 
 1. Set `TOKEN_KEY` (and the Google variables) on the new service.
-2. Restore the latest JSON backup.
-3. Restore the documents archive.
-4. Reconnect Google and SimpleFIN from **Get connected**.
+2. Either restore the newest encrypted off-site archive into the empty database with `scripts/recover.mjs restore …
+   --into-empty` (records, documents and photos in one step; see `docs/BACKUP_AND_RECOVERY.md`), or restore the latest
+   JSON backup and then the documents archive.
+3. Reconnect Google and SimpleFIN from **Get connected**.
 
 ## Ask Ash
 

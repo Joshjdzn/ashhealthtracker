@@ -45,9 +45,21 @@
    Backups (see backup.mjs):
      GET  /api/backups                session  status, schedule, every backup
      POST /api/backups                session  back up now
-     PUT  /api/backups/settings       session  { everyHours }
-     POST /api/backups/:id/restore    session  roll back (after backing up the present)
+     PUT  /api/backups/settings       session  { everyHours?, budgetMB? }
+     POST /api/backups/:id/preview    session  what a restore would do (counts only) { mode }
+     POST /api/backups/:id/restore    session  { mode: "keep-newer"|"replace", confirm: "RESTORE"|"REPLACE" } after backing up the present
      GET  /api/backups/:id/download   session  as an export file
+
+   Data protection (see protect.mjs and docs/BACKUP_AND_RECOVERY.md):
+     GET  /api/protect                session  runs, failures, off-site, rehearsal, integrity, recovery key (no contents)
+     POST /api/protect/verify-latest  session  checksum, fingerprints and a test restore of the newest backup
+     POST /api/protect/integrity      session  full integrity check
+     POST /api/protect/rehearse       session  isolated recovery rehearsal
+     GET  /api/protect/recovery-kit   session  recent sign-in; the recovery kit text (download)
+     POST /api/protect/recovery-kit/saved  session  you've stored it
+     POST /api/protect/recovery-key/rotate session  recent sign-in; new key for future off-site copies
+     GET  /api/offsite.ashx           link     the encrypted full archive (weekly, by the sheet script)
+     POST /api/offsite/ack            link     { sha256, bytes, where } the copy arrived intact
      POST /api/backup-links           session  new backup link { name } (read-only: downloads backups, nothing else)
      GET  /api/backup-links/:id       session  reveal one
      DELETE /api/backup-links/:id     session
@@ -94,7 +106,7 @@ import { createFoodLookup, USDA_SIGNUP } from "./food.mjs";
 import { createEstimator, AI_MODELS, DEFAULT_MODEL } from "./ai.mjs";
 import { createLiftReader } from "./liftread.mjs";
 import { setWeekStart } from "../js/week.js";
-import { createBackups, toExport, summarize, isEmpty as isEmptyLog, DATA_ITEMS, sealExport, isSealedExport, openSealedExport } from "./backup.mjs";
+import { createBackups, PIN_DAYS, toExport, summarize, isEmpty as isEmptyLog, DATA_ITEMS, sealExport, isSealedExport, openSealedExport } from "./backup.mjs";
 import { sealRecords, createRecordSeal } from "./sealrec.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES, localNow, ownerDay } from "./notify.mjs";
@@ -124,6 +136,7 @@ import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
 import { createWeather } from "./weather.mjs";
+import { createProtect } from "./protect.mjs";
 import { createFeeds as createRadarFeeds } from "./radarfeeds.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
@@ -206,7 +219,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
-  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null, feedRequest = null,
+  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null, feedRequest = null, bootBackup = true,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -271,12 +284,26 @@ export async function createApp({
   // nothing changed since the last backup). A failed backup is reported but
   // doesn't keep the site down.
   const notifier = createNotifier({ store, ...(now ? { now } : {}), ...(pushFetch ? { fetchImpl: pushFetch } : {}) });
-  const backupLog = { log: console.log, error: (...a) => { console.error(...a); notifier.event("backup-failed", { message: String(a.at(-1) ?? "unknown error").slice(0, 200) }); } };
+  let protect = null; // data protection (server/protect.mjs), created just below
+  const backupLog = { log: console.log, error: (...a) => { console.error(...a); notifier.event("backup-failed", { message: String(a.at(-1) ?? "unknown error").slice(0, 200) }); protect?.record({ kind: "backup", ok: false, alert: false, label: `A backup failed: ${String(a.at(-1) ?? "unknown error").slice(0, 160)}` }).catch(() => {}); } };
   const backups = createBackups({ store, persistent: storage.persistent, version, log: backupLog, ...(now ? { now } : {}),
     sealer: { on: () => store.recSeal.on, unreadable: () => store.recSeal.health.unreadable, keyId: bkKey.keyId, seal: (b, aad) => bkKey.sealBytes(b, aad), open: (b, aad) => bkKey.openBytes(b, aad) } });
-  try {
-    const b = await backups.take(version ? `Before update ${version.slice(0, 7)} started` : "When the server started", { kind: "boot" });
-    if (b.snapshot) console.log(`[backup] Backed up ${b.snapshot.summary.days} days before starting.`);
+  protect = createProtect({ store, backups, vault, version, ...(now ? { now: () => Number(now()) } : {}), notify: (d) => notifier.event("protect-alert", d) });
+  const sealerHealth = () => store.recSeal?.health?.unreadable || 0;
+  try { await protect.ensureKey(); await backups.policy(); } catch (e) { console.error("[protect] recovery key or retention policy:", e.message); }
+  let bootVerify = null, bootVerifyTimer = null;
+  if (bootBackup) try {
+    // A new data format is a migration: the copy taken now is kept (protected) until you release it, even when the
+    // pre-deploy step already took one (then nothing new is taken, as the data is unchanged and that copy is protected).
+    const premigration = await protect.needsMigrationCopy();
+    const b = await backups.take(version ? `Before update ${version.slice(0, 7)} started` : "When the server started", { kind: "boot", ...(premigration ? { protect: true, tag: "premigration", pinDays: PIN_DAYS } : {}) });
+    if (b.snapshot) {
+      console.log(`[backup] Backed up ${b.snapshot.summary.days} days before starting.`);
+      await protect.record({ kind: "backup", ok: true, snapshotId: b.snapshot.id, label: b.snapshot.reason, sha256: b.snapshot.sum, bytes: b.snapshot.bytes, encrypted: !!b.snapshot.enc, detail: { records: b.snapshot.inv?.records ?? null, tag: b.snapshot.tag || null } });
+      // verified (checksum, fingerprints, a test restore) shortly after the start, without holding it up
+      if (jobSchedule) { const id = b.snapshot.id; bootVerifyTimer = setTimeout(() => { bootVerify = protect.verifyBackup(id, { label: "Backup taken when this version started: verified" }).catch((e) => console.error("[protect] boot verification:", e.message)); }, 20_000); bootVerifyTimer.unref?.(); }
+    }
+    await protect.markFormat();
   } catch (e) {
     console.error("[backup] Couldn't back up before starting:", e.message);
   }
@@ -344,8 +371,9 @@ export async function createApp({
   const weather = createWeather({ ...(outsideFetch ? { fetchImpl: outsideFetch } : {}), ...(now ? { now: () => Number(now()) } : {}) });
   const radarFeeds = createRadarFeeds({ ...(now ? { now: () => Number(now()) } : {}), ...(feedRequest ? { requestImpl: feedRequest } : {}) });
   const outsideLimit = limiter(40, 60_000); // requests a minute that reach an outside service (weather, place search, feeds)
-  const eco = createEcosystem({ store, vault, ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
+  const eco = createEcosystem({ store, vault, backupHealth: () => protect.health(), ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
   jobs.register(eco.job());
+  for (const j of protect.jobs({ sealerHealth })) jobs.register(j); // daily verification, weekly recovery rehearsal
   jobs.onFailure = async (def, st) => { const a = jobFailureAlert(def, st); if (a) await notifier.emit(a).catch(() => {}); };
   if (jobSchedule) jobs.start({ firstMs: Math.min(15_000, jobTickMs) });
   // whatever is still sealed with the older key (or not sealed yet) moves to the key in use, in the background
@@ -565,6 +593,28 @@ export async function createApp({
       return json(res, 200, doc);
     }
 
+    // The weekly encrypted archive kept outside Railway (the sheet script stores it in hidden tabs).
+    // Same read-only backup link. Everything is inside, sealed to your recovery key, so Google
+    // can't read it and the link alone can't open it. An empty log is refused, as above.
+    if (path === "/api/offsite.ashx" || path === "/api/offsite/ack") {
+      const given = bearer(req) ?? url.searchParams.get("token");
+      let match = null;
+      for (const l of cfg.backupLinks) if (sameSecret(given, l.token, secret) && !match) match = l;
+      if (!given || !match) return json(res, 401, { error: "Bad or missing backup link" });
+      if (path === "/api/offsite.ashx") {
+        if (method !== "GET") return json(res, 405, { error: "GET only" });
+        let out;
+        try { out = await protect.offsiteServe({ via: match.name || "backup link" }); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+        match.lastUsedAt = new Date().toISOString();
+        await saveLinks();
+        res.writeHead(200, { ...HEADERS, "content-type": "application/json", "cache-control": "no-store", "x-ash-sha256": out.sha256, "content-disposition": `attachment; filename="ash-hq-offsite-${out.at.slice(0, 10)}.ashx"` });
+        return res.end(out.text);
+      }
+      if (method !== "POST") return json(res, 405, { error: "POST only" });
+      const b = await readJson(req);
+      return json(res, 200, await protect.offsiteAck({ sha256: b?.sha256, bytes: b?.bytes, where: b?.where }));
+    }
+
     // Restore from the Google Sheet. The site's password is the key here (a backup link
     // only reads), so this still works on a brand-new site after everything was lost —
     // and the sheet's link is re-registered, so its nightly copies carry on.
@@ -748,6 +798,7 @@ export async function createApp({
       if (r !== false) return r;
     }
     if (path.startsWith("/api/backups")) return backupApi(req, res, method, path);
+    if (path.startsWith("/api/protect")) return protectApi(req, res, method, path);
     if (path.startsWith("/api/notifications") || path.startsWith("/api/push")) return notifyApi(req, res, method, path);
     if (path.startsWith("/api/settings") || path.startsWith("/api/tokens") || path.startsWith("/api/backup-links") || path.startsWith("/api/prefs")
       || path === "/api/password" || path.startsWith("/api/food-apis")) {
@@ -1378,6 +1429,29 @@ export async function createApp({
     return json(res, 404, { error: "Not found" });
   }
 
+  async function protectApi(req, res, method, path) {
+    const sealerHealth = () => store.recSeal?.health?.unreadable || 0;
+    if (path === "/api/protect" && method === "GET") return json(res, 200, await protect.status());
+    if (path === "/api/protect/verify-latest" && method === "POST") return json(res, 200, { ...(await protect.verifyNewest()), status: await protect.status() });
+    if (path === "/api/protect/integrity" && method === "POST") return json(res, 200, { ...(await protect.integrity({ full: true, sealerHealth })), status: await protect.status() });
+    if (path === "/api/protect/rehearse" && method === "POST") return json(res, 200, { ...(await protect.rehearse({ sealerHealth })), status: await protect.status() });
+    if (path === "/api/protect/recovery-kit" && method === "GET") {
+      if (!recent(req, res)) return;
+      const kit = await protect.kit();
+      await secLog("recovery.kit", { kid: kit.kid }, req);
+      res.writeHead(200, { ...HEADERS, "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "content-disposition": `attachment; filename="ash-hq-recovery-kit-${kit.kid}.txt"` });
+      return res.end(kit.text);
+    }
+    if (path === "/api/protect/recovery-kit/saved" && method === "POST") { await protect.markKitSaved(); return json(res, 200, { ok: true, status: await protect.status() }); }
+    if (path === "/api/protect/recovery-key/rotate" && method === "POST") {
+      if (!recent(req, res)) return;
+      const k = await protect.rotateKey();
+      await secLog("recovery.rotated", { kid: k.kid }, req);
+      return json(res, 200, { ok: true, kid: k.kid, status: await protect.status() });
+    }
+    return json(res, 404, { error: "Not found" });
+  }
+
   async function backupApi(req, res, method, path) {
     if (path === "/api/backups" && method === "GET") return json(res, 200, await backups.status());
     if (path === "/api/backups" && method === "POST") {
@@ -1386,10 +1460,21 @@ export async function createApp({
     }
     if (path === "/api/backups/settings" && method === "PUT") {
       const body = await readJson(req);
-      return json(res, 200, { ok: true, status: await backups.setEvery(Number(body?.everyHours)) });
+      let status;
+      if (body?.everyHours !== undefined) status = await backups.setEvery(Number(body.everyHours));
+      if (body?.budgetMB !== undefined) { try { status = await backups.setBudget(Number(body.budgetMB)); } catch (e) { return json(res, e.status || 500, { error: e.message }); } }
+      return json(res, 200, { ok: true, status: status || await backups.status() });
     }
-    const bm = path.match(/^\/api\/backups\/(bk_[a-z0-9]{1,40})\/(restore|download|verify|download-sealed)$/);
-    if (bm && bm[2] === "verify" && method === "GET") return json(res, 200, await backups.verify(bm[1]));
+    const bm = path.match(/^\/api\/backups\/(bk_[a-z0-9]{1,40})\/(restore|download|verify|download-sealed|preview)$/);
+    if (bm && bm[2] === "verify" && method === "GET") {
+      const r = await backups.verify(bm[1]);
+      await protect.record({ kind: "verify", ok: !!r.ok, snapshotId: bm[1], label: r.ok ? "You checked a backup: it restores cleanly" : "A backup you checked failed verification", detail: { checks: (r.checks || []).map((c) => ({ name: c.name, ok: c.ok })) } });
+      return json(res, 200, r);
+    }
+    if (bm && bm[2] === "preview" && method === "POST") {
+      const b = await readJson(req);
+      try { return json(res, 200, await backups.preview(bm[1], { mode: b?.mode === "replace" ? "replace" : "keep-newer" })); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+    }
     if (bm && bm[2] === "download-sealed" && method === "POST") {
       if (!recent(req, res)) return;
       const b = await readJson(req);
@@ -1404,10 +1489,20 @@ export async function createApp({
       return res.end(JSON.stringify(sealExport(toExport(found.payload, found.info.createdAt), b.passphrase)));
     }
     if (bm && bm[2] === "restore" && method === "POST") {
+      // A restore never happens by accident: it needs the typed word for its mode, a recent sign-in,
+      // and the present is backed up first (the restore refuses if that safety copy can't be made).
+      const b = await readJson(req);
+      const mode = b?.mode === "keep-newer" ? "keep-newer" : "replace";
+      const word = mode === "replace" ? "REPLACE" : "RESTORE";
+      if (String(b?.confirm || "") !== word) return json(res, 400, { error: `Type ${word} to confirm this restore`, needsConfirm: word });
       if (!recent(req, res)) return;
       let r;
-      try { r = await backups.restore(bm[1]); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
-      await secLog("backup.restored", { id: bm[1], undo: r.undo?.id || null }, req);
+      try { r = await backups.restore(bm[1], { mode }); } catch (e) {
+        await protect.record({ kind: "restore", ok: false, snapshotId: bm[1], label: `A restore didn't happen: ${String(e.message).slice(0, 120)}`, alert: false });
+        return json(res, e.status || 500, { error: e.message });
+      }
+      await protect.record({ kind: "restore", ok: true, snapshotId: bm[1], label: mode === "replace" ? "You rolled back to a backup" : "You restored a backup, keeping newer work", detail: { mode, undo: r.undo?.id || null, counts: r.counts || null } });
+      await secLog("backup.restored", { id: bm[1], mode, undo: r.undo?.id || null }, req);
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
       setWeekStart(cfg.prefs.weekStart);
@@ -1526,6 +1621,7 @@ export async function createApp({
         fieldsSeen: (await store.getMeta("fieldsSeen")) || null,
         food: foodView(),
         backups: await backups.status(),
+        protect: await protect.status().then(({ backups: _b, ...rest }) => rest).catch(() => null), // Data protection: runs, off-site, rehearsal, key id (no contents)
         backupLinks: cfg.backupLinks.map(view),
         storageWhere: storage.where,
       });
@@ -1693,7 +1789,7 @@ export async function createApp({
       else res.end();
     });
   });
-  const stopTimers = () => { jobs?.stop(); backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); };
+  const stopTimers = () => { clearTimeout(bootVerifyTimer); jobs?.stop(); backups.stop(); feeds.stop(); conns.stop(); clearInterval(notifyTimer); clearTimeout(soonTimer); clearTimeout(firstCheck); };
   server.on("close", stopTimers);
   // Sprint 12: a pending "last seen" and notifications still being written finish before the store closes
   server.shutdownHooks = [() => jobs.stop(), () => core.flushPending(), () => notifier.idle?.()];
@@ -1705,7 +1801,7 @@ export async function createApp({
    */
   server.shutdown = async ({ timeoutMs = 8000 } = {}) => {
     stopTimers();
-    const settle = Promise.allSettled([notifyRunning, ...(server.shutdownHooks || []).map((f) => f())]);
+    const settle = Promise.allSettled([notifyRunning, bootVerify, ...(server.shutdownHooks || []).map((f) => f())]);
     await Promise.race([settle, new Promise((r) => setTimeout(r, timeoutMs).unref?.())]);
     if (server.listening) { const closed = new Promise((r) => server.close(() => r())); server.closeIdleConnections?.(); await Promise.race([closed, new Promise((r) => setTimeout(r, timeoutMs).unref?.())]); }
     await store.close?.();
@@ -1715,6 +1811,7 @@ export async function createApp({
   server.conns = conns; // tests reach the stand-in accounts through this
   server.rekey = rekey;
   server.vault = vault;
+  server.protect = protect;
   server.recordSeal = recordSeal; // tests run the record encryption through this
   server.checkNotifications = checkNotifications;
   return server;

@@ -52,7 +52,8 @@ async function wipe(store) {
 /** Everything that counts as your data, comparable across restarts. */
 async function data(store) {
   const d = await store.dump();
-  const meta = Object.fromEntries(Object.entries(d.meta).filter(([k]) => !["backupState", "sessionSecret"].includes(k)));
+  // the backup system's own bookkeeping (when it last checked, its run history and verifications) isn't your data
+  const meta = Object.fromEntries(Object.entries(d.meta).filter(([k]) => !["backupState", "sessionSecret", "backupRuns", "backupChecks", "protectState"].includes(k)));
   const items = Object.fromEntries(["food", "meal", "reward"].map((k) => [k, (d.items[k] || []).sort((a, b) => a.id.localeCompare(b.id))]));
   return { days: d.days, meta, items };
 }
@@ -156,17 +157,17 @@ test("rolling back restores days, library and settings — and can itself be und
   await site.call("DELETE", "/api/items/reward/rew_1");
   const v2 = await data(site.store);
 
-  const r = await site.call("POST", `/api/backups/${first.id}/restore`, {});
+  const r = await site.call("POST", `/api/backups/${first.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   assert.equal(r.status, 200);
   assert.deepEqual((await data(site.store)).days, v1.days);
   assert.deepEqual((await data(site.store)).items, v1.items);
   assert.equal((await site.call("GET", "/api/state")).body.goals.kcalTarget, 2100);
   assert.ok(r.body.undo, "the state before the rollback was backed up");
-  const undo = await site.call("POST", `/api/backups/${r.body.undo.id}/restore`, {});
+  const undo = await site.call("POST", `/api/backups/${r.body.undo.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   assert.equal(undo.status, 200);
   assert.deepEqual((await data(site.store)).days, v2.days);
   assert.equal((await site.call("GET", "/api/state")).body.goals.kcalTarget, 1800);
-  assert.equal((await site.call("POST", "/api/backups/bk_nope/restore", {})).status, 404);
+  assert.equal((await site.call("POST", "/api/backups/bk_nope/restore", { mode: "replace", confirm: "REPLACE" })).status, 404);
   await site.stop();
 });
 
@@ -180,7 +181,7 @@ test("backups hold your data, not your password, tokens or keys — and a rollba
   for (const k of ["auth", "tokens", "foodApis", "sessionSecret"]) assert.equal(payload.meta[k], undefined, k);
   assert.ok(!text.includes("secret-usda-key-123"));
   await site.call("POST", "/api/tokens", { name: "Second phone" });
-  await site.call("POST", `/api/backups/${snap.id}/restore`, {});
+  await site.call("POST", `/api/backups/${snap.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   const st = (await site.call("GET", "/api/settings")).body;
   assert.equal(st.tokens.length, 2, "a token made after the backup isn't revoked by rolling back");
   assert.equal(st.food.usda.source, "settings");
@@ -227,7 +228,7 @@ test("a downloaded backup is an export file that Import reads back", async () =>
   await site.stop();
 });
 
-test("retention: everything from 2 days, one a day for a month, one a week for six months", async () => {
+test("retention: everything from 2 days, one a day for a month, one a week for six months, one a month for two years", async () => {
   const store = await open("retention");
   await wipe(store);
   const t0 = Date.parse("2026-10-08T12:00:00Z");
@@ -238,6 +239,7 @@ test("retention: everything from 2 days, one a day for a month, one a week for s
   };
   for (let h = 0; h < 24 * 400; h += 6) await add(h); // every 6 hours for 400 days
   await add(24 * 300, "manual");
+  await store.setMeta("backupPolicy", { v: 1, since: "2020-01-01T00:00:00Z" }); // these were all taken under the policy
   const b = createBackups({ store, now: () => t0 });
   await b.prune();
   const left = await store.listSnapshots();
@@ -245,10 +247,63 @@ test("retention: everything from 2 days, one a day for a month, one a week for s
   assert.equal(ages.filter((a) => a < 48).length, 8, "all 8 from the last two days");
   const days = new Set(left.filter((s) => (t0 - Date.parse(s.createdAt)) / 3600_000 >= 48 && (t0 - Date.parse(s.createdAt)) / 3600_000 < 24 * 30).map((s) => s.createdAt.slice(0, 10)));
   assert.equal(days.size, left.filter((s) => { const a = (t0 - Date.parse(s.createdAt)) / 3600_000; return a >= 48 && a < 24 * 30; }).length, "one per day");
-  assert.ok(!ages.some((a) => a >= 24 * 182 && a !== 24 * 300), "nothing older than six months except what you kept yourself");
-  assert.ok(left.some((s) => s.kind === "manual"));
+  const weeks = left.filter((s) => { const a = (t0 - Date.parse(s.createdAt)) / 3600_000; return a >= 24 * 30 && a < 24 * 182; });
+  assert.equal(new Set(weeks.map((s) => Math.floor(Date.parse(s.createdAt) / (7 * 86_400_000)))).size, weeks.length, "one per week");
+  assert.ok(weeks.length >= 20, `${weeks.length} weekly`);
+  const old = left.filter((s) => s.kind !== "manual" && (t0 - Date.parse(s.createdAt)) / 3600_000 >= 24 * 182);
+  assert.equal(new Set(old.map((s) => s.createdAt.slice(0, 7))).size, old.length, "one per month after six months");
+  assert.ok(old.length >= 6 && old.length <= 8, `${old.length} monthly`);
+  assert.ok(left.some((s) => s.kind === "manual"), "what you kept yourself stays");
   assert.ok(left.length < 90, `${left.length} kept`);
   await store.close();
+});
+
+test("retention: backups from before the policy are never thinned; pinned and pre-migration copies stay; the newest verified one stays", async () => {
+  const store = await open("retention2");
+  await wipe(store);
+  const t0 = Date.parse("2026-10-08T12:00:00Z");
+  let i = 0;
+  const add = async (hoursAgo, extra = {}) => {
+    i += 1;
+    const id = `bk_u${String(i).padStart(4, "0")}`;
+    await store.putSnapshot({ id, createdAt: new Date(t0 - hoursAgo * 3600_000).toISOString(), reason: "x", kind: "auto", hash: `h${i}`, bytes: 1, summary: { days: 1 }, data: Buffer.from("x"), ...extra });
+    return id;
+  };
+  const legacy = [];
+  for (let h = 24 * 100; h < 24 * 200; h += 6) legacy.push(await add(h)); // 400 taken before the policy
+  await store.setMeta("backupPolicy", { v: 1, since: new Date(t0 - 24 * 99 * 3600_000).toISOString() });
+  for (let h = 0; h < 24 * 99; h += 6) await add(h);
+  const pinned = await add(24 * 60 + 1, { pinUntil: new Date(t0 + 86_400_000).toISOString() });
+  const premig = [];
+  for (const d of [40, 41, 42, 43]) premig.push(await add(24 * d + 2, { protect: true, tag: "premigration" }));
+  const verifiedOld = await add(24 * 50 + 3);
+  await store.setMeta("backupChecks", { [verifiedOld]: { ok: true, at: new Date(t0).toISOString() } });
+  const b = createBackups({ store, now: () => t0 });
+  await b.prune();
+  const ids = new Set((await store.listSnapshots()).map((s) => s.id));
+  assert.ok(legacy.every((id) => ids.has(id)), "every backup from before the policy is still there");
+  assert.ok(ids.has(pinned), "a pinned copy stays until its date");
+  assert.deepEqual(premig.map((id) => ids.has(id)), [true, true, true, false], "the newest three pre-migration copies stay for good");
+  const st = await b.status();
+  assert.equal(st.snapshots.find((s) => s.id === legacy[0])?.tier, "legacy");
+  await store.close();
+});
+
+test("retention: the storage budget thins the oldest ordinary copies first, never below one backup", async () => {
+  const { retentionPlan } = await import("../server/backup.mjs");
+  const t = Date.parse("2026-10-08T12:00:00Z");
+  const list = Array.from({ length: 200 }, (_, i) => ({ id: `bk_${i}`, createdAt: new Date(t - i * 86_400_000).toISOString(), bytes: 100, kind: "auto" }));
+  list.push({ id: "bk_pm", createdAt: new Date(t - 150 * 86_400_000 - 5).toISOString(), bytes: 100, kind: "boot", protect: true, tag: "premigration" });
+  const roomy = retentionPlan(list, { t, since: "2020-01-01T00:00:00Z" });
+  const tight = retentionPlan(list, { t, since: "2020-01-01T00:00:00Z", budgetBytes: 1500 });
+  assert.ok(tight.keep.size < roomy.keep.size);
+  assert.ok(tight.keep.has("bk_pm"), "a pre-migration copy isn't thinned by the budget");
+  assert.ok(tight.keep.has("bk_0") && tight.keep.has("bk_1"), "the newest stay");
+  const monthlyLeft = [...tight.keep.values()].filter((w) => w === "monthly").length;
+  assert.equal(monthlyLeft, 0, "monthly copies go first");
+  const one = retentionPlan([{ id: "bk_only", createdAt: new Date(t - 900 * 86_400_000).toISOString(), bytes: 10 ** 9, kind: "auto" }], { t, since: "2020-01-01T00:00:00Z", budgetBytes: 1 });
+  assert.deepEqual([...one.keep.keys()], ["bk_only"], "the only copy is never removed, whatever the budget");
+  assert.equal(one.over, true);
 });
 
 test("storage: Railway without a database or volume is reported as temporary", () => {

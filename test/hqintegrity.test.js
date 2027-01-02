@@ -153,7 +153,7 @@ test("someone who only uses Ash HQ is protected: backups, the off-site link and 
   const st = (await call("GET", "/api/state")).body;
   assert.ok(st.backup.recovery, "an empty site offers the HQ-only backup back");
   assert.equal(st.backup.recovery.summary.records, 3);
-  const r = await call("POST", `/api/backups/${st.backup.recovery.id}/restore`, {});
+  const r = await call("POST", `/api/backups/${st.backup.recovery.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   assert.equal(r.status, 200);
   const after = (await call("GET", "/api/state")).body;
   assert.equal(after.library.tasks.length, 2);
@@ -169,7 +169,7 @@ test("rolling back to a pre-HQ backup keeps every HQ record; Health data goes ba
     const payload = { days: { "2026-11-30": { manual: { weight: 185 } } }, meta: {}, items: { food: [], meal: [], reward: [] } };
     const data = gzipSync(JSON.stringify(payload));
     await s.store.putSnapshot({ id: "bk_legacy", createdAt: "2026-11-30T12:00:00.000Z", reason: "Old", kind: "auto", version: "", hash: "x", bytes: data.length, summary: { days: 1 }, data });
-    assert.equal((await s.call("POST", "/api/backups/bk_legacy/restore", {})).status, 200);
+    assert.equal((await s.call("POST", "/api/backups/bk_legacy/restore", { mode: "replace", confirm: "REPLACE" })).status, 200);
     const st = (await s.call("GET", "/api/state")).body;
     assert.deepEqual(Object.keys(st.days), ["2026-11-30"], "Health days are the backup's");
     assert.equal(st.library.tasks.length, 1, "the HQ task survived the rollback");

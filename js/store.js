@@ -255,7 +255,15 @@ export const api = {
   backups: () => call("GET", "/api/backups"),
   backupNow: () => call("POST", "/api/backups", {}),
   setBackupEvery: (everyHours) => call("PUT", "/api/backups/settings", { everyHours }),
-  restoreBackup: (id) => call("POST", `/api/backups/${encodeURIComponent(id)}/restore`, {}),
+  restoreBackup: (id, body = {}) => call("POST", `/api/backups/${encodeURIComponent(id)}/restore`, body),
+  previewRestore: (id, mode) => call("POST", `/api/backups/${encodeURIComponent(id)}/preview`, { mode }),
+  setBackupBudget: (budgetMB) => call("PUT", "/api/backups/settings", { budgetMB }),
+  protect: () => call("GET", "/api/protect"),
+  protectVerify: () => call("POST", "/api/protect/verify-latest", {}),
+  protectIntegrity: () => call("POST", "/api/protect/integrity", {}),
+  protectRehearse: () => call("POST", "/api/protect/rehearse", {}),
+  kitSaved: () => call("POST", "/api/protect/recovery-kit/saved", {}),
+  rotateRecoveryKey: () => call("POST", "/api/protect/recovery-key/rotate", {}),
 };
 
 /** Check a file before sending it: it must look like an export. */

@@ -94,7 +94,7 @@ test("a backup from before Sprint 08 restores cleanly; Sprint 08's data survives
     assert.equal(payload.meta.hq.calendar.templates[0].title, "Gym");
 
     // roll back to before Sprint 08: settings and records as they were, nothing broken
-    const r = await site.call("POST", `/api/backups/${old.id}/restore`, {});
+    const r = await site.call("POST", `/api/backups/${old.id}/restore`, { mode: "replace", confirm: "REPLACE" });
     assert.equal(r.status, 200);
     let st = (await site.call("GET", "/api/state")).body;
     const hqNow = cleanHQ(st.hq || (await site.store.getMeta("hq")));
@@ -106,7 +106,7 @@ test("a backup from before Sprint 08 restores cleanly; Sprint 08's data survives
     assert.equal((lib.autologs || lib.autolog || []).length, 0, "no automation history existed then");
 
     // and forward again to the Sprint 08 backup
-    assert.equal((await site.call("POST", `/api/backups/${s8.id}/restore`, {})).status, 200);
+    assert.equal((await site.call("POST", `/api/backups/${s8.id}/restore`, { mode: "replace", confirm: "REPLACE" })).status, 200);
     st = (await site.call("GET", "/api/state")).body;
     const hqBack = cleanHQ(st.hq || (await site.store.getMeta("hq")));
     assert.deepEqual(hqBack.autopilot.trust, { categorize: true });

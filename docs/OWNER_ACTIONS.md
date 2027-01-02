@@ -1,5 +1,16 @@
 # Owner actions (after Sprint 12)
 
+## New: automatic backup and disaster recovery
+Backups, verification and the deployment gate run by themselves: you don't need to back anything up before an update.
+Three things need you once (`docs/BACKUP_AND_RECOVERY.md`):
+1. **Store the recovery kit**: Settings → Security & data → Data protection → Download kit. Keep it in your password
+   manager (or printed), then press "I've stored it". It opens the encrypted off-site copies; it's in no backup.
+2. **Update the Google Sheet script** so the sheet keeps the weekly encrypted copy: same section → Google Sheet copy →
+   Show script → paste it over the old one in the sheet's Apps Script → run `setup` once.
+3. **Optional, your decision:** Railway → your Postgres service → **Backups**. Railway's own daily, weekly and monthly
+   volume backups. On Pro and Enterprise plans, template databases start with all three on. Check what's on and
+   what your plan charges for backup storage. Ash HQ can't switch it on.
+
 ## New in Sprint 12
 1. **Check the deployment** (two minutes): sign in, open **Deployment check** (⌘K → "deployment"), follow
    `docs/PRODUCTION_VERIFICATION.md`. If "couldn't be read" shows anything above 0, stop and don't change keys.
@@ -15,7 +26,7 @@
 What needs you, in order. Nothing here asks you to paste a password, key or token into a conversation. The keys you create stay in Ash HQ's own screens.
 
 ## Required now
-1. **Approve the deploy.** The sprint is committed on `claude/trusting-bardeen-kysq1o`; Railway deploys that branch when it's pushed. If you'd like a fresh backup first: Settings → Backups → Back up now. Every change is additive (new record kinds and settings with defaults), so existing data reads unchanged and nothing needs migrating.
+1. **Approve the deploy.** The sprint is committed on `claude/trusting-bardeen-kysq1o`; Railway deploys that branch when it's pushed. Every deployment is now backed up and verified first by the deployment gate, so no manual backup is needed. Every change is additive (new record kinds and settings with defaults), so existing data reads unchanged and nothing needs migrating.
 
 ## Live cross-platform (when the other apps exist)
 2. When Specular HQ or Entertainment OS implements `ecosystem-bridge/1` (`docs/ECOSYSTEM_BRIDGE_HANDOFF.md`): Ash HQ → Ecosystem → that app → address, paste the key it issues, **Check**, choose what to receive, then **Contract check**. The check says exactly what passed, failed or couldn't be tested. Until then the bridge is proven only against mocks.
