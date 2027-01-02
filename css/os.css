@@ -2377,3 +2377,6 @@ body.plan-dragging, body.plan-dragging * { cursor: grabbing !important; user-sel
 .cam-row { display: none; } /* a desktop has the file button; anything with a touch screen gets the camera too */
 @media (any-pointer: coarse) { .cam-row { display: flex; } }
 .is-ios .cam-row { display: flex; } /* iPads can report a Mac browser and a fine pointer */
+
+/* Exploring sample data: a save's inline note says the change stayed in the tab; it isn't a success, so no green */
+.saved.is-sample { color: var(--t2); font-weight: 600; }

@@ -402,5 +402,7 @@ if (typeof document !== "undefined") initDialogs();
    layout transitions above. Without browser support, or with reduced motion, it just draws. */
 export async function pageTransition(draw) {
   if (typeof document === "undefined" || !document.startViewTransition || reduced() || document.hidden) { draw(); return; }
-  try { await document.startViewTransition(draw).updateCallbackDone; } catch { /* drawn anyway */ }
+  const t = document.startViewTransition(draw);
+  t.ready.catch(() => {}); // skipped when the next page arrives first: not an error
+  try { await t.updateCallbackDone; } catch { /* drawn anyway */ }
 }

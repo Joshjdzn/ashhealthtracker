@@ -1,6 +1,7 @@
-// Exploring sample data keeps Ash HQ settings in the tab: saveHQ applies a change in memory and sends nothing,
-// js/store.js refuses /api/hq as a backstop, and no sample (demo_) id ever reaches the stored settings, from
-// the page or on the server. Leaving sample mode reloads the real settings.
+// Exploring sample data keeps changes in the tab: saveHQ applies a settings change in memory and sends nothing,
+// js/store.js refuses /api/hq as a backstop along with Health goals and routines, preferences, notifications, share
+// links and Inbox writes, and no sample (demo_) id ever reaches the stored settings, from the page or on the server.
+// Sign-in, keys and connections still go through. Leaving sample mode reloads everything.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
@@ -114,6 +115,57 @@ test("the network guard refuses /api/hq while exploring, before anything leaves 
   } finally { globalThis.fetch = prevFetch; }
 });
 
+test("exploring also keeps Health goals and routines, preferences, notifications, share links and the Inbox unchanged; sign-in, keys and connections still go through", async () => {
+  const sent = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => { sent.push([opts?.method || "GET", String(path)]); return { status: 200, ok: true, json: async () => ({ ok: true }) }; };
+  const { api, sampleGuard, uploadDocFile, restoreDocsArchive } = await import("../js/store.js");
+  const refused = {
+    // Health goals and routines, preferences, notification settings and actions, share links, rules on older items
+    putGoals: () => api.putGoals({}), putPlan: () => api.putPlan(null), putGrooming: () => api.putGrooming({}), putTiers: () => api.putTiers({}),
+    putPrefs: () => api.putPrefs({ dayStart: 4 }), putNotifSettings: () => api.putNotifSettings({}),
+    notifRead: () => api.notifRead(["n1"]), notifDismiss: () => api.notifDismiss(["n1"]), notifSnooze: () => api.notifSnooze(["n1"]),
+    createShare: () => api.createShare({}), revokeShare: () => api.revokeShare("sh1"), backfillRule: () => api.backfillRule("ru1", 30),
+    uploadDocFile: () => uploadDocFile({ name: "x.pdf" }), restoreDocsArchive: () => restoreDocsArchive(new Uint8Array(1)),
+  };
+  const inbox = {
+    mailDo: () => api.mailDo("th1", "archive"), mailCats: () => api.mailCats("th1", ["travel"], []), mailHandled: () => api.mailHandled("th1", true),
+    putDraft: () => api.putDraft({ id: "d1" }), deleteDraft: () => api.deleteDraft("d1"), sendMail: () => api.sendMail("d1"),
+    resolveSend: () => api.resolveSend("d1", true), reclassifyMail: () => api.reclassifyMail(),
+  };
+  const allowed = {
+    // account and device matters, and things that change nothing
+    changePassword: () => api.changePassword("a", "b"), secPolicy: () => api.secPolicy({}), createToken: () => api.createToken("Shortcut"),
+    putFoodApis: () => api.putFoodApis({}), putConnection: () => api.putConnection("c1", {}), syncConnection: () => api.syncConnection("c1"),
+    pushSubscribe: () => api.pushSubscribe({}), testRule: () => api.testRule({}, 30), testMailRule: () => api.testMailRule({}),
+    checkSent: () => api.checkSent("d1"), notifCheck: () => api.notifCheck(), state: () => api.settings(),
+  };
+  try {
+    sampleGuard.on = true;
+    for (const [name, go] of Object.entries(refused)) await assert.rejects(go, (e) => e.sample === true && /nothing was saved/.test(e.message), name);
+    for (const [name, go] of Object.entries(inbox)) await assert.rejects(go, (e) => e.sample === true && /your Inbox isn't changed and nothing is sent/.test(e.message), name);
+    assert.deepEqual(sent, [], "none of them left the page");
+    for (const [name, go] of Object.entries(allowed)) { const n = sent.length; await go(); assert.equal(sent.length, n + 1, `${name} still goes through`); }
+    sampleGuard.on = false;
+    sent.length = 0;
+    for (const go of [...Object.values(refused).slice(0, 12), ...Object.values(inbox)]) await go();
+    assert.equal(sent.length, 20, "all sent again once you're back");
+  } finally { sampleGuard.on = false; globalThis.fetch = prevFetch; }
+});
+
+test("the page reports a refused change honestly: a toast, not an alert, and never “Saved”", async () => {
+  const app = await readFile(join(root, "js/app.js"), "utf8");
+  assert.match(app, /function failed\(err\) \{\s*if \(err\?\.sample\) \{ toast\(err\.message\); return; \}/, "a refusal is a toast, not an alert");
+  assert.match(app, /if \(err\.sample\) \{ toast\("You're exploring sample data, so that stays in this tab and isn't saved\."\); return "sample"; \}/);
+  assert.match(app, /const sample = state\.explore && !SAVES_WHILE_EXPLORING\.has\(section\);\s*el\.textContent = sample \? "Kept in this tab, not saved \(sample data\)" : msg;/, "no “Saved” while exploring");
+  assert.match(app, /const SAVES_WHILE_EXPLORING = new Set\(\["#sec-food", "#sec-security"\]\);/, "only keys and the password save while exploring");
+  assert.match(app, /offline\(err\) \|\| err\.signedOut \|\| err\.sample\) \{ saving\.waiting\.push\(w\)/, "a change to your own data made before exploring waits until you're back");
+  const inbox = await readFile(join(root, "js/hq/inboxview.js"), "utf8");
+  assert.match(inbox, /if \(failed && !change\) \{/, "categorising that didn't happen doesn't say Sorted");
+  assert.match(inbox, /catch \(e\) \{ if \(e\.sample\) \{ H\.toast\(e\.message\); return false; \}/, "a draft kept on the server isn't called discarded");
+  assert.match(inbox, /ctx\.state\.explore \? `<p class="hint" role="note">You're exploring sample data, but this is your real mail\./);
+});
+
 test("nothing writes settings but saveHQ; leaving sample mode reloads them from the server", async () => {
   const files = [];
   const walk = async (d) => { for (const e of await readdir(join(root, d), { withFileTypes: true })) { const p = `${d}/${e.name}`; if (e.isDirectory()) await walk(p); else if (p.endsWith(".js")) files.push(p); } };
@@ -127,7 +179,7 @@ test("nothing writes settings but saveHQ; leaving sample mode reloads them from 
   assert.deepEqual(direct, [], "settings go through saveHQ (js/hq/registry.js), which knows about sample mode");
   const app = await readFile(join(root, "js/app.js"), "utf8");
   assert.match(app, /"demo-clear": async \(\) => \{\s*if \(state\.explore\) \{ setExploring\(false\); await refresh\(\);/, "Back to my data reloads everything, settings included");
-  assert.match(app, /sampleGuard\.on = explore;/);
+  assert.match(app, /async function refresh\(\) \{[^]{0,300}sampleGuard\.on = exploring\(\);\s*const \[s, st, notifs, notifySettings\]/, "the guard is on before refresh writes anything");
 });
 
 /* ── the server: stored settings never hold a sample id, whatever is sent ── */

@@ -217,7 +217,7 @@ export function demoBanner(ctx) {
   if (!ctx.state.demo) return safety;
   if (ctx.state.explore) {
     return `${safety}<div class="banner sample">
-      <span><b>Exploring sample data.</b> Your own records are hidden and untouched. Records and Ash HQ settings you change here stay in this tab and aren't saved.</span>
+      <span><b>Exploring sample data.</b> Your own records are hidden and untouched. Changes you make here stay in this tab and aren't saved, apart from sign-in and connection settings.</span>
       <button type="button" class="btn light" data-act="demo-clear">Back to my data</button>
     </div>`;
   }
@@ -1472,11 +1472,10 @@ function achievementsSection(ctx) {
   </form>`;
 }
 
-/* What exploring keeps to the tab, exactly: records and Ash HQ settings (saveRecord and saveHQ in js/hq/registry.js,
-   with js/store.js refusing those writes as a backstop). Theme and motion belong to the device, and the rest named
-   here is saved as usual. */
-const EXPLORE_SAVES = "Records and Ash HQ settings (the Overview layout, departments, calendar, automation and the like) you change stay in this tab until you go back, and aren't saved. Theme and motion are kept on this device. Health goals and routines, the day's end and week's start, notification, connection and sign-in settings, and what you do in your Inbox still save.";
-/** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with records and Ash HQ settings kept there. */
+/* What exploring keeps to the tab, exactly as js/store.js refuses it (sampleBlocked; saveRecord and saveHQ in
+   js/hq/registry.js keep records and Ash HQ settings in the tab before that). Keep the two in step. */
+const EXPLORE_SAVES = "Changes you make here stay in this tab until you go back, and aren't saved: records, Ash HQ settings, Health goals and routines, preferences such as the day's end, notification settings and share links. Your Inbox shows your real mail, but nothing you do there changes it or sends anything. Theme and motion are kept on this device. Sign-in and security settings, keys and connections still save, and Ask Ash works from your real records as usual.";
+/** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with changes kept there. */
 function sampleRow(ctx) {
   const st = ctx.state;
   if (st.explore) return row("Sample data", `You're exploring sample data in this tab. Your own records are hidden and untouched. ${EXPLORE_SAVES}`, `<button type="button" class="btn" data-act="demo-clear">Back to my data</button>`);

@@ -9,16 +9,31 @@ import { DEFAULT_GOALS, addDays } from "./metrics.js";
 import { nutrientsFor } from "./nutrition.js";
 
 /**
- * While you explore sample data (Settings → Display), writes to your records
- * are refused here, before they leave the page: days, photos, records,
- * imports, restores, and Ash HQ settings. Settings changes are kept in the tab
- * by saveHQ (js/hq/registry.js) and never reach this point; refusing /api/hq
- * here too catches anything that tries to go around it.
+ * While you explore sample data (Settings → General), writes are refused here, before they leave the page. The page
+ * has already shown the change, so it stays in this tab until “Back to my data” reloads everything from the server.
+ * Ash HQ settings and records don't even get this far (saveHQ and saveRecord keep them in the tab); refusing them
+ * here too catches anything that goes around those.
+ *
+ * Still sent while exploring, on purpose: sign-in and security (password, two-step, passkeys, sessions), upload
+ * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, dry runs
+ * and checks that change nothing, and Ask Ash.
  */
 export const sampleGuard = { on: false };
-const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|hq|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
-/** For tests: would this request be refused while exploring? */
-export const sampleBlocked = (method, path) => method !== "GET" && RECORD_WRITES.test(path);
+const SAMPLE_WRITES = [
+  // your records and days, imports, reviews, restores, the achievements ledger, Ash HQ settings
+  /^\/api\/(days|photos|items|import|review|hq|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/,
+  // Health goals and routines, preferences, notification settings and what you do with notifications
+  /^\/api\/(goals|plan|grooming|achievement-tiers|prefs|notifications\/(settings|read|dismiss|snooze))$/,
+  // trip share links, and automation rules applied to older mail, transactions and events
+  /^\/api\/shares(\/|$)/, /^\/api\/rules\/[^/]+\/backfill$/,
+];
+// your Inbox: conversations, drafts, sending and re-sorting
+const INBOX_WRITES = /^\/api\/(mail\/(thread|drafts)\/|mail\/(send|send\/resolve|reclassify)$)/;
+/** Would this request be refused while exploring? (Exported for tests.) */
+export const sampleBlocked = (method, path) => method !== "GET" && (INBOX_WRITES.test(path) || SAMPLE_WRITES.some((re) => re.test(path)));
+const sampleRefusal = (path) => Object.assign(new Error(INBOX_WRITES.test(path)
+  ? "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."
+  : "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
 
 /**
  * Sprint 06: a sensitive action answers 403 { reauth: true } unless you signed in or confirmed it's you in the
@@ -49,9 +64,7 @@ export async function ensureRecent() {
 }
 
 async function call(method, path, body, retried = false) {
-  if (sampleGuard.on && sampleBlocked(method, path)) {
-    throw Object.assign(new Error("You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
-  }
+  if (sampleGuard.on && sampleBlocked(method, path)) throw sampleRefusal(path);
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
@@ -70,7 +83,7 @@ async function call(method, path, body, retried = false) {
 
 /** A document's file, sent as raw bytes; the server checks its type, cleans it and encrypts it. */
 export async function uploadDocFile(file, { identity = false } = {}) {
-  if (sampleGuard.on) throw Object.assign(new Error("You're exploring sample data, so nothing was saved."), { sample: true });
+  if (sampleGuard.on) throw sampleRefusal("/api/docs/file");
   const res = await fetch(`/api/docs/file?${new URLSearchParams({ name: file.name || "document", ...(identity ? { identity: "1" } : {}) })}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: file });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
   const data = await res.json().catch(() => ({}));
@@ -80,6 +93,7 @@ export async function uploadDocFile(file, { identity = false } = {}) {
 
 /** A documents archive (.zip) back to the server: files are checked, re-encrypted and stored under their ids. */
 export async function restoreDocsArchive(buf) {
+  if (sampleGuard.on) throw sampleRefusal("/api/docs/archive");
   if (!(await ensureRecent())) throw Object.assign(new Error("Not confirmed, so nothing changed."), { cancelled: true });
   const res = await fetch("/api/docs/archive", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: buf });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
