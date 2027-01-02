@@ -34,7 +34,9 @@ The owner's brief: `docs/queue/01_PERMANENT_DEPLOY_BACKUP_POLICY.md`. Docs: `doc
   failure repeated is one history entry with a count. The first release through the pipeline stopped on an intermittent
   Postgres test failure; the cause was `wipe()` in `test/backup.test.js` clearing only three kinds while another file's
   leftover records (tasks, events) made the store non-empty. It now clears every kind (reproduced with a seeded leftover,
-  then fixed). A failed release now keeps the full test log and shows each failing assertion and its location.
+  then fixed). A failed release now keeps the full test log and shows each failing assertion and its location. The
+  first CI run then caught `test/s12sync.test.js` removing its folder while unclosed file stores still had a timed
+  write pending (ENOTEMPTY on the slower runner); it now closes every store first.
 - **Found:** the GitHub repository is public. No data or secrets are in it (the scan covers every push), but the code,
   docs and saved briefs are readable by anyone. Making it private is an owner decision (`docs/OWNER_ACTIONS.md`); every
   release warns until then.

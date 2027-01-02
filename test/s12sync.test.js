@@ -15,8 +15,12 @@ import { mockPeer, mockNetwork } from "../server/ecomock.mjs";
 import { OUTBOUND, CONTRACT } from "../js/hq/ecosystem.js";
 
 let dir, n = 0;
+// every store is closed before the folder goes: a file store writes synced data on a short timer, and a write landing
+// during the removal failed the cleanup on a slower machine (CI)
+const opened = new Set();
+const open = async (o) => { const s = await openStore(o); opened.add(s); return s; };
 before(async () => { dir = await mkdtemp(join(tmpdir(), "ash-s12sync-")); });
-after(async () => { await rm(dir, { recursive: true, force: true }); });
+after(async () => { for (const s of opened) await s.close?.().catch(() => {}); await rm(dir, { recursive: true, force: true }); });
 const vault = createVault({ secret: "s".repeat(32) });
 const APP = "specular-hq", URL0 = "https://specular-hq.mockpeer.dev";
 
@@ -27,12 +31,12 @@ async function setup({ records = 0, pageSize = 200, receive = ["business.deadlin
   const clock = { t: Date.parse("2027-01-05T10:00:00Z") };
   const net = { fn: mockNetwork(spq) };
   const make = async (store) => createEcosystem({ store, vault, now: () => clock.t, fetchImpl: (u, i) => net.fn(u, i) });
-  const store = await openStore({ file });
+  const store = await open({ file });
   const e = await make(store);
   await e.savePeer(APP, { url: URL0, receive: Object.fromEntries(receive.map((c) => [c, true])) });
   await e.saveInboundKey(APP, spq.key);
   // a restart: a new store handle on the same file and a new engine (nothing kept in memory survives)
-  const restart = async () => { const s2 = await openStore({ file }); return { store: s2, e: await make(s2) }; };
+  const restart = async () => { const s2 = await open({ file }); return { store: s2, e: await make(s2) }; };
   return { spq, store, e, restart, clock, net };
 }
 const alive = async (store) => (await store.listItems("bridged")).filter((r) => !r.deleted);
@@ -116,7 +120,7 @@ test("records changed at the source while pages are read are never skipped (mock
 });
 
 test("Ash HQ's own snapshot pages by a fixed order: records changed mid-snapshot don't shift pages", async () => {
-  const store = await openStore({ file: join(dir, `own${n++}.json`) });
+  const store = await open({ file: join(dir, `own${n++}.json`) });
   const e = createEcosystem({ store, vault, now: () => Date.parse("2027-01-05T10:00:00Z"), fetchImpl: async () => { throw new Error("none"); } });
   const cat = OUTBOUND(APP)[0];
   await e.savePeer(APP, { share: { [cat]: true } });
