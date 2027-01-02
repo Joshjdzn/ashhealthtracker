@@ -60,3 +60,35 @@
 3. Whether a native HealthKit reader should replace Health Auto Export.
 
 Nothing in this document has been claimed as compiled, installed or tested on Apple hardware.
+
+## Sprint 12 update
+
+### Fixed first: credentials
+- **Revocation is atomic.** Creating, using and revoking a companion key is one locked read-modify-write
+  (`server/credstore.mjs`), so a key revoked on one server worker stops at once on every worker, and a use that races
+  a revocation can't write the key back. Regression tests: `test/s12creds.test.js` (two workers, file store and
+  Postgres).
+- **Rate limits hold across workers** (the counter lives with the key) and a 429 says when to retry (`Retry-After`).
+- The existing API is unchanged: `GET /api/companion/v1/glance` (counts only) and `POST /api/companion/v1/capture`
+  (one capture), bearer key, scoped, revocable, stored as a fingerprint.
+
+### Shortcuts setup (what works today, no native code)
+1. Settings → Apple → **Companion keys** → *Add a key*. Choose only the scopes the Shortcut needs (glance, capture).
+   The key is shown once.
+2. In Shortcuts: **Get Contents of URL** → `https://<your Ash HQ>/api/companion/v1/capture`, method POST, header
+   `Authorization: Bearer <key>`, JSON body `{ "text": "<Shortcut Input>" }`. Add it to the Share Sheet to capture
+   from any app.
+3. Glance for a widget app (Scriptable, Widgy or similar): GET `/api/companion/v1/glance` with the same header. The
+   answer is counts only (`tasksDue`, `overdue`, `eventsLeft`, `nextEventAt`, `capturesWaiting`), safe for a Lock Screen.
+4. Lost the phone? Revoke that key in Settings; it stops everywhere immediately. Other keys keep working.
+
+### `#/do` actions
+`#/do?a=water|weight|workout|food|expense|task|habit|capture` open Ash HQ at a one-tap confirm (Shortcuts "Open URL"); nothing
+destructive, nothing sent.
+
+### Native SwiftUI project: not built
+No native project was created in Sprint 12. This environment has no macOS or Xcode, so Swift code could not be
+compiled or run, and an uncompiled project would be unverifiable. Widgets, App Intents, Siri, Share Sheet extensions,
+HealthKit, Apple Watch and Live Activities remain **designs** (above), not implementations. A native build needs a
+Mac with Xcode; a free Apple ID can sideload to your own devices for 7 days at a time, and the paid Apple Developer
+Program is needed only for TestFlight or the App Store. Nothing was purchased.

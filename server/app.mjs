@@ -830,6 +830,29 @@ export async function createApp({
       const r = await radarFeeds.one(url, { fresh: true });
       return json(res, r.ok ? 200 : 422, r.ok ? { ok: true, title: r.title, count: r.items.length, sample: r.items.slice(0, 3).map((i) => i.title) } : { error: r.error });
     }
+    /* Sprint 12 §8: what this running server can show about itself, for checking a deployment from the inside.
+       Counts, states and dates only: no record content, no keys, no addresses, no account names. */
+    if (path === "/api/system/check" && method === "GET") {
+      const t0 = Date.now();
+      let db;
+      try { await store.ping(); db = { ok: true, kind: store.kind, ms: Date.now() - t0, persistent: !!storage.persistent }; } catch { db = { ok: false, kind: store.kind, error: "The database didn't answer." }; }
+      let records = 0, kinds = 0, unreadable = 0;
+      for (const k of DATA_ITEMS) { try { const n = (await store.listItems(k)).length; records += n; if (n) kinds++; } catch { unreadable++; } }
+      let days = null; try { const all = await store.getAll(); days = Object.keys(all?.days || {}).length; } catch { /* counted where the store can */ }
+      const sec = core.status();
+      const bk = await backups.status().catch(() => null);
+      const js = await jobs.status().catch(() => null);
+      const cs = await conns.list().catch(() => []);
+      return json(res, 200, {
+        checkedAt: new Date().toISOString(), version: version ? version.slice(0, 12) : null, startedAt: new Date(Date.now() - process.uptime() * 1000).toISOString(), node: process.version,
+        database: db, records: { total: records, kinds, unreadable, days },
+        signIn: { password: hasPassword(), twoStep: sec.mfa.on, recoveryLeft: sec.mfa.recoveryLeft, passkeys: sec.passkeys.length, sessions: core.list().length },
+        encryption: { keyOutsideDatabase: !!vault.keyOutsideDb, keyId: vault.keyId ? String(vault.keyId).slice(0, 8) : null, olderKey: !!vault.hasOlder, recordsSealed: !!store.recSeal?.on, unreadableSealed: store.recSeal?.health?.unreadable || 0 },
+        backups: bk ? { persistent: bk.persistent, everyHours: bk.everyHours, lastAt: bk.lastAt, count: bk.count ?? bk.snapshots?.length ?? null } : null,
+        jobs: js ? { scheduler: !!jobSchedule, paused: !!js.paused, list: (js.jobs || []).map((j) => ({ id: j.id, lastOkAt: j.lastOkAt, failures: j.failures, paused: j.paused })) } : null,
+        connections: cs.map((c) => ({ provider: c.provider, kind: c.kind || null, status: c.status || null, synthetic: !!c.synthetic, services: Object.fromEntries(Object.entries(c.services || {}).map(([k, v]) => [k, { allowed: !!v?.allowed, lastOk: v?.lastOk || null, failing: !!(v?.lastError && (!v?.lastOk || v?.lastTry > v?.lastOk)) }])) })),
+      });
+    }
     if (path === "/api/ask/log" && method === "GET") {
       const u = new URL(req.url, "http://x");
       return json(res, 200, await assistant.log({ cursor: u.searchParams.get("cursor") || undefined }));

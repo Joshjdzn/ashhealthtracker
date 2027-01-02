@@ -189,6 +189,7 @@ export const GLOBAL_PAGES = [
   { id: "actions", label: "Action Center", icon: "check" },
   { id: "capture", label: "Captures", icon: "capture", count: "capnav" },
   { id: "search", label: "Search", icon: "search" },
+  { id: "deploycheck", label: "Deployment check", icon: "shield" }, // Sprint 12 §8: what the running server shows about itself
   { id: "ask", label: "Ask Ash", icon: "spark" },
   { id: "notifications", label: "Notifications", icon: "bell" },
   { id: "personalize", label: "Personalize", icon: "layout" },

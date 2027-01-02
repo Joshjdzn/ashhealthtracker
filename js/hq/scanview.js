@@ -91,4 +91,4 @@ function saveScan(f, as) {
   reset();
   return false;
 }
-R.quick.push({ id: "scan", label: "Scan a document", icon: "camera", dept: "overview", act: "scan-open", words: "scan receipt photo ocr document invoice order booking boarding pass screenshot" });
+R.quick.push({ id: "scan", label: "Scan a receipt or booking", icon: "camera", dept: "overview", act: "scan-open", words: "scan receipt photo ocr document invoice order booking boarding pass screenshot" });

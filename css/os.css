@@ -4237,3 +4237,15 @@ ul.ask-pv li + li { margin-top: 2px; }
 /* 9. Fix: on phones and tablets the Overview greeting block took its content's width (the quick-action row), so its
       line and the capture box ran past the right edge (hidden, not scrollable). It now takes the row's width. */
 @media (max-width: 1199px) { .ov-brief > .ob-txt { flex: 1 1 100%; max-width: 100%; min-width: 0; } .ov-brief .cap { max-width: 100%; } }
+
+/* Sprint 12: Deployment check (deploycheck.js) */
+.dc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.dc-list { list-style: none; margin: 0; padding: 0; }
+.dc-l { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.dc-l:first-child { border-top: 0; }
+.dc-s { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--s2); color: var(--t3); }
+.dc-s .i { width: 14px; height: 14px; }
+.dc-l.ok .dc-s { color: var(--good, #30a46c); background: color-mix(in srgb, var(--good, #30a46c) 14%, var(--s2)); }
+.dc-l.bad .dc-s { color: var(--bad, #e5484d); background: color-mix(in srgb, var(--bad, #e5484d) 14%, var(--s2)); }
+.dc-l b { display: block; font-weight: 600; } .dc-l small { display: block; font-size: 12.5px; color: var(--t3); line-height: 1.45; }
+@media (max-width: 860px) { .dc-grid { grid-template-columns: minmax(0, 1fr); } }
