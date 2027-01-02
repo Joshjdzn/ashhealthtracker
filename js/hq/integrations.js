@@ -15,7 +15,7 @@
    Financial connections stay read-only: nothing can move money or trade.
    ────────────────────────────────────────────────────────────────────────── */
 
-export const CATEGORY = { mail: "Email", calendar: "Calendar", health: "Health", bank: "Banks and cards", broker: "Investments", crypto: "Crypto", p2p: "Payments between people", aggregator: "Bank connection service", ai: "AI" };
+export const CATEGORY = { mail: "Email", calendar: "Calendar", health: "Health", bank: "Banks and cards", broker: "Investments", crypto: "Crypto", p2p: "Payments between people", aggregator: "Bank connection service", ai: "AI", weather: "Weather and places", feeds: "Feeds" };
 
 export const CATALOG = [
   { id: "gmail", name: "Google Gmail", cat: "mail", ico: "mail", route: "Google sign-in (OAuth), with the permissions you tick",
@@ -66,6 +66,11 @@ export const CATALOG = [
     can: ["Ask Ash answers from the categories you allow", "Optional food photo reading"], perms: "Only the categories you allow; journals and credentials never. Monthly limits apply.", every: "Only when you ask",
     imports: "None", implemented: true, synthetic: "Stand-in Claude client (hqask, s7ask tests)",
     needs: "An Anthropic API key (Settings → Food lookup / Ask Ash)", manage: "#/ask" },
+  { id: "openmeteo", name: "Open-Meteo (weather)", cat: "weather", ico: "sun", route: "Free public forecasts, no account or key; asked by the server through its outside-address guard",
+    can: ["16-day forecasts for your home place and trips", "Packing and outdoor suggestions from the forecast", "Finding a place by name (for weather and the map)"],
+    perms: "Sends only the rounded coordinates of places you chose, and words you type in the place search. Never your live location.", every: "When a page shows a forecast (kept for an hour)",
+    imports: "None", implemented: true, synthetic: "Real Open-Meteo answers replayed through the server code (s12weather tests); not reachable from the test sandbox's server",
+    needs: "Switch it on in Personalize → Weather", manage: "#/personalize?s=weather" },
 ];
 
 const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
@@ -102,6 +107,11 @@ export function integrationStatus(entry, facts = {}) {
   if (entry.id === "anthropic") {
     if (!facts.ai?.key) { out.manual = entry.needs; out.label = "No API key"; return out; }
     out.state = facts.ai.on ? "live" : "ready"; out.label = facts.ai.on ? "On" : "Key saved; Ask Ash is off"; out.manual = facts.ai.on ? null : "Switch on Ask Ash and choose what it may see"; return out;
+  }
+  if (entry.id === "openmeteo") {
+    if (!facts.weather?.on) { out.manual = entry.needs; out.label = "Off"; return out; }
+    // on is a setting, not proof of a working connection: the forecast card shows each answer's time or why there's none
+    out.state = "ready"; out.label = facts.weather.home ? `On · home place ${facts.weather.home.name}` : "On · no home place yet"; out.manual = facts.weather.home ? null : "Choose a home place in Personalize → Weather"; return out;
   }
   const sf = conns.filter((c) => c.provider === "simplefin" && !c.synthetic);
   if (entry.id === "simplefin") {

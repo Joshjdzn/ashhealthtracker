@@ -153,6 +153,8 @@ export const api = {
   // automation rules: test (changes nothing), apply to older items (confirmed), history
   ask: (messages, from) => call("POST", "/api/ask", { messages, ...(from ? { from } : {}) }),
   askUsage: () => call("GET", "/api/ask/usage"),
+  weather: (lat, lng) => call("GET", `/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
+  placeSearch: (q) => call("GET", `/api/weather/search?q=${encodeURIComponent(q)}`),
   security: () => call("GET", "/api/security"),
   // Sprint 09: background automation on the server
   automation: () => call("GET", "/api/automation"),

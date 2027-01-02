@@ -78,7 +78,7 @@ function todaySection(ctx) {
     ? `${allDay}${it.withTime.length ? `<ol class="cmt-list cmt-main">${list}</ol>` : ""}${hidden > 0 ? `<button type="button" class="linkbtn cmt-more" data-act="cmd-all">Show ${plural(hidden, "more item")}</button>` : ""}${any}${it.overdue ? `<a class="cmt-over" href="#/tasks">${icon("alert")}<span>${plural(it.overdue, "overdue task")}</span></a>` : ""}`
     : empty({ ico: "sun", title: "A clear day", text: "Nothing scheduled and no tasks due.", action: `<button type="button" class="btn" data-act="hq-new" data-kind="event" data-preset='${esc(JSON.stringify({ start: ctx.today }))}'>${icon("plus")}<span>Add an event</span></button>` });
   return `<section class="card cmd-today" aria-labelledby="cmd-today-h">
-    <div class="cardhead"><h2 id="cmd-today-h" data-ico="calendar">Today</h2><a class="linkbtn" href="#/calendar?v=day">Day view</a></div>
+    <div class="cardhead"><h2 id="cmd-today-h" data-ico="calendar">Today</h2>${R.todayChip?.(ctx) || ""}<a class="linkbtn" href="#/calendar?v=day">Day view</a></div>
     ${sub ? `<p class="cmd-sub">${esc(sub)}</p>` : ""}
     ${body}
     <div class="cmd-pri">${prioritiesWidget(ctx).replace(/<section class="card[^"]*"/, '<div class="cmd-pri-in"').replace(/<\/section>\s*$/, "</div>")}</div>

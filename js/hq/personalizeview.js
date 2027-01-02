@@ -87,10 +87,13 @@ R.pages.personalize = {
       ${row("Currency", `Now ${esc(hq.wealth.currency)}. Set in Wealth settings.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Notifications", "What reaches your phone, quiet hours and the daily digest.", `<a class="btn sm" href="#/notifications">Notifications</a>`)}`);
     return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records.", actions: `<a class="btn ghost" href="#/dashboards">${icon("layout")}<span>Dashboards</span></a><a class="btn ghost" href="#/fields">${icon("sliders")}<span>Your fields</span></a>` })}
-      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}${voiceCard()}${offlineCard()}</div>`;
+      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}${(R.psCards || []).map((f) => f(hq)).join("")}${voiceCard()}${offlineCard()}</div>`;
   },
-  mount: (view) => {
+  mount: (view, ctx) => {
     for (const s of view.querySelectorAll("[data-ps-sel]")) s.addEventListener("change", () => setHQ(s.dataset.psSel, Number(s.value)));
+    // #/personalize?s=weather opens at that card (once per visit)
+    const sec = ctx?.params?.s;
+    if (sec && /^[a-z]+$/.test(sec) && view.dataset.psAt !== sec) { view.dataset.psAt = sec; view.querySelector(`#ps-${sec}`)?.scrollIntoView({ block: "start" }); }
   },
 };
 

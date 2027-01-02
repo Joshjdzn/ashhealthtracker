@@ -1191,7 +1191,9 @@ export const OVERVIEW_WIDGETS = ["briefing", "quick", "departments", "agenda", "
  * phone, so each can be arranged for its screen. Missing = the recommended layout.
  */
 export const CC_WIDGETS = ["brief", "capture", "agenda", "priorities", "attention", "hydration", "steps", "sleep", "nutrition", "training", "habits", "goals", "focus",
-  "spending", "bills", "inbox", "insights", "travel", "reflection", "business", "lifemap", "departments", "accomplished", "progress", "quick"];
+  "spending", "bills", "inbox", "insights", "travel", "reflection", "business", "lifemap", "departments", "accomplished", "progress", "quick",
+  // Sprint 12: widgets later sprints registered (R.widgets) were offered in the Overview's tray but dropped from the saved layout
+  "subscriptions", "networth", "loans", "owed", "moneyalerts", "timeline", "projects", "weather"];
 function cleanLayout(v) {
   if (!Array.isArray(v)) return null;
   const seen = new Set();
@@ -1253,6 +1255,12 @@ export const DEFAULT_HQ = {
   // Ash Inbox: your rules (WHEN the email matches → add or remove categories), people who are always
   // important, domains that mean business, categories of your own, and optional AI (off).
   mail: { rules: [], vip: [], businessDomains: [], categories: [], ai: { on: false, cats: {} }, signatures: {}, openMarksRead: true, compact: false, muted: [], prio: {} },
+  // Sprint 12: weather from Open-Meteo, off until you switch it on (server/weather.mjs). home: a place you chose (rounded
+  // coordinates), never your live location. units: "auto" follows your currency's country habit (US → °F).
+  weather: { on: false, units: "auto", home: null },
+  // Sprint 12: Opportunity Radar sources: RSS or Atom feeds you add yourself (server/radarfeeds.mjs). Items are only
+  // ever suggestions you save or dismiss; nothing is bought, booked or signed up for.
+  radar: { feeds: [] },
 };
 
 /** Year plans: a theme, up to three words, up to six focus areas with an objective each, why, and a closing review. */
@@ -1509,7 +1517,28 @@ export function cleanHQ(raw) {
       const never = Object.fromEntries(Object.entries(r.recs?.never && typeof r.recs.never === "object" ? r.recs.never : {}).filter(([k, v]) => SETUP_ID.test(k) && v === true).slice(0, 60));
       return { items, off, freq, never, learning: r.recs?.learning !== false };
     })(),
+    weather: cleanWeather(r.weather),
+    radar: cleanRadar(r.radar),
   };
+}
+
+/** Sprint 12: a place's coordinates, rounded to 2 decimals (about a kilometre): enough for a forecast, no more. */
+export const roundGeo = (v) => Math.round(Number(v) * 100) / 100;
+function cleanWeather(w) {
+  const x = w && typeof w === "object" ? w : {};
+  const h = x.home && typeof x.home === "object" ? x.home : null;
+  const ok = h && Number.isFinite(Number(h.lat)) && Number.isFinite(Number(h.lng)) && h.lat !== "" && h.lng !== "" && Math.abs(h.lat) <= 90 && Math.abs(h.lng) <= 180;
+  return { on: x.on === true, units: ["auto", "metric", "imperial"].includes(x.units) ? x.units : "auto", home: ok ? { name: str(h.name, 120) || "Home", lat: roundGeo(h.lat), lng: roundGeo(h.lng) } : null };
+}
+export const RADAR_TYPES = ["travel", "event", "learning", "experience", "purchase", "release", "project", "finance", "social", "other"];
+function cleanRadar(v) {
+  const feeds = [];
+  for (const f of Array.isArray(v?.feeds) ? v.feeds.slice(0, 20) : []) {
+    const url = str(f?.url, 500);
+    if (!/^https:\/\/[^\s/?#]+\.[^\s/?#]+/i.test(url) || feeds.some((x) => x.url === url)) continue;
+    feeds.push({ id: /^rf[a-z0-9]{4,20}$/.test(f.id) ? f.id : `rf${newId("x").replace(/[^a-z0-9]/g, "").slice(-10) || "0000"}`, name: str(f.name, 80) || new URL(url).hostname, url, type: RADAR_TYPES.includes(f.type) ? f.type : "other", on: f.on !== false, keywords: strList(f.keywords, 40, 10) || [] });
+  }
+  return { feeds };
 }
 
 /* Ash Inbox settings: see DEFAULT_HQ.mail. Rule conditions are plain text; categories must exist. */

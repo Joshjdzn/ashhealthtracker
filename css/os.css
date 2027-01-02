@@ -4015,3 +4015,53 @@ ul.ask-pv li + li { margin-top: 2px; }
 .ask-live i { width: 9px; height: 9px; border-radius: 50%; background: var(--bad, #e5484d); animation: cap-rec 1.2s ease-out infinite; }
 .ps-voice { max-width: min(320px, 100%); min-height: 40px; }
 @media (prefers-reduced-motion: reduce) { .ask-live i { animation: none; } }
+
+/* Sprint 12: weather (weatherview.js). Temperatures are the loudest thing; the source and its age stay visible. */
+.wx-now { display: flex; align-items: center; gap: 14px; }
+.wx-big { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: color-mix(in srgb, var(--acc) 14%, var(--s2)); color: var(--acc); flex: none; }
+.wx-big .i { width: 26px; height: 26px; }
+.wx-now b { display: block; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--t1); }
+.wx-now b small { font-size: 16px; font-weight: 500; color: var(--t3); }
+.wx-now span { display: block; font-size: 13px; color: var(--t2); }
+.wx-now em { display: block; font-style: normal; font-size: 12px; color: var(--t4); }
+.wx-note { margin: 10px 0 0; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: var(--s2); color: var(--t2); display: flex; gap: 6px; align-items: center; }
+.wx-note .i { width: 14px; height: 14px; flex: none; }
+.wx-note.good { color: var(--good, #30a46c); background: color-mix(in srgb, var(--good, #30a46c) 10%, var(--s2)); }
+.wx-note.watch { color: var(--warn, #f5a524); background: color-mix(in srgb, var(--warn, #f5a524) 10%, var(--s2)); }
+.wx-note.poor { color: var(--bad, #e5484d); background: color-mix(in srgb, var(--bad, #e5484d) 10%, var(--s2)); }
+.wx-wear { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; font-size: 13px; color: var(--t2); }
+.wx-wear .i { width: 15px; height: 15px; flex: none; margin-top: 2px; color: var(--t3); }
+.wx-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; margin-top: 12px; }
+.wx-days.wide { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+.wx-day { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; background: var(--s2); font-variant-numeric: tabular-nums; }
+.wx-day .wx-dn { font-size: 11px; color: var(--t3); }
+.wx-day .wx-ic { color: var(--t2); } .wx-day .wx-ic .i { width: 18px; height: 18px; }
+.wx-day b { font-size: 15px; font-weight: 600; color: var(--t1); }
+.wx-day small { font-size: 12px; color: var(--t3); }
+.wx-day em { font-style: normal; font-size: 11px; color: var(--t4); display: inline-flex; align-items: center; gap: 2px; }
+.wx-day em .i { width: 10px; height: 10px; }
+.wx-day em.wet { color: var(--water, #3b82f6); }
+.wx-src { margin: 10px 0 0; font-size: 11px; color: var(--t4); }
+.wx-src a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.wx-src.stale { color: var(--warn, #f5a524); }
+.wx-src .i { width: 12px; height: 12px; vertical-align: -2px; }
+.wx-trip .wx-pack { margin-top: 10px; }
+.wx-pick .wx-q { display: flex; gap: 8px; margin: 12px 0; }
+.wx-pick .wx-q .inp { flex: 1; display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--s2); border: 1px solid transparent; }
+.wx-pick .wx-q .inp:focus-within { border-color: var(--acc); }
+.wx-pick .wx-q input { flex: 1; min-width: 0; border: 0; background: none; color: var(--t1); font: inherit; font-size: 16px; outline: 0; }
+.wx-res { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.wx-r { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); cursor: pointer; font: inherit; transition: background-color 140ms ease, border-color 140ms ease; }
+.wx-r .i { width: 16px; height: 16px; color: var(--t3); flex: none; }
+.wx-r b { display: block; font-weight: 600; } .wx-r small { display: block; font-size: 12px; color: var(--t3); }
+@media (hover: hover) and (pointer: fine) { .wx-r:hover { background: var(--s2); border-color: var(--acc); } }
+.wx-r:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.wx-wait { animation: wx-pulse 1.4s ease-in-out infinite; }
+@keyframes wx-pulse { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .wx-wait { animation: none; } .wx-r { transition: none; } }
+.cmd-today .cardhead .wx-chip { margin-left: auto; margin-right: 12px; }
+.wx-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; background: var(--s2); font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.wx-chip .i { width: 14px; height: 14px; }
+.wx-chip b { color: var(--t1); font-weight: 600; }
+.wx-chip em { font-style: normal; display: inline-flex; align-items: center; gap: 2px; color: var(--water, #3b82f6); }
+.wx-chip em .i { width: 11px; height: 11px; }

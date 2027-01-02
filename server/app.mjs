@@ -123,6 +123,7 @@ import { createCompanion } from "./companion.mjs";
 import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
+import { createWeather } from "./weather.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
@@ -204,7 +205,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
-  publicUrl = "", securityReset = "", ecosystemFetch = null,
+  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -338,6 +339,9 @@ export async function createApp({
   // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS). Off until you connect an app and switch categories on;
   // peers call /api/ecosystem/v1/* with a key you issued; Ash HQ pulls theirs with the key they issued (sealed).
   const companion = createCompanion({ store, vault, ...(now ? { now } : {}), secLog: (...a) => secLog(...a) }); // Sprint 11 §29
+  // Sprint 12: weather (Open-Meteo) and radar feeds: fixed or owner-chosen public addresses, through netguard
+  const weather = createWeather({ ...(outsideFetch ? { fetchImpl: outsideFetch } : {}), ...(now ? { now: () => Number(now()) } : {}) });
+  const outsideLimit = limiter(40, 60_000); // requests a minute that reach an outside service (weather, place search, feeds)
   const eco = createEcosystem({ store, vault, ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
   jobs.register(eco.job());
   jobs.onFailure = async (def, st) => { const a = jobFailureAlert(def, st); if (a) await notifier.emit(a).catch(() => {}); };
@@ -796,6 +800,17 @@ export async function createApp({
     if (path === "/api/ask/usage" && method === "GET") {
       const u = await assistant.usage();
       return json(res, 200, { today: u.today, month: u.month, models: ASK_MODELS, keySet: !!foodKeys().anthropicKey });
+    }
+    /* Sprint 12: weather, only when switched on, only for coordinates the page sends (places you chose) */
+    if ((path === "/api/weather" || path === "/api/weather/search") && method === "GET") {
+      const hqs = cleanHQ((await store.getMeta("hq")) || {});
+      if (!hqs.weather.on) return json(res, 409, { off: true, error: "Weather is off. Switch it on in Personalize → Weather." });
+      if (outsideLimit.blocked("weather")) return json(res, 429, { error: "Too many weather requests. Wait a minute." });
+      outsideLimit.fail("weather");
+      const u = new URL(req.url, "http://x");
+      if (path === "/api/weather") return json(res, 200, await weather.forecast(Number(u.searchParams.get("lat")), Number(u.searchParams.get("lng"))));
+      try { return json(res, 200, { results: await weather.search(u.searchParams.get("q")) }); }
+      catch (e) { return json(res, 502, { error: e.message || "The place search couldn't be reached." }); }
     }
     if (path === "/api/ask/log" && method === "GET") {
       const u = new URL(req.url, "http://x");
