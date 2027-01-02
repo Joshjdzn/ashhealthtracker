@@ -4354,3 +4354,5 @@ ul.ins > li p { font-weight: 450; color: var(--t2); }
 /* stacked forms and checkbox groups keep their rows apart (Connections' two invented-data forms, Settings' export) */
 .cn-synth + .cn-synth { margin-top: 12px; }
 .hqs-src + .chk { margin-top: 10px; }
+/* Exploring sample data: a save's inline note says the change stayed in the tab; it isn't a success, so no green */
+.saved.is-sample { color: var(--t2); font-weight: 600; }

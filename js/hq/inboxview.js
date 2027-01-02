@@ -299,7 +299,9 @@ R.pages.inbox = {
     if (noAccounts) {
       return `${head}<section class="card">${empty({ ico: "mail", title: "No mailbox connected yet", text: "Connect a Gmail account (read-only to start; you choose each permission) to see all your mail in one place, sorted by what it needs from you. Or try it first with a synthetic test account made of invented messages.", action: `<a class="btn primary" href="#/connections">${icon("link")}<span>Connect an account</span></a>` })}</section>`;
     }
-    return `${head}<div class="ix${p.t ? " reading" : ""}${compact() ? " compact" : ""}">${boxesHtml(p)}${listHtml(p)}${readHtml(p)}</div>`;
+    // exploring sample data: there's no sample mailbox, so this is the real one, shown as it is and left unchanged
+    const sample = ctx.state.explore ? `<p class="hint" role="note">You're exploring sample data, but this is your real mail. It's shown as it is, and nothing you do here changes it or sends anything.</p>` : "";
+    return `${head}${sample}<div class="ix${p.t ? " reading" : ""}${compact() ? " compact" : ""}">${boxesHtml(p)}${listHtml(p)}${readHtml(p)}</div>`;
   },
   mount: (view, ctx) => {
     const p = params(ctx);
@@ -380,13 +382,15 @@ R.forms["mail-cats"] = async (f) => {
   const p = H.panel(); if (!p) return;
   const want = new Set([...f.querySelectorAll("input[name=c]:checked")].map((x) => x.value));
   const all = [...MAIL_CATS.map((x) => x.id), ...customCats().map((x) => x.id)].filter((x) => x !== "spam");
-  let change = null;
+  let change = null, failed = null;
   for (const id of p.ids) {
     const cur = new Set(p.ids.length === 1 ? p.cur : []);
     const add = [...want].filter((x) => !cur.has(x));
     const rm = p.ids.length === 1 ? all.filter((x) => cur.has(x) && !want.has(x)) : [];
-    try { const r = await H.api.mailCats(id, add, rm); if (r.thread) patchThread(r.thread); change = { add, rm }; } catch (e) { H.toast(e.message); }
+    try { const r = await H.api.mailCats(id, add, rm); if (r.thread) patchThread(r.thread); change = { add, rm }; } catch (e) { failed = e; H.toast(e.message); }
   }
+  // nothing changed (exploring sample data refuses it before it's sent, or the server said no): say that, not "Sorted"
+  if (failed && !change) { H.closePanel(); H.toast(failed.message); H.render(); return; }
   c.sel.clear(); c.sumAt = 0; loadSummary(true);
   // one conversation from one sender: offer to do the same next time (a rule you can see, edit or switch off)
   const t = p.ids.length === 1 && c.threads.find((x) => x.id === p.ids[0]) || (c.open?.thread?.id === p.ids[0] ? c.open.thread : null);
@@ -409,10 +413,12 @@ R.acts["mail-teach"] = async () => {
   const p = H.panel(); if (!p) return false;
   const hq = hqOf(H.state());
   const rule = { id: `r${Math.random().toString(36).slice(2, 9)}`, name: `Mail from ${p.name}`.slice(0, 80), on: true, when: { from: p.sender }, then: { add: p.add, remove: p.rm }, learned: true };
-  saveHQ({ ...hq, mail: { ...hq.mail, rules: [...(hq.mail.rules || []), rule] } });
+  const stored = saveHQ({ ...hq, mail: { ...hq.mail, rules: [...(hq.mail.rules || []), rule] } });
   H.closePanel();
-  // the rule is stored first, then everything already here is sorted by it
-  try { await H.api.putHQ(hqOf(H.state())); await H.api.reclassifyMail(); } catch { /* applied on the next sync anyway */ }
+  // the rule is stored first, then everything already here is sorted by it (exploring samples: neither happens)
+  const how = await stored;
+  if (how === "sample") { H.toast("You're exploring sample data, so that rule stays in this tab only."); return false; }
+  try { if (how === "saved") await H.api.reclassifyMail(); } catch { /* applied on the next sync anyway */ }
   c.key = null; c.sumAt = 0; loadSummary(true); loadList(params(H.ctx()));
   H.toast(`Done. Mail from ${p.sender} is sorted this way from now on (Inbox → Rules).`);
   return false;
@@ -631,7 +637,7 @@ R.acts["mail-send-resolve"] = async (el) => {
 R.acts["mail-draft-delete"] = async () => {
   const p = H.panel(); if (!p) return false;
   clearTimeout(draftState.timer);
-  try { await H.api.deleteDraft(p.draft.id); } catch { /* it may never have been saved */ }
+  try { await H.api.deleteDraft(p.draft.id); } catch (e) { if (e.sample) { H.toast(e.message); return false; } /* otherwise it may never have been saved */ }
   H.closePanel(); H.toast("Draft discarded");
   return false;
 };
@@ -717,8 +723,9 @@ R.pages.mailrules = {
 const mailHQ = () => hqOf(H.state()).mail;
 const saveMail = async (next, msg) => {
   const hq = hqOf(H.state());
-  saveHQ({ ...hq, mail: { ...hq.mail, ...next } });
+  const stored = saveHQ({ ...hq, mail: { ...hq.mail, ...next } });
   if (msg) H.toast(msg);
+  if (await stored === "sample") return; // exploring: kept in this tab, so there's nothing to re-sort by
   try { await H.api.reclassifyMail(); c.key = null; c.sumAt = 0; } catch { /* reclassified on the next sync */ }
 };
 R.acts["mr-toggle"] = (el) => { const rules = [...mailHQ().rules]; const i = Number(el.dataset.i); rules[i] = { ...rules[i], on: !rules[i].on }; saveMail({ rules }, rules[i].on ? "Rule on" : "Rule off"); return false; };

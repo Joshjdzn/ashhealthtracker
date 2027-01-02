@@ -129,8 +129,9 @@ function foot(st) {
 // while exploring sample data, what you hide or keep out stays on this page (sample ids never reach your settings)
 const saveMem = (patch) => {
   const st = H.state(), hq = hqOf(st), next = { ...hq, memory: { ...hq.memory, ...patch } };
-  if (st.explore || st.demo) { st.hq = cleanHQ(next); H.render(); return; }
-  saveHQ(next);
+  // first-run samples: what you hide or keep out here names sample records, so it stays on the page
+  if (st.demo && !st.explore) { st.hq = cleanHQ(next); H.render(); return; }
+  saveHQ(next); // while exploring, saveHQ keeps it in this tab
 };
 R.forms["mem-q"] = (f) => {
   const q = f.elements.q.value.trim();

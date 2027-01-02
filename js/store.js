@@ -9,11 +9,20 @@ import { DEFAULT_GOALS, addDays } from "./metrics.js";
 import { nutrientsFor } from "./nutrition.js";
 
 /**
- * While you explore sample data (Settings → Display), writes to your records
- * are refused here, before they leave the page: days, photos, records,
- * imports, restores. Settings still save.
+ * While you explore sample data (Settings → General), writes are refused here, before they leave the page. The page
+ * has already shown the change, so it stays in this tab until “Back to my data” reloads everything from the server.
+ * Ash HQ settings and records don't even get this far (saveHQ and saveRecord keep them in the tab); refusing them
+ * here too catches anything that goes around those.
+ *
+ * Ask Ash is paused too: it answers from your real records (a question would cost tokens and be kept in its record
+ * of what was sent), and Google Calendar gets no new events, answers or invitations.
+ *
+ * Still sent while exploring, on purpose: sign-in and security (password, two-step, passkeys, sessions), upload
+ * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, and checks
+ * that change nothing. views.js EXPLORE_SAVES says the same to you: keep the two in step.
  */
 export const sampleGuard = { on: false };
+// your records and days, imports, reviews, restores, the achievements ledger
 const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
 
 /**
@@ -49,13 +58,24 @@ export async function ensureRecent() {
    your real settings or calendar. They stay in this tab now, as the sample banner promises. Account and security
    settings (password, sessions, passkeys, backups, connections) aren't sample data and still work. */
 const SAMPLE_BLOCKED = /^\/api\/(hq|prefs|goals|grooming|plan|achievement-tiers|notifications\/(settings|dismiss|read|snooze)|automation\/(apply|undo|run)|rules\/decide|calendar\/(create|rsvp|occurrence)|mail\/(send|thread|reclassify|drafts)|shares|bin\/restore|ecosystem\/sync)(\/|$|\?)/;
-export const sampleBlocked = (method, path) => method !== "GET" && (RECORD_WRITES.test(path) || SAMPLE_BLOCKED.test(path));
+// also: automation rules applied to older mail, transactions and events, and Ask Ash (a question, clearing its record)
+const ALSO_BLOCKED = /^\/api\/(rules\/[^/]+\/backfill|ask(\/log)?)(\?|$)/;
+/** Would this request be refused while exploring? (Exported for tests.) */
+export const sampleBlocked = (method, path) => method !== "GET" && (RECORD_WRITES.test(path) || SAMPLE_BLOCKED.test(path) || ALSO_BLOCKED.test(path));
+// what a refusal says: your Inbox, Google Calendar and Ask Ash in their own words; a record or document wasn't saved
+// at all; a setting or an action stays in this tab
+const OWN_WORDS = [
+  [/^\/api\/mail\//, "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."],
+  [/^\/api\/calendar\//, "You're exploring sample data, so nothing is added to Google Calendar and no one is invited. Choose “Back to my data” to use your calendars."],
+  [/^\/api\/ask(\/|\?|$)/, "Ask Ash is paused while you explore sample data: it answers from your real records. Choose “Back to my data” to ask it."],
+];
+const sampleRefusal = (path) => Object.assign(new Error(OWN_WORDS.find(([re]) => re.test(path))?.[1]
+  || (RECORD_WRITES.test(path) || path.startsWith("/api/docs/")
+    ? "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."
+    : "You're exploring sample data, so this change stays in this tab and isn't saved.")), { sample: true });
 
 async function call(method, path, body, retried = false) {
-  if (sampleGuard.on && sampleBlocked(method, path)) {
-    const settings = !RECORD_WRITES.test(path);
-    throw Object.assign(new Error(settings ? "You're exploring sample data, so this change stays in this tab and isn't saved." : "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
-  }
+  if (sampleGuard.on && sampleBlocked(method, path)) throw sampleRefusal(path);
   const res = await fetch(path, {
     method,
     credentials: "same-origin",
@@ -74,7 +94,7 @@ async function call(method, path, body, retried = false) {
 
 /** A document's file, sent as raw bytes; the server checks its type, cleans it and encrypts it. */
 export async function uploadDocFile(file, { identity = false } = {}) {
-  if (sampleGuard.on) throw Object.assign(new Error("You're exploring sample data, so nothing was saved."), { sample: true });
+  if (sampleGuard.on) throw sampleRefusal("/api/docs/file");
   const res = await fetch(`/api/docs/file?${new URLSearchParams({ name: file.name || "document", ...(identity ? { identity: "1" } : {}) })}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: file });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }
   const data = await res.json().catch(() => ({}));
@@ -84,6 +104,7 @@ export async function uploadDocFile(file, { identity = false } = {}) {
 
 /** A documents archive (.zip) back to the server: files are checked, re-encrypted and stored under their ids. */
 export async function restoreDocsArchive(buf) {
+  if (sampleGuard.on) throw sampleRefusal("/api/docs/archive");
   if (!(await ensureRecent())) throw Object.assign(new Error("Not confirmed, so nothing changed."), { cancelled: true });
   const res = await fetch("/api/docs/archive", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/octet-stream", "x-ash-upload": "1" }, body: buf });
   if (res.status === 401) { location.href = "/login"; throw new Error("Signed out"); }

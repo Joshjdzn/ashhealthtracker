@@ -74,6 +74,9 @@ let settingsInfo = null;
 const revealed = {};
 
 async function refresh() {
+  // exploring sample data: guard writes from the start, so even this function's own (real use has begun, this
+  // device's time zone) wait until you're back with your own data
+  sampleGuard.on = exploring();
   const [s, st, notifs, notifySettings] = await Promise.all([
     fetchState(), api.settings(), api.notifications().catch(() => null), api.notifSettings().catch(() => null),
   ]);
@@ -89,10 +92,10 @@ async function refresh() {
     s.prefs = { ...s.prefs, showSample: false };
     api.putPrefs({ showSample: false }).catch(() => {});
   }
-  // Exploring is chosen in Settings, for this tab only: your records are hidden and nothing is saved.
-  const explore = exploring();
+  // Exploring is chosen in Settings, for this tab only: your records are hidden, and changes made here stay in the
+  // tab (saveRecord, saveHQ, and sampleGuard in store.js for the rest); leaving reloads everything from the server.
+  const explore = sampleGuard.on;
   const demo = explore || (!real && s.prefs?.showSample !== false);
-  sampleGuard.on = explore;
   const sample = demo ? seed(todayKey()) : null;
   const raw = demo ? sample.days : s.days;
   const plan = explore ? DEMO_PLAN : s.plan || (demo ? DEMO_PLAN : null);
@@ -455,7 +458,7 @@ new ResizeObserver(() => {
  */
 async function commit(send, opts = {}) {
   render();
-  await deliver(send, { loud: true, ...opts });
+  return deliver(send, { loud: true, ...opts }); // how it went: "saved", "queued", "sample", "failed"…
 }
 
 /* ── saving honestly ───────────────────────────────────────────────────────
@@ -636,7 +639,8 @@ async function deliverNow(send, { loud = false, key = null, conflict = null } = 
       return "queued";
     }
     if (err.message === "Signed out") return "failed";
-    if (err.sample) { toast(err.message); return "sample"; } // exploring samples: the change stays on this page only
+    // exploring samples: refused before it left the page; what you changed is already on it, and stays there
+    if (err.sample) { toast("You're exploring sample data, so that stays in this tab and isn't saved."); return "sample"; }
     if (offline(err)) {
       // one entry per record: a newer edit to the same record replaces the older one in the queue
       if (key) saving.waiting = saving.waiting.filter((w) => w.key !== key);
@@ -675,7 +679,8 @@ async function sendWaiting() {
   let sent = 0, clashed = 0;
   for (const w of list) {
     try { await w.send(); sent += 1; forgetUnsent(w.conflict); } catch (err) {
-      if (offline(err) || err.signedOut) { saving.waiting.push(w); continue; }
+      // exploring samples: a change made to your own data before you started waits until you're back
+      if (offline(err) || err.signedOut || err.sample) { saving.waiting.push(w); continue; }
       if (err.status === 409 && err.data?.conflict && w.conflict && alreadyThere(w.conflict.rec, err.data.current)) {
         forgetUnsent(w.conflict);
         if (err.data.current?.updatedAt) stamps.set(`${w.conflict.kind}:${w.conflict.rec.id}`, err.data.current.updatedAt);
@@ -871,7 +876,7 @@ const ACTS = {
     setExploring(true);
     await refresh();
     if (location.hash !== "#/overview") location.hash = "#/overview"; else render();
-    toast("Exploring sample data. Nothing you change here is saved");
+    toast("Exploring sample data. Changes you make here stay in this tab");
     return false;
   },
   jump: (el) => {
@@ -1639,6 +1644,7 @@ function copy(text, el) {
 }
 
 function failed(err) {
+  if (err?.sample) { toast(err.message); return; } // exploring samples: refused before it left the page, not an error
   if (err?.message !== "Signed out") alert(err?.message || "Something went wrong");
 }
 
@@ -3192,10 +3198,15 @@ view.addEventListener("change", async (e) => {
   }
 });
 
+/* Exploring sample data: a save's "Saved" would be untrue, because the change stayed in the tab (js/store.js refused
+   it). Only these sections save for real while exploring: API keys and the password. */
+const SAVES_WHILE_EXPLORING = new Set(["#sec-food", "#sec-security"]);
 function flash(section, msg) {
   const el = document.querySelector(`${section} [data-saved]`);
   if (!el) return;
-  el.textContent = msg;
+  const sample = state.explore && !SAVES_WHILE_EXPLORING.has(section);
+  el.textContent = sample ? "Kept in this tab, not saved (sample data)" : msg;
+  el.classList.toggle("is-sample", sample);
   el.hidden = false;
   setTimeout(() => { el.hidden = true; }, 4000);
 }

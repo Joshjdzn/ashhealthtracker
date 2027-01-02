@@ -860,7 +860,7 @@ R.pages.scenarios = {
       out.innerHTML = compareOut({ ...scenariosOf(st, H.ctx().today).list, ...Object.fromEntries(Object.entries(sc).map(([id, v]) => [id, { ...scenariosOf(st, H.ctx().today).list[id], ...v }])) }, c);
       // saved quietly a moment after you stop typing (your assumptions, kept with your settings)
       clearTimeout(t);
-      t = setTimeout(() => { const hq = hqOf(H.state()); hq.wealth = { ...hq.wealth, scenarios: sc }; H.state().hq = hq; H.deliver(() => H.api.putHQ(H.state().hq)); }, 900);
+      t = setTimeout(() => { const hq = hqOf(H.state()); saveHQ({ ...hq, wealth: { ...hq.wealth, scenarios: sc } }, { quiet: true }); }, 900);
     });
   },
 };

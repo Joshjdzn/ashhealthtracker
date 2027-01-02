@@ -111,7 +111,7 @@ import { sealRecords, createRecordSeal } from "./sealrec.mjs";
 import { sheetTables } from "./sheet.mjs";
 import { createNotifier, CATEGORIES, localNow, ownerDay } from "./notify.mjs";
 import { runRules, RULES } from "./notify-rules.mjs";
-import { RECORD_CLEAN, cleanHQ, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
+import { RECORD_CLEAN, cleanHQ, withoutSamples, KINDS as RECORD_KINDS, SENSITIVE_GROUPS, stripPrivate } from "../js/hq/records.js";
 import { createFeeds, isFeedEvent } from "./calfeeds.mjs";
 import { createVault } from "./vault.mjs";
 import { ASK_MODELS } from "../js/hq/records.js";
@@ -1307,7 +1307,8 @@ export async function createApp({
     }
     if (path === "/api/hq" && method === "PUT") {
       // Ash HQ settings: departments, overview widgets, time categories, prompts, areas, budgets, privacy…
-      const hq = cleanHQ(await readJson(req));
+      // (never a reference to a sample record: those only exist on a page exploring sample data)
+      const hq = cleanHQ(withoutSamples(cleanHQ(await readJson(req))));
       const prev = cleanHQ((await store.getMeta("hq")) || {});
       const widened = exposureWidened(prev, hq);
       // letting more out (off-site copies, Ask Ash's categories) is a sensitive change: confirm it's you first

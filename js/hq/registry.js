@@ -184,14 +184,28 @@ export function patchRecord(kind, id, fields) {
 }
 
 /**
- * Save HQ settings (meta "hq"): checked, kept in state at once, then sent. Sprint 12: references to sample records are
- * never sent (withoutSamples); while exploring samples the change stays in this tab (the API client refuses it).
+ * Save HQ settings (meta "hq"): checked, kept in state at once, then sent. Every settings change goes through
+ * here (nothing else calls putHQ), so this is where sample mode's rule lives:
+ * - Exploring sample data (state.explore): the change applies in this tab only and is never sent. “Back to my
+ *   data” reloads your real settings from the server, so nothing you tried while exploring sticks.
+ * - Otherwise it's sent, without any reference to a sample record (withoutSamples: Travel Mode on a sample trip, a
+ *   snoozed sample item, a sample record on a dashboard…), so sample ids never reach your real settings. The page
+ *   keeps them until it reloads, so in first-run sample mode what you pinned still shows.
+ * quiet: no redraw (autosave while you type). Resolves with how it went: "sample" (kept in this tab), or what
+ * the save did ("saved", "queued", "failed"…).
  */
-export function saveHQ(next) {
+export function saveHQ(next, { quiet = false } = {}) {
   const st = H.state();
   st.hq = cleanHQ(next);
-  H.commit(() => H.api.putHQ(cleanHQ(withoutSamples(st.hq))));
+  if (st.explore) {
+    if (!quiet) H.render();
+    return Promise.resolve("sample");
+  }
+  const hq = cleanHQ(withoutSamples(st.hq));
+  const send = () => H.api.putHQ(hq);
+  const done = quiet ? H.deliver(send) : H.commit(send);
   H.enforceLocalPrivacy?.(); // a privacy permission for this device taken away: those unsent edits leave storage now
+  return done;
 }
 
 /* ── the generic record form and its actions ───────────────────────────── */

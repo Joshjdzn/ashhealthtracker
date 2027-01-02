@@ -1592,17 +1592,20 @@ export const hqOf = (state) => {
 /**
  * Sprint 12: settings as they may be saved: anything that points at a sample record (id "demo_…", only ever shown in
  * sample mode and never saved) is left out, so the real settings never hold a reference to a record that doesn't
- * exist. Array entries naming a sample, or objects holding one, are dropped; so are keys and values naming one.
+ * exist. Settings name records (Travel Mode's trip, an import's account, a dashboard widget) or keys built from them
+ * ("sub:demo_s1", "stale:a_1,demo_a2:2027-01", "att:time:demo_t1:Call the bank"). A key, a value, or a list entry
+ * holding one is dropped. Keys are made by the app, so "demo_" at the start or after any separator is enough; a value
+ * must also look like an id (no spaces), so words you typed ("a demo_ in the middle") are kept. Used before settings
+ * are sent (saveHQ) and again by the server before they're stored.
  */
-const SAMPLE_REF = /(^|[:|/])demo_/;
+const SAMPLE_REF = /(^|[^\w])demo_/;
+const keyNamesSample = (k) => SAMPLE_REF.test(k);
+const namesSample = (v) => typeof v === "string" && SAMPLE_REF.test(v) && !/\s/.test(v);
+const holdsSample = (v) => namesSample(v) || (!!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).some(namesSample));
 export function withoutSamples(v) {
-  const names = (x) => typeof x === "string" && SAMPLE_REF.test(x);
-  const holds = (x) => names(x) || (x && typeof x === "object" && !Array.isArray(x) && Object.values(x).some((y) => typeof y === "string" && names(y)));
-  if (Array.isArray(v)) return v.filter((x) => !holds(x)).map(withoutSamples);
-  if (v && typeof v === "object") {
-    const out = {};
-    for (const [k, x] of Object.entries(v)) { if (names(k) || names(x)) continue; out[k] = withoutSamples(x); }
-    return out;
-  }
-  return v;
+  if (Array.isArray(v)) return v.filter((x) => !holdsSample(x)).map(withoutSamples);
+  if (!v || typeof v !== "object") return v;
+  const out = {};
+  for (const [k, x] of Object.entries(v)) if (!keyNamesSample(k) && !namesSample(x)) out[k] = withoutSamples(x);
+  return out;
 }
