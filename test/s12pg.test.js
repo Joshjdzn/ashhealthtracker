@@ -18,7 +18,12 @@ const vault = createVault({ secret: "p".repeat(32) });
 let dir, n = 0;
 const opened = [];
 before(async () => { dir = await mkdtemp(join(tmpdir(), "ash-s12pg-")); });
-after(async () => { for (const s of opened) await s.close?.().catch(() => {}); await rm(dir, { recursive: true, force: true }); });
+after(async () => {
+  // leave the shared scratch database as it was found (other test files run against it too)
+  if (PG) { try { const s = await openStore({ databaseUrl: PG }); for (const k of KEYS) await s.setMeta(k, null); for (const x of await s.listItems("bridged")) await s.deleteItem("bridged", x.id); for (const x of await s.listItems("task")) if (x.id.startsWith("s12")) await s.deleteItem("task", x.id); await s.close(); } catch { /* best effort */ } }
+  for (const s of opened) await s.close?.().catch(() => {});
+  await rm(dir, { recursive: true, force: true });
+});
 
 const KEYS = ["s12.counter", "s12.cfg", "companion.devices", "eco.peers", "eco.keys", "eco.cursor.specular-hq", "eco.seen.specular-hq", "eco.sync.specular-hq", ...Array.from({ length: 8 }, (_, i) => `eco.snapm.specular-hq.${i}`)];
 /** → [storeA, storeB]: two handles on the same data (two pools on Postgres; the same file store otherwise) */
