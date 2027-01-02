@@ -145,7 +145,7 @@ const HEADERS = {
   "strict-transport-security": "max-age=31536000",
   "cross-origin-opener-policy": "same-origin",
   "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), publickey-credentials-create=(self), publickey-credentials-get=(self), clipboard-write=(self)",
+  "permissions-policy": "camera=(), microphone=(self), geolocation=(), payment=(), usb=(), serial=(), hid=(), bluetooth=(), midi=(), publickey-credentials-create=(self), publickey-credentials-get=(self), clipboard-write=(self)",
   "content-security-policy": [
     "default-src 'self'",
     "script-src 'self'",
