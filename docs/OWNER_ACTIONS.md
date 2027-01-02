@@ -1,4 +1,16 @@
-# Owner actions (after Sprint 11)
+# Owner actions (after Sprint 12)
+
+## New in Sprint 12
+1. **Check the deployment** (two minutes): sign in, open **Deployment check** (⌘K → "deployment"), follow
+   `docs/PRODUCTION_VERIFICATION.md`. If "couldn't be read" shows anything above 0, stop and don't change keys.
+2. **Connect Specular HQ** when you're ready: Connections → Ecosystem → Specular HQ, the seven steps, and Specular's
+   own `ECOSYSTEM_BRIDGE_LIVE=on`. Both sides need keys you create in each app; nothing is shared until you choose.
+3. **Optional, off until you choose:** weather (Personalize → Weather), spoken replies (Personalize → Spoken replies),
+   Opportunity Radar feeds (Lifestyle → Opportunities → Add a feed).
+4. **Try it on your iPhone and iPad:** nothing was tested on real Apple hardware. Worth a look: the iPad layout, the
+   phone held sideways, Scan a receipt or booking, and asking Ask Ash by voice.
+
+# Earlier (after Sprint 11)
 
 What needs you, in order. Nothing here asks you to paste a password, key or token into a conversation. The keys you create stay in Ash HQ's own screens.
 

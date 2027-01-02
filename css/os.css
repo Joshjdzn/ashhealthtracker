@@ -4249,3 +4249,11 @@ ul.ask-pv li + li { margin-top: 2px; }
 .dc-l.bad .dc-s { color: var(--bad, #e5484d); background: color-mix(in srgb, var(--bad, #e5484d) 14%, var(--s2)); }
 .dc-l b { display: block; font-weight: 600; } .dc-l small { display: block; font-size: 12.5px; color: var(--t3); line-height: 1.45; }
 @media (max-width: 860px) { .dc-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* 10. Phones: targets at least 24×24 (WCAG 2.2, 2.5.8). The round ticks and tiny icon buttons were 22px. Browser-drawn
+       checkboxes inside a label keep their size (the whole label is the target). */
+@media (max-width: 640px) {
+  .pri-chk, .rcheck { width: 24px !important; height: 24px !important; min-width: 24px; }
+  .btn.xs { min-width: 28px; min-height: 28px; }
+  .rf-form select, .kxf select, .ps-voice { min-height: 40px; }
+}

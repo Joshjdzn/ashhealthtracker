@@ -2,9 +2,18 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Sprint:** 11, "Ultimate Edition" (the owner's consolidation of Sprints 11–15), is **in progress**: checklist just below. Sprint 10 reached D4; its last items (Life Modes, Automation Builder, Emergency Centre, Ask Ash across departments, durable offline capture) are folded into Sprint 11. One archive, `ASH_HQ_SPRINT_11_REVIEW.zip`, covers both sprints. The Sprint 10 audit is in `docs/SPRINT_10_AUDIT.md`.
+- **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Sprint 12 checklist (complete)
+
+- [x] A review fixes: atomic credential revocation (`credstore.mjs`, `store.updateMeta`, guards in `putItems`, `extPutIf`); durable keyset snapshots with epoch and fence; permission fencing; outbox integrity (per tab, no eviction, expiry to the Action Center); sample mode can't write settings; `bizmetric.from`; teardown race (ENOTEMPTY) fixed; re-seal race. Tests `s12creds`, `s12sync`, `s12pg`, `s12offline`.
+- [x] B interoperability with Specular's real provisional bridge (`ecoadapt.js`, `server/ecoadapt.mjs`, `/bridge/v1/`), seven-step connect flow, compatibility report; real interop 17/17. Fix: trip sharing read non-existent fields.
+- [x] C scan (Tesseract.js vendored; `ocr.js`, `docextract.js`, `scanview.js`), voice (`speech.js`; microphone Permissions-Policy fix), weather (`weather.js`, `weatherview.js`, `server/weather.mjs`; Open-Meteo, off by default), maps (`mapgeo.js`, `mapview.js`, `vendor/map`), radar feeds (`feeds.js`, `radarview.js`, `server/radarfeeds.mjs`). Fix: later widgets dropped from saved layouts (`CC_WIDGETS`).
+- [x] D design pass (`css/os.css` "Sprint 12 design pass"): tablet icon rail, calmer desktop rail, phone-landscape side bar, slim sample strip, compact phone headers, rows not boxes, 24 px targets; gliding tab indicator (`motion.js`); before/after screenshots and five recordings; WebKitGTK check 21/21. Fix: Overview greeting overflow.
+- [x] E friction audit of 13 tasks (`docs/UX_FRICTION_AUDIT.md`, `friction.js`), Deployment check (`deploycheck.js`, `/api/system/check`), production verification from Railway's GitHub deployments (`docs/PRODUCTION_VERIFICATION.md`), companion docs.
+- [x] F tests: 1023 standard, 1015 + 8 sealed, 105 Postgres, smoke 128 pages large dataset, accessibility, performance; docs; archive tested independently.
 
 ## Sprint 11 checklist (resumable)
 
