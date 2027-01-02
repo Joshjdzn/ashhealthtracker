@@ -219,3 +219,18 @@ test("a failure that repeats is one history entry with a count, so retries can't
   assert.equal(runs[2].label, "Newest backup verified");
   await store.close();
 });
+
+test("a failed release shows each failing test with its assertion and location, not just its name", async () => {
+  const { failureSummary } = await import("../scripts/release.mjs");
+  const out = ["TAP version 13", "ok 1 - passes", "not ok 2 - fails with a message", "  ---", "  duration_ms: 0.5", "  location: '/x/f.test.mjs:4:1'",
+    "  failureType: 'testCodeFailure'", "  error: |-", "    an empty log isn't backed up", "  expected: 2", "  actual: 1", "  stack: |-", "    at TestContext.<anonymous> (file:///x/f.test.mjs:4:30)",
+    "    at Test.run (node:internal/test_runner/test:1054:7)", "  ...", "ok 3 - later", "not ok 4 - skipped one # SKIP", "# tests 3", "# pass 2", "# fail 1"].join("\n");
+  const s = failureSummary(out);
+  assert.match(s, /not ok 2 - fails with a message/);
+  assert.match(s, /an empty log isn't backed up/);
+  assert.match(s, /location: '\/x\/f\.test\.mjs:4:1'/);
+  assert.match(s, /expected: 2/);
+  assert.doesNotMatch(s, /Test\.run|TestContext/, "no stack frames");
+  assert.doesNotMatch(s, /later|skipped one/);
+  assert.match(s, /# fail 1$/);
+});

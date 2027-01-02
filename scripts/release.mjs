@@ -26,7 +26,8 @@
    confirmed (see the message).
    ────────────────────────────────────────────────────────────────────────── */
 import { spawn, execFileSync } from "node:child_process";
-import { readFileSync, existsSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,6 +80,24 @@ export function scanNames(files) {
   return out;
 }
 
+/** The failing tests in node:test output, each with its assertion and location (pure; tested). */
+export function failureSummary(out) {
+  const lines = String(out).split("\n"), keep = [];
+  lines.forEach((l, i) => {
+    if (!/^\s*not ok/.test(l) || /# (?:SKIP|TODO)/.test(l)) return;
+    keep.push(l.trim());
+    let inStack = false;
+    for (const x of lines.slice(i + 1, i + 40)) {
+      if (/^\s*(?:ok|not ok) \d/.test(x) || /^\s*\.\.\.\s*$/.test(x)) break;
+      if (/^\s+stack:/.test(x)) { inStack = true; continue; }
+      if (inStack && !/^\s+(?:location|error|expected|actual|operator|failureType|code|name):/.test(x)) continue;
+      inStack = false;
+      if (x.trim() && x.trim() !== "---") keep.push(`    ${x.trim()}`);
+    }
+  });
+  return `${keep.slice(0, 80).join("\n")}\n${lines.filter((l) => /^# (?:tests|pass|fail)/.test(l)).join("\n")}`;
+}
+
 /* ── running things ── */
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
@@ -112,7 +131,7 @@ async function main() {
     if (has("--json")) console.log(JSON.stringify({ ok: code === 0, code, results }));
     process.exit(code);
   };
-  const failed = (name, detail, out = "") => { step(name, "fail", detail); if (out) say(out.trim().split("\n").slice(-40).join("\n")); done(1, "Release stopped: nothing was pushed."); };
+  const failed = (name, detail, out = "") => { step(name, "fail", detail); if (out) say(out.trim().split("\n").slice(-90).join("\n")); done(1, "Release stopped: nothing was pushed."); };
 
   say(`Ash HQ release ${push ? "(checks, then push and confirm)" : ci ? "(CI checks)" : "(checks only)"}\n`);
 
@@ -157,10 +176,16 @@ async function main() {
   const testCmd = process.env.TEST_DATABASE_URL ? ["sh", ["-c", "node --test --test-concurrency=1 test/*.test.js"]] : ["npm", ["test"]];
   const t1 = await run(...testCmd);
   const count = (out, k) => Number((out.match(new RegExp(`^# ${k} (\\d+)`, "m")) || [])[1] || 0);
-  if (t1.code !== 0) failed("tests", `${count(t1.out, "fail")} failing`, t1.out.split("\n").filter((l) => /^not ok|^# (?:tests|pass|fail)/.test(l)).join("\n"));
+  // a failure keeps its whole log, and shows each failing test with its assertion and where it is
+  const why = (out) => {
+    const log = join(tmpdir(), `ash-release-${Date.now()}.log`);
+    try { writeFileSync(log, out); } catch { /* the summary still shows the failures */ }
+    return `${failureSummary(out)}\nFull log: ${log}`;
+  };
+  if (t1.code !== 0) failed("tests", `${count(t1.out, "fail")} failing`, why(t1.out));
   step("tests", "pass", `${count(t1.out, "pass")} passed, ${count(t1.out, "skip")} skipped${process.env.TEST_DATABASE_URL ? ", Postgres included" : " (Postgres tests need TEST_DATABASE_URL)"} (${secs(t1.ms)})`);
   const t2 = await run(...testCmd, { env: { ASH_TEST_SEAL_RECORDS: "1" } });
-  if (t2.code !== 0) failed("tests, every write sealed", `${count(t2.out, "fail")} failing`, t2.out.split("\n").filter((l) => /^not ok|^# (?:tests|pass|fail)/.test(l)).join("\n"));
+  if (t2.code !== 0) failed("tests, every write sealed", `${count(t2.out, "fail")} failing`, why(t2.out));
   step("tests, every write sealed", "pass", `${count(t2.out, "pass")} passed (${secs(t2.ms)})`);
 
   /* 5. browser */

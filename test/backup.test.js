@@ -8,7 +8,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openStore } from "../server/db.mjs";
 import { createApp } from "../server/app.mjs";
-import { createBackups, DATA_META } from "../server/backup.mjs";
+import { createBackups, DATA_META, DATA_ITEMS } from "../server/backup.mjs";
 import { pickStorage } from "../server/storage.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +45,8 @@ async function boot(name, { fresh = false, ...opts } = {}) {
 
 async function wipe(store) {
   const keys = [...DATA_META, "auth", "tokens", "foodApis", "backupSettings", "backupState"].filter((k) => k !== "schema");
-  await store.restore({ days: {}, meta: {}, items: {} }, { metaKeys: keys, itemKinds: ["food", "meal", "reward"] });
+  // every kind: another test file sharing the database may have left tasks, events or anything else behind
+  await store.restore({ days: {}, meta: {}, items: {} }, { metaKeys: keys, itemKinds: DATA_ITEMS });
   for (const s of await store.listSnapshots()) await store.deleteSnapshot(s.id);
 }
 

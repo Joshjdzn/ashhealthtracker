@@ -31,11 +31,14 @@ The owner's brief: `docs/queue/01_PERMANENT_DEPLOY_BACKUP_POLICY.md`. Docs: `doc
   turns off jobs, notifications, feeds and connection syncs, and shows an "Isolated copy" banner. `recover.mjs restore`
   suggests it.
 - **Fixes:** an empty store no longer fails the weekly rehearsal ("no backups yet" only fails when data exists); the same
-  failure repeated is one history entry with a count.
+  failure repeated is one history entry with a count. The first release through the pipeline stopped on an intermittent
+  Postgres test failure; the cause was `wipe()` in `test/backup.test.js` clearing only three kinds while another file's
+  leftover records (tasks, events) made the store non-empty. It now clears every kind (reproduced with a seeded leftover,
+  then fixed). A failed release now keeps the full test log and shows each failing assertion and its location.
 - **Found:** the GitHub repository is public. No data or secrets are in it (the scan covers every push), but the code,
   docs and saved briefs are readable by anyone. Making it private is an owner decision (`docs/OWNER_ACTIONS.md`); every
   release warns until then.
-- **Tests:** `test/ops.test.js` (10). Verified: release checks in CI mode with Postgres (1,087 tests, sealed 1,080, smoke,
+- **Tests:** `test/ops.test.js` (11). Verified: release checks in CI mode with Postgres (1,087 tests, sealed 1,080, smoke,
   audit clean); the banner and the new history entry in a browser at 1440 and 390 on an isolated scratch copy.
 
 ## Voice listens until you stop it (site-wide rule, complete)
