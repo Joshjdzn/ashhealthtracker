@@ -44,6 +44,7 @@ export async function runPredeploy({ env = process.env, root = resolve(dirname(f
   }
 
   let store = given;
+  const pending = [];
   for (let i = 1; !store && i <= tries; i++) {
     try { store = await openStore({ databaseUrl: storage.databaseUrl, file: storage.file }); await store.ping?.(); }
     catch (e) { store = null; log.log(`[predeploy] The database didn't answer (try ${i} of ${tries}): ${String(e.message).slice(0, 120)}`); if (i < tries) await sleep(wait * i); }
@@ -76,13 +77,15 @@ export async function runPredeploy({ env = process.env, root = resolve(dirname(f
     const bk = vault.domain("backups");
     const backups = createBackups({ store, persistent: true, version, log: { log: () => {}, error: (...a) => log.log("[predeploy] backup:", String(a.at(-1) ?? "").slice(0, 160)) },
       sealer: { on: () => store.recSeal.on, unreadable: () => store.recSeal.health.unreadable, keyId: bk.keyId, seal: (b, aad) => bk.sealBytes(b, aad), open: (b, aad) => bk.openBytes(b, aad) } });
-    const protect = createProtect({ store, backups, vault, version, notify: (d) => notifier.event("protect-alert", d).catch(() => {}) });
+    // alerts are awaited before the store closes: the process exits right after, and a blocked deploy's alert must land
+    const protect = createProtect({ store, backups, vault, version, notify: (d) => { const p = notifier.event("protect-alert", d).catch(() => {}); pending.push(p); return p; } });
     await protect.ensureKey();
     const r = await protect.predeploy({ sealerHealth: () => store.recSeal?.health?.unreadable || 0 });
     return out(r);
   } catch (e) {
     return out({ ok: false, why: `the check couldn't finish (${String(e.message).slice(0, 160)})`, steps: [] });
   } finally {
+    await Promise.allSettled(pending);
     if (!given) await store.close?.().catch(() => {});
   }
 }

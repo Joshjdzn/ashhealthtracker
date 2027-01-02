@@ -6,7 +6,8 @@ how they're checked, how to restore without losing newer work, and how to recove
 
 It follows the same standard as Specular HQ and Entertainment OS: checksummed backups, an inventory of counts and
 fingerprints per kind (never contents), verification by restoring into an empty store, "no verified copy, no
-deployment", and a history of runs (backup, verify, rehearsal, restore, prune, off-site, integrity, predeploy) that
+deployment", and a history of runs (backup, verify, rehearsal, restore, prune, off-site, integrity, predeploy,
+after an update) that
 holds no record content. The three apps keep their backups independently. The Ecosystem Bridge carries only three
 yes/no answers about backup health, never a backup or anything in one.
 
@@ -71,11 +72,11 @@ the data, so an empty field doesn't count as a change. Kind names and counts are
   id and a known kind; every encrypted value opens with the current key; backup checksums (all of them, or the newest
   three in the quick check); every document file opens and matches its checksum; every photo reads.
 - **Recovery rehearsal** (weekly, and "Run a recovery test"): integrity, then the newest backup restored in
-  isolation, then a full off-site archive built, encrypted, opened with the recovery key, checked against its
+  isolation (nothing to restore yet counts as passing only while nothing is recorded), then a full off-site archive built, encrypted, opened with the recovery key, checked against its
   fingerprints and restored into an empty temporary store. Live data is never touched.
 - **Restore checks**: a restore refuses a backup whose checksum or fingerprints don't match.
 
-Every run is recorded (meta `backupRuns`, the newest 300) with its kind, result, time, size, whether it was encrypted,
+Every run is recorded (meta `backupRuns`, the newest 300; the same failure repeated is one entry with a count) with its kind, result, time, size, whether it was encrypted,
 the key id and the app version, never contents. A failure sends a notification (the `protect-alert` event: system
 category, critical, at most every 12 hours per check) that names the check, not a record. A failure shows under
 "Needs attention" until the same check passes again.
@@ -91,12 +92,21 @@ category, critical, at most every 12 hours per check) that names the check, not 
 3. runs the quick integrity check;
 4. takes a backup, pinned for 90 days (a pre-migration copy, kept for good, when the data format is older);
 5. verifies it (checksum, fingerprints, test restore);
-6. checks that the new version reads every record.
+6. checks that the new version reads every record;
+7. **rehearses the new version's migrations** (`server/migrations.mjs`) on an isolated copy restored from that
+   backup: a temporary file store with no server, jobs or network. It blocks the deployment if any record or day is
+   missing afterwards, if the data isn't readable, or if records were rewritten without a raised `DATA_FORMAT` (which
+   is what makes step 4 keep a pre-migration copy for good).
 
 Any failure exits 1: Railway fails the deployment and the version already running keeps serving. The failure is
 recorded and you're notified. If the data is in a file on a Railway volume (not Postgres), volumes aren't mounted
 during this step, so it allows the deployment and the backup taken when the new version starts (and its verification)
 covers it.
+
+**After the new version starts**, the server counts every record, day and setting name before and after its
+start-up migrations. The result is a run of kind "After an update" in the history; if anything is missing you're
+notified, and nothing is changed back automatically: the backup taken when that version started is the way back
+(restore "keep newer"). See `docs/DEPLOYMENT.md` for the whole release pipeline.
 
 **Emergency override**, only if the gate itself is faulty: set the Railway variable `ASH_PREDEPLOY_GATE=off`, deploy,
 then remove it. The backup is still taken and checked; only the blocking is skipped.

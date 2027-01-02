@@ -4,3 +4,6 @@ data/
 .DS_Store
 *.log
 ASH_HQ_SPRINT_*_REVIEW*.zip
+
+# words that must never be committed (scripts/release.mjs)
+.release-private

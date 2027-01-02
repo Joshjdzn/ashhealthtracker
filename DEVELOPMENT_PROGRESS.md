@@ -2,10 +2,41 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Latest:** voice input now listens until the owner presses Stop, everywhere (section just below). Next: the queue in `docs/queue/README.md`, in order: (1) the permanent deployment and backup policy, (2) the Wealth & Time master sprint with Loans & Receivables and Subscriptions, (3) Voice Memory, (4) Health & Fitness 2.0, (5) Ash HQ 3.0 Life Intelligence, (6) Ash HQ 4.0 last. Every brief is saved there in full.
+- **Latest:** the permanent deployment and backup policy is in place (section just below): releases go through `npm run release`, Railway's gate rehearses migrations on an isolated copy, the server checks every record after it starts. Next: the queue in `docs/queue/README.md`, step 2, the Wealth & Time master sprint with Loans & Receivables, Subscriptions and the Venmo addenda.
 - **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Permanent deployment and backup policy (complete)
+
+The owner's brief: `docs/queue/01_PERMANENT_DEPLOY_BACKUP_POLICY.md`. Docs: `docs/DEPLOYMENT.md`,
+`docs/AUTOMATED_BACKUPS.md`, `docs/DISASTER_RECOVERY.md`; the rules are in `CLAUDE.md` ("Release policy").
+
+- **Release pipeline:** `scripts/release.mjs` (`npm run release:check`, `npm run release`, `--ci`): git state, syntax of
+  every file, a secret scan (keys, tokens, credentialed database and SimpleFIN addresses, `.env`, data, backups, kits,
+  review archives, and the private words in the ignored `.release-private`; values never printed), the full suite,
+  the sealed suite, the smoke test, `npm audit --omit=dev` (high or critical fails), push with retries, Railway's
+  deployment status through `gh`, and the serving commit through `/healthz/version` when `ASH_PUBLIC_URL` is set. A
+  check that couldn't run is reported as not run. Exit 0/1/2.
+- **CI:** `.github/workflows/ci.yml` runs `release.mjs --ci` on every push with a Postgres 16 service (the Postgres tests
+  run one file at a time). Railway's "Wait for CI" is an optional owner setting.
+- **Migration safety gate:** `server/migrations.mjs` holds every data-rewriting step (`MIGRATIONS`; `migrate()` in app.mjs
+  now calls it). The deploy gate (`protect.predeploy`) restores its freshly verified backup into a temporary file store
+  and runs the migrations there: it blocks the deploy if a record or day is lost, the data stops validating, or records
+  change without a raised `DATA_FORMAT`. Gate alerts are awaited before the process exits.
+- **After an update:** at start-up the server takes record ids, day keys and settings names before and after its
+  migrations and records a `postdeploy` run ("After an update" in Data protection); anything missing alerts the owner
+  and points at the start-up backup. Nothing is restored automatically.
+- **Isolated copies:** `ASH_ISOLATED=1` (`server/isolation.mjs`) replaces the global fetch and makes netguard refuse,
+  turns off jobs, notifications, feeds and connection syncs, and shows an "Isolated copy" banner. `recover.mjs restore`
+  suggests it.
+- **Fixes:** an empty store no longer fails the weekly rehearsal ("no backups yet" only fails when data exists); the same
+  failure repeated is one history entry with a count.
+- **Found:** the GitHub repository is public. No data or secrets are in it (the scan covers every push), but the code,
+  docs and saved briefs are readable by anyone. Making it private is an owner decision (`docs/OWNER_ACTIONS.md`); every
+  release warns until then.
+- **Tests:** `test/ops.test.js` (10). Verified: release checks in CI mode with Postgres (1,087 tests, sealed 1,080, smoke,
+  audit clean); the banner and the new history entry in a browser at 1440 and 390 on an isolated scratch copy.
 
 ## Voice listens until you stop it (site-wide rule, complete)
 

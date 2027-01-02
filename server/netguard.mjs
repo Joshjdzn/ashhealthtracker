@@ -22,6 +22,7 @@
 import { lookup as dnsLookup } from "node:dns";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
+import { isolatedNow, ISOLATED_MESSAGE } from "./isolation.mjs";
 
 /** An IPv6 address as eight 16-bit numbers (null if it isn't one). */
 function v6Groups(ip) {
@@ -115,6 +116,7 @@ export const guardedLookup = makeGuardedLookup();
  */
 export function safeRequest(url, { method = "GET", headers = {}, body = null, redirects = 0, maxBytes = 5_000_000, timeoutMs = 15_000, check = {}, lookupImpl, requestImpl = httpsRequest } = {}) {
   return new Promise((resolve, reject) => {
+    if (isolatedNow()) return reject(Object.assign(new Error(ISOLATED_MESSAGE), { isolated: true }));
     const u = checkPublicUrl(url, check);
     if (u instanceof Error) return reject(u);
     const target = new URL(u.toString());

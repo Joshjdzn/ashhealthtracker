@@ -37,7 +37,7 @@ test("collections: paid and estimated value per currency, estimates counted and 
 });
 
 test("a secret is refused: passwords, recovery codes, seed phrases, private keys and random tokens", () => {
-  for (const bad of ["password: hunter2", "PIN = 1234", "abandon ability able about above absent absorb abstract absurd abuse access accident", "ABCD1-EFGH2 IJKL3-MNOP4 QRST5-UVWX6 YZAB7-CDEF8", "-----BEGIN OPENSSH PRIVATE KEY-----", "tok_51HxQ9aB2cD3eF4gH5iJ6kL7mN8", "0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d"]) assert.equal(looksSecret(bad), true, bad);
+  for (const bad of ["password: hunter2", "PIN = 1234", "abandon ability able about above absent absorb abstract absurd abuse access accident", "ABCD1-EFGH2 IJKL3-MNOP4 QRST5-UVWX6 YZAB7-CDEF8", "-----BEGIN OPENSSH PRIVATE KEY-----", "tok_51HxQ9aB2cD3eF4gH5iJ6kL7mN8", "0x4f3edf983ac636a65a842ce7c78d9aa706d3b113bce9c46f30d7d21715b23b1d"]) assert.equal(looksSecret(bad), true, bad); // release-scan: synthetic (invented secrets that must be refused)
   for (const ok of ["Personal email, the one I give to family", "Entry is called 'Bank - joint' in 1Password", "Renews every March; card ending 4242", "https://example.com/account/settings/security-and-login", ""]) assert.equal(looksSecret(ok), false, ok);
 });
 

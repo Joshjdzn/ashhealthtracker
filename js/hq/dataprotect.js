@@ -12,7 +12,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const when = (iso) => { if (!iso) return "never"; const d = new Date(iso); return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${timeText(`${pad(d.getHours())}:${pad(d.getMinutes())}`)}`; };
 const ago = (iso) => { if (!iso) return "never"; const m = (Date.now() - Date.parse(iso)) / 60_000; return m < 2 ? "just now" : m < 90 ? `${Math.round(m)} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 const size = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${(n / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
-const RUN = { backup: ["archive", "Backup"], verify: ["check", "Verification"], rehearsal: ["refresh", "Recovery rehearsal"], restore: ["history", "Restore"], prune: ["archive", "Retention"], offsite: ["cloud", "Off-site copy"], integrity: ["shield", "Integrity"], predeploy: ["lock", "Deployment gate"] };
+const RUN = { backup: ["archive", "Backup"], verify: ["check", "Verification"], rehearsal: ["refresh", "Recovery rehearsal"], restore: ["history", "Restore"], prune: ["archive", "Retention"], offsite: ["cloud", "Off-site copy"], integrity: ["shield", "Integrity"], predeploy: ["lock", "Deployment gate"], postdeploy: ["check", "After an update"] };
 export const TIER = { legacy: "From before the policy", premigration: "Pre-migration", protected: "Kept for good", pinned: "Pinned", verified: "Newest verified", recent: "Recent", manual: "By you", daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
 
 const tile = (state, ico, title, big, sub, extra = "") => `<div class="dp-tile ${state}"><span class="dp-ti" aria-hidden="true">${icon(ico)}</span><div><small>${esc(title)}</small><b>${big}</b><span>${sub}</span>${extra}</div><em class="sr-only">${state === "ok" ? "fine" : state === "bad" ? "needs attention" : "for information"}</em></div>`;
@@ -70,7 +70,7 @@ export function protectHistory(ctx) {
   const p = ctx.settings?.protect;
   const runs = p?.runs || [];
   if (!runs.length) return `<h3>History</h3><div class="empty-row">Nothing yet: the first entries appear with the first backup.</div>`;
-  const li = (r) => `<li class="dp-run ${r.ok ? (r.pending ? "wait" : "ok") : "bad"}"><span aria-hidden="true">${icon(RUN[r.kind]?.[0] || "info")}</span><div><b>${esc(r.label || RUN[r.kind]?.[1] || r.kind)}</b><small>${esc(RUN[r.kind]?.[1] || r.kind)} · ${esc(when(r.at))}${r.bytes ? ` · ${esc(size(r.bytes))}` : ""}${r.encrypted ? " · encrypted" : ""}${r.appCommit ? ` · version ${esc(String(r.appCommit).slice(0, 7))}` : ""}</small></div><em class="sr-only">${r.ok ? "succeeded" : "failed"}</em></li>`;
+  const li = (r) => `<li class="dp-run ${r.ok ? (r.pending ? "wait" : "ok") : "bad"}"><span aria-hidden="true">${icon(RUN[r.kind]?.[0] || "info")}</span><div><b>${esc(r.label || RUN[r.kind]?.[1] || r.kind)}</b><small>${esc(RUN[r.kind]?.[1] || r.kind)} · ${esc(when(r.at))}${r.repeats > 1 ? ` · ${r.repeats} times since ${esc(when(r.firstAt))}` : ""}${r.bytes ? ` · ${esc(size(r.bytes))}` : ""}${r.encrypted ? " · encrypted" : ""}${r.appCommit ? ` · version ${esc(String(r.appCommit).slice(0, 7))}` : ""}</small></div><em class="sr-only">${r.ok ? "succeeded" : "failed"}</em></li>`;
   return `<h3>History</h3><ul class="dp-runs">${runs.slice(0, 8).map(li).join("")}</ul>
     ${runs.length > 8 ? `<details class="dp-more"><summary>All ${runs.length}</summary><ul class="dp-runs">${runs.slice(8).map(li).join("")}</ul></details>` : ""}`;
 }

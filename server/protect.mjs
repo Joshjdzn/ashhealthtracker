@@ -17,12 +17,13 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inventory, compareInventory, validatePayload, restoreScope, DATA_FORMAT, PIN_DAYS } from "./backup.mjs";
+import { inventory, compareInventory, validatePayload, restoreScope, isEmpty, DATA_FORMAT, PIN_DAYS } from "./backup.mjs";
+import { rehearseMigrations } from "./migrations.mjs";
 
 export const OFFSITE_FORMAT = "ash-hq/offsite-1";
 export const ARCHIVE_FORMAT = "ash-hq/full-archive-1";
 export const ALG = "X25519-HKDF-SHA256-AES-256-GCM";
-export const RUN_KINDS = ["backup", "verify", "rehearsal", "restore", "prune", "offsite", "integrity", "predeploy"];
+export const RUN_KINDS = ["backup", "verify", "rehearsal", "restore", "prune", "offsite", "integrity", "predeploy", "postdeploy"];
 const MAX_ARCHIVE = 45 * 1024 * 1024; // Apps Script reads at most 50 MB from one request
 const DAY = 86_400_000;
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -110,7 +111,14 @@ export function createProtect({ store, backups, vault, version = "", now = () =>
   /* ── the history of runs: counts, states and dates only ── */
   async function record(run) {
     const r = { id: `rn_${now().toString(36)}${randomBytes(2).toString("hex")}`, at: iso(), appCommit: commit, ...run };
-    const upd = (cur) => [r, ...(Array.isArray(cur) ? cur : [])].slice(0, 300);
+    // the same failure again (a backup retried every 10 minutes): one entry with a count, so it can't push the rest of
+    // the history out
+    const upd = (cur) => {
+      const list = Array.isArray(cur) ? cur : [];
+      const top = list[0];
+      if (top && !r.ok && !top.ok && top.kind === r.kind && top.label === r.label) return [{ ...top, at: r.at, appCommit: r.appCommit, firstAt: top.firstAt || top.at, repeats: (top.repeats || 1) + 1 }, ...list.slice(1)];
+      return [r, ...list].slice(0, 300);
+    };
     if (store.updateMeta) await store.updateMeta("backupRuns", upd); else await store.setMeta("backupRuns", upd(await store.getMeta("backupRuns")));
     if (!r.ok && r.alert !== false) notify({ what: r.kind, title: ALERT_TITLE[r.kind] || "A data-protection check failed", message: r.label });
     return r;
@@ -298,7 +306,8 @@ disaster recovery; no password, key or token is ever in a backup.
   }
   async function verifyNewest() {
     const s = (await store.listSnapshots())[0];
-    if (!s) return { ok: false, skipped: "no backups yet" };
+    // nothing recorded yet means nothing to back up, which isn't a failure; data with no backup is
+    if (!s) return isEmpty(await backups.collect()) ? { ok: true, skipped: "nothing recorded yet" } : { ok: false, skipped: "no backups yet" };
     return verifyBackup(s.id);
   }
 
@@ -361,6 +370,14 @@ disaster recovery; no password, key or token is ever in a backup.
     const live = validatePayload(await backups.collect());
     steps.push({ name: "data readable by the new version", ok: !live.length });
     if (live.length) return stop(`the new version can't read some data (${live[0]})`);
+    // this version's migrations, rehearsed on an isolated copy restored from the backup just verified
+    let mig;
+    try {
+      const copy = (await backups.load(b.snapshot.id)).payload;
+      mig = await rehearseMigrations(copy, { bookkeeping: { dataFormat: fmt || null }, formatRaised: premigration });
+    } catch (e) { mig = { ok: false, steps: [{ name: "migration rehearsal", ok: false, detail: String(e.message).slice(0, 160) }] }; }
+    steps.push({ name: "migrations rehearsed on an isolated copy", ok: mig.ok, detail: mig.steps.map((x) => `${x.ok ? "ok" : "FAIL"} ${x.name}${x.detail ? ` (${x.detail})` : ""}`).join("; ").slice(0, 400) });
+    if (!mig.ok) { const bad = mig.steps.find((x) => !x.ok); return stop(`the migration rehearsal failed: ${bad?.name}${bad?.detail ? ` (${bad.detail})` : ""}`); }
     await record({ kind: "predeploy", ok: true, snapshotId: b.snapshot.id, label: `Deployment${commit ? ` ${commit.slice(0, 7)}` : ""} allowed: verified backup taken${premigration ? " and kept as a pre-migration copy" : ""}`, detail: { steps } });
     return { ok: true, steps, snapshot: b.snapshot.id, premigration };
   }
@@ -395,7 +412,7 @@ disaster recovery; no password, key or token is ever in a backup.
             await record({ kind: "offsite", ok: false, label: "The weekly off-site copy is overdue: the Google Sheet hasn't confirmed one in 9 days" });
           }
           if (v.ok === false && !v.skipped) throw new Error("The newest backup failed verification");
-          return { summary: v.skipped ? "No backups yet" : "Newest backup verified", changes: 0 };
+          return { summary: v.skipped === "nothing recorded yet" ? "Nothing recorded yet" : v.skipped ? "No backups yet" : "Newest backup verified", changes: 0 };
         } },
       { id: "protect-weekly", label: "Recovery rehearsal", dept: "system", every: 7 * DAY, afterSync: false,
         async run({ dry }) {
@@ -435,4 +452,5 @@ disaster recovery; no password, key or token is ever in a backup.
 const ALERT_TITLE = {
   verify: "A backup failed verification", rehearsal: "The recovery rehearsal failed", offsite: "The off-site backup needs attention",
   integrity: "A data integrity check failed", predeploy: "A deployment was blocked to protect your data", backup: "A backup failed", restore: "A restore didn't complete",
+  postdeploy: "Some data is missing after an update started",
 };

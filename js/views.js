@@ -194,6 +194,8 @@ const hasCopy = (copy) => !!(copy && (copy.days || copy.records || copy.foods));
 export function safetyNotices(ctx) {
   const b = ctx.state.backup;
   let out = "";
+  // a restored or rehearsal copy started with ASH_ISOLATED (server/isolation.mjs): it must never pass for the live site
+  if (ctx.state.isolated) out += `<div class="banner recover" role="status"><span><b>Isolated copy.</b> This Ash HQ makes no outside requests: no mail or calendar syncing, notifications, automation, bank or outside lookups. Changes stay in this copy.</span></div>`;
   const rec = b?.recovery;
   const copy = ctx.state.localCopy;
   if (rec || hasCopy(copy)) {

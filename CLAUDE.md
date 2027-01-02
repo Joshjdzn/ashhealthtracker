@@ -107,9 +107,16 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
 4. Check in a browser with Playwright at desktop (1440) and phone (390) widths, using a scratch `DATA_FILE` in sample mode.
 5. Update the docs.
 6. Commit.
-7. Push only stable, verified milestones to `claude/trusting-bardeen-kysq1o`: Railway auto-deploys that branch to production.
+7. Release with `npm run release` (never a bare `git push`): it runs every check, pushes to `claude/trusting-bardeen-kysq1o`, waits for Railway and confirms production serves the new commit. Railway auto-deploys that branch to production.
 
-There are no pull requests or review gates.
+There are no pull requests or review gates: the release checks, CI and the deploy gate are the gates.
+
+## Release policy (permanent; docs/DEPLOYMENT.md)
+- **Standing authorization.** The owner has authorized automatic deployment of updates they request when every mandatory check passes. Don't ask for routine deploys. Stop and ask only for: personal authentication, spending money, an irreversible operation, a significant security risk, data preservation that can't be verified, or a consequential personal or financial decision. It never authorizes financial transactions, external communications or other consequential actions inside the app.
+- **Gates.** `scripts/release.mjs`: syntax, secret scan, tests, sealed tests, smoke, dependency audit, push, Railway status, live commit (`/healthz/version`). CI (`.github/workflows/ci.yml`) runs the same checks plus the Postgres tests. Railway's deploy gate (`scripts/predeploy.mjs`): key canary, integrity, a verified pinned backup, readability, and the migration rehearsal on an isolated copy. After start-up: "After an update" checks every record, day and setting name survived (`postMigrationCheck`). A check that couldn't run is "not run", never "passed".
+- **Migrations** are steps in `MIGRATIONS` (`server/migrations.mjs`): idempotent, tested, never deleting stored data, and with `DATA_FORMAT` raised whenever records are rewritten (the gate refuses otherwise).
+- **Never:** skip, weaken or delete a test to get through; push around a failed gate; use `ASH_PREDEPLOY_GATE=off` except for a fault in the gate itself; restore or overwrite production automatically; point a test, copy or dev server at production; commit data, backups, `.env`, keys or real names (`.release-private` lists words the scan refuses).
+- **Copies of real data run isolated:** `ASH_ISOLATED=1` (`server/isolation.mjs`) refuses every outside request and turns off every schedule. A new outbound path must use `fetch` or netguard so isolation covers it.
 
 ## Design principles
 - Bespoke and premium, not a dashboard template.

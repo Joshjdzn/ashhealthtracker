@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { openStore } from "./server/db.mjs";
 import { createApp } from "./server/app.mjs";
 import { pickStorage } from "./server/storage.mjs";
+import { isIsolated, isolate } from "./server/isolation.mjs";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -28,6 +29,10 @@ if (!storage.persistent) {
     "",
   ].join("\n"));
 }
+
+// A restored copy or rehearsal: no outside requests, no schedules (server/isolation.mjs, docs/DISASTER_RECOVERY.md).
+const isolation = isIsolated(env) ? isolate() : {};
+if (isolation.isolated) console.warn("[web] ASH_ISOLATED: isolated copy. No syncing, notifications, automation or outside requests.");
 
 const store = await openStore({ databaseUrl: storage.databaseUrl, file: storage.file });
 
@@ -87,6 +92,7 @@ const app = await createApp({
     fatsecretId: env.FATSECRET_CLIENT_ID,
     fatsecretSecret: env.FATSECRET_CLIENT_SECRET,
   },
+  ...isolation,
 });
 
 const auth = await store.getMeta("auth");

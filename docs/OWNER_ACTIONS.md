@@ -1,5 +1,23 @@
 # Owner actions (after Sprint 12)
 
+## Release policy: one-time setup
+Backups, checks, deployment and the confirmation that an update is live now run by themselves
+(`docs/DEPLOYMENT.md`, `docs/AUTOMATED_BACKUPS.md`, `docs/DISASTER_RECOVERY.md`). Everything that needs you is here,
+once; after that nothing recurs.
+1. **Recovery kit and Google Sheet script**, if not done yet: the two steps under "automatic backup and disaster
+   recovery" below.
+2. **Optional, your decision (may cost):** Railway → your Postgres service → **Backups**, Railway's own volume backups.
+   Check what's on and what your plan charges for backup storage.
+3. **Optional:** Railway → the Ash HQ service → Settings → **Wait for CI**, once the "checks" workflow shows green on
+   GitHub (repository → Actions). Railway then deploys only commits that passed CI. Without it, the release script's
+   checks and Railway's deploy gate still run.
+4. **Make the GitHub repository private (important).** It is public today: anyone can read the code, the docs and your
+   saved briefs (`docs/queue/`, real names replaced), though no records, backups, keys or secrets are in it (the
+   release's secret scan checks every push). GitHub → the repository → Settings → General → Danger Zone → Change
+   visibility → Private. Railway keeps deploying a private repository through its GitHub app. Keep it without
+   collaborators, and the Railway project with only you as a member: nobody at Specular HQ needs access to either.
+   Until then every release prints a warning. What was public before stays in anyone's earlier copies.
+
 ## New: automatic backup and disaster recovery
 Backups, verification and the deployment gate run by themselves: you don't need to back anything up before an update.
 Three things need you once (`docs/BACKUP_AND_RECOVERY.md`):

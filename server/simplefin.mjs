@@ -225,7 +225,7 @@ export function createFakeSimplefin({ now = Date.now() } = {}) {
     if (m && init.method === "POST") {
       if (claimed.has(m[1])) return resp(403, "Forbidden", "text/plain");
       claimed.add(m[1]);
-      return resp(200, `https://user-${m[1]}:secret-${m[1]}@${FAKE_SIMPLEFIN_HOST}/simplefin`, "text/plain");
+      return resp(200, `https://user-${m[1]}:secret-${m[1]}@${FAKE_SIMPLEFIN_HOST}/simplefin`, "text/plain"); // release-scan: synthetic (the test double's invented address)
     }
     if (u.pathname === "/simplefin/accounts") {
       if (!String(init.headers?.authorization || "").startsWith("Basic ")) return resp(403, { errlist: [{ code: "gen.auth", msg: "No credentials provided" }] });

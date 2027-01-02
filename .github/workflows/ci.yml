@@ -1,0 +1,39 @@
+# The release checks on every push (scripts/release.mjs --ci; docs/DEPLOYMENT.md). Railway can wait for this to pass
+# before deploying (the service's "Wait for CI" setting). It runs against invented data only: no secrets, no
+# production database, no deployment from here.
+name: checks
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ash
+          POSTGRES_PASSWORD: ash-ci-only
+          POSTGRES_DB: ash_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ash" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://ash:ash-ci-only@localhost:5432/ash_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Browser for the smoke test
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - run: node scripts/release.mjs --ci

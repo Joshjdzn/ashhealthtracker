@@ -3,6 +3,7 @@
    API for the page, and /api/ingest for Apple Health.
 
      GET  /healthz                    public   liveness + database check
+     GET  /healthz/version            public   the short commit serving (release confirmation)
      GET  /login  POST /login         public   the password page
      POST /logout
      POST /api/ingest                 token    Apple Health → merged into days
@@ -88,7 +89,7 @@ import { createPasskeys } from "./passkeys.mjs";
 import { createAuthFlow, crossSite, cookieFor } from "./authflow.mjs";
 import { parseIngest, earlyFromTotals } from "./apple.mjs";
 import { DEFAULT_GOALS, GOAL_IDS } from "../js/metrics.js";
-import { cleanManual, cleanStored, migrateDay, reviewItems, applyReview, setAppleSleep } from "../js/sources.js";
+import { cleanManual, cleanStored, reviewItems, applyReview, setAppleSleep } from "../js/sources.js";
 import { CLEAN, matchFoods } from "../js/library.js";
 import { EXAMPLE_RECIPES, cleanRecipe } from "../js/recipes.js";
 import { cleanPlan } from "../js/training.js";
@@ -137,6 +138,7 @@ import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
 import { createWeather } from "./weather.mjs";
 import { createProtect } from "./protect.mjs";
+import { runMigrations, idsOf, metaNamesOf, postMigrationCheck } from "./migrations.mjs";
 import { createFeeds as createRadarFeeds } from "./radarfeeds.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
@@ -219,7 +221,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
-  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null, feedRequest = null, bootBackup = true,
+  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null, feedRequest = null, bootBackup = true, isolated = false,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -307,7 +309,21 @@ export async function createApp({
   } catch (e) {
     console.error("[backup] Couldn't back up before starting:", e.message);
   }
-  await migrate(store);
+  // Start-up migrations, then a check that every record and day is still there. The copy taken just above is the
+  // way back; nothing is restored automatically (the owner is alerted and chooses).
+  {
+    let pre = null, preMeta = null;
+    try { const d = await store.dump(); pre = idsOf(d); preMeta = metaNamesOf(d); } catch (e) { console.error("[migrate] couldn't count records before the migrations:", e.message); }
+    await runMigrations(store);
+    if (pre && (pre.days.size || Object.values(pre.kinds).some((x) => x.size))) try {
+      const d = await store.dump();
+      const c = postMigrationCheck(pre, idsOf(d), preMeta, metaNamesOf(d));
+      const name = version ? `version ${version.slice(0, 7)}` : "this version";
+      const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+      if (c.ok) await protect.record({ kind: "postdeploy", ok: true, label: `After ${name} started: every record, day and setting is still there (${n(c.records, "record")}, ${n(c.days, "day")})` });
+      else await protect.record({ kind: "postdeploy", ok: false, label: `After ${name} started, some data is missing (${c.lost.slice(0, 3).join("; ")}). Nothing was changed back automatically: restore the backup taken when this version started from Settings → Data protection.` });
+    } catch (e) { console.error("[migrate] couldn't check the records after the migrations:", e.message); }
+  }
   if (backupSchedule) backups.start();
 
   // Sign-in state (Sprint 06): sessions kept on the server, two-step sign-in, passkeys, the security log.
@@ -559,6 +575,12 @@ export async function createApp({
       await store.ping();
       return send(res, 200, "ok", "text/plain");
     }
+    // Which commit is serving, so a release can confirm the deploy went live (scripts/release.mjs). The short commit
+    // of the code only (GitHub's deployment list shows the same): no settings, counts or data.
+    if (path === "/healthz/version") {
+      await store.ping();
+      return send(res, 200, version ? version.slice(0, 12) : "unknown", "text/plain");
+    }
     if (PUBLIC_FILES.test(path) && (method === "GET" || method === "HEAD")) return serveStatic(res, path);
     if (!hasPassword() && requireAuth) {
       return send(res, 503, "APP_PASSWORD is not set. Add it in Railway → Variables, then redeploy.", "text/plain");
@@ -752,7 +774,7 @@ export async function createApp({
       const k = foodKeys();
       return jsonGz(req, res, 200, {
         days: s.days, goals: { ...DEFAULT_GOALS, ...(s.goals || {}) }, lastSync: s.lastSync,
-        prefs: cfg.prefs, storage: store.kind, open: isOpen(),
+        prefs: cfg.prefs, storage: store.kind, open: isOpen(), ...(isolated ? { isolated: true } : {}),
         library, plan: plan || null, grooming: grooming || null, hq: cleanHQ(hq),
         achievements: { tiers: tiers || {}, catalog: catalog || [], ledger: ledger || { initializedAt: null, entries: {} } },
         lookup: { usda: k.usdaKey ? "key" : "demo", fatsecret: !!(k.fatsecretId && k.fatsecretSecret), off: k.offEnabled, ai: !!k.anthropicKey },
@@ -1825,25 +1847,8 @@ export async function createApp({
  * where food and sleep are held out of every calculation until reviewed.
  * The two new fitness goals join the daily score.
  */
-export async function migrate(store) {
-  if ((await store.getMeta("schema")) >= 2) return;
-  const { days } = await store.getAll();
-  const out = {};
-  let moved = 0;
-  for (const [k, d] of Object.entries(days)) {
-    const bucketed = d && typeof d === "object" && ("manual" in d || "apple" in d || "legacy" in d);
-    out[k] = bucketed ? d : migrateDay(d);
-    if (!bucketed) moved += 1;
-  }
-  if (moved) await store.replaceDays(out);
-  const goals = await store.getMeta("goals");
-  if (goals && Array.isArray(goals.tracked)) {
-    for (const id of ["active", "exercise"]) if (!goals.tracked.includes(id)) goals.tracked.push(id);
-    await store.setMeta("goals", goals);
-  }
-  await store.setMeta("schema", 2);
-  if (moved) console.log(`[web] Moved ${moved} days to per-source storage; food and sleep from before await review in Settings.`);
-}
+/** The start-up migrations (server/migrations.mjs); kept as an export for older callers. */
+export async function migrate(store) { await runMigrations(store); }
 
 function cleanPrefs(raw, base) {
   const next = { ...base };

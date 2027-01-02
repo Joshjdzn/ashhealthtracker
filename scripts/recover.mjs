@@ -130,7 +130,7 @@ async function main() {
     try {
       const r = await restoreInto(a);
       if (!r.ok) process.exit(1);
-      console.log("[recover] Done. Start Ash HQ, set your password, then set up sign-in, passkeys and connected accounts again (none are ever in a backup).");
+      console.log("[recover] Done. To look it over first, start it isolated (ASH_ISOLATED=1 npm start): no syncing, notifications, automation or outside requests. Then set your password, and set up sign-in, passkeys and connected accounts again (none are ever in a backup).");
     } catch (e) { console.error(`[recover] ${e.message}`); process.exit(1); }
   }
 }
