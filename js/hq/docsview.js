@@ -140,7 +140,7 @@ R.pages.purchases = {
       </li>`;
     };
     return `${header(ctx, { title: "Purchases", sub: "What you've bought and where it stands, as far as your emails say. Ash HQ doesn't track parcels, place orders or start returns.", actions: `<button type="button" class="btn primary" data-act="hq-new" data-kind="purchase" data-preset='${esc(JSON.stringify({ date: k, status: "ordered" }))}'>${icon("plus")}<span>Add a purchase</span></button>` })}
-      ${ps.length ? "" : `<section class="card">${empty({ ico: "box", title: "No purchases yet", text: "Open an order or shipping email in the Inbox and choose “Track this order”, or add one by hand. Return windows show up in the Action Center before they close." })}</section>`}
+      ${ps.length ? "" : `<section class="card">${empty({ ico: "box", title: "No purchases yet", text: "Open an order, receipt or shipping email in the Inbox and choose “Track this order” at the top of the email, or add one by hand. Return windows show up in the Action Center before they close." })}</section>`}
       ${refunds.length ? section("Refunds and disputes in progress", `<p class="hint small">A pending refund isn't counted as money back until it's marked completed.</p><ul class="pu-list">${refunds.map(row).join("")}</ul>`, { ico: "undo" }) : ""}
       ${open.length ? section("On the way", `<ul class="pu-list">${open.map(row).join("")}</ul>`, { ico: "box" }) : ""}
       ${windows.length ? section("Can still be returned", `<ul class="pu-list">${windows.map(row).join("")}</ul>`, { ico: "history" }) : ""}
@@ -176,6 +176,12 @@ R.mailExtras = (t, messages) => {
     const newer = have && o.status && o.status !== have.status && (!have.statusAt || (o.statusAt || "") >= have.statusAt) && ["ordered", "shipped", "delivered", "returned", "cancelled"].indexOf(o.status) > ["ordered", "shipped", "delivered", "returned", "cancelled"].indexOf(have.status);
     out.push(have ? `<button type="button" class="ix-made" data-act="hq-edit" data-kind="purchase" data-id="${esc(have.id)}">${icon("box")}<span>Purchase: <b>${esc(have.item)}</b> · ${esc((STATUS[have.status] || STATUS.unknown)[0])}</span></button>${newer ? `<button type="button" class="btn sm" data-act="pu-from-mail" data-id="${esc(have.id)}">Update to “${esc(STATUS[o.status][0])}” (this email says ${esc(o.evidence || "so")})</button>` : ""}`
       : `<button type="button" class="btn sm" data-act="pu-from-mail">${icon("box")}<span>Track this order</span></button>`);
+  } else if ((t.cats || []).includes("receipts") && !(t.cats || []).includes("finance")) {
+    // sorted as an order or receipt but nothing readable in it (an image-only email, an unusual layout): still one tap,
+    // unless this email already became a purchase. Not for money mail (a bank or broker "receipt" isn't an order)
+    const have = list(st, "purchase").find((p) => p.fromMail === t.id);
+    out.push(have ? `<button type="button" class="ix-made" data-act="hq-edit" data-kind="purchase" data-id="${esc(have.id)}">${icon("box")}<span>Purchase: <b>${esc(have.item)}</b></span></button>`
+      : `<button type="button" class="btn sm" data-act="pu-from-mail">${icon("box")}<span>Track as an order</span></button>`);
   }
   const props = threadBookings(t, messages);
   if (props.length) {
@@ -199,7 +205,8 @@ R.acts["pu-from-mail"] = (el) => {
     H.toast(`Updated to “${STATUS[o.status][0]}”, from this email`);
     return false;
   }
-  H.runAct("hq-new", { kind: "purchase", preset: JSON.stringify({ item: o.item || `Order${o.orderId ? ` ${o.orderId}` : ""} from ${o.merchant || "a shop"}`, merchant: o.merchant, date: String(t.date || "").slice(0, 10) || H.ctx().today, amount: o.amount ? -Math.abs(o.amount) : undefined, currency: o.currency || undefined, orderId: o.orderId || undefined, status: o.status || "unknown", evidence: o.evidence || undefined, statusAt: o.statusAt || undefined, carrier: o.carrier || undefined, tracking: o.tracking || undefined, fromMail: t.id, notes: o.returnDays ? `Returns within ${o.returnDays} days of delivery (as the email says).` : undefined }) });
+  const shop = o.merchant || t.from?.name || (t.from?.email || "").split("@")[1] || "";
+  H.runAct("hq-new", { kind: "purchase", preset: JSON.stringify({ item: o.item || `Order${o.orderId ? ` ${o.orderId}` : ""} from ${shop || "a shop"}`, merchant: shop || undefined, date: String(t.date || "").slice(0, 10) || H.ctx().today, amount: o.amount ? -Math.abs(o.amount) : undefined, currency: o.currency || undefined, orderId: o.orderId || undefined, status: o.status || "unknown", evidence: o.evidence || undefined, statusAt: o.statusAt || undefined, carrier: o.carrier || undefined, tracking: o.tracking || undefined, fromMail: t.id, notes: o.returnDays ? `Returns within ${o.returnDays} days of delivery (as the email says).` : undefined }) });
   return false;
 };
 R.acts["trip-from-mail"] = () => {

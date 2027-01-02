@@ -12,7 +12,7 @@
    settings) apply on every rebuild, so a correction sticks. */
 
 import { summarizeThread, threadTags, MAIL_CATS } from "../js/hq/mail.js";
-import { sanitizeEmailHtml, textToHtml } from "../js/hq/sanitize.js";
+import { sanitizeEmailHtml, textToHtml, htmlToText } from "../js/hq/sanitize.js";
 import { cleanHQ } from "../js/hq/records.js";
 
 const SEARCH_MAX = 30_000;
@@ -146,7 +146,10 @@ export function createMailStore({ store, accounts, now = () => Date.now() }) {
       thread: t.data,
       messages: msgs.map((m) => {
         const safe = m.html ? sanitizeEmailHtml(m.html) : null;
-        return { ...m, html: undefined, body: safe ? safe.html : textToHtml(m.text || m.snippet), blockedImages: safe?.blockedImages || 0, plain: !safe };
+        // a message sent as HTML only (most shop and booking emails) still gets its words as text, so what reads it
+        // (order and booking recognition, quoting a reply) sees the whole message rather than Gmail's short preview
+        const text = m.text || (m.html ? htmlToText(m.html) : "");
+        return { ...m, text, html: undefined, body: safe ? safe.html : textToHtml(m.text || m.snippet), blockedImages: safe?.blockedImages || 0, plain: !safe };
       }),
     };
   }

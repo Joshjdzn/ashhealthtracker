@@ -7,6 +7,15 @@ Read this first when resuming. It's updated after each milestone. Permanent rule
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
 
+## "Track this order" missing on order emails (fixed)
+
+The Purchases page said to open an order email and choose "Track this order", but the button rarely showed up:
+- **HTML-only mail was read through its preview.** Most shops send no plain-text part, so the order check saw only Gmail's 300-character snippet (no order number, no status wording). `mail.thread()` now fills `text` from the HTML (`htmlToText`, single pass, bounded, tested against hostile markup). Autopilot's booking detection reads threads the same way, so it benefits too.
+- **Wider wording, fewer false positives.** `orderFrom` (js/hq/extract.js) now knows "Thank you for your order/purchase", "has been shipped", "on the way", "Delivered:", "Your receipt from", "Order ID". The subject is read before the body. Promises about later ("once your order has shipped") never count. An order number must contain a digit. Without one, a status needs a shopping email, so a friend's "on my way" isn't an order.
+- **Fallback.** An email in Receipts & orders (and not in Finance) offers "Track as an order" even when nothing is recognised, with the sender as the shop.
+- The Purchases empty state now says the button is at the top of the email. The synthetic mailbox gained one invented HTML-only order (`htmlOnly` in server/fakegoogle.mjs).
+- Tests: `test/trackorder.test.js` (7). Browser: the HTML-only order shows the button at 1440 and 390 and opens the purchase editor with the order number, shop, date, amount and "Ordered"; a friend's email and a crypto receipt show none.
+
 ## Spacing and alignment pass (complete)
 
 The owner reported spacing issues (Overview chips flush on the cards, the hydration glass over the day arrows, the People

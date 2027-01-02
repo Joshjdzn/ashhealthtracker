@@ -38,12 +38,23 @@ const money = (s) => {
 };
 
 const STATUS = [
-  ["delivered", /\b(was delivered|has been delivered|delivered today|your package was delivered)\b/i],
-  ["returned", /\b(return (has been )?received|refund (has been )?(issued|processed))\b/i],
-  ["cancelled", /\b(order (has been )?cancell?ed|we('ve| have) cancell?ed)\b/i],
-  ["shipped", /\b(?:has shipped|have shipped|is on its way|out for delivery|shipped (?:with|via|by))\b|\bshipped:/i],
-  ["ordered", /\b(thanks for your order|order (has been )?(placed|confirmed|received)|order confirmation)\b/i],
-];
+  ["delivered", /\b(?:was delivered|were delivered|has been delivered|have been delivered|delivered today|your package was delivered|(?:package|parcel|order|shipment|item) (?:has )?arrived)\b|\bdelivered:/i],
+  ["returned", /\b(?:return (?:has been )?received|we(?:'ve| have) received your return|your return (?:is|has been) (?:complete|processed)|refund (?:has been |was )?(?:issued|processed))\b/i],
+  ["cancelled", /\b(?:order (?:has been |was |is )?cancell?ed|we(?:'ve| have) cancell?ed|cancell?ed your order|cancellation of your order)\b/i],
+  ["shipped", /\b(?:has shipped|have shipped|has been shipped|have been shipped|was shipped|has been dispatched|is on (?:its|the) way|are on (?:their|the) way|out for delivery|shipped (?:with|via|by)|arriving (?:today|tomorrow))\b|\b(?:shipped|dispatched):/i],
+  ["ordered", /\b(?:thanks for your (?:order|purchase)|thank you for your (?:order|purchase)|thank you for shopping|order (?:has been |is |was )?(?:placed|confirmed|received)|order confirmation|we(?:'ve| have) received your order|we got your order|purchase confirmation|your receipt from)\b|\bordered:/i],
+].map(([name, re]) => [name, re, new RegExp(re.source, "gi")]);
+/* "Once your order has shipped…", "when it's delivered": a promise about later, not the order's status */
+const LATER = /\b(?:once|when|after|if|until|before|as soon as)\b[^.!?\n]{0,32}$/i;
+function statusIn(s) {
+  for (const [name, , g] of STATUS) {
+    g.lastIndex = 0;
+    for (let m, n = 0; (m = g.exec(s)) && n < 25; n++) if (!LATER.test(s.slice(Math.max(0, m.index - 48), m.index))) return [name, m[0]];
+  }
+  return null;
+}
+/* the words that make a status phrase about a purchase rather than, say, a friend "on the way" */
+const SHOPPING = /\b(?:order|orders|package|parcel|shipment|shipping|tracking|purchase|receipt|delivery|item|items)\b/i;
 const CARRIERS = [["UPS", /\bups\b/i, /\b1Z[0-9A-Z]{16}\b/], ["FedEx", /\bfedex\b/i, /\b\d{12}(?:\d{3})?\b/], ["USPS", /\busps\b/i, /\b9[0-9]{21}\b/], ["DHL", /\bdhl\b/i, /\b\d{10}\b/]];
 
 /**
@@ -51,12 +62,17 @@ const CARRIERS = [["UPS", /\bups\b/i, /\b1Z[0-9A-Z]{16}\b/], ["FedEx", /\bfedex\
  * { merchant, orderId, item, amount, currency, status, evidence, statusAt, carrier, tracking, returnDays }
  */
 export function orderFrom({ subject = "", text = "", from = {}, date } = {}) {
-  const all = `${text}\n${subject}`.slice(0, 20000); // the body's own words make better evidence than a subject line
-  const st = STATUS.find(([, re]) => re.test(all));
-  const id = all.match(/\border\s*(?:number|no\.?|#)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,24})/i) || all.match(/\border\s+([0-9][0-9-]{5,24})\b/i);
+  const body = String(text).slice(0, 20000), all = `${body}\n${subject}`;
+  // the subject says what the email is about ("Your order has shipped"); the body is read only when it doesn't, and a
+  // promise about later ("once your order has shipped") never counts
+  const stSub = statusIn(subject), st = stSub || statusIn(body);
+  // an order number has a digit in it (so "order number below" isn't one)
+  const id = all.match(/\border\s*(?:number|num\.?|no\.?|#|id\b)\s*[:#]?\s*((?=[A-Z0-9-]{0,24}\d)[A-Z0-9][A-Z0-9-]{4,24})/i) || all.match(/\border\s+([0-9][0-9-]{5,24})\b/i);
   if (!st && !id) return null;
   if (!st && !/\b(order|receipt|purchase)\b/i.test(subject)) return null;
-  const phrase = st ? all.match(st[1])[0] : null;
+  // with no order number, a status has to sit in a shopping email: a subject that says so, or shopping words around it
+  if (st && !id && !(stSub ? SHOPPING.test(all) : SHOPPING.test(subject))) return null;
+  const phrase = st ? st[1] : null;
   const pay = money(all.match(/total[^$€£\n]{0,20}[$€£][\d,.]+/i)?.[0] || all);
   const item = all.match(/(?:order!|order\.|#[\w-]+\.)\s*([A-Z][^.$\n]{2,80}?)\s+[$€£]\d/)?.[1];
   let carrier = null, tracking = null;

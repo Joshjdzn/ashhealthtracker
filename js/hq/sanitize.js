@@ -114,3 +114,44 @@ export function textToHtml(text) {
     return href ? `<a href="${escAttr(href)}" target="_blank" rel="noopener noreferrer nofollow">${u}</a>` : u;
   }).replace(/\n/g, "<br>");
 }
+
+const TEXT_DROP = new Set(["script", "style", "head", "title", "template", "noscript", "svg", "math", "xml"]);
+const TEXT_BLOCK = new Set(["br", "p", "div", "tr", "li", "ul", "ol", "table", "tbody", "thead", "tfoot", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "blockquote", "pre", "section", "article", "header", "footer", "center", "dt", "dd"]);
+const TEXT_ENT = { rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", mdash: "—", ndash: "–", hellip: "…", euro: "€", pound: "£", yen: "¥", copy: "©", reg: "®", trade: "™", middot: "·", bull: "•", zwnj: "", zwj: "", shy: "" };
+/**
+ * Email HTML → its plain words, for reading what a message says (an order number, a status, a date) when it came with
+ * no plain-text part. Never for showing: the result is text, and callers escape it. One pass over the input (no
+ * backtracking regexes on untrusted markup); scripts, styles and the head are dropped with their contents; block tags
+ * become line breaks, table cells spaces; entities are decoded; bounded by maxLength.
+ */
+export function htmlToText(html, { maxLength = 60_000 } = {}) {
+  const src = String(html || "").slice(0, 400_000);
+  const low = src.toLowerCase();
+  const out = [];
+  let i = 0, gt = -1;
+  while (i < src.length) {
+    const lt = src.indexOf("<", i);
+    if (lt < 0) { out.push(src.slice(i)); break; }
+    if (lt > i) out.push(src.slice(i, lt));
+    if (src.startsWith("<!--", lt)) { const e = src.indexOf("-->", lt + 4); if (e < 0) break; i = e + 3; continue; }
+    if (gt <= lt) gt = src.indexOf(">", lt + 1);
+    if (gt < 0) { out.push(src.slice(lt)); break; }
+    const m = /^<(\/?)([a-z][a-z0-9]*)/i.exec(src.slice(lt, Math.min(gt + 1, lt + 40)));
+    if (!m) { out.push("<"); i = lt + 1; continue; } // a bare "<" in the text
+    const name = m[2].toLowerCase();
+    if (!m[1] && TEXT_DROP.has(name) && src[gt - 1] !== "/") {
+      const e = low.indexOf(`</${name}`, gt + 1);
+      if (e < 0) break;
+      const e2 = src.indexOf(">", e);
+      i = e2 < 0 ? src.length : e2 + 1;
+      continue;
+    }
+    out.push(TEXT_BLOCK.has(name) ? "\n" : name === "td" || name === "th" ? " " : "");
+    i = gt + 1;
+  }
+  return decodeEntities(out.join(""))
+    .replace(/&([a-z]+);/gi, (x, n) => TEXT_ENT[n.toLowerCase()] ?? x)
+    .replace(/[ \t\r\f\v\u00a0\u034f\u200b-\u200d\u2060\ufeff]+/g, " ")
+    .replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+    .slice(0, maxLength);
+}

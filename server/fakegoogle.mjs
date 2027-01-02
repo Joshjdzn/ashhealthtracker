@@ -33,6 +33,7 @@ function presetMessages(preset, me) {
     [0.3, 18, P.sam, "Dinner Saturday?", "Hey! Are you free for dinner this Saturday around 7? Can you let me know by Thursday so I can book?", { labels: ["INBOX", "UNREAD", "IMPORTANT"], thread: "t-sam-dinner" }],
     [1.8, 14, '"Shopwell" <orders@shopwell.example>', "Your Shopwell order #114-2231987 has been placed", "Thanks for your order! Order #114-2231987. Noise-cancelling headphones $189.99. Estimated delivery: Friday. Returns accepted within 30 days of delivery.", { labels: ["INBOX", "CATEGORY_UPDATES"] }],
     [0.4, 10, '"Shopwell" <ship-confirm@shopwell.example>', "Shipped: your order #114-2231987", "Your package has shipped with ExampleShip. Tracking number EX1234567890. Order #114-2231987.", { labels: ["INBOX", "CATEGORY_UPDATES"] }],
+    [1.1, 16, '"Northwind Outfitters" <orders@northwind.example>', "Your Northwind purchase", "", { labels: ["INBOX", "CATEGORY_UPDATES"], snippet: "Your trail gear is being packed with care.", htmlOnly: '<html><head><style>td{padding:8px}</style></head><body><div style="display:none">Your trail gear is being packed with care.</div><table><tr><td><h1>Thank you for your order</h1><p>Order number: <b>NW-778812</b></p><table><tr><td>Trail mug, 12 oz</td><td>$18.00</td></tr></table><p>Total $18.00</p><p>Returns accepted within 30 days.</p></td></tr></table></body></html>' }],
     [1.5, 7, '"SkyBridge Airlines" <reservations@skybridge.example>', "Your flight confirmation – SKY7KQ2", "Confirmation code: SKY7KQ2\nFlight SB 482 from SFO to LIS\nDeparts Mar 14 at 10:35 AM, arrives Mar 15 at 6:50 AM.\nCheck-in opens 24 hours before departure.", { labels: ["INBOX", "IMPORTANT"] }],
     [1.6, 9, '"Casa Alfama Hotel" <stay@casaalfama.example>', "Reservation confirmed: Mar 15 – Mar 19", "Your reservation is confirmed. Confirmation number: CA-55821. Check-in: Mar 15 from 3:00 PM. Check-out: Mar 19 by 11:00 AM. Total: €612.", { labels: ["INBOX"] }],
     [2, 16, '"Bright Smile Dental" <appointments@brightsmile.example>', "Appointment reminder", "This is a reminder of your dental cleaning appointment on Tuesday at 2:30 PM with Dr. Okafor. Reply C to confirm.", { labels: ["INBOX", "UNREAD"] }],
@@ -71,14 +72,16 @@ function buildMessage(spec, i, now, me) {
   d.setHours(hour, (i * 7) % 60, 0, 0);
   const id = `m${(1000 + i).toString(16)}${Math.abs(hashCode(subject)).toString(16).slice(0, 6)}`;
   const threadId = o.thread || `t-${id}`;
-  const parts = [{ partId: "0", mimeType: "text/plain", filename: "", headers: hdr({ "Content-Type": "text/plain; charset=UTF-8" }), body: { size: text.length, data: b64u(text) } }];
-  if (o.html !== false) {
+  // o.htmlOnly: a message sent as HTML with no plain-text part (how most shops send), its preview in o.snippet
+  const parts = o.htmlOnly ? [{ partId: "0", mimeType: "text/html", filename: "", headers: hdr({ "Content-Type": "text/html; charset=UTF-8" }), body: { size: o.htmlOnly.length, data: b64u(o.htmlOnly) } }]
+    : [{ partId: "0", mimeType: "text/plain", filename: "", headers: hdr({ "Content-Type": "text/plain; charset=UTF-8" }), body: { size: text.length, data: b64u(text) } }];
+  if (o.html !== false && !o.htmlOnly) {
     const html = `<div style="font-family:sans-serif"><p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>")}</p><img src="https://tracker.example/open.gif?u=1" width="1" height="1"><p><a href="https://${from.match(/@([^>]+)>/)?.[1] || "example.com"}/">Open in browser</a></p></div>`;
     parts.push({ partId: "1", mimeType: "text/html", filename: "", headers: hdr({ "Content-Type": "text/html; charset=UTF-8" }), body: { size: html.length, data: b64u(html) } });
   }
   const atts = (o.attach || []).map(([name, mime, size], j) => ({ partId: String(2 + j), mimeType: mime, filename: name, headers: hdr({ "Content-Disposition": `attachment; filename="${name}"` }), body: { size, attachmentId: `att-${id}-${j}` } }));
   return {
-    id, threadId, labelIds: o.labels || ["INBOX"], snippet: text.slice(0, 120), internalDate: String(d.getTime()), sizeEstimate: 2000 + text.length,
+    id, threadId, labelIds: o.labels || ["INBOX"], snippet: o.snippet || text.slice(0, 120), internalDate: String(d.getTime()), sizeEstimate: 2000 + text.length,
     payload: {
       mimeType: atts.length ? "multipart/mixed" : "multipart/alternative",
       headers: hdr({ From: from, To: o.to || me, Subject: subject, Date: d.toUTCString(), "Message-ID": `<${id}@fake.example>`, ...(o.listUnsub ? { "List-Unsubscribe": o.listUnsub } : {}) }),
