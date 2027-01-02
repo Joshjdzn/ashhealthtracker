@@ -32,6 +32,8 @@ import { CONTRACT, SCHEMA_VERSION, SUPPORTED_VERSIONS, SELF, APPS, PEERS, MAX_PA
 import { cleanHQ, cleanRecord } from "../js/hq/records.js";
 import { stamp, ConflictError } from "./storeguard.mjs";
 import { credList, useCredential } from "./credstore.mjs";
+import { PROVISIONAL, pushSpecular, parseCredential, verifySigned, fromSpecular } from "./ecoadapt.mjs";
+import { PROTOCOLS } from "../js/hq/ecoadapt.js";
 import { guardedFetch, checkPublicUrl } from "./netguard.mjs";
 import { ownerDay } from "./notify.mjs";
 
@@ -61,19 +63,21 @@ export function cleanPeers(raw = {}) {
     out[app] = { url, receive, share, paused: p.paused === true, keepDays: Number.isInteger(p.keepDays) && p.keepDays >= 7 && p.keepDays <= 3650 ? p.keepDays : 365, inKey: typeof p.inKey === "string" ? p.inKey : null, inKeyAt: typeof p.inKeyAt === "string" ? p.inKeyAt : null,
       // Sprint 12: rev moves on every change that matters to receiving (an in-progress sync is fenced on it);
       // epoch moves when the sync must start again from a snapshot; inKeyFor is the origin the key was given for
-      inKeyFor: typeof p.inKeyFor === "string" ? p.inKeyFor : null, rev: n(p.rev), epoch: n(p.epoch) };
+      inKeyFor: typeof p.inKeyFor === "string" ? p.inKeyFor : null, rev: n(p.rev), epoch: n(p.epoch),
+      // Sprint 12: which contract this app speaks (Ash HQ's pull contract, or Specular's provisional push one)
+      protocol: PROTOCOLS[p.protocol]?.apps.includes(app) ? p.protocol : "ecosystem-bridge/1" };
   }
   return out;
 }
 /** What the page may see of the settings: never the sealed key itself. */
-const publicPeer = (p) => ({ url: p.url, receive: p.receive, share: p.share, paused: p.paused, keepDays: p.keepDays, hasKey: !!p.inKey, keyAddedAt: p.inKeyAt, keyForAddress: !p.inKey ? null : !p.inKeyFor ? "unbound" : p.url && originOf(p.url) === p.inKeyFor ? "this" : "other" });
+const publicPeer = (p) => ({ url: p.url, receive: p.receive, share: p.share, paused: p.paused, keepDays: p.keepDays, hasKey: !!p.inKey, keyAddedAt: p.inKeyAt, protocol: p.protocol, keyForAddress: !p.inKey ? null : !p.inKeyFor ? "unbound" : p.url && originOf(p.url) === p.inKeyFor ? "this" : "other" });
 const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
 /** Sprint 12: which settings changes stop an in-progress sync (rev) and which restart it from a snapshot (epoch). */
 function bumps(cur, next) {
   const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
   const gained = Object.keys(next.receive).some((c) => !cur.receive[c]);
-  const fence = next.url !== cur.url || next.inKey !== cur.inKey || changed(cur.receive, next.receive) || next.paused !== cur.paused;
-  const restart = next.url !== cur.url || gained;
+  const fence = next.url !== cur.url || next.inKey !== cur.inKey || changed(cur.receive, next.receive) || next.paused !== cur.paused || next.protocol !== cur.protocol || (next.protocol === PROVISIONAL && changed(cur.share, next.share)); // pushed shares: a change stops a push part-way
+  const restart = next.url !== cur.url || gained || next.protocol !== cur.protocol;
   return { fence, restart };
 }
 
@@ -350,6 +354,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
   /** Check a peer: reachable, the key works, versions match. → { ok, version, offers, unknown, why } */
   async function check(app) {
     const p = (await getPeers())[app];
+    if (p.protocol === PROVISIONAL) { const v = await verify(app); const ok = v.checks.find((c) => c.id === "reach")?.state === "pass" && v.checks.find((c) => c.id === "authRequired")?.state === "pass"; return ok ? { ok: true, version: PROVISIONAL, offers: [], accepts: [] } : { ok: false, why: v.checks.find((c) => c.state === "fail" || c.state === "warn")?.detail || "Not checked yet" }; }
     const caps = await call(app, p, "/api/ecosystem/v1/capabilities");
     const n = negotiate(caps);
     if (!n.ok) return { ok: false, why: n.why, caps: { app: caps?.app, versions: caps?.versions } };
@@ -386,7 +391,33 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       return out;
     };
     if (!p.url) { set("reach", "untested", "No address for this app yet"); return finish(); }
-    if (!key) { set("reach", "untested", "No key from this app yet"); return finish(); }
+    if (!key) {
+      // Sprint 12: an address can be checked before there's a key: it must answer, and refuse a request without one
+      const probe = p.protocol === PROVISIONAL
+        ? await (async () => { try { const r = await fetchPeer(`${p.url}/bridge/v1/ash-hq/inbound`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }); return { status: r.status }; } catch (e) { return { status: 0, error: e.message }; } })()
+        : await raw("/api/ecosystem/v1/health", null);
+      if (probe.status === 0) set("reach", "fail", `Couldn't be reached (${probe.error})`);
+      else if ([401, 403, 503].includes(probe.status)) set("reach", "pass", `It answered (${probe.status} without a key, as it should)`);
+      else set("reach", probe.status === 404 ? "fail" : "warn", `It answered ${probe.status}${probe.status === 404 ? ": no Ecosystem Bridge at this address" : ""}`);
+      set("authKey", "untested", "No key from this app yet");
+      return finish();
+    }
+    if (p.protocol === PROVISIONAL) {
+      // Sprint 12: Specular's contract has no feed to read; what can be checked without sending data is that its inbound
+      // route answers and refuses a wrong signature. The credential itself is proven by the first push.
+      const path = "/bridge/v1/ash-hq/inbound", body = "{}";
+      let r = null;
+      try { r = await fetchPeer(`${p.url}${path}`, { method: "POST", headers: { "content-type": "application/json", "x-bridge-key": "ash_wrong_000000000000", "x-bridge-timestamp": String(Math.floor(now() / 1000)), "x-bridge-nonce": randomBytes(18).toString("base64url"), "x-bridge-signature": "0".repeat(64) }, body }); } catch (e) { set("reach", "fail", `Couldn't be reached (${e.message})`); return finish(); }
+      let b = null; try { b = await r.json(); } catch {}
+      if (r.status === 503) { set("reach", "warn", "Reached, but Specular's bridge is switched off (ECOSYSTEM_BRIDGE_LIVE) or has no database"); return finish(); }
+      if (r.status === 404) { set("reach", "fail", `Specular answered 404${b?.error ? ` (${b.error})` : ""}: no Ash HQ connection there, or not this address`); return finish(); }
+      set("reach", "pass", "Specular's inbound route answered");
+      set("authRequired", r.status === 401 ? "pass" : r.status === 403 ? "warn" : "fail", r.status === 401 ? "A wrong signature was refused (401)" : r.status === 403 ? `Refused before the signature was checked (${b?.error || 403}): enable the Ash HQ connection in Specular` : `A wrong signature got ${r.status}: it should be refused`);
+      set("contract", "pass", `${PROVISIONAL} (Specular's provisional contract; Ash HQ translates)`);
+      set("appId", "untested", "Specular's contract doesn't state its id on this route");
+      for (const id of ["authKey", "versions", "scopes", "envelope", "schemaVersion", "snapshot", "cursor", "pagination", "deletions", "errors", "retry"]) set(id, "untested", id === "authKey" ? "Proven by the first window Ash HQ sends" : "Not part of Specular's provisional contract (it receives pushed messages; it has no feed)");
+      return finish();
+    }
     const bearer = `Bearer ${key}`;
     const h = await raw("/api/ecosystem/v1/health", bearer);
     if (h.status === 0) { set("reach", "fail", `Couldn't be reached (${h.error})`); return finish(); }
@@ -604,6 +635,16 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
         for (const app of connected) {
           const status = { lastTry: new Date(now()).toISOString() };
           try {
+            if (peers[app].protocol === PROVISIONAL) { // Sprint 12: Specular's contract is push: Ash HQ sends what it shares
+              const r = await pushPeer(app, { fence });
+              changes += r.accepted;
+              explain.push(`${APPS[app].name} (${PROVISIONAL}): ${r.status === "ok" ? `${r.accepted} window${r.accepted === 1 ? "" : "s"} sent${r.duplicates ? `, ${r.duplicates} it already had` : ""}${r.stale ? `, ${r.stale} it had newer` : ""}${r.refused ? `, ${r.refused} refused` : ""}${r.pending ? `; ${r.pending} more next run` : ""}` : `${r.status.replace(/-/g, " ")}${r.problems[0] ? `: ${r.problems[0]}` : ""}`}.`);
+              if (r.status === "ok" || r.status === "settings-changed") Object.assign(status, { lastOk: status.lastTry, lastError: null, last: r });
+              else { failed.push({ app, error: r.problems[0] || r.status, code: r.status }); Object.assign(status, { lastError: r.problems[0] || r.status, lastErrorCode: r.status }); }
+              const prev = (await store.getMeta(`eco.status.${app}`)) || {};
+              await store.setMeta(`eco.status.${app}`, { ...prev, ...status, history: [{ at: status.lastTry, ok: !status.lastError, note: status.lastError || explain.at(-1) }, ...(prev.history || [])].slice(0, 20) });
+              continue;
+            }
             const r = await syncPeer(app, { fence, signal });
             changes += r.applied + r.deleted;
             const counts = `${r.applied} received, ${r.deleted} removed, ${r.stale} stale and ${r.dupes} repeated ignored${r.invalid ? `, ${r.invalid} invalid refused` : ""}`;
@@ -623,6 +664,104 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     };
   }
 
+  /* ── Sprint 12: Specular's provisional contract (push, signed) ─────────── */
+  /** What Ash HQ publishes now, as the adapter reads it. */
+  async function publishedNow() {
+    return [...(await loadPublished()).entries()].map(([k, v]) => { const [category, ...rest] = k.split("|"); return { key: k, category, recordId: rest.join("|"), rev: v.rev, deleted: !!v.deleted, payload: v.payload }; });
+  }
+  /** Push what Ash HQ shares with a provisional-protocol app. → pushSpecular's result */
+  async function pushPeer(app, { fence = null } = {}) {
+    const p = (await getPeers())[app];
+    const empty = { app, sent: 0, accepted: 0, duplicates: 0, stale: 0, refused: 0, pending: 0, problems: [] };
+    if (!p.url || !p.inKey) return { ...empty, status: "not-set-up" };
+    if (p.paused) return { ...empty, status: "paused" };
+    const raw = inKeyOf(app, p);
+    const cred = raw && parseCredential(raw);
+    if (!cred) return { ...empty, status: "key-not-for-this-address" };
+    return pushSpecular({ store, app, peer: p, cred, fetchPeer: (u, init) => fetchPeer(u, init), published: await publishedNow(), guard: { guardMeta: "eco.peers", path: [app, "rev"], equals: p.rev }, fence, now });
+  }
+  /** What the push would send right now (nothing is sent): the owner's preview. */
+  async function pushPreview(app) {
+    const { planPush, PEER_ZONE, SPECULAR_UNMAPPED, specularEnvelope } = await import("../js/hq/ecoadapt.js");
+    const p = (await getPeers())[app];
+    const shared = Object.keys(p.share || {});
+    // computed from your records as they are now (as publishing would), so it shows what the next sync sends
+    const last = new Map((await publishedNow()).map((x) => [x.key, x]));
+    const now0 = await preview(app);
+    const current = Object.entries(now0).filter(([c, v]) => shared.includes(c) && v.on).flatMap(([c, v]) => v.items.map((it) => { const key = `${c}|${it.recordId}`, was = last.get(key); return { key, category: c, recordId: it.recordId, rev: was && JSON.stringify(was.payload) === JSON.stringify(it.payload) ? was.rev : (was?.rev || 0) + 1, deleted: false, payload: it.payload }; }));
+    const pm = await store.getMeta(`eco.pushed.${app}`);
+    const plan = planPush(current, pm && pm.epoch === p.epoch && pm.items ? pm.items : {}, { zone: PEER_ZONE[app] });
+    return { protocol: PROVISIONAL, zone: PEER_ZONE[app], pending: plan.length, sample: plan.slice(0, 10).map((m) => specularEnvelope(m, now())), unmapped: shared.filter((c) => SPECULAR_UNMAPPED[c]).map((c) => ({ category: c, why: SPECULAR_UNMAPPED[c] })) };
+  }
+  /** The signing secret Specular uses when it pushes to Ash HQ (shown once, kept sealed: the signature needs it). */
+  async function issueSigning(app) {
+    if (app !== "specular-hq") throw Object.assign(new Error("Only Specular uses signed messages"), { status: 400 });
+    const keyId = `ash_${app.replace(/-/g, "")}_${randomBytes(6).toString("hex")}`, secret = randomBytes(32).toString("base64url");
+    await store.updateMeta(`eco.signing.${app}`, () => ({ keyId, secret: dom.seal(secret, `signing|${app}|${keyId}`), createdAt: new Date(now()).toISOString() }));
+    return { keyId, credential: `${keyId}:${secret}` };
+  }
+  const revokeSigning = async (app) => (await store.updateMeta(`eco.signing.${app}`, (cur) => (cur ? null : undefined))).written;
+  /** POST /bridge/v1/specular-hq/inbound: a signed message from Specular (its contract). → true if handled */
+  async function bridgeRoute(req, res, path, json, readText) {
+    const m = path.match(/^\/bridge\/v1\/(specular-hq)\/inbound$/);
+    if (!m) return false;
+    res.setHeader("cache-control", "no-store");
+    if (req.method !== "POST") { json(res, 405, { ok: false, error: "POST only" }); return true; }
+    const app = m[1];
+    let raw = "";
+    try { raw = await readText(req, 64 * 1024); } catch { json(res, 413, { ok: false, error: "too large" }); return true; }
+    const p = (await getPeers())[app];
+    const sg = await store.getMeta(`eco.signing.${app}`);
+    if (p.protocol !== PROVISIONAL || !sg || p.paused) { json(res, 403, { ok: false, error: "Ash HQ isn't accepting messages from this app" }); return true; }
+    let secret = null;
+    try { secret = dom.open(sg.secret, `signing|${app}|${sg.keyId}`); } catch { /* changed key */ }
+    const at = now();
+    const seen = async (nonce) => {
+      let fresh = false;
+      await store.updateMeta(`eco.nonces.${app}`, (cur) => {
+        const list = (cur && typeof cur === "object" ? Object.entries(cur) : []).filter(([, exp]) => exp > at);
+        if (list.some(([n]) => n === nonce)) return Object.fromEntries(list);
+        fresh = true;
+        return Object.fromEntries([...list.slice(-500), [nonce, at + 10 * 60_000]]);
+      });
+      return fresh;
+    };
+    const v = await verifySigned(req.headers, raw, path, { keyId: sg.keyId, secret }, seen, at);
+    if (!v.ok) { await secLog("ecosystem.refused", { why: v.error, app }, req).catch(() => {}); json(res, v.status, { ok: false, error: v.error }); return true; }
+    let env;
+    try { env = JSON.parse(raw); } catch { json(res, 400, { ok: false, error: "not JSON" }); return true; }
+    if (!env || env.protocol !== PROVISIONAL || typeof env.messageId !== "string" || typeof env.kind !== "string") { json(res, 400, { ok: false, error: "invalid envelope" }); return true; }
+    const today = (await ownerDay(store, at)).key;
+    const mapped = fromSpecular(env, today);
+    if (mapped.error) { json(res, 422, { ok: false, error: mapped.error }); return true; }
+    const r = await receivePushed(app, env, mapped.items, p);
+    json(res, r.status, r.body);
+    return true;
+  }
+  /** Received items → bridged records, with the same checks as a pulled page (categories chosen, schema, revision). */
+  async function receivePushed(app, env, items, p) {
+    const wanted = INBOUND(app).filter((c) => p.receive[c]);
+    const events = items.filter((x) => wanted.includes(x.category)).map((x, i) => ({ schema: CONTRACT, source: app, eventId: `${String(env.messageId).slice(0, 100)}.${i}`, recordId: x.recordId, type: CATEGORIES[x.category].type, category: x.category, rev: x.rev, op: "update", at: new Date(Date.parse(env.occurredAt)).toISOString(), cursor: "push", payload: x.payload }));
+    if (!events.length) return { status: 403, body: { ok: false, error: "Ash HQ hasn't chosen to receive that" } };
+    const bad = events.map((e) => checkEnvelope(e, { expectFrom: app })).find((c) => !c.ok);
+    if (bad) return { status: 422, body: { ok: false, error: `invalid payload: ${bad.why[0]}` } };
+    const kept = await keptFor(app);
+    const plan = planImport(events, new Map([...kept].map(([k, v]) => [k, { rev: v.rev }])), new Set());
+    if (!plan.apply.length) return { status: 200, body: { ok: true, stale: true } };
+    const at = now(), entries = [];
+    for (const { key, e } of plan.apply) {
+      const prev = kept.get(key);
+      const id = prev?.id || `brs_${e.recordId.replace(/[^\w-]/g, "").slice(0, 40)}_${randomBytes(3).toString("hex")}`;
+      const rec = cleanRecord("bridged", { id, app, category: e.category, type: e.type, recordId: e.recordId, rev: e.rev, eventId: e.eventId, at: e.at, payload: e.payload, hidden: prev?.hidden, note: prev?.note, private: CATEGORIES[e.category].sensitive ? true : undefined, source: "connected", createdAt: prev?.createdAt || new Date(at).toISOString() }, new Date(at));
+      if (!rec) continue;
+      rec.updatedAt = stamp(prev?.updatedAt, at);
+      entries.push({ kind: "bridged", id, data: rec, expect: prev ? prev.updatedAt ?? "" : null });
+    }
+    try { await store.putItems([{ guardMeta: "eco.peers", path: [app, "rev"], equals: p.rev }, ...entries], { at }); }
+    catch (e) { if (e instanceof ConflictError) return { status: 409, body: { ok: false, error: "changed meanwhile; send it again" } }; throw e; }
+    return { status: 200, body: { ok: true } };
+  }
+
   /** Everything the Ecosystem page shows: settings (no secrets), keys (no secrets), status, counts. */
   async function overview() {
     const at = now();
@@ -636,7 +775,10 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       for (const r of rows) byCat[r.category] = (byCat[r.category] || 0) + 1;
       const status = (await store.getMeta(`eco.status.${app}`)) || {};
       const pubCount = {};
-      out[app] = { ...publicPeer(peers[app]), verify: await verifyResult(app), name: APPS[app].name, inbound: INBOUND(app), outbound: OUTBOUND(app), received: byCat, receivedTotal: rows.length, status, keys: keys.filter((k) => k.app === app), published: pubCount };
+      const sg = await store.getMeta(`eco.signing.${app}`);
+      const pm = peers[app].protocol === PROVISIONAL ? await store.getMeta(`eco.pushed.${app}`) : null;
+      const pushed = pm && pm.epoch === peers[app].epoch && pm.items ? Object.values(pm.items) : [];
+      out[app] = { ...publicPeer(peers[app]), signing: sg ? { keyId: sg.keyId, createdAt: sg.createdAt } : null, pushedLive: pushed.filter((x) => !x.del && !x.refused).length, pushedRefused: pushed.filter((x) => x.refused).length, verify: await verifyResult(app), name: APPS[app].name, inbound: INBOUND(app), outbound: OUTBOUND(app), received: byCat, receivedTotal: rows.length, status, keys: keys.filter((k) => k.app === app), published: pubCount };
     }
     return { contract: CONTRACT, versions: SUPPORTED_VERSIONS, peers: out, categories: CATEGORIES };
   }
@@ -662,11 +804,13 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
    */
   async function savePeer(app, patch) {
     if (!okApp(app)) throw new Error("Unknown app");
-    const sent = Object.fromEntries(Object.entries(patch || {}).filter(([k, v]) => v !== undefined && ["url", "receive", "share", "paused", "keepDays"].includes(k)));
+    const sent = Object.fromEntries(Object.entries(patch || {}).filter(([k, v]) => v !== undefined && ["url", "receive", "share", "paused", "keepDays", "protocol"].includes(k)));
+    if (sent.protocol !== undefined && !PROTOCOLS[sent.protocol]?.apps.includes(app)) throw Object.assign(new Error("That app doesn't speak that contract"), { status: 400 });
     if (sent.url !== undefined && sent.url && checkPublicUrl(String(sent.url)) instanceof Error) throw Object.assign(new Error("That address isn't allowed: it must be https on a public name, with no password in it."), { status: 400 });
     const { before, after } = await updatePeer(app, (cur) => {
       const next = { ...cur, ...sent };
-      if (sent.url !== undefined && String(sent.url || "").replace(/\/+$/, "") !== (cur.url || "")) Object.assign(next, { inKey: null, inKeyAt: null, inKeyFor: null });
+      const moved = sent.url !== undefined && String(sent.url || "").replace(/\/+$/, "") !== (cur.url || "");
+      if (moved || (sent.protocol !== undefined && sent.protocol !== cur.protocol)) Object.assign(next, { inKey: null, inKeyAt: null, inKeyFor: null }); // a new address or contract: the old key isn't for it
       return next;
     });
     if (after.url !== before.url) await store.setMeta(`eco.verify.${app}`, null); // a new address hasn't been checked
@@ -675,7 +819,8 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
   /** Keep the key a peer issued to Ash HQ: sealed, bound to that peer and to the address it's for (Sprint 12). */
   async function saveInboundKey(app, key) {
     if (!okApp(app)) throw new Error("Unknown app");
-    if (typeof key !== "string" || !/^[A-Za-z0-9_.-]{20,300}$/.test(key.trim())) throw Object.assign(new Error("That doesn't look like an Ecosystem Bridge key"), { status: 400 });
+    const proto = (await getPeers())[app].protocol;
+    if (proto === PROVISIONAL ? !parseCredential(key) : (typeof key !== "string" || !/^[A-Za-z0-9_.-]{20,300}$/.test(key.trim()))) throw Object.assign(new Error(proto === PROVISIONAL ? "That doesn't look like a Specular credential (it's shown once as key:secret)" : "That doesn't look like an Ecosystem Bridge key"), { status: 400 });
     const { after } = await updatePeer(app, (cur) => {
       const origin = cur.url ? originOf(cur.url) : null;
       if (!origin) throw Object.assign(new Error("Add the app's address first: a key is kept for one address only"), { status: 400 });
@@ -699,6 +844,8 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     await store.setMeta(`eco.cursor.${app}`, null);
     await store.setMeta(`eco.seen.${app}`, null);
     await store.setMeta(`eco.sync.${app}`, null);
+    await store.setMeta(`eco.pushed.${app}`, null);
+    await store.setMeta(`eco.signing.${app}`, null); // the secret Ash HQ gave it stops working
     await store.setMeta(`eco.verify.${app}`, null); // a check of the old connection no longer says anything
     let removed = 0;
     if (deleteData) {
@@ -709,7 +856,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     return { removed, revoked };
   }
 
-  return { peerRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, check, verify, verifyResult, job, overview, preview, savePeer, saveInboundKey, resetSync, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer, updatePeer };
+  return { peerRoute, bridgeRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, pushPeer, pushPreview, issueSigning, revokeSigning, check, verify, verifyResult, job, overview, preview, savePeer, saveInboundKey, resetSync, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer, updatePeer };
 }
 
 /**

@@ -525,6 +525,8 @@ export async function createApp({
     // Sprint 10: Ecosystem Bridge machine routes ("/api/ecosystem/v1/capabilities", "/api/ecosystem/v1/changes",
     // "/api/ecosystem/v1/health"). No session: the caller is another app with a key you issued it; 401 without one.
     if (path.startsWith("/api/ecosystem/v1/")) { await eco.peerRoute(req, res, path, json); return; }
+    // Sprint 12: Specular's provisional contract pushes signed messages here (the signature is the credential)
+    if (path.startsWith("/bridge/v1/")) { if (await eco.bridgeRoute(req, res, path, json, readText)) return; return json(res, 404, { ok: false, error: "Not found" }); }
     // Sprint 11 §29: Shortcuts, widgets and a companion app, each with its own scoped key (glance, capture); 401 without one
     if (path.startsWith("/api/companion/v1/")) { await companion.route(req, res, path, json, readJson); return; }
 
@@ -1071,17 +1073,17 @@ export async function createApp({
       return json(res, ok ? 200 : 404, ok ? { ok: true } : { error: "No such device" });
     }
     if (path === "/api/ecosystem" && method === "GET") return json(res, 200, await eco.overview());
-    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify|\/reset)?$/);
+    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify|\/reset|\/signing|\/push-preview)?$/);
     if (ep) {
       const [, app, sub] = ep;
       if (!sub && method === "PUT") {
         const body = await readJson(req);
         const before = (await eco.getPeers())[app];
         // sharing more with another app, or pointing it at a new address, is a sensitive change: confirm it's you
-        const widens = Object.keys(body?.share || {}).some((c) => body.share[c] === true && !before.share[c]) || (typeof body?.url === "string" && body.url.replace(/\/+$/, "") !== before.url);
+        const widens = Object.keys(body?.share || {}).some((c) => body.share[c] === true && !before.share[c]) || (typeof body?.url === "string" && body.url.replace(/\/+$/, "") !== before.url) || (typeof body?.protocol === "string" && body.protocol !== before.protocol);
         if (widens && !recent(req, res)) return;
         try {
-          const p = await eco.savePeer(app, { url: body?.url, receive: body?.receive, share: body?.share, paused: body?.paused, keepDays: body?.keepDays });
+          const p = await eco.savePeer(app, { url: body?.url, receive: body?.receive, share: body?.share, paused: body?.paused, keepDays: body?.keepDays, protocol: typeof body?.protocol === "string" ? body.protocol : undefined });
           if (widens) await secLog("ecosystem.share.changed", { app, share: Object.keys(p.share).join(", ") || "nothing", url: p.url ? new URL(p.url).host : null }, req);
           return json(res, 200, { ok: true, peer: p });
         } catch (e) { return json(res, e.status || 400, { error: e.message }); }
@@ -1103,6 +1105,14 @@ export async function createApp({
         try { return json(res, 200, await eco.check(app)); } catch (e) { return json(res, 200, { ok: false, why: e.message, code: e.code || "error" }); }
       }
       if (sub === "/preview" && method === "GET") return json(res, 200, { app, categories: await eco.preview(app) });
+      // Sprint 12: Specular's provisional contract: the signing secret it uses to send to Ash HQ, and the push preview
+      if (sub === "/signing" && method === "POST") {
+        if (!recent(req, res)) return;
+        try { const k = await eco.issueSigning(app); await secLog("ecosystem.signing.issued", { app, keyId: k.keyId }, req); res.setHeader("cache-control", "no-store"); return json(res, 200, { ok: true, ...k, note: "Shown once. Enter it in Specular's Ecosystem settings for Ash HQ." }); }
+        catch (e) { return json(res, e.status || 400, { error: e.message }); }
+      }
+      if (sub === "/signing" && method === "DELETE") { const ok = await eco.revokeSigning(app); if (ok) await secLog("ecosystem.signing.revoked", { app }, req); return json(res, 200, { ok }); }
+      if (sub === "/push-preview" && method === "GET") return json(res, 200, await eco.pushPreview(app));
       // Sprint 12: receive again from a snapshot (a sync part-way through stops writing)
       if (sub === "/reset" && method === "POST") { const p = await eco.resetSync(app); await secLog("ecosystem.sync.reset", { app }, req); return json(res, 200, { ok: true, peer: p }); }
       // Sprint 11: the step-by-step contract check (reads only; the result is kept and shown on the Ecosystem page)

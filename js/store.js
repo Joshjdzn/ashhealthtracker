@@ -175,6 +175,11 @@ export const api = {
   ecoIssue: (app, rotate = null) => call("POST", "/api/ecosystem/keys", { app, ...(rotate ? { rotate } : {}) }),
   ecoRevoke: (id) => call("DELETE", `/api/ecosystem/keys/${id}`),
   ecoSync: () => call("POST", "/api/ecosystem/sync", {}),
+  // Sprint 12: Specular's provisional contract, resetting a sync
+  ecoSigning: (app) => call("POST", `/api/ecosystem/peers/${app}/signing`, {}),
+  ecoSigningRevoke: (app) => call("DELETE", `/api/ecosystem/peers/${app}/signing`),
+  ecoPushPreview: (app) => call("GET", `/api/ecosystem/peers/${app}/push-preview`),
+  ecoReset: (app) => call("POST", `/api/ecosystem/peers/${app}/reset`, {}),
   // Sprint 06: sign-in security
   secSessions: () => call("GET", "/api/security/sessions"),
   secEndSession: (id, wipe = false) => call("DELETE", `/api/security/sessions/${encodeURIComponent(id)}${wipe ? "?wipe=1" : ""}`),

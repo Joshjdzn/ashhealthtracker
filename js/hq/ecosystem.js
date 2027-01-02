@@ -270,6 +270,9 @@ const addDays = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000
  * back out (no loops). → [{ recordId, type, payload }]
  * data: { events, trips, plans, hq, today, tzOffsetMin(date) → minutes ahead of UTC, busy (precomputed) }
  */
+/** Trip purposes that count as time off (a business trip is travel, not a vacation). */
+export const VACATION_PURPOSES = ["leisure", "family", "romantic", "adventure", "event"];
+
 export function outboundItems(category, data) {
   const { events = [], trips = [], today, hq = {}, offset = () => 0, days = 60 } = data;
   const until = addDays(today, days);
@@ -288,10 +291,13 @@ export function outboundItems(category, data) {
       }
       return out;
     }
+    // Sprint 12 (found by the Specular interoperability run): these read fields trips don't have (kind, workWhileAway),
+    // so vacations were never shared. Trips have a purpose: a business trip means limited availability, the rest none;
+    // a leisure, family, romantic, adventure or event trip is a vacation. Only dates ever leave.
     case "personal.travel":
-      return trips.filter((t) => mine(t) && t.start && t.end && t.end >= today && ["planned", "booked", "active"].includes(t.status)).map((t) => ({ recordId: `away-${t.id}`, type: "travelrestrict", payload: { startDate: t.start, endDate: t.end, availability: t.workWhileAway === "limited" ? "limited" : "none" } }));
+      return trips.filter((t) => mine(t) && t.start && t.end && t.end >= today && ["planned", "booked", "active"].includes(t.status)).map((t) => ({ recordId: `away-${t.id}`, type: "travelrestrict", payload: { startDate: t.start, endDate: t.end, availability: t.purpose === "business" ? "limited" : "none" } }));
     case "personal.vacation":
-      return trips.filter((t) => mine(t) && t.start && t.end && t.end >= today && t.kind === "vacation" && t.status !== "cancelled").map((t) => ({ recordId: `vac-${t.id}`, type: "vacation", payload: { startDate: t.start, endDate: t.end } }));
+      return trips.filter((t) => mine(t) && t.start && t.end && t.end >= today && VACATION_PURPOSES.includes(t.purpose) && t.status !== "cancelled").map((t) => ({ recordId: `vac-${t.id}`, type: "vacation", payload: { startDate: t.start, endDate: t.end } }));
     case "personal.unavailable":
       return (data.plans || []).filter((p) => mine(p) && p.scope === "day" && p.off && p.date >= today && p.date <= until).map((p) => ({ recordId: `off-${p.id}`, type: "unavailable", payload: { startDate: p.date, endDate: p.date } }));
     case "personal.workprefs":

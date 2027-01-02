@@ -2,6 +2,22 @@
 
 *For the Claude projects building Specular HQ and Entertainment OS. It stands alone: you don't need Ash HQ's code. The machine-readable contract (OpenAPI, JSON Schemas, fixtures) comes with this document in `ecosystem/` (in Ash HQ's repository: `docs/ecosystem/`).*
 
+## Sprint 12 update: what Ash HQ found, and what it now speaks
+
+- **Specular** already implements a bridge of its own: `specular-bridge/provisional-1` (`Joshjdzn/ashspecular`, `src/ecosystem/`, commit `7f59551`). It uses signed push messages instead of Ash HQ's pull feed. **Ash HQ now speaks it as well** (`server/ecoadapt.mjs`, `js/hq/ecoadapt.js`): Specular doesn't need to change anything to receive Ash HQ's availability.
+  - This was tested against Specular's real code, locally, on a scratch database (`docs/ECOSYSTEM_COMPATIBILITY_REPORT.md`).
+  - For the Specular project, to finish its side:
+    1. Build its outbound sender. Ash HQ already accepts signed messages at `POST /bridge/v1/specular-hq/inbound`, with a secret Ash HQ issues (Ecosystem → Specular → step 3 → "Let Specular send to Ash HQ").
+    2. Add `revision` to outbound envelopes.
+    3. Define a currency representation for `finance.summary` (Ash HQ proposes integer minor units plus an ISO code).
+- **Entertainment OS:** no bridge code was found in the repositories this account can reach. Everything below still applies. If it adopts a contract of its own, send a sanitized copy and Ash HQ will add an adapter, as it did for Specular.
+- Contract clarifications made in Sprint 12 (`docs/ECOSYSTEM_BRIDGE_SPEC.md`):
+  - snapshots are keyset-paged over current state;
+  - read one incremental page after a snapshot;
+  - keep snapshot membership durably, and delete only after a complete, valid snapshot;
+  - fence syncs on your own settings;
+  - bind keys to their origin.
+
 ## What this is
 
 The owner runs three separate websites: **Ash HQ** (personal life), **Specular HQ** (business and workflow) and **Entertainment OS** (entertainment tracking and discovery). They should work together without being merged. Ecosystem Bridge v1 is the shared contract:
