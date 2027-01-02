@@ -14,6 +14,7 @@ import { R, H, saveHQ, saveRecord, deleteRecord } from "./registry.js";
 import { hqOf, ASK_MODELS } from "./records.js";
 import { deptOf, deptById } from "./depts.js";
 import { canSpeak, speak, stopSpeaking, pauseSpeaking, resumeSpeaking, speechPrefs, onSpeech, speakingKey, isPaused } from "./speech.js";
+import { canListen, listen, listening, stopListening, micConsent } from "./listen.js";
 
 // the same list the server uses (server/assistant.mjs AI_CATS), with what each sends
 const CATS = [
@@ -109,8 +110,7 @@ R.pages.ask = {
         ${chat.turns.length ? `<ol class="ask-log">${turns}</ol>` : `<div class="ask-start"><p>Try:</p><div class="ask-try">${["What needs my attention today?", "What do I still need to do before my trip?", "Who owes me money?", "How has my spending changed this month?", "Which goals are behind?", "Where could I save time next week?"].map((q) => `<button type="button" class="srcchip" data-act="ask-try" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div></div>`}
         ${chat.busy ? `<p class="ask-busy">${icon("spark")} Thinking…</p>` : ""}
         ${chat.error ? `<p class="ix-err">${esc(chat.error)}</p>` : ""}
-        <form class="ask-in" data-form="ask"><span class="inp"><input name="q" placeholder="Ask about your tasks, calendar, money, trips…" autocomplete="off" maxlength="1000"${chat.busy ? " disabled" : ""}></span>${canListen() ? `<button type="button" class="btn ghost ask-mic${micOn() ? " on" : ""}" data-act="ask-mic" aria-pressed="${micOn()}" aria-label="${micOn() ? "Stop listening" : "Ask by voice"}" title="Ask by voice (your browser's speech recognition)"${chat.busy ? " disabled" : ""}>${icon("mic")}</button>` : ""}<button type="submit" class="btn primary"${chat.busy ? " disabled" : ""}>${icon("send")}<span>Ask</span></button></form>
-        <p class="ask-live" role="status" aria-live="polite"${micOn() ? "" : " hidden"}><i></i><span>Listening… ask your question</span></p>
+        <form class="ask-in" data-form="ask"><span class="inp"><input name="q" placeholder="Ask about your tasks, calendar, money, trips…" autocomplete="off" maxlength="1000"${chat.busy ? " disabled" : ""}></span>${canListen() ? `<button type="button" class="btn ghost ask-mic${micOn() ? " on" : ""}" data-act="ask-mic" data-mic-owner="ask" data-mic-label="Ask by voice" aria-pressed="${micOn()}" aria-label="${micOn() ? "Stop listening" : "Ask by voice"}" title="Ask by voice: listens until you press Stop, then asks"${chat.busy ? " disabled" : ""}>${icon("mic")}</button>` : ""}<button type="submit" class="btn primary"${chat.busy ? " disabled" : ""}>${icon("send")}<span>Ask</span></button></form>
         ${fromChip()}
         ${chat.turns.length ? `<div class="ask-foot">${chat.turns.some((t) => t.role === "assistant") ? `<button type="button" class="linkbtn" data-act="ask-save">${icon("bookmark")}<span>${chat.savedId ? "Update saved conversation" : "Save conversation"}</span></button>` : ""}<button type="button" class="linkbtn ask-clear" data-act="ask-clear">Start over</button></div>` : ""}
       </section>
@@ -148,8 +148,8 @@ R.acts["ask-try"] = (el) => { send(el.dataset.q); return false; };
 
 /* ── Sprint 12: listen to an answer, and ask by voice ──
    Spoken replies use the device's own voices (hq/speech.js); each answer has Listen, Pause and Stop, and the text is
-   always there. Asking by voice uses the browser's speech recognition once, for one question (never continuous);
-   the words land in the box and are sent as if typed, so you see exactly what was heard. */
+   always there. Asking by voice goes through hq/listen.js: it listens until you press Stop, the words land in the box
+   as you speak, and Stop sends them as if typed, so you see exactly what was heard. */
 function sayControls(i) {
   if (!canSpeak()) return "";
   const key = `a${i}`, on = speakingKey() === key, paused = on && isPaused();
@@ -167,40 +167,25 @@ R.acts["ask-say-stop"] = () => { stopSpeaking(); return false; };
 // redraw just the controls when reading starts, pauses or ends (a full redraw would move focus)
 onSpeech(() => { for (const box of document.querySelectorAll("[data-say]")) box.outerHTML = sayControls(Number(box.dataset.say.slice(1))); });
 
-const MIC_OK = "ash.mic.ok"; // shared with Quick capture's dictation: one explanation, once per device
-const SR = () => (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) || null;
-const canListen = () => !!SR();
-let rec = null, recTimer = null;
-const micOn = () => !!rec;
-function stopMic() {
-  try { rec?.stop(); } catch { /* already stopped */ }
-  rec = null; clearTimeout(recTimer);
-  const b = document.querySelector(".ask-mic"); if (b) { b.classList.remove("on"); b.setAttribute("aria-pressed", "false"); b.setAttribute("aria-label", "Ask by voice"); }
-  const live = document.querySelector(".ask-live"); if (live) live.hidden = true;
-}
+const micOn = () => listening() === "ask";
+const askForm = () => document.querySelector('form[data-form="ask"]');
+/* Ask by voice: it listens until you press Stop (the mic button or the Listening bar), then asks what it heard,
+   marked as asked by voice (so the reply is read aloud if you chose "When I ask by voice"). */
 R.acts["ask-mic"] = (el) => {
-  const Rec = SR(), form = el.closest("form"); if (!Rec || !form) return false;
-  if (rec) { stopMic(); return false; }
-  let ok = false; try { ok = localStorage.getItem(MIC_OK) === "1"; } catch { /* ask again */ }
-  if (!ok) {
-    if (!confirm("Ask with your voice?\n\nYour browser asks to use the microphone and listens for one question only (about 20 seconds at most). In some browsers the audio is processed by the browser maker's speech service. Nothing is recorded or kept; the words appear in the box first.")) return false;
-    try { localStorage.setItem(MIC_OK, "1"); } catch { /* fine */ }
-  }
+  if (!canListen() || !el.closest("form")) return false;
+  if (micOn()) { stopListening(); return false; }
+  if (!micConsent()) return false;
   stopSpeaking();
-  const input = form.elements.q;
-  rec = new Rec(); rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  let heard = "", final = false;
-  rec.onresult = (e) => { heard = ""; final = false; for (const r of e.results) { heard += r[0].transcript; final = r.isFinal; } input.value = heard.slice(0, 1000); };
-  rec.onerror = (e) => { stopMic(); if (e.error === "not-allowed" || e.error === "service-not-allowed") H.toast("The microphone isn't allowed for this site. You can still type, or use your keyboard's dictation."); else if (e.error !== "aborted" && e.error !== "no-speech") H.toast("Listening stopped. You can type instead."); };
-  rec.onend = () => {
-    const q = input.value.trim(); stopMic();
-    // send what was heard, marked as asked by voice (so a reply is read aloud if you chose "When I ask by voice")
-    if (final && q) { chat.byVoice = q; form.requestSubmit(); } else input.focus();
-  };
-  try { rec.start(); } catch { stopMic(); return false; }
-  el.classList.add("on"); el.setAttribute("aria-pressed", "true"); el.setAttribute("aria-label", "Stop listening");
-  const live = form.parentElement.querySelector(".ask-live"); if (live) live.hidden = false;
-  recTimer = setTimeout(stopMic, 20000);
+  listen({
+    owner: "ask", label: "Ask Ash",
+    onText: (t) => { const f = askForm(); if (f?.elements.q) f.elements.q.value = t.slice(0, 1000); },
+    onDone: (t, reason) => {
+      const f = askForm(), q = String(t || "").trim().slice(0, 1000);
+      if (!f) return;
+      f.elements.q.value = q;
+      if (reason === "stopped" && q && !chat.busy) { chat.byVoice = q; f.requestSubmit(); } else f.elements.q.focus();
+    },
+  });
   return false;
 };
 R.acts["ask-clear"] = () => { chat.turns = []; chat.error = null; chat.savedId = null; H.render(); return false; };

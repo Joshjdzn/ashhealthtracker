@@ -18,6 +18,7 @@ import { R, H, list, byId, saveRecord, patchRecord, deleteRecord } from "./regis
 import { newId } from "./records.js";
 import { classifyCapture, eventFromParse, parseEvent, CAPTURE_KINDS } from "./nlparse.js";
 import { frame } from "./widgets.js";
+import { canListen, listen, listening, stopListening, micConsent } from "./listen.js";
 import { planFor } from "./capturereview.js";
 
 /** "today", "tomorrow", else "Fri Jan 1". */
@@ -35,9 +36,8 @@ export function captureBox(ctx, { id = "cap", compact = false } = {}) {
   return `<form class="cap${compact ? " compact" : ""}" data-form="cap-add" id="${id}" autocomplete="off">
     <span class="cap-ico">${icon("capture")}</span>
     <input name="t" maxlength="2000" placeholder="Capture anything: “Dinner Friday 7pm”, “buy oat milk”, an idea…" aria-label="Capture" data-cap-input enterkeyhint="done">
-    <button type="button" class="cap-mic" data-act="cap-mic" aria-label="Dictate" title="Dictate (your browser's speech service)" hidden>${icon("mic")}</button>
+    <button type="button" class="cap-mic" data-act="cap-mic" data-mic-owner="capture" data-mic-label="Dictate" aria-label="Dictate" title="Dictate: listens until you press Stop" hidden>${icon("mic")}</button>
     <button type="submit" class="btn">Keep</button>
-    <div class="cap-live" data-cap-live role="status" aria-live="polite" hidden><i></i><span>Listening… speak now</span><button type="button" class="btn sm ghost" data-act="cap-mic-stop">Stop</button></div>
     <div class="cap-pre" data-cap-preview aria-live="polite" hidden></div>
   </form>`;
 }
@@ -159,8 +159,8 @@ export function mountCapture(root) {
     if (form.dataset.wired) return;
     form.dataset.wired = "1";
     form.querySelector("[data-cap-input]").addEventListener("input", () => preview(form, H.ctx().today));
-    // Sprint 11 §26: dictation only where the browser offers it; never continuous, always shown while listening
-    if (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) form.querySelector("[data-act='cap-mic']")?.removeAttribute("hidden");
+    // dictation only where the browser offers it; it listens until you press Stop, with the Listening bar on screen
+    if (canListen()) form.querySelector("[data-act='cap-mic']")?.removeAttribute("hidden");
   });
   flushQueue();
 }
@@ -228,33 +228,22 @@ R.widgets.capture = {
 };
 
 /* ── Sprint 11 §26: dictation with the browser's own speech recognition (no paid provider, no continuous listening) ── */
-const MIC_OK = "ash.mic.ok";
-let rec = null, recTimer = null;
-function stopMic(form) {
-  try { rec?.stop(); } catch { /* already stopped */ }
-  rec = null; clearTimeout(recTimer);
-  const live = (form || document).querySelector?.("[data-cap-live]"); if (live) live.hidden = true;
-  document.querySelectorAll(".cap-mic.on").forEach((b) => b.classList.remove("on"));
-}
+/* Dictation: it keeps listening until you press Stop (the mic button or the Listening bar), however long you pause.
+   The words go into the capture box you started from (or the one on screen if you've moved on); nothing is kept
+   until you press Keep. */
 R.acts["cap-mic"] = (el) => {
-  const form = el.closest("form"); const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR || !form) return false;
-  if (rec) { stopMic(form); return false; }
-  let ok = false; try { ok = localStorage.getItem(MIC_OK) === "1"; } catch { /* ask again */ }
-  if (!ok) {
-    if (!confirm("Dictate with your browser's speech recognition?\n\nYour browser asks to use the microphone, and it listens only until you stop talking (about 20 seconds at most). In some browsers the audio is processed by the browser maker's speech service. Nothing is saved until you press Keep.")) return false;
-    try { localStorage.setItem(MIC_OK, "1"); } catch { /* fine */ }
-  }
-  const input = form.querySelector("[data-cap-input]"), live = form.querySelector("[data-cap-live]");
-  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  const before = input.value ? `${input.value.trim()} ` : "";
-  rec.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript; input.value = (before + t).slice(0, 2000); preview(form, H.ctx().today); };
-  rec.onerror = (e) => { stopMic(form); if (e.error === "not-allowed" || e.error === "service-not-allowed") H.toast("The microphone isn't allowed for this site. You can still type, or use your keyboard's dictation."); else if (e.error !== "aborted" && e.error !== "no-speech") H.toast("Dictation stopped. You can type instead."); };
-  rec.onend = () => { stopMic(form); input.focus(); };
-  try { rec.start(); } catch { stopMic(form); return false; }
-  el.classList.add("on"); live.hidden = false;
-  recTimer = setTimeout(() => stopMic(form), 20000);
+  const form0 = el.closest("form");
+  if (!canListen() || !form0) return false;
+  if (listening() === "capture") { stopListening(); return false; }
+  if (!micConsent()) return false;
+  const formNow = () => (form0.isConnected ? form0 : document.querySelector("form[data-form='cap-add']"));
+  const before = form0.querySelector("[data-cap-input]")?.value || "";
+  listen({
+    owner: "capture", label: "Capture", prefix: before,
+    onText: (t) => { const f = formNow(), i = f?.querySelector("[data-cap-input]"); if (i) { i.value = t.slice(0, 2000); preview(f, H.ctx().today); } },
+    onDone: (t) => { const f = formNow(), i = f?.querySelector("[data-cap-input]"); if (i) { i.value = String(t || "").slice(0, 2000); preview(f, H.ctx().today); i.focus(); } },
+  });
   return false;
 };
-R.acts["cap-mic-stop"] = (el) => { stopMic(el.closest("form")); return false; };
+R.acts["cap-mic-stop"] = () => { stopListening(); return false; };
 R.acts["cap-retry"] = () => { writeQ(readQ().map((x) => ({ ...x, failed: false }))); flushQueue(); return false; };

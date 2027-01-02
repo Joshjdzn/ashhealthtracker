@@ -2,10 +2,32 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Latest:** the spacing and alignment pass is complete. Next: the release policy update (OPS), then the master Wealth and Time sprint, then Voice Memory (briefs in the session scratchpad; summary in the task list).
+- **Latest:** voice input now listens until the owner presses Stop, everywhere (section just below). Next: the queue in `docs/queue/README.md`, in order: (1) the permanent deployment and backup policy, (2) the Wealth & Time master sprint with Loans & Receivables and Subscriptions, (3) Voice Memory, (4) Health & Fitness 2.0, (5) Ash HQ 3.0 Life Intelligence, (6) Ash HQ 4.0 last. Every brief is saved there in full.
 - **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Voice listens until you stop it (site-wide rule, complete)
+
+The owner's rule: "the voice audio shouldn't stop detecting until i stop it myself. website wide rule."
+
+- **Before:** Ask Ash and Capture dictation each ran their own one-shot recognizer (`continuous = false`) and stopped after a pause or at 20 seconds.
+- **Now:** one shared listener, `js/hq/listen.js`, which both use and Voice Memory will use.
+  - **Continuous:** when the browser ends a session (after a pause, after about a minute, on a network hiccup), it starts the next one and keeps the words. There is no time limit.
+  - **Network trouble:** it backs off from 0 to 4 seconds and never gives up. The bar says "Reconnecting…".
+  - **Background:** it pauses while the page is hidden and resumes when you come back.
+  - **Refusals:** a refusal before anything was heard ends listening with the reason. A later refusal (iOS after a call) keeps listening alive and shows "Tap to keep listening".
+  - **Duplicates:** `mergeResults` stops browsers that resend phrases (iOS Safari) from doubling words.
+- **Listening bar:** one bar (`#lsn`) on every page while the microphone is on, showing state, elapsed time, last words and Stop.
+  - It's a manual popover. While a modal dialog is open it moves into it, because a modal makes everything outside it inert (Quick add dictates inside one).
+  - On phones it sits above the bottom bar, and toasts move up above it.
+  - It replaces the two inline "Listening…" rows.
+- **Stopping:** Ask Ash sends the question when you press Stop. Capture keeps the words in the box, with typed text kept in front.
+- **Consent** is asked once more (`ash.mic.ok.v2`), because the explanation changed from "about 20 seconds" to "until you press Stop".
+- **Tests:**
+  - `test/listen.test.js`: merging, backoff, consent wording, and a source guard that no other file uses `SpeechRecognition` or a one-shot session.
+  - A Playwright check at 1440 and 390 with a fake recognizer that ends every session after 400 ms, with the clock fast-forwarded: still listening after 61 s and 150+ sessions; through silence; backoff on network errors; pause and resume in the background; the bar across pages and above a modal; only Stop ends it; Ask sends on Stop; refusal handling. 41 of 41 checks passed.
+  - **Limit of that check:** it proves the logic in Chromium with a stand-in recognizer. It was not run against a real microphone, Safari or an iPhone.
 
 ## "Track this order" missing on order emails (fixed)
 
@@ -154,7 +176,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
 - [x] C3 Capture 3.0 and voice (`js/hq/capq.js` pure, changes in `captureview.js`).
   - The durable queue (`ash.capq.v1`, this browser only; text and suggestion only; 14-day expiry) holds each capture until the server confirms it (quiet save → "saved"). Leftovers are sent on the next draw or when the connection comes back. A refused one is kept, marked failed and shown with "Try again"; none is ever silently dropped.
   - `captureStates` groups the capture inbox into to sort, needs a look (ambiguous words), possible duplicates (same words as another capture or an open task), waiting to send, couldn't save, filed and dismissed. The Captures page shows these as a strip.
-  - Dictation (§26): a mic button appears only where the browser has speech recognition. It asks once, explaining the microphone and the browser maker's speech service. It's never continuous (one utterance, stops by itself within 20 seconds), shows a pulsing "Listening…" with Stop while active, fills the box without saving, and falls back to typing or keyboard dictation. No paid speech provider. Spoken replies aren't built (deferred).
+  - Dictation (§26): a mic button appears only where the browser has speech recognition. It asks once, explaining the microphone and the browser maker's speech service. It's never continuous (one utterance, stops by itself within 20 seconds; *superseded 2027-01-02: voice now listens until the owner presses Stop, see “Voice listens until you stop it”*), shows a pulsing "Listening…" with Stop while active, fills the box without saving, and falls back to typing or keyboard dictation. No paid speech provider. Spoken replies aren't built (deferred).
 - [x] C4 Notification classes (`js/hq/notifyclass.js`, shared by the server and the page). The notifier already had priorities, categories, quiet hours, digests, life modes, snooze, duplicate suppression (`key`/`fp`), repeat cooldowns, a daily cap, push, and discreet previews for private groups. `classOf` adds the seven classes of §17.1 (needs you now, deadlines coming up, preparation, routine reminders, suggested actions, for your information, optional suggestions); `sourceOf` says where each came from; `groupByClass` folds repeats of one type on one day. The server's list carries `type`, `cls` and `source`. The Notifications page filters by class and shows class and source on each item. Delivery rules are unchanged.
 - [x] C5 Automation 3.0 on the existing rules engine (`js/hq/rules.js`, `server/rules.mjs`, `js/hq/rulesview.js`). The Sprint 09 job engine's leases, fencing, retries and true dry run are unchanged.
   - Schedule trigger (daily, weekly on a weekday, or monthly on day 1–28). `scheduleDue` decides the day. `onSchedule(ownerDay)` runs on the notifications tick, once per rule per day (kept by the run log). A scheduled rule can only create a task or notify.
