@@ -321,7 +321,8 @@ export function schedule({ principal, ratePct = 0, perYear = 12, n, method = "am
  * What actually happened on a loan: payments as recorded, interest accrued between them by the loan's own method,
  * rate changes from their dates, fees, write-offs. Each payment goes to fees, then interest, then principal unless
  * the payment says otherwise (a recorded split wins).
- * loan: { principal, start, ratePct, method: "simple-daily" | "monthly" | "zero", dayCount: 365 | 360, rates: [{date, ratePct}], cur }
+ * loan: { principal, start, ratePct, method: "simple-daily" | "monthly" | "zero", dayCount: 365 | 360, rates: [{date, ratePct}], cur,
+ *         premium (a fixed amount owed from the start), allocation: "standard" (fees, interest, principal) | "principal-first" }
  * events: [{ date, type: "payment" | "fee" | "writeoff" | "advance" | "correction", amount, interest?, principal?, note }]
  * → { rows, balance, accrued, interestPaid, principalPaid, feesPaid, writtenOff, asOf }
  */
@@ -346,6 +347,9 @@ export function loanLedger(loan, events = [], asOf) {
     last = to;
   };
   const rows = [];
+  // a fixed premium (Sprint 10) is owed from the start, like interest charged up front
+  const prem = toMinor(loan.premium || 0, cur) || 0;
+  if (prem > 0) { accrued += prem; rows.push({ date: loan.start || null, type: "premium", amount: fromMinor(prem, cur), toFees: 0, toInterest: 0, toPrincipal: 0, principal: fromMinor(principal, cur), accrued: fromMinor(accrued, cur), note: "Fixed premium in the agreement" }); }
   for (const e of events.filter((x) => x?.date && x.date >= (loan.start || "")).slice().sort((a, b) => a.date.localeCompare(b.date))) {
     accrue(e.date);
     const amt = toMinor(e.amount, cur) || 0;
@@ -356,6 +360,7 @@ export function loanLedger(loan, events = [], asOf) {
     else if (e.type === "correction") principal += amt; // signed, with its explanation in note
     else if (e.type === "payment") {
       if (e.interest != null || e.principal != null) { toI = toMinor(e.interest || 0, cur); toP = toMinor(e.principal || 0, cur); toFee = Math.max(0, amt - toI - toP); }
+      else if (loan.allocation === "principal-first") { toP = Math.min(principal, amt); let left = amt - toP; toI = Math.min(accrued, left); left -= toI; toFee = Math.min(feesDue, left); }
       else { toFee = Math.min(feesDue, amt); let left = amt - toFee; toI = Math.min(accrued, left); left -= toI; toP = Math.min(principal, left); }
       feesDue = Math.max(0, feesDue - toFee); accrued = Math.max(0, accrued - toI); principal -= toP;
       fPaid += toFee; iPaid += toI; pPaid += toP;

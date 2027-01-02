@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/entgoal.schema.json",
+  "title": "Payload: entgoal",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "target": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "progress": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "unit": {
+      "type": "string",
+      "maxLength": 30
+    },
+    "period": {
+      "enum": [
+        "week",
+        "month",
+        "year"
+      ]
+    }
+  },
+  "required": [
+    "title",
+    "target",
+    "unit",
+    "period"
+  ],
+  "additionalProperties": false
+}

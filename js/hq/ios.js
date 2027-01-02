@@ -138,7 +138,8 @@ if (typeof document !== "undefined") document.addEventListener("change", (e) => 
 });
 /** A "Take a photo" button that fills the file field `name` (phones and tablets with a camera). */
 export const cameraButton = (name) => `<label class="btn sm cam-btn">${icon("camera")}<span>Take a photo</span><input type="file" accept="image/*" capture="environment" data-cam-for="${esc(name)}" hidden></label>`;
-R.quick.push({ id: "scan", label: "Scan a document", icon: "camera", dept: "lifestyle", act: "doc-scan", words: "camera photo receipt document scan" });
+// Sprint 12: its own id (it shared "scan" with the reader in scanview.js, so Quick add showed two identical buttons)
+R.quick.push({ id: "doc-photo", label: "Keep a document photo", icon: "camera", dept: "lifestyle", act: "doc-scan", words: "camera photo document keep passport id insurance file" });
 R.acts["doc-scan"] = () => {
   R.acts["doc-new"]?.();
   // same tap: open the camera straight away where the browser allows it

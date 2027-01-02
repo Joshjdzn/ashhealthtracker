@@ -10,6 +10,7 @@
    starts the same way.
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, setClockSource, timeText, WD } from "./kit.js";
+import { OUTBOX_PREF, unsent, clearUnsent } from "./outbox.js";
 import { R, H, saveHQ } from "./registry.js";
 import { hqOf, DEFAULT_HQ } from "./records.js";
 import { DEPARTMENTS } from "./depts.js";
@@ -18,6 +19,7 @@ import { ring } from "./widgets.js";
 import { THEMES, themePref } from "../theme.js";
 import { motionLevel, setMotion } from "../motion.js";
 import { hydrationOf } from "../hydration.js";
+import { MODES as SPEAK_MODES, speechPrefs, setSpeechPrefs, canSpeak, voices, speak, stopSpeaking } from "./speech.js";
 
 // every timeText() in Ash HQ follows the clock chosen here
 setClockSource(() => hqOf(H.state?.()).display?.clock);
@@ -84,13 +86,51 @@ R.pages.personalize = {
       ${row("Water unit", `Now ${esc(unit)}. Change it, and the daily target, under Settings → Goals.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Currency", `Now ${esc(hq.wealth.currency)}. Set in Wealth settings.`, `<a class="btn sm" href="#/settings">Settings</a>`)}
       ${row("Notifications", "What reaches your phone, quiet hours and the daily digest.", `<a class="btn sm" href="#/notifications">Notifications</a>`)}`);
-    return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records." })}
-      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}</div>`;
+    return `${header(ctx, { title: "Personalize", sub: "How Ash HQ looks, moves and reads. Nothing here changes your records.", actions: `<a class="btn ghost" href="#/dashboards">${icon("layout")}<span>Dashboards</span></a><a class="btn ghost" href="#/fields">${icon("sliders")}<span>Your fields</span></a>` })}
+      <div class="ps-grid">${look}${day}${cc}${cal}${brief}${depts}${more}${(R.psCards || []).map((f) => f(hq)).join("")}${voiceCard()}${offlineCard()}</div>`;
   },
-  mount: (view) => {
+  mount: (view, ctx) => {
     for (const s of view.querySelectorAll("[data-ps-sel]")) s.addEventListener("change", () => setHQ(s.dataset.psSel, Number(s.value)));
+    // #/personalize?s=weather opens at that card (once per visit)
+    const sec = ctx?.params?.s;
+    if (sec && /^[a-z]+$/.test(sec) && view.dataset.psAt !== sec) { view.dataset.psAt = sec; view.querySelector(`#ps-${sec}`)?.scrollIntoView({ block: "start" }); }
   },
 };
+
+/* Sprint 12: spoken replies (hq/speech.js), saved on this device: a phone in your pocket and a desktop can differ */
+function voiceCard() {
+  if (!canSpeak()) return card("voice", "mic", "Spoken replies", "", `<p class="ps-note">${icon("info")}<span>This browser can't read aloud. Ask Ash's answers stay as text, and you can still ask by voice where the browser allows it.</span></p>`);
+  const p = speechPrefs(), list = voices();
+  const opt = (v) => `<option value="${esc(v.uri)}"${v.uri === p.voice ? " selected" : ""}${!v.local && !p.online ? " disabled" : ""}>${esc(v.name)} (${esc(v.lang)}${v.local ? "" : ", online"})</option>`;
+  const local = list.filter((v) => v.local), online = list.filter((v) => !v.local);
+  return card("voice", "mic", "Spoken replies", "Saved on this device. Answers are always shown as text too; nothing is recorded or kept.", `
+    ${row("Read Ask Ash's answers aloud", "Each answer also has its own Listen button.", seg("Read answers aloud", SPEAK_MODES, p.mode, "ps-speak-mode"))}
+    ${row("Voice", list.length ? "Voices on this device are used unless you allow online ones." : "This device hasn't listed its voices yet. Reopen this page in a moment.", list.length ? `<select class="ps-voice" data-act-change="ps-speak-voice" aria-label="Voice"><option value="">Device default for your language</option>${local.length ? `<optgroup label="On this device">${local.map(opt).join("")}</optgroup>` : ""}${online.length ? `<optgroup label="Online (the text goes to the browser maker's speech service)">${online.map(opt).join("")}</optgroup>` : ""}</select>` : "")}
+    ${row("Speed", "", seg("Speed", [[0.8, "Slower"], [1, "Normal"], [1.2, "Faster"], [1.4, "Fastest"]], p.rate, "ps-speak-rate"))}
+    ${online.length ? `<label class="ps-check"><input type="checkbox" data-act-change="ps-speak-online"${p.online ? " checked" : ""}> <span><b>Allow online voices</b><em>Some browsers offer extra voices that run on the browser maker's servers. With this on, the answer's text is sent there to be spoken. Off, only voices on this device are used.</em></span></label>` : ""}
+    <div class="ps-acts"><button type="button" class="btn sm" data-act="ps-speak-try">${icon("play")}<span>Try it</span></button><button type="button" class="btn sm ghost" data-act="ps-speak-stop">${icon("stop")}<span>Stop</span></button></div>`);
+}
+R.acts["ps-speak-mode"] = (el) => { setSpeechPrefs({ mode: el.dataset.v }); H.render(); return false; };
+R.acts["ps-speak-rate"] = (el) => { setSpeechPrefs({ rate: Number(el.dataset.v) }); H.render(); return false; };
+R.acts["ps-speak-voice"] = (el) => { setSpeechPrefs({ voice: el.value }); return false; };
+R.acts["ps-speak-online"] = (el) => { setSpeechPrefs({ online: el.checked }); if (!el.checked) stopSpeaking(); return true; };
+R.acts["ps-speak-try"] = () => { if (!speak("This is how Ash reads an answer. Three tasks are due today, and nothing is overdue.", "try")) H.toast("No voice on this device is available. Allow online voices, or keep reading the text."); return false; };
+R.acts["ps-speak-stop"] = () => { stopSpeaking(); return false; };
+// the voice list can arrive after the page has drawn
+if (typeof window !== "undefined" && canSpeak()) window.speechSynthesis.addEventListener?.("voiceschanged", () => { if (H.ctx?.().page === "personalize") H.render(); });
+
+/* Sprint 11 §28: unsent changes kept on this device (hq/outbox.js) */
+function offlineCard() {
+  let keep = true, n = 0;
+  try { keep = localStorage.getItem(OUTBOX_PREF) !== "0"; n = unsent(localStorage).length; } catch { /* storage blocked */ }
+  return `<section class="card ps-card"><div class="cardhead"><h2 data-ico="cloud">Offline on this device</h2></div>
+    <label class="ps-check"><input type="checkbox" data-act-change="ps-outbox"${keep ? " checked" : ""}> <span><b>Keep unsent changes on this device</b><em>If you're offline, what you save waits here until it can be sent, even if you close the app: up to 7 days, cleared when you sign out. Private groups (journal, money, people, trips, documents, medical) only if you allow them on this browser in Privacy &amp; security; otherwise they wait only while the app stays open. A record changed elsewhere meanwhile is never overwritten: your edit goes to the Action Center instead.</em></span></label>
+    <p class="hint small">${n ? `${n} change${n === 1 ? "" : "s"} waiting on this device. <button type="button" class="linkbtn danger" data-act="ps-outbox-clear">Discard them</button>` : "Nothing waiting on this device."}</p></section>`;
+}
+// Sprint 12: turning it off moves what's stored back into this tab's memory (said so), never silently dropping it
+R.acts["ps-outbox"] = (el) => { try { localStorage.setItem(OUTBOX_PREF, el.checked ? "1" : "0"); } catch {} if (!el.checked) H.enforceLocalPrivacy?.(); H.toast(el.checked ? "Unsent changes will be kept on this device" : "Unsent changes will wait only while the app is open"); return true; };
+// discarding also stops this tab (and other tabs) from sending them from memory
+R.acts["ps-outbox-clear"] = () => { if (!confirm("Discard the changes waiting on this device? They haven't reached the server and can't be recovered.")) return false; const n = H.discardAllUnsent ? H.discardAllUnsent() : (clearUnsent(localStorage), 0); H.toast(n ? `Discarded ${n} unsent change${n === 1 ? "" : "s"}` : "Discarded"); return true; };
 
 R.acts["ps-motion"] = (el) => { setMotion(el.dataset.v); H.render(); return false; };
 R.acts["ps-demo"] = () => { demo.v = demo.v > 0.6 ? 0.42 : 0.86; H.render(); return false; };

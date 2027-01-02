@@ -13,9 +13,19 @@ function load(q, scope = "all", cursor) {
   return H.api.search(q, scope, cursor).then((r) => {
     if (scope !== "mail" && r.records) cur.records = cursor && cur.records ? { ...r.records, rows: [...cur.records.rows, ...r.records.rows] } : r.records;
     if (scope !== "records" && r.mail) cur.mail = cursor && cur.mail ? { ...r.mail, rows: [...cur.mail.rows, ...r.mail.rows] } : r.mail;
+    if (r.eco) cur.eco = r.eco;
   }).catch((e) => { cur.error = e.message; }).finally(() => { cur.loading = false; if (H.ctx().page === "search") H.render(); });
 }
 const when = (d) => (d ? new Date(d).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "");
+
+/** Sprint 11: what Specular HQ and Entertainment OS shared (received copies), with where each came from. */
+const AVAIL = { connected: "connected", paused: "paused", disconnected: "not connected now", unreachable: "couldn't be reached last time", "not synced yet": "not synced yet" };
+function ecoSection(eco) {
+  if (!eco?.rows?.length) return "";
+  return `<section class="card hq-sec"><div class="cardhead"><h2 data-ico="link">From your other apps · ${eco.total}</h2><a class="linkbtn" href="#/ecosystem">Ecosystem</a></div>
+    <ul class="sr-list sr-eco">${eco.rows.map((x) => `<li><a href="${esc(x.href)}"><b>${esc(x.title)}</b><span>${esc(x.source)} · ${esc(x.category)}${x.date ? ` · ${esc(when(x.date))}` : ""}</span><em>Copy from ${esc(when(x.synced))}; ${esc(AVAIL[x.avail] || x.avail)}</em></a>${x.ext && /^https:\/\//.test(x.ext) ? `<a class="btn xs ghost" href="${esc(x.ext)}" target="_blank" rel="noopener noreferrer">Open in ${esc(x.source)}</a>` : ""}</li>`).join("")}</ul>
+  </section>`;
+}
 
 R.pages.search = {
   title: "Search",
@@ -38,6 +48,7 @@ R.pages.search = {
           ${mail.length ? `<ul class="sr-list">${mail.map((t) => `<li><a href="#/inbox?t=${encodeURIComponent(t.id)}"><b>${esc(t.subject || "(no subject)")}</b><span>${esc(t.from?.name || t.from?.email || "")} · ${esc(when(t.date))}</span><em>${esc(t.snippet)}</em></a></li>`).join("")}</ul>${r.mail?.next ? `<button type="button" class="btn sm" data-act="sr-more" data-scope="mail" data-cursor="${esc(r.mail.next)}">Show more</button>` : ""}`
             : empty({ ico: "mail", title: "No email matches", text: "Searches the subject, sender and preview of synced mail." })}
         </section>
+        ${ecoSection(r.eco)}
       </div></div>`;
   },
   mount: (view, ctx) => {

@@ -153,7 +153,29 @@ function changed(el) {
 
 /* ── the draw ──────────────────────────────────────────────────────────── */
 
+/* Sprint 12: the department tabs' indicator glides from the tab you left to the one you opened (same department only),
+   and on phones the current tab is scrolled into the strip's view. One element, transform only, interruptible. */
+let tabPrev = null;
+function tabSnapshot(view) {
+  const nav = view.querySelector(".subnav"), on = nav?.querySelector("a.on");
+  tabPrev = on ? { key: nav.getAttribute("aria-label"), x: on.offsetLeft + 10, w: Math.max(1, on.offsetWidth - 20) } : null;
+}
+function glideTabs(view) {
+  const nav = view.querySelector(".subnav"), on = nav?.querySelector("a.on");
+  if (!nav || !on) return;
+  const ind = document.createElement("i"); ind.className = "tab-ind"; ind.setAttribute("aria-hidden", "true");
+  const x = on.offsetLeft + 10, w = Math.max(1, on.offsetWidth - 20);
+  ind.style.transform = `translateX(${x}px) scaleX(${w})`;
+  nav.appendChild(ind);
+  // keep the current tab visible in a strip that scrolls sideways (phones), without moving the page
+  if (nav.scrollWidth > nav.clientWidth && (on.offsetLeft < nav.scrollLeft || on.offsetLeft + on.offsetWidth > nav.scrollLeft + nav.clientWidth)) nav.scrollLeft = Math.max(0, on.offsetLeft - 24);
+  const p = tabPrev; tabPrev = null;
+  if (!p || p.key !== nav.getAttribute("aria-label") || (p.x === x && p.w === w) || reduced() || typeof ind.animate !== "function") return;
+  ind.animate([{ transform: `translateX(${p.x}px) scaleX(${p.w})` }, { transform: `translateX(${x}px) scaleX(${w})` }], { duration: dur(260), easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+}
+
 export function beforeDraw(view, page) {
+  tabSnapshot(view);
   if (page !== lastPage) { before = null; return; }
   // A redraw of the same page: nothing replays its entrance.
   delete view.dataset.enter;
@@ -170,6 +192,7 @@ export function afterDraw(view, page) {
   const entering = page !== lastPage;
   lastPage = page;
   glideNav();
+  glideTabs(view);
   if (entering) powerOn(view);
   else if (before && !reduced()) {
     for (const [k, { el, v }] of collect(view, COUNT, readNum)) { const o = before.count.get(k)?.v; if (o && v && o.value !== v.value) roll(el, o, v, dur(480)); }

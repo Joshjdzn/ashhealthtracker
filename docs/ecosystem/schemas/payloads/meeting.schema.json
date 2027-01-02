@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/meeting.schema.json",
+  "title": "Payload: meeting",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "start": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "end": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "allDay": {
+      "type": "boolean"
+    },
+    "tz": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "project": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "status": {
+      "enum": [
+        "confirmed",
+        "tentative",
+        "cancelled"
+      ]
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "start",
+    "end"
+  ],
+  "additionalProperties": false
+}

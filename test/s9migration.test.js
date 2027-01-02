@@ -71,7 +71,7 @@ test("a backup from before Sprint 09 restores cleanly; Sprint 09's settings and 
     assert.ok(!DATA_META.some((k) => k.startsWith("job.")) && !payload.meta["job.autopilot"], "engine run state isn't backed up (it's rebuilt)");
 
     // back to before Sprint 09
-    assert.equal((await site.call("POST", `/api/backups/${old.id}/restore`, {})).status, 200);
+    assert.equal((await site.call("POST", `/api/backups/${old.id}/restore`, { mode: "replace", confirm: "REPLACE" })).status, 200);
     let st = (await site.call("GET", "/api/state")).body;
     let h = cleanHQ(st.hq);
     assert.equal(levelOf(h, "categorize"), "auto", "Sprint 08 trust still reads as Auto after the rollback");
@@ -80,7 +80,7 @@ test("a backup from before Sprint 09 restores cleanly; Sprint 09's settings and 
     assert.equal((st.library.autologs || []).length, 0);
 
     // and forward again
-    assert.equal((await site.call("POST", `/api/backups/${s9.id}/restore`, {})).status, 200);
+    assert.equal((await site.call("POST", `/api/backups/${s9.id}/restore`, { mode: "replace", confirm: "REPLACE" })).status, 200);
     st = (await site.call("GET", "/api/state")).body; h = cleanHQ(st.hq);
     assert.deepEqual(h.automation, { paused: false, simulate: true, jobs: { autopilot: { paused: true } } });
     assert.deepEqual(h.overview.quick, ["log-water", "task"]);

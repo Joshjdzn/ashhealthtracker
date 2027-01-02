@@ -3,6 +3,7 @@
    of state and dates (no DOM), so they're shared with tests. calendar.js
    draws them.
    ────────────────────────────────────────────────────────────────────────── */
+import { bridgedCalItem } from "./ecosystem.js";
 import { list, byId } from "./registry.js";
 import { hqOf } from "./records.js";
 import { eventsBetween, blocksOn } from "./time.js";
@@ -26,6 +27,7 @@ export function eventColor(hq, ev, opts = {}) {
 export const SOURCES = [
   ["tasks", "Tasks"], ["chores", "Home tasks"], ["renewals", "Renewals"], ["bills", "Bills"],
   ["trips", "Trips"], ["reservations", "Bookings"], ["money", "Money dates"], ["birthdays", "Dates"], ["milestones", "Milestones"], ["blocks", "Time blocks"],
+  ["linked", "Other apps"], // Sprint 10: read-only copies from Specular HQ and Entertainment OS (Ecosystem Bridge)
 ];
 
 /**
@@ -94,6 +96,16 @@ export function calendarItems(st, a, b, show = hqOf(st).calendar.show, { calColo
   if (show.milestones) for (const g of list(st, "goal")) {
     if (g.status === "abandoned") continue;
     for (const m of g.milestones || []) if (m.due && m.due >= a && m.due <= b && !m.done) out.push({ key: `ms-${g.id}-${m.id || m.title}`, kind: "milestone", date: m.due, end: m.due, s: null, f: null, title: m.title, sub: g.title, color: KIND_COLOR.milestone, ico: KIND_STYLE.milestone.ico, rk: "goal", id: g.id, rec: g, href: "#/goals" });
+  }
+  // Sprint 11: an appointment shows by itself only when it isn't linked to a calendar event (then the event is the one entry)
+  for (const ap of list(st, "appt")) {
+    if (ap.eventId || ap.status === "cancelled" || !ap.date || ap.date < a || ap.date > b) continue;
+    const s = ap.time ? toMin(ap.time) : null;
+    out.push({ key: `ap-${ap.id}`, kind: "renewal", date: ap.date, end: ap.date, s, f: s == null ? null : (ap.endTime ? toMin(ap.endTime) : s + 60), title: ap.title, sub: ap.provider || ap.location || "Appointment", color: KIND_COLOR.renewal, ico: "calendar", rk: "appt", id: ap.id, rec: ap, href: "#/appointments" });
+  }
+  if (show.linked !== false) for (const r of list(st, "bridged")) {
+    const x = bridgedCalItem(r);
+    if (x && x.date <= b && x.end >= a) out.push(x);
   }
   if (show.blocks) {
     const away = travelDays(list(st, "trip")); // travel days set the template aside, like a day marked off

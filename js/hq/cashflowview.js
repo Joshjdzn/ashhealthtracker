@@ -15,6 +15,8 @@ import { hqOf } from "./records.js";
 import { cashFlow, monthStart, monthEnd } from "./wealth.js";
 import { monthlyFlow, detectRecurring } from "./wealthintel.js";
 import { tip } from "../charts.js";
+import { flowSplit, emergencyFund, incomeSources, largePurchases } from "./wealth3.js";
+import { txnCurrency } from "./wealth.js";
 
 const M = (v, c, o) => money(v, c, { cents: false, ...o });
 const isMonth = (v) => /^\d{4}-\d{2}$/.test(v || "");
@@ -90,9 +92,38 @@ R.pages.cashflow = {
           ${rec.length ? `<ul class="cfl-rec">${rec.map((r) => `<li><span><b>${esc(r.name)}</b><em>${esc(r.freq)}${r.next ? ` · next about ${esc(shortDate(r.next))}` : ""}${r.increased ? ` · went up from ${esc(M(r.increased.from, c, { cents: true }))}` : ""}</em></span><b>${esc(M(r.amount, c, { cents: true }))}</b></li>`).join("")}</ul>
             <p class="hint small">Spotted from repeated charges to the same merchant; about ${esc(M(rec.reduce((s, r) => s + r.annual, 0), c))} a year together (estimated).</p>` : `<p class="hint">No repeating charges spotted yet; it takes at least three.</p>`}
         </section></div>
-      </div>`;
+      </div>
+      ${analysis(st, k, c, a, b, sel, txAll)}`;
   },
 };
+
+/* Sprint 10: the month picked, kept apart (personal, business, transfers, owner distributions), where income came
+   from, large purchases, and emergency-fund months (an estimate). Only amounts in your currency are totalled. */
+function analysis(st, k, c, a, b, sel, txAll) {
+  const accts = list(st, "account"), curOf = (t) => txnCurrency(t, accts, c);
+  const sp = flowSplit(txAll, a, b, c, curOf);
+  const inc = incomeSources(txAll, a, b, c, curOf).slice(0, 6);
+  const big = largePurchases(txAll, `${k.slice(0, 4)}-01-01`, k, hqOf(st).wealth.largeAt || 500, c, curOf, list(st, "bill", { archived: true })).slice(0, 6);
+  const ef = emergencyFund({ accounts: accts, txns: txAll, today: k, cur: c, curOf });
+  const row = (label, v, cls = "") => `<li class="${cls}"><span>${label}</span><b>${esc(M(v, c))}</b></li>`;
+  return `<div class="hq-cols cfl-an">
+    <div class="col"><section class="card">
+      <div class="cardhead"><h2 data-ico="layers">${esc(monthName(sel))}, kept apart</h2></div>
+      <ul class="cfl-split">${row("Personal in", sp.personal.in)}${row("Personal out", sp.personal.out)}${sp.business.in || sp.business.out ? row("Business in", sp.business.in) + row("Business out", sp.business.out) : ""}${sp.distributions ? row("Owner distributions to you", sp.distributions, "dist") : ""}${row(`Transfers and card payments (${sp.transferCount})`, sp.transfers, "xfer")}</ul>
+      <p class="hint small">Transfers, card payments and repayments move money between places: never spending or income. Distributions from your business are income to you, not business spending.${sp.other ? ` ${plural(sp.other, "transaction")} in other currencies aren't totalled here.` : ""}</p>
+      ${inc.length ? `<h3 class="cfl-sh">Where income came from</h3><ul class="cfl-split">${inc.map((x) => row(`${esc(x.name)}${x.scope !== "personal" ? ` <small>${esc(x.scope)}</small>` : ""}`, x.amount)).join("")}</ul>` : ""}
+    </section></div>
+    <div class="col"><section class="card">
+      <div class="cardhead"><h2 data-ico="umbrella">Emergency fund</h2></div>
+      ${ef.status === "ok" ? `<div class="hq-stats"><div class="hq-stat"><span class="hs-l">Covers about</span><b class="hs-v">${ef.months} months</b><span class="cfl-est">estimate</span></div><div class="hq-stat"><span class="hs-l">Cash you can reach</span><b class="hs-v">${esc(M(ef.liquid, c))}</b></div><div class="hq-stat"><span class="hs-l">Usual month's spending</span><b class="hs-v">${esc(M(ef.monthly, c))}</b></div></div>
+        <p class="hint small">Checking, savings and cash at their latest balances, over average personal spending in ${esc(ef.basis.map((m) => monthName(m)).join(", "))}.${ef.stale.length ? ` Older balances: ${esc(ef.stale.join(", "))}.` : ""}${ef.excluded.length ? ` Not counted (other currency): ${esc(ef.excluded.join(", "))}.` : ""}</p>`
+        : `<p class="hint">Unavailable: ${esc(ef.why)}</p>`}
+      <h3 class="cfl-sh">Large purchases this year</h3>${big.length ? `<ul class="cfl-split">${big.map((t) => row(`${esc(t.merchant || t.category || "Purchase")} <small>${esc(shortDate(t.date))}</small>`, Math.abs(t.amount))).join("")}</ul>` : `<p class="hint small">None recorded this year (regular bills aren't counted).</p>`}
+      <form class="cfl-lf" data-form="cfl-large"><label>Large means <input name="v" type="number" min="1" max="999999999" step="1" inputmode="numeric" value="${esc(hqOf(st).wealth.largeAt || 500)}" aria-label="Large purchase threshold"> ${esc(c)} or more</label><button class="btn xs">Save</button></form>
+    </section></div>
+  </div>`;
+}
+R.forms["cfl-large"] = async (f) => { const v = Math.round(Number(f.elements.v.value)); if (!(v >= 1)) return false; const { saveHQ } = await import("./registry.js"); const hq = hqOf(H.state()); saveHQ({ ...hq, wealth: { ...hq.wealth, largeAt: v } }); H.toast("Saved"); return false; };
 R.acts["cfl-range"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), r: el.dataset.v === "12" ? undefined : el.dataset.v }); return false; };
 R.acts["cfl-month"] = (el) => { H.setRouteParams({ ...(H.ctx().params || {}), m: el.dataset.v }); return false; };
 R.acts["cfl-acct"] = (el) => {

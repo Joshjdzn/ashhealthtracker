@@ -212,32 +212,7 @@ R.acts["renew-done"] = (el) => {
 
 /* ── people & experiences ──────────────────────────────────────────────── */
 
-const XKIND = { idea: "Idea", date: "Date idea", place: "Place", activity: "Activity", bucket: "Bucket list", memory: "Memory" };
-R.pages.people = {
-  title: "People",
-  render: (ctx) => {
-    const st = ctx.state, k = ctx.today;
-    const people = list(st, "person").sort((a, b) => a.name.localeCompare(b.name));
-    const dates = datesSoon(people, k, 60);
-    const xs = list(st, "experience");
-    const planned = xs.filter((x) => x.status === "planned").sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
-    const someday = xs.filter((x) => x.status === "someday");
-    const done = xs.filter((x) => x.status === "done").sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-    const xrow = (x) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="experience" data-id="${esc(x.id)}"><span class="rt"><b>${esc(x.title)}</b><span>${[XKIND[x.kind], x.date ? (x.date >= k ? relDays(x.date, k) : shortDate(x.date)) : "", x.with ? `with ${x.with}` : "", x.place].filter(Boolean).map(esc).join(" · ")}</span></span></button></li>`;
-    return `${header(ctx, { title: "People", sub: `${icon("lock")} Notes for you about the people you care about and things to do together. Never scored. Left out of the off-site backup link unless you allow it.`, actions: `<button type="button" class="btn" data-act="hq-new" data-kind="experience" data-preset='${esc(JSON.stringify({ status: "someday", kind: "idea" }))}'>${icon("plus")}<span>Experience</span></button><button type="button" class="btn primary" data-act="hq-new" data-kind="person">${icon("plus")}<span>Person</span></button>` })}
-    <div class="hq-cols">
-      <div class="col">
-        ${section("Coming up", dates.length ? `<ul class="hq-list">${dates.map((x) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="person" data-id="${esc(x.p.id)}"><span class="rt"><b>${esc(x.p.name)}: ${esc(x.label.toLowerCase())}</b><span>${x.inDays === 0 ? "Today" : relDays(x.date, k)}${x.years ? ` · ${x.years} years` : ""}${x.p.gifts?.length ? ` · gift ideas: ${esc(x.p.gifts.slice(0, 2).join(", "))}` : ""}</span></span></button></li>`).join("")}</ul>` : `<p class="hint">Birthdays and anniversaries in the next 60 days show here.</p>`, { ico: "calendar" })}
-        ${section("People", people.length ? `<ul class="hq-list">${people.map((p) => `<li><button type="button" class="hq-row" data-act="hq-edit" data-kind="person" data-id="${esc(p.id)}"><span class="rt"><b>${esc(p.name)}</b><span>${[p.relation, p.birthday ? `birthday ${p.birthday.length === 5 ? `${MO[Number(p.birthday.slice(0, 2)) - 1]} ${Number(p.birthday.slice(3))}` : shortDate(p.birthday)}` : "", p.gifts?.length ? plural(p.gifts.length, "gift idea") : ""].filter(Boolean).map(esc).join(" · ")}</span></span></button></li>`).join("")}</ul>` : empty({ ico: "people", title: "Nobody added yet", text: "Birthdays, anniversaries, gift ideas and notes, so the important things don't slip." }), { ico: "people" })}
-      </div>
-      <div class="col">
-        ${section("Planned", planned.length ? `<ul class="hq-list">${planned.map(xrow).join("")}</ul>` : `<p class="hint">Nothing planned.</p>`, { ico: "calendar" })}
-        ${section("Someday", someday.length ? `<ul class="hq-list">${someday.map(xrow).join("")}</ul>` : `<p class="hint">Ideas for dates, places, activities and the bucket list.</p>`, { ico: "spark" })}
-        ${done.length ? section("Memories", `<ul class="hq-list">${done.map(xrow).join("")}</ul>`, { ico: "history" }) : ""}
-      </div>
-    </div>`;
-  },
-};
+/* People moved to its own department in Sprint 10: js/hq/peopleview.js. Experiences show in the Life Archive. */
 
 /* ── Lifestyle dashboard ───────────────────────────────────────────────── */
 

@@ -7,6 +7,7 @@
    line of what's true today, from what's actually recorded. No overall
    life score. Widgets can be reordered and hidden (Customize).
    ────────────────────────────────────────────────────────────────────────── */
+import { cachedBy, stateDeps } from "./cache.js";
 import { esc, icon, header, section, empty, chip, bar, money, dur, hours, dateText, timeText, plural, relDays, shortDate, WD_LONG, MO_LONG } from "./kit.js";
 import { pack, packAll, clamp, snapshot, play, leave, drag, confirmTaps } from "./ccgrid.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo, saveHQ } from "./registry.js";
@@ -31,6 +32,7 @@ import { setupStrip } from "./setupview.js";
 import { WIDGET_DEFS, RECOMMENDED, frame } from "./widgets.js";
 import { flash } from "../motion.js";
 import { captureBox, mountCapture } from "./captureview.js";
+import { activeMode, orderFor, quickFor } from "./modes.js";
 
 /* ── the day's agenda (shared with Time) ───────────────────────────────── */
 
@@ -42,7 +44,7 @@ import { captureBox, mountCapture } from "./captureview.js";
 export function agendaFor(ctx, k) {
   const st = ctx.state, hq = hqOf(st);
   const timed = [], allDay = [];
-  for (const o of eventsOn(list(st, "event"), k)) {
+  for (const o of cachedBy(`evon:${k}`, [st.library?.events, k], () => eventsOn(list(st, "event"), k))) {
     if (o.allDay || o.start == null || o.date !== k) allDay.push({ kind: "event", title: o.ev.title, sub: o.multi ? `${shortDate(o.date)} – ${shortDate(o.end)}` : o.ev.location || "", rec: o.ev, color: o.ev.color });
     else timed.push({ kind: "event", s: o.start, f: o.finish, title: o.ev.title, sub: o.ev.location || o.ev.category || "", rec: o.ev, color: o.ev.color });
   }
@@ -374,7 +376,7 @@ function tray(ctx, layout) {
   const hq = hqOf(ctx.state);
   const all = allWidgets();
   const on = new Set(layout.map((x) => x.id));
-  const off = Object.entries(all).filter(([id, d]) => !on.has(id) && hq.departments[d.dept || "overview"] !== false);
+  const off = Object.entries(all).filter(([id, d]) => !on.has(id) && !d.dashOnly && hq.departments[d.dept || "overview"] !== false); // dashOnly: needs a setting only a dashboard keeps (the metric widget)
   return `<section class="card cc-tray" aria-label="Customize the overview">
     <div class="cardhead"><h2 data-ico="layout">Customize ${isPhone() ? "the phone layout" : "the desktop layout"}</h2><div class="cc-tray-a"><button type="button" class="btn ghost" data-act="cc-reset">Reset to recommended</button><button type="button" class="btn primary" data-act="ov-edit">Done</button></div></div>
     <p class="hint small">Drag a widget by its handle, or use the arrows. ${isPhone() ? "The phone keeps its own order, separate from a desktop's." : "S, M, L and XL set the width. The phone keeps its own layout."} Departments you switch off in Personalize leave the overview too.</p>
@@ -452,7 +454,9 @@ function sections(ctx, layout) {
   const groups = new Map();
   for (const x of layout) { const d = all[x.id].dept || "overview"; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(x); }
   const open = openSections();
-  return [...groups.keys()].sort((a, b) => SECTION_ORDER.indexOf(a) - SECTION_ORDER.indexOf(b)).map((d) => {
+  // a life mode you switched on puts its departments first (modes.js); nothing is hidden
+  const order = orderFor(activeMode(hqOf(ctx.state), ctx.today), SECTION_ORDER);
+  return [...groups.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((d) => {
     const dep = DEPARTMENTS.find((x) => x.id === d);
     const items = groups.get(d);
     const isOpen = open[d] === true;
@@ -481,7 +485,7 @@ const QUICK_DEFAULT = ["log-water", "log-food", "task", "event", "expense"];
 const quickIds = (hq) => hq.overview.quick || QUICK_DEFAULT;
 function quickRow(ctx) {
   const hq = hqOf(ctx.state);
-  const qs = quickIds(hq).map((id) => R.quick.find((q) => q.id === id)).filter((q) => q && hq.departments[q.dept || "overview"] !== false && (!q.when || q.when(ctx)));
+  const qs = quickFor(activeMode(hq, ctx.today), quickIds(hq)).slice(0, 8).map((id) => R.quick.find((q) => q.id === id)).filter((q) => q && hq.departments[q.dept || "overview"] !== false && (!q.when || q.when(ctx)));
   if (!qs.length) return "";
   return `<nav class="ovq-row" aria-label="Quick actions">${qs.map((q) => `<button type="button" class="ov-qa" data-act="quick-run" data-q="${esc(q.id)}" style="--acc:var(--a-${deptAccent(q.dept)})">${icon(q.icon)}<span>${esc(q.label)}</span></button>`).join("")}</nav>`;
 }

@@ -58,7 +58,7 @@ if (typeof document !== "undefined") document.addEventListener("submit", (e) => 
 const ST = { warn: ["alert", "To check"], todo: ["target", "To do"], unknown: ["help", "Not recorded"], ready: ["check", "Ready"], info: ["clock", ""] };
 const ORDER = { warn: 0, todo: 1, unknown: 2, ready: 3, info: 4 };
 export function readinessOf(t, trip) {
-  return readiness(trip, { reservations: t.reservations, docs: t.docs, expenses: t.expenses, peers: t.peers, tasks: list(t.st, "task"), events: list(t.st, "event"), bills: list(t.st, "bill"), rates: t.rates, cur: t.cur, today: t.today, money: (v, c) => money(v, c) });
+  return readiness(trip, { reservations: t.reservations, docs: t.docs, expenses: t.expenses, peers: t.peers, tasks: list(t.st, "task"), events: list(t.st, "event"), bills: list(t.st, "bill"), rates: t.rates, cur: t.cur, today: t.today, money: (v, c) => money(v, c), bridged: list(t.st, "bridged") });
 }
 export function readySummary(r) {
   const n = r.counts;

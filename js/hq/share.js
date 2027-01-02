@@ -13,6 +13,7 @@
    (cleanShare) and draws the same HTML for the link (shareHtml).
    ────────────────────────────────────────────────────────────────────────── */
 import { itinerary, resWindow, RES_TYPES, tripLength } from "./travel.js";
+import { cleanCard, cardBody } from "./emergency.js";
 
 export const SHARE_PARTS = {
   itinerary: { label: "Day-by-day plan", on: true, hint: "Times and places of plans and bookings" },
@@ -73,6 +74,7 @@ const num = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <
 const arr = (v, max, fn) => (Array.isArray(v) ? v.slice(0, max).map(fn).filter(Boolean) : undefined);
 /** Only the known shape survives, every string capped; anything else is dropped. */
 export function cleanShare(p) {
+  if (p?.kind === "emergency") return cleanCard(p); // an emergency card (emergency.js) travels the same way as a trip share
   if (!p || typeof p !== "object" || p.v !== 1) return null;
   const out = { v: 1, title: clip(p.title, 120) || "Trip", start: isDate(p.start) ? p.start : null, end: isDate(p.end) ? p.end : null, days: Number.isInteger(p.days) && p.days > 0 && p.days < 400 ? p.days : null, destinations: arr(p.destinations, 20, (x) => clip(x, 120)) || [], people: arr(p.people, 20, (x) => clip(x, 60)) || [], tz: clip(p.tz, 60), recipient: clip(p.recipient, 60), parts: (arr(p.parts, 10, (x) => (SHARE_PARTS[x] ? x : null)) || []) };
   if (out.parts.includes("itinerary")) out.plan = arr(p.plan, 60, (d) => (isDate(d?.date) ? { date: d.date, items: arr(d.items, 40, (i) => ({ time: isT(i?.time) ? i.time : "", end: isT(i?.end) ? i.end : "", title: clip(i?.title, 140), place: clip(i?.place, 120) })) || [] } : null)) || [];
@@ -94,6 +96,7 @@ const fmtMoney = (v, c) => { try { return new Intl.NumberFormat("en-US", { style
 
 /** The copy as an HTML fragment (the preview, and the body of the link's page). Everything is escaped. */
 export function shareBody(p) {
+  if (p?.kind === "emergency") return cardBody(p);
   const h = [];
   h.push(`<div class="sh-h"><h1>${E(p.title)}</h1><p>${E([p.destinations.join(" · "), p.start ? `${dname(p.start)}${p.end && p.end !== p.start ? ` – ${dname(p.end)}` : ""}` : "", p.people.length ? `with ${p.people.join(", ")}` : ""].filter(Boolean).join(" · "))}</p>${p.tz ? `<p class="sh-tz">Times are local (${E(p.tz)}).</p>` : ""}</div>`);
   if (p.stays?.length) h.push(`<section><h2>Where we're staying</h2><ul>${p.stays.map((s) => `<li><b>${E(s.name)}</b>${s.address ? `<span>${E(s.address)}</span>` : ""}<span>${E([s.checkIn ? `Check in ${when(s.checkIn)}` : "", s.checkOut ? `check out ${when(s.checkOut)}` : ""].filter(Boolean).join(" · "))}</span>${s.ref ? `<span>Ref ${E(s.ref)}</span>` : ""}</li>`).join("")}</ul></section>`);
@@ -112,7 +115,7 @@ export function shareHtml(p, { expires = null } = {}) {
 .sh-h h1{margin:0 0 4px;font-size:30px;letter-spacing:-.02em}.sh-h p{margin:0;color:var(--t2)}.sh-tz{font-size:13px}section{margin-top:22px;padding:18px 20px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
 h2{margin:0 0 10px;font-size:17px}h3{margin:14px 0 6px;font-size:14px;color:var(--acc)}ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}li{display:flex;flex-direction:column}li span,li time{color:var(--t2);font-size:13.5px}
 .sh-day li{flex-direction:row;flex-wrap:wrap;gap:4px 10px}.sh-day time{min-width:110px;font-variant-numeric:tabular-nums}.sh-cols{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}footer{margin-top:24px;color:var(--t2);font-size:12.5px}@media print{section{break-inside:avoid}}</style></head>
-<body><main>${shareBody(p)}<footer>Shared from Ash HQ${expires ? ` · this link stops working ${E(dname(expires.slice(0, 10)))}` : ""}. A copy of selected trip details only.</footer></main></body></html>`;
+<body><main>${shareBody(p)}<footer>Shared from Ash HQ${expires ? ` · this link stops working ${E(dname(expires.slice(0, 10)))}` : ""}. ${p.kind === "emergency" ? "A copy of selected emergency details only. It contacts no one by itself." : "A copy of selected trip details only."}</footer></main></body></html>`;
 }
 /** Plain text, to paste into a message. */
 export function shareText(p) {

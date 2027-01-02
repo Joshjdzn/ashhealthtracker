@@ -25,6 +25,19 @@
     const el = root.querySelector(".day.today");
     if (el) el.scrollIntoView({ block: "start" });
   }
+  // the emergency card you chose to keep on this device (Emergency → Keep a copy here), shown under the itinerary
+  let em = null;
+  try { em = JSON.parse(localStorage.getItem("ash.emergency.v1") || "null"); } catch { em = null; }
+  if (em && em.keepUntil && today > em.keepUntil) { try { localStorage.removeItem("ash.emergency.v1"); } catch {} em = null; }
+  if (em && em.kind === "emergency") {
+    const tel = (p) => `<a href="tel:${esc(String(p).replace(/[^\d+]/g, ""))}">${esc(p)}</a>`;
+    const rows = [];
+    if (Array.isArray(em.contacts) && em.contacts.length) rows.push(`<h2>Who to call</h2><section class="day"><ol>${em.contacts.map((c) => `<li class="it"><span class="tt"><b>${esc(c.name)}</b>${c.relation ? `<span>${esc(c.relation)}</span>` : ""}${c.phone ? `<span>${tel(c.phone)}</span>` : ""}</span></li>`).join("")}</ol></section>`);
+    if (em.instructions) rows.push(`<h2>Instructions</h2><section class="day"><p>${esc(em.instructions).replace(/\n/g, "<br>")}</p></section>`);
+    if (em.medical) { const m = em.medical; const kv = [["Blood type", m.blood], ["Allergies", m.allergies], ["Conditions", m.conditions], ["Medicines", [(m.medicines || []).join(", "), m.medsNote].filter(Boolean).join(". ")], ["Doctor", m.doctor]].filter(([, v]) => v); if (kv.length) rows.push(`<h2>Medical</h2><section class="day"><ol>${kv.map(([k, v]) => `<li class="it"><span class="tt"><b>${esc(k)}</b><span>${esc(v)}</span></span></li>`).join("")}</ol></section>`); }
+    if (Array.isArray(em.insurance) && em.insurance.length) rows.push(`<h2>Insurance</h2><section class="day"><ol>${em.insurance.map((i) => `<li class="it"><span class="tt"><b>${esc([i.kind, i.insurer].filter(Boolean).join(": "))}</b>${i.phone ? `<span>${tel(i.phone)}</span>` : ""}</span></li>`).join("")}</ol></section>`);
+    if (rows.length) root.insertAdjacentHTML("beforeend", `<h1 class="em">Emergency</h1>${rows.join("")}`);
+  }
   root.querySelector("#retry")?.addEventListener("click", () => location.reload());
   addEventListener("online", () => location.reload());
 })();

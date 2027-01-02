@@ -66,12 +66,21 @@ export function createRekey({ store, vault, mail, conns, feeds, log = console })
     const done = { connections: 0, feeds: 0, documents: 0, rows: {}, skipped: 0 };
     done.connections = await conns.resealTokens();
     // calendar addresses
-    const fl = (await store.getMeta("calfeeds")) || [];
-    let feedsChanged = false;
-    for (const f of fl) {
-      try { const i = vault.openInfo(f.url); if (i.older || !i.sealed) { f.url = vault.seal(i.value); feedsChanged = true; done.feeds += 1; } } catch { done.skipped += 1; }
+    // Sprint 12: one atomic step on the list as stored (a feed added or removed meanwhile is never lost or revived)
+    const reseal = (fl) => {
+      let n = 0, skipped = 0;
+      const next = fl.map((f) => { try { const i = vault.openInfo(f.url); if (i.older || !i.sealed) { n += 1; return { ...f, url: vault.seal(i.value) }; } } catch { skipped += 1; } return f; });
+      return { next, n, skipped };
+    };
+    if (store.updateMeta) {
+      let res = { n: 0, skipped: 0 };
+      await store.updateMeta("calfeeds", (cur) => { if (!Array.isArray(cur)) return undefined; res = reseal(cur); return res.n ? res.next : undefined; });
+      done.feeds += res.n; done.skipped += res.skipped;
+    } else {
+      const r = reseal((await store.getMeta("calfeeds")) || []);
+      if (r.n) await store.setMeta("calfeeds", r.next);
+      done.feeds += r.n; done.skipped += r.skipped;
     }
-    if (feedsChanged) await store.setMeta("calfeeds", fl);
     // document files
     for (const info of await store.listBlobs()) {
       if (info.k === vault.keyId) continue;
@@ -91,9 +100,14 @@ export function createRekey({ store, vault, mail, conns, feeds, log = console })
           let data = r.data;
           if (data && typeof data.__s === "string") { try { data = vault.open(data.__s); } catch { done.skipped += 1; continue; } }
           if (coll === "mthr") { threads.add(r.id); continue; }
-          redo.push({ id: r.id, sort: r.sort, tags: r.tags, search: searchOf[coll](data), data });
+          redo.push({ id: r.id, sort: r.sort, tags: r.tags, search: searchOf[coll](data), data, expect: r.data });
         }
-        if (redo.length) { await store.extPut(coll, redo); done.rows[coll] = (done.rows[coll] || 0) + redo.length; }
+        // Sprint 12: only rows still exactly as read (a row rewritten meanwhile is already on the key in use)
+        if (redo.length) {
+          const n = store.extPutIf ? await store.extPutIf(coll, redo) : (await store.extPut(coll, redo.map(({ expect: _e, ...x }) => x)), redo.length);
+          done.rows[coll] = (done.rows[coll] || 0) + n;
+          if (n < redo.length) done.changedMeanwhile = (done.changedMeanwhile || 0) + redo.length - n;
+        }
         cursor = page.next;
       } while (cursor);
     }

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/capacity.schema.json",
+  "title": "Payload: capacity",
+  "type": "object",
+  "properties": {
+    "weekStart": {
+      "type": "string",
+      "format": "date"
+    },
+    "availableMinutes": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10080
+    }
+  },
+  "required": [
+    "weekStart",
+    "availableMinutes"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/completed.schema.json",
+  "title": "Payload: completed",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "kind": {
+      "enum": [
+        "movie",
+        "show",
+        "season",
+        "episode",
+        "game",
+        "book",
+        "album",
+        "podcast",
+        "other"
+      ]
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date"
+    },
+    "rating": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "kind",
+    "completedAt"
+  ],
+  "additionalProperties": false
+}

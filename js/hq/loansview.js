@@ -10,6 +10,7 @@ import { esc, icon, header, section, empty, money, shortDate, plural, relDays, b
 import { R, H, list, byId, saveRecord, patchRecord } from "./registry.js";
 import { hqOf, newId } from "./records.js";
 import { loanView } from "./wealth2.js";
+import { lateFeeNote, obligations } from "./wealth3.js";
 import { schedule, payment as levelPayment, toMinor, fromMinor } from "./money.js";
 import { segmented, tiles, slider, stepper, more, toggle, preview, previews, avatar } from "./ix.js";
 import { matchTxns } from "./links.js";
@@ -58,18 +59,55 @@ function loanPage(ctx, l) {
   return `${header(ctx, { title: l.name, eyebrow: "Loans & debt", actions: `<button type="button" class="btn" data-act="loan-edit" data-id="${esc(l.id)}">${icon("edit")}<span>Edit terms</span></button><button type="button" class="btn primary" data-act="loan-pay" data-id="${esc(l.id)}">${icon("plus")}<span>${l.dir === "lent" ? "Record a repayment" : "Record a payment"}</span></button>` })}
   <section class="card lnp">
     <div class="lnp-l">${person ? avatar(person, "") : `<span class="lnp-i">${icon(TYPES[l.type]?.[1] || "bank")}</span>`}<div><small>${l.dir === "lent" ? `Lent to ${esc(who(st, l))}` : `Borrowed from ${esc(who(st, l))}`}${l.start ? ` · ${esc(shortDate(l.start))} ${l.start.slice(0, 4)}` : ""}</small><b class="lnp-b" data-count="${v.balance}">${M(v.balance, c)}</b><small>${l.dir === "lent" ? "still owed to you" : "still to pay"}${v.accrued ? ` · includes ${M(v.accrued, c)} interest accrued` : ""}${v.feesDue ? ` · ${M(v.feesDue, c)} fees` : ""}</small></div></div>
-    <div class="lnp-r">${bar(v.paidFrac, "Principal repaid")}<div class="lnp-k">${[["Principal repaid", M(v.principalPaid, c)], ["Interest " + (l.dir === "lent" ? "earned" : "paid"), M(v.interestPaid, c)], ["Fees paid", M(v.feesPaid, c)], ["Written off", M(v.writtenOff, c)]].map(([a, b]) => `<span><small>${a}</small><b>${b}</b></span>`).join("")}</div></div>
-    <p class="lnp-terms">${esc([METHOD[l.method] || l.method, l.method !== "zero" && l.ratePct != null ? `${l.ratePct}% ${l.rateType === "variable" ? "variable" : "fixed"}` : "", l.payment ? `${M(l.payment, c)} ${({ 12: "a month", 26: "every two weeks", 52: "a week", 4: "a quarter", 1: "a year" })[l.perYear || 12]}` : "no set payment", l.firstDue ? `from ${shortDate(l.firstDue)}` : "", l.maturity ? `due in full ${shortDate(l.maturity)}` : "", l.graceDays ? `${l.graceDays}-day grace` : ""].filter(Boolean).join(" · "))}</p>
+    <div class="lnp-r">${bar(v.paidFrac, "Principal repaid")}<div class="lnp-k">${[["Principal repaid", M(v.principalPaid, c)], [(l.premium ? "Interest and premium " : "Interest ") + (l.dir === "lent" ? "earned" : "paid"), M(v.interestPaid, c)], ["Fees paid", M(v.feesPaid, c)], ["Written off", M(v.writtenOff, c)]].map(([a, b]) => `<span><small>${a}</small><b>${b}</b></span>`).join("")}</div></div>
+    <p class="lnp-terms">${esc([METHOD[l.method] || l.method, l.method !== "zero" && l.ratePct != null ? `${l.ratePct}% ${l.rateType === "variable" ? "variable" : "fixed"}` : "", l.payment ? `${M(l.payment, c)} ${({ 12: "a month", 26: "every two weeks", 52: "a week", 4: "a quarter", 1: "a year" })[l.perYear || 12]}` : "no set payment", l.firstDue ? `from ${shortDate(l.firstDue)}` : "", l.maturity ? `due in full ${shortDate(l.maturity)}` : "", l.graceDays ? `${l.graceDays}-day grace` : "", l.premium ? `fixed premium ${M(l.premium, c)}` : "", (l.custom || []).length ? `custom plan of ${plural(l.custom.length, "instalment")}` : "", l.allocation === "principal-first" ? "payments go to principal first" : "", l.lateFee ? `late fee in the agreement ${M(l.lateFee, c)}` : ""].filter(Boolean).join(" · "))}</p>
     ${v.late.length ? `<p class="tw-cf"><span>${icon("alert")} ${l.dir === "lent" ? "Repayments are" : "Payments are"} ${M(v.late[0].short, c)} behind the schedule (as of ${esc(shortDate(v.late[0].date))}${l.graceDays ? `, after the ${l.graceDays}-day grace` : ""}).</span></p>` : ""}
+    ${(() => { const lf = lateFeeNote(l, v.late); return lf ? `<p class="hint small">${icon("info")} The agreement mentions a late fee of ${M(lf.amount, c)} after ${esc(shortDate(lf.after))}. It isn't added automatically: record it as a fee if it applies.</p>` : ""; })()}
     ${v.never ? `<p class="tw-cf"><span>${icon("alert")} At ${M(l.payment, c)} the payment doesn't cover the interest, so the balance wouldn't fall.</span></p>` : ""}
   </section>
   ${section("Balance over time", pts.length > 1 ? `<div class="lnp-ch" role="img" aria-label="Balance from ${M(l.principal, c)} to ${M(v.balance, c)} now${v.payoff ? `, paid off ${v.payoff} if payments continue` : ""}">${pts.map((p) => `<span class="${p.proj ? "proj" : ""}" title="${esc(`${p.d}: ${M(p.b, c)}${p.proj ? " (projected)" : ""}`)}"><i style="--h:${(p.b / maxB) * 100}%"></i></span>`).join("")}</div><div class="tm-leg"><span><i class="a"></i>Recorded</span><span><i class="e"></i>Projected at ${l.payment ? M(l.payment, c) : "the scheduled payment"}</span>${v.payoff ? `<span>Paid off ${esc(shortDate(v.payoff))} ${v.payoff.slice(0, 4)} if payments continue (projection)</span>` : ""}</div>` : `<p class="hint small">The chart fills in as payments are recorded.</p>`, { ico: "trend" })}
   <div class="tw-cols">
-    ${section("What happened", evs.length ? `<ul class="lnp-ev">${evs.map((r) => `<li class="${esc(r.type)}"><span class="dl-d"><b>${esc(shortDate(r.date))}</b><small>${r.date.slice(0, 4)}</small></span><span><b>${esc({ payment: l.dir === "lent" ? "Repayment received" : "Payment", fee: "Fee", writeoff: "Written off", advance: "More lent", correction: "Correction" }[r.type] || r.type)} ${M(r.amount, c)}</b><small>${esc([r.type === "payment" ? `${M(r.toInterest, c)} interest · ${M(r.toPrincipal, c)} principal${r.toFees ? ` · ${M(r.toFees, c)} fees` : ""}` : "", r.note].filter(Boolean).join(" · "))}</small></span><em>${M(r.principal + r.accrued, c)} left</em></li>`).join("")}</ul>` : `<p class="hint small">No payments recorded yet.</p>`, { ico: "history" })}
-    ${section("Still to come", rem.length ? `<div class="lnp-t"><table><thead><tr><th>Date</th><th class="r">Payment</th><th class="r">Interest</th><th class="r">Principal</th><th class="r">Left</th></tr></thead><tbody>${rem.slice(0, 60).map((r) => `<tr><td>${esc(shortDate(r.date))} ${r.date.slice(2, 4)}</td><td class="r">${M(r.payment, c)}</td><td class="r">${M(r.interest, c)}</td><td class="r">${M(r.principal, c)}</td><td class="r">${M(r.balance, c)}</td></tr>`).join("")}</tbody></table></div><p class="hint small">Projected from today's balance at the scheduled payment${l.method !== "zero" ? " and today's rate" : ""}. ${plural(rem.length, "payment")}, ${M(v.remaining.totalInterest, c)} more interest. Changes as real payments are recorded.</p>` : `<p class="hint small">${v.balance > 0 ? "Set a payment amount in the terms to see a schedule." : "Nothing left to pay."}</p>`, { ico: "calendar", action: `<a class="linkbtn" href="#/loans?calc=1&p=${v.balance}&r=${l.ratePct || 0}&pay=${l.payment || ""}">Try a what-if</a>` })}
+    ${section("What happened", evs.length ? `<ul class="lnp-ev">${evs.map((r) => `<li class="${esc(r.type)}"><span class="dl-d"><b>${esc(r.date ? shortDate(r.date) : "Start")}</b><small>${esc((r.date || "").slice(0, 4))}</small></span><span><b>${esc({ payment: l.dir === "lent" ? "Repayment received" : "Payment", fee: "Fee", writeoff: "Written off", advance: "More lent", correction: "Correction", premium: "Fixed premium" }[r.type] || r.type)} ${M(r.amount, c)}</b><small>${esc([r.type === "payment" ? `${M(r.toInterest, c)} interest · ${M(r.toPrincipal, c)} principal${r.toFees ? ` · ${M(r.toFees, c)} fees` : ""}` : "", r.note].filter(Boolean).join(" · "))}</small></span><em>${M(r.principal + r.accrued, c)} left</em></li>`).join("")}</ul>` : `<p class="hint small">No payments recorded yet.</p>`, { ico: "history" })}
+    ${v.plan ? section("Repayment plan", `<div class="lnp-t"><table><thead><tr><th>Date</th><th class="r">Agreed</th><th>State</th></tr></thead><tbody>${v.plan.rows.map((r) => `<tr class="lpl-${r.status}"><td>${esc(shortDate(r.date))} ${r.date.slice(2, 4)}${r.note ? `<small class="lpl-n">${esc(r.note)}</small>` : ""}</td><td class="r">${M(r.amount, c)}</td><td><span class="lpl-s">${esc({ paid: "Paid", partly: `Part paid · ${M(r.short, c)} to go`, late: `Late · ${M(r.short, c)} short`, due: "Due", upcoming: "Upcoming" }[r.status])}</span></td></tr>`).join("")}</tbody></table></div><p class="hint small">The dates and amounts you agreed. Payments fill the earliest instalment first. ${M(v.plan.paid, c)} of ${M(v.plan.due, c)} paid${v.plan.left ? `, ${M(v.plan.left, c)} to go` : ""}.</p>`, { ico: "calendar" }) : section("Still to come", rem.length ? `<div class="lnp-t"><table><thead><tr><th>Date</th><th class="r">Payment</th><th class="r">Interest</th><th class="r">Principal</th><th class="r">Left</th></tr></thead><tbody>${rem.slice(0, 60).map((r) => `<tr><td>${esc(shortDate(r.date))} ${r.date.slice(2, 4)}</td><td class="r">${M(r.payment, c)}</td><td class="r">${M(r.interest, c)}</td><td class="r">${M(r.principal, c)}</td><td class="r">${M(r.balance, c)}</td></tr>`).join("")}</tbody></table></div><p class="hint small">Projected from today's balance at the scheduled payment${l.method !== "zero" ? " and today's rate" : ""}. ${plural(rem.length, "payment")}, ${M(v.remaining.totalInterest, c)} more interest. Changes as real payments are recorded.</p>` : `<p class="hint small">${v.balance > 0 ? "Set a payment amount in the terms to see a schedule." : "Nothing left to pay."}</p>`, { ico: "calendar", action: `<a class="linkbtn" href="#/loans?calc=1&p=${v.balance}&r=${l.ratePct || 0}&pay=${l.payment || ""}">Try a what-if</a>` })}
   </div>
-  ${l.notes ? section("Notes", `<p class="tw-notes">${esc(l.notes).replace(/\n/g, "<br>")}</p>`, { ico: "file" }) : ""}`;
+  ${(() => {
+    const obs = obligations(l, k), amends = (l.amendments || []).slice().sort((a, b) => b.date.localeCompare(a.date));
+    const prev = l.replaces ? byId(st, "loan", l.replaces) : null, next = list(st, "loan", { archived: true }).find((x) => x.replaces === l.id);
+    const body = [
+      obs.length ? section("Other obligations", `<ul class="lno">${obs.map((o) => `<li class="${o.done ? "done" : ""}${o.late ? " late" : ""}"><button type="button" class="ck${o.done ? " on" : ""}" data-act="loan-nc" data-id="${esc(l.id)}" data-i="${esc(o.id || "")}" role="checkbox" aria-checked="${!!o.done}" aria-label="${esc(o.text)}"></button><span><b>${esc(o.text)}</b>${o.due ? `<small>${o.done ? "" : o.late ? "past " : "by "}${esc(shortDate(o.due))}</small>` : ""}</span></li>`).join("")}</ul><p class="hint small">Agreed things that aren't money. Kept with the loan; never counted in its balance.</p>`, { ico: "handshake" }) : "",
+      amends.length || prev || next ? section("Changes to the terms", `${prev ? `<p class="lno-ref">${icon("link")} Replaces <a href="#/loans?id=${encodeURIComponent(prev.id)}">${esc(prev.name)}</a> (refinanced).</p>` : ""}${next ? `<p class="lno-ref">${icon("link")} Replaced by <a href="#/loans?id=${encodeURIComponent(next.id)}">${esc(next.name)}</a>.</p>` : ""}${amends.length ? `<ul class="lnp-ev">${amends.map((a) => `<li><span class="dl-d"><b>${esc(shortDate(a.date))}</b><small>${a.date.slice(0, 4)}</small></span><span><b>${esc(a.change)}</b>${a.note ? `<small>${esc(a.note)}</small>` : ""}</span></li>`).join("")}</ul>` : ""}`, { ico: "history", action: `<button type="button" class="linkbtn" data-act="loan-amend" data-id="${esc(l.id)}">Record a change</button>` }) : "",
+    ].filter(Boolean);
+    return body.length ? `<div class="tw-cols">${body.join("")}</div>` : `<p class="hint small"><button type="button" class="linkbtn" data-act="loan-amend" data-id="${esc(l.id)}">Record a change to the terms</button></p>`;
+  })()}
+  ${l.notes ? section("Notes", `<p class="tw-notes">${esc(l.notes).replace(/\n/g, "<br>")}</p>`, { ico: "file" }) : ""}
+  <p class="hint small">${icon("info")} A personal record of what was agreed and what was paid: not a legal assessment${l.dir === "lent" ? ", and money owed to you isn't guaranteed income" : ""}. Projections assume the terms as entered.</p>`;
 }
+
+/* ── Sprint 10: non-cash obligations and changes to the terms ── */
+R.acts["loan-nc"] = (el) => {
+  const l = byId(H.state(), "loan", el.dataset.id); if (!l) return false;
+  const noncash = (l.noncash || []).map((o) => (o.id === el.dataset.i ? { ...o, done: !o.done } : o));
+  saveRecord("loan", { ...l, noncash }, { silent: true }); H.render(); return false;
+};
+R.acts["loan-amend"] = (el) => { H.openPanel({ kind: "loanamend", id: el.dataset.id, draft: { date: H.ctx().today, change: "", note: "" } }); return false; };
+R.panels.loanamend = (ctx, p) => {
+  const l = byId(ctx.state, "loan", p.id);
+  const others = list(ctx.state, "loan", { archived: true }).filter((x) => x.id !== p.id);
+  return `<form class="rse" data-form="loanamend"><header class="rse-h"><div><div class="eyebrow">${esc(l?.name || "Loan")}</div><h2>Record a change to the terms</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
+    <div class="kx-grid"><label class="kxf"><span class="kxf-l">When it changed</span><span class="kx-sv"><input type="date" name="date" value="${esc(p.draft.date)}" required></span></label>
+      <label class="kxf wide"><span class="kxf-l">What changed</span><span class="kx-sv wide"><input name="change" maxlength="300" required placeholder="Payment lowered to $150 a month" data-focus></span></label>
+      <label class="kxf wide"><span class="kxf-l">Notes</span><span class="kx-sv wide"><input name="note" maxlength="500"></span></label>
+      ${others.length ? `<label class="kxf wide"><span class="kxf-l">Refinanced from another loan? (optional)</span><span class="kx-sv wide"><select name="replaces"><option value="">No</option>${others.map((x) => `<option value="${esc(x.id)}"${l?.replaces === x.id ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></span></label>` : ""}</div>
+    <p class="hint small">This keeps a history of the agreement. To change the numbers the balance uses (rate, payment, plan), edit the terms too: a new rate applies from its date.</p>
+    <footer class="rse-f"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save change</button></footer></form>`;
+};
+R.forms.loanamend = (f) => {
+  const p = H.panel(); const l = p && byId(H.state(), "loan", p.id); if (!l) return false;
+  const e = f.elements;
+  const rec = saveRecord("loan", { ...l, amendments: [...(l.amendments || []), { date: e.date.value, change: e.change.value.trim(), note: e.note.value.trim() || undefined }], ...(e.replaces ? { replaces: e.replaces.value || undefined } : {}) });
+  if (rec) { H.closePanel(); H.toast("Change recorded"); }
+  return false;
+};
 
 /* ── record a payment ── */
 R.acts["loan-pay"] = (el) => {
@@ -141,6 +179,12 @@ R.panels.loanedit = (ctx, p) => {
         <label class="kxf wide"><span class="kxf-l">Fees in the agreement</span><span class="kx-sv wide"><input name="f.fees" value="${esc(d.fees || "")}" maxlength="500"></span></label>
         <label class="kxf wide"><span class="kxf-l">Notes</span><textarea name="f.notes" rows="3">${esc(d.notes || "")}</textarea></label>
         <p class="hint small">Only the terms you enter are used: nothing is assumed about a loan's interest method. A rate change is recorded from its date (Edit, then add it under the loan's history).</p>`)}
+      ${more("Fixed premium, custom plan, late fee, payment order and other obligations", `<div class="rse-g"><label class="kxf"><span class="kxf-l">Fixed premium (owed on top)</span><span class="kx-sv"><input type="number" name="f.premium" value="${esc(d.premium ?? "")}" step="any" min="0" inputmode="decimal"><em>${esc(d.currency || "USD")}</em></span></label>
+          <label class="kxf"><span class="kxf-l">Late fee in the agreement</span><span class="kx-sv"><input type="number" name="f.lateFee" value="${esc(d.lateFee ?? "")}" step="any" min="0" inputmode="decimal"><em>${esc(d.currency || "USD")}</em></span></label></div>
+        ${segmented({ name: "f.allocation", value: d.allocation || "standard", label: "Payments pay off", options: [["standard", "Fees, interest, then principal"], ["principal-first", "Principal first"]] })}
+        <label class="kxf wide"><span class="kxf-l">Custom plan: one instalment per line, “date amount note” <small>(replaces the level payment)</small></span><textarea name="x.custom" rows="4" placeholder="2027-02-01 250 first payment&#10;2027-03-15 400">${esc((d.custom || []).map((r) => `${r.date} ${r.amount}${r.note ? ` ${r.note}` : ""}`).join("\n"))}</textarea></label>
+        <label class="kxf wide"><span class="kxf-l">Other obligations: one per line, optional “| date”</span><textarea name="x.noncash" rows="3" placeholder="Return the trailer | 2027-02-10">${esc((d.noncash || []).map((o) => `${o.text}${o.due ? ` | ${o.due}` : ""}`).join("\n"))}</textarea></label>
+        <p class="hint small">A late fee is never added for you: when a payment is late, the loan shows the fee so you can record it if it applies. A fixed premium counts as interest charged up front.</p>`)}
     </div><div class="rse-side" role="complementary" aria-label="Preview">${preview("loan", loanPreview(d))}</div></div>
     <footer class="rse-f">${!d._new ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="loan" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">${d._new ? "Add loan" : "Save"}</button></footer></form>`;
 };
@@ -173,6 +217,16 @@ R.forms.loanedit = async (f) => {
   const { _new, ...base } = p.draft;
   const raw = readRecordForm(f, base);
   if (raw.currency) raw.currency = String(raw.currency).toUpperCase();
+  const planLines = f.elements["x.custom"]?.value ?? null, obLines = f.elements["x.noncash"]?.value ?? null;
+  if (planLines != null) {
+    const bad = [];
+    raw.custom = planLines.split("\n").map((x) => x.trim()).filter(Boolean).map((line) => { const m = line.match(/^(\d{4}-\d{2}-\d{2})\s+([\d.,]+)\s*(.*)$/); if (!m) { bad.push(line); return null; } return { date: m[1], amount: Number(m[2].replace(/,/g, "")), note: m[3] || undefined }; }).filter(Boolean);
+    if (bad.length) { H.toast(`Couldn't read ${bad.length === 1 ? "this line" : `${bad.length} lines`} of the plan: “${bad[0].slice(0, 40)}”. Use “2027-02-01 250”.`); return; }
+  }
+  if (obLines != null) {
+    const prevOb = base.noncash || [];
+    raw.noncash = obLines.split("\n").map((x) => x.trim()).filter(Boolean).map((line) => { const [text, due] = line.split("|").map((x) => x.trim()); const old = prevOb.find((o) => o.text === text); return { id: old?.id || newId("ob"), text, due: /^\d{4}-\d{2}-\d{2}$/.test(due || "") ? due : undefined, done: old?.done || false }; });
+  }
   if (raw.method === "zero") { raw.ratePct = undefined; raw.rateType = "none"; }
   // a changed rate on an existing loan is a fact from today, not a rewrite of the past
   if (!_new && base.method !== "zero" && raw.ratePct != null && Number(raw.ratePct) !== Number(base.ratePct)) {

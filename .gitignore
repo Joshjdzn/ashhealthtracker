@@ -3,3 +3,4 @@ data/
 .env
 .DS_Store
 *.log
+ASH_HQ_SPRINT_*_REVIEW*.zip

@@ -99,13 +99,29 @@ export function sealRecords(store, vault, { kinds }) {
       await raw.putApple(k, on ? box(next, `day|${k}|apple`) : next);
     }
   };
+  // a guard reads the stored value as is, so it can only look inside settings that are never sealed
+  const guardOk = (e) => { if (SEALED_META.includes(e.guardMeta)) throw new Error(`A guard can't read the sealed setting ${e.guardMeta}`); return e; };
   store.getMeta = async (k) => openMeta(k, await raw.getMeta(k));
   store.setMeta = (k, v) => raw.setMeta(k, on ? sealMeta(k, v) : v);
+  if (store.putMeta) { const rawPut = store.putMeta.bind(store); store.putMeta = (k, v, o) => rawPut(k, on ? sealMeta(k, v) : v, o); }
+  // Sprint 12: the read-modify-write sees the opened value and stores it sealed, still in one step
+  if (store.updateMeta) {
+    const rawUpd = store.updateMeta.bind(store);
+    store.updateMeta = async (k, fn, o) => {
+      const r = await rawUpd(k, (cur) => { const v = fn(openMeta(k, cur)); return v === undefined ? undefined : on ? sealMeta(k, v) : v; }, o);
+      return { ...r, value: openMeta(k, r.value) };
+    };
+  }
   store.listItems = async (kind) => (await raw.listItems(kind)).map((d) => openItem(kind, d)).filter((d) => d !== UNREAD);
   store.getItem = async (kind, id) => { const d = openItem(kind, await raw.getItem(kind, id)); return d === UNREAD ? null : d; };
   store.putItem = (kind, id, data, ...rest) => raw.putItem(kind, id, on ? sealItem(kind, data) : data, ...rest);
   // several writes at once (automation changes + their history): sealed the same way, still one transaction
-  if (store.putItems) { const rawMany = store.putItems.bind(store); store.putItems = (entries) => rawMany(entries.map((e) => (e.del || !on ? e : { ...e, data: sealItem(e.kind, e.data) }))); }
+  if (store.putItems) {
+    const rawMany = store.putItems.bind(store);
+    // revisions are read through the seal, so a sealed record's updatedAt is compared like a plain one (Sprint 10)
+    const revOf = (kind, d) => { if (d == null) return null; const x = openItem(kind, d); return x === UNREAD ? "unreadable" : x?.updatedAt ?? ""; };
+    store.putItems = (entries, opts = {}) => rawMany(entries.map((e) => (typeof e.guardMeta === "string" ? guardOk(e) : e.meta ? (on ? { ...e, value: sealMeta(e.meta, e.value) } : e) : e.del || !on ? e : { ...e, data: sealItem(e.kind, e.data) })), { ...opts, revOf });
+  }
   store.dump = async () => {
     const d = await raw.dump();
     const days = {}, meta = {}, items = {};

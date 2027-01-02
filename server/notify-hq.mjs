@@ -15,8 +15,10 @@ import { renewalsSoon, datesSoon, choreSummary } from "../js/hq/lifestyle.js";
 import { billsSoon } from "../js/hq/wealth.js";
 import { decisionsToReview } from "../js/hq/mind.js";
 import { addDays, daysBetween } from "../js/hq/recur.js";
+import { briefNotice } from "../js/hq/chiefofstaff.js";
+import { reportDue } from "../js/hq/analytics.js";
 
-const HQ_KINDS = ["task", "event", "bill", "renewal", "chore", "person", "decision", "journal", "mindful"];
+const HQ_KINDS = ["task", "event", "bill", "renewal", "chore", "person", "decision", "journal", "mindful", "trip"];
 
 /** The HQ records and settings the rules need, loaded once per run. */
 export async function loadHQ(store) {
@@ -31,6 +33,20 @@ const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${Strin
 const clock = (m) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${((h + 11) % 12) + 1}${mm ? `:${String(mm).padStart(2, "0")}` : ""} ${h < 12 ? "AM" : "PM"}`; };
 
 export const HQ_RULES = [
+  {
+    // Sprint 11 §5: briefings delivered at the times you chose (off until you switch them on). Counts only: a
+    // notification shows on a lock screen, so nothing is named; the full briefing opens in Ash HQ.
+    id: "hq.briefing", category: "hq",
+    run({ today, min, local, hqx }, n) {
+      if (!hqx) return;
+      const b = hqx.hq.briefing;
+      const ctx = { today, events: hqx.events, tasks: hqx.tasks, bills: hqx.bills, trips: hqx.trips };
+      const at = (t) => min >= hm(t) && min < hm(t) + 180;
+      if (b.deliver.morning && at(b.morningAt)) { const x = briefNotice("morning", ctx); if (x) n.emit({ type: "hq.briefing", category: "hq", priority: "info", key: `hq:brief:m:${today}`, fp: "1", title: x.title, body: x.body, link: "#/briefing?k=morning" }); }
+      if (b.deliver.evening && at(b.eveningAt)) { const x = briefNotice("evening", ctx); if (x) n.emit({ type: "hq.briefing", category: "hq", priority: "info", key: `hq:brief:e:${today}`, fp: "1", title: x.title, body: x.body, link: "#/briefing?k=evening" }); }
+      if (b.deliver.weekly && local?.weekday === b.weeklyDay && at(b.weeklyAt)) { const x = briefNotice("week", ctx); if (x) n.emit({ type: "hq.briefing", category: "hq", priority: "info", key: `hq:brief:w:${today}`, fp: "1", title: x.title, body: x.body, link: "#/briefing?k=week" }); }
+    },
+  },
   {
     id: "hq.tasks", category: "hq",
     run({ today, min, hqx }, n) {
@@ -120,6 +136,22 @@ export const HQ_RULES = [
       for (const d of decisionsToReview(hqx.decisions, today)) {
         n.emit({ type: "hq.decision", category: "hq", priority: "info", key: `hq:dec:${d.id}`, fp: d.reviewOn, minGapH: 24 * 7,
           title: discreet ? "A decision is ready to look back on" : `Look back: ${d.title}`, body: "Its review date has come. What actually happened?", link: "#/decisions" });
+      }
+    },
+  },
+  {
+    // Sprint 11 §20: a saved report set to repeat, when the week (Monday) or month (the 1st) it covers is over. The
+    // link opens it for exactly that period, worked out then from your records; the notification carries no figures.
+    id: "hq.reports", category: "hq",
+    run({ today, min, hqx }, n) {
+      if (!hqx || min < hm("08:00")) return;
+      const discreet = hqx.hq.privacy.discreet;
+      for (const r of hqx.hq.analytics.saved || []) {
+        const due = r.every && reportDue(r.every, today);
+        if (!due) continue;
+        n.emit({ type: "hq.report", category: "hq", priority: "info", key: `hq:report:${r.id}:${today}`, fp: today,
+          title: discreet ? `A ${r.every} report is ready` : `Your ${r.every} report: ${r.name}`,
+          body: `${r.every === "weekly" ? "Last week" : "Last month"}, from your records.`, link: `#/analytics?r=${encodeURIComponent(r.id)}&k=custom&a=${due.a}&b=${due.b}` });
       }
     },
   },

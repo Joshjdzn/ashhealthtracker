@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/envelope.schema.json",
+  "title": "Change envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "source",
+    "eventId",
+    "recordId",
+    "type",
+    "category",
+    "rev",
+    "op",
+    "at",
+    "cursor",
+    "payload"
+  ],
+  "properties": {
+    "schema": {
+      "enum": [
+        "ecosystem-bridge/1"
+      ]
+    },
+    "source": {
+      "enum": [
+        "ash-hq",
+        "specular-hq",
+        "entertainment-os"
+      ]
+    },
+    "eventId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{6,120}$"
+    },
+    "recordId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,120}$"
+    },
+    "type": {
+      "enum": [
+        "deadline",
+        "meeting",
+        "workload",
+        "task",
+        "production",
+        "forecast",
+        "metric",
+        "revenue",
+        "income",
+        "alert",
+        "commitment",
+        "availreq",
+        "activity",
+        "enttime",
+        "release",
+        "series",
+        "planned",
+        "genre",
+        "watchlist",
+        "completed",
+        "interest",
+        "entgoal",
+        "busy",
+        "unavailable",
+        "travelrestrict",
+        "vacation",
+        "schedprefs",
+        "capacity",
+        "leisure",
+        "entwindow",
+        "socialplan"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "pattern": "^[a-z]+\\.[a-z]+$",
+      "maxLength": 60
+    },
+    "rev": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "op": {
+      "enum": [
+        "create",
+        "update",
+        "delete"
+      ]
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "cursor": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,120}$"
+    },
+    "payload": {
+      "anyOf": [
+        {
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  }
+}

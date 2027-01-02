@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/revenue.schema.json",
+  "title": "Payload: revenue",
+  "type": "object",
+  "properties": {
+    "period": {
+      "type": "string",
+      "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+    },
+    "amountMinor": {
+      "type": "integer",
+      "minimum": -10000000000000,
+      "maximum": 10000000000000
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 300
+    }
+  },
+  "required": [
+    "period",
+    "amountMinor",
+    "currency"
+  ],
+  "additionalProperties": false
+}

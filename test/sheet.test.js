@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { openStore } from "../server/db.mjs";
 import { createApp } from "../server/app.mjs";
 import { sheetScript } from "../js/sheetscript.js";
+import { createHash } from "node:crypto";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PASSWORD = "correct horse battery";
@@ -136,15 +137,22 @@ function fakeGoogle(fetchSync) {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, getUi: () => ui },
     UrlFetchApp: { fetch: (url, opt) => fetchSync(url, opt) },
     ScriptApp: { getProjectTriggers: () => triggers, deleteTrigger: (t) => triggers.splice(triggers.indexOf(t), 1),
-      newTrigger: (fn) => { const b = { timeBased: () => b, everyDays: (n) => { b.days = n; return b; }, atHour: (h) => { b.hour = h; return b; }, create: () => triggers.push({ getHandlerFunction: () => fn, days: b.days, hour: b.hour }) }; return b; } },
+      WeekDay: { SUNDAY: "SUNDAY" },
+      newTrigger: (fn) => { const b = { timeBased: () => b, everyDays: (n) => { b.days = n; return b; }, everyWeeks: (n) => { b.weeks = n; return b; }, onWeekDay: (d) => { b.weekday = d; return b; }, atHour: (h) => { b.hour = h; return b; }, create: () => triggers.push({ getHandlerFunction: () => fn, days: b.days, weeks: b.weeks, weekday: b.weekday, hour: b.hour }) }; return b; } },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
+    // Apps Script's digest returns signed bytes
+    Utilities: { DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
+      computeDigest: (alg, v, cs) => [...createHash(alg).update(typeof v === "string" ? Buffer.from(v, cs || "utf8") : Buffer.from(v.map((b) => (b + 256) % 256))).digest()].map((b) => (b > 127 ? b - 256 : b)) },
+    HtmlService: { createHtmlOutput: (h) => ({ html: h, setWidth() { return this; }, setHeight() { return this; } }) },
   };
+  env.SpreadsheetApp.flush = () => {};
+  ui.showModalDialog = (h) => { ui.dialog = h; };
   return { ss, ui, sheets, triggers, env };
 }
 
 function load(script, env) {
   const names = Object.keys(env);
-  return new Function(...names, `${script}\nreturn { onOpen, setup, backupNow, restoreToSite };`)(...names.map((n) => env[n]));
+  return new Function(...names, `${script}\nreturn { onOpen, setup, backupNow, restoreToSite, vaultCopy, downloadVault, vaultPart };`)(...names.map((n) => env[n]));
 }
 
 test("the sheet's script: setup turns on a nightly run, writes every tab, keeps 7 full backups, and survives failures", async () => {
@@ -156,10 +164,11 @@ test("the sheet's script: setup turns on a nightly run, writes every tab, keeps 
   const g = fakeGoogle((url, opt) => { seen.push({ url, opt }); return { getResponseCode: () => answer.code, getContentText: () => answer.text }; });
   const fns = load(script, g.env);
   fns.setup();
-  assert.equal(g.triggers.length, 1);
+  assert.equal(g.triggers.length, 2);
   assert.deepEqual([g.triggers[0].getHandlerFunction(), g.triggers[0].days, g.triggers[0].hour], ["backupNow", 1, 3]);
+  assert.deepEqual([g.triggers[1].getHandlerFunction(), g.triggers[1].weeks, g.triggers[1].weekday], ["vaultCopy", 1, "SUNDAY"], "and the weekly encrypted copy");
   fns.setup();
-  assert.equal(g.triggers.length, 1, "running setup again never doubles up");
+  assert.equal(g.triggers.length, 2, "running setup again never doubles up");
   assert.equal(seen[0].url, `${base}/api/backup.json?sheet=1`);
   assert.equal(seen[0].opt.headers.Authorization, `Bearer ${link}`);
   const names = g.sheets.map((s) => s.name);
@@ -191,6 +200,57 @@ test("the sheet's script: setup turns on a nightly run, writes every tab, keeps 
   }
   const kept = g.sheets.filter((s) => s.name.startsWith("Backup ")).map((s) => s.name).sort();
   assert.deepEqual(kept, ["03", "04", "05", "06", "07", "08", "09"].map((d) => `Backup 2099-01-${d}`));
+});
+
+test("the weekly encrypted copy: kept in a hidden tab, read back and checked, confirmed to the site; a damaged one is never kept", async () => {
+  const script = sheetScript({ site: base, link });
+  const r = await fetch(`${base}/api/offsite.ashx`, { headers: { authorization: `Bearer ${link}` } });
+  assert.equal(r.status, 200);
+  const text = await r.text();
+  const sum = r.headers.get("x-ash-sha256");
+  assert.equal(createHash("sha256").update(text).digest("hex"), sum);
+  assert.doesNotMatch(text, /Chipotle|Bench press|Fish oil/, "nothing readable in the copy Google stores");
+  const bytes = [...Buffer.from(text)].map((b) => (b > 127 ? b - 256 : b));
+  const acks = [];
+  const resp = (headers) => ({ getResponseCode: () => 200, getContentText: () => text, getContent: () => bytes, getHeaders: () => headers });
+  const g = fakeGoogle((url, opt) => {
+    if (url.endsWith("/api/offsite/ack")) { acks.push({ url, opt }); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ ok: true }) }; }
+    if (url.endsWith("/api/offsite.ashx")) return resp({ "x-ash-sha256": sum });
+    throw new Error(`unexpected ${url}`);
+  });
+  const fns = load(script, g.env);
+  fns.vaultCopy();
+  const vault = g.sheets.filter((s) => s.name.startsWith("Vault "));
+  assert.equal(vault.length, 1);
+  assert.ok(vault[0].hidden);
+  assert.ok(vault[0].cells.length > 2 || text.length < 40000, "split across cells");
+  assert.equal(acks.length, 1);
+  const ack = JSON.parse(acks[0].opt.payload);
+  assert.deepEqual(ack, { sha256: sum, bytes: Buffer.byteLength(text), where: "sheet" });
+  assert.equal(acks[0].opt.headers.Authorization, `Bearer ${link}`);
+  // the site only accepts a receipt for a copy it sent; then it shows the off-site copy as confirmed
+  assert.equal((await anon("POST", "/api/offsite/ack", ack)).status, 401, "a receipt needs the link too");
+  assert.deepEqual((await anon("POST", "/api/offsite/ack", ack, { authorization: `Bearer ${link}` })).body, { ok: true });
+  assert.deepEqual((await anon("POST", "/api/offsite/ack", { ...ack, sha256: "0".repeat(64) }, { authorization: `Bearer ${link}` })).body, { ok: false });
+  const st = (await call("GET", "/api/protect")).body;
+  assert.equal(st.offsite.ok, true);
+  assert.equal(st.offsite.lastAck.sha, sum);
+  assert.match(String(g.ss.getSheetByName("About").cells.find((x) => x[0] === "Its result")[1]), /^✓ .*confirmed by the site/);
+  // the download dialog reassembles the stored copy byte for byte
+  fns.downloadVault();
+  assert.match(g.ui.dialog.html, /Download/);
+  let part = fns.vaultPart(vault[0].name, 2), joined = part.chunk;
+  while (part.more) { part = fns.vaultPart(vault[0].name, part.next); joined += part.chunk; }
+  assert.equal(joined, text);
+  // damaged on the way: not kept, not confirmed
+  g.env.UrlFetchApp.fetch = (url) => (url.endsWith("/api/offsite/ack") ? (acks.push(url), { getResponseCode: () => 200, getContentText: () => "{}" }) : resp({ "x-ash-sha256": "f".repeat(64) }));
+  load(script, g.env).vaultCopy();
+  assert.equal(acks.length, 1, "no receipt for a damaged copy");
+  assert.match(String(g.ss.getSheetByName("About").cells.find((x) => x[0] === "Its result")[1]), /^✗ .*damaged/);
+  // the site refusing (nothing recorded yet, a bad link): nothing here changes
+  g.env.UrlFetchApp.fetch = () => ({ getResponseCode: () => 401, getContentText: () => JSON.stringify({ error: "Bad or missing backup link" }) });
+  load(script, g.env).vaultCopy();
+  assert.equal(g.sheets.filter((s) => s.name.startsWith("Vault ")).length, 1);
 });
 
 test("Restore from the sheet: wrong password refused; right one brings everything back to an empty site and re-links the sheet", async () => {

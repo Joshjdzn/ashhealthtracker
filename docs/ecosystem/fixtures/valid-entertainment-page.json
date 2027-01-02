@@ -1,0 +1,184 @@
+{
+  "contract": "ecosystem-bridge/1",
+  "app": "entertainment-os",
+  "schemaVersion": 1,
+  "events": [
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0013",
+      "recordId": "activity-1",
+      "type": "activity",
+      "category": "entertainment.activity",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000013",
+      "payload": {
+        "kind": "watch",
+        "title": "Episode 3",
+        "start": "2027-01-04T01:30:00Z",
+        "minutes": 52,
+        "completed": true
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0014",
+      "recordId": "enttime-1",
+      "type": "enttime",
+      "category": "entertainment.time",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000014",
+      "payload": {
+        "date": "2027-01-04",
+        "minutes": 95,
+        "kind": "watch"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0015",
+      "recordId": "release-1",
+      "type": "release",
+      "category": "entertainment.releases",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000015",
+      "payload": {
+        "title": "Season 2",
+        "date": "2027-02-14",
+        "kind": "season",
+        "franchise": "Example Saga"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0016",
+      "recordId": "series-1",
+      "type": "series",
+      "category": "entertainment.active",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000016",
+      "payload": {
+        "title": "Example Saga",
+        "kind": "show",
+        "progress": "S1 E6",
+        "nextDate": "2027-01-08"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0017",
+      "recordId": "planned-1",
+      "type": "planned",
+      "category": "entertainment.planned",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000017",
+      "payload": {
+        "title": "Film night pick",
+        "kind": "movie",
+        "date": "2027-01-09",
+        "minutes": 130
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0018",
+      "recordId": "genre-1",
+      "type": "genre",
+      "category": "entertainment.genres",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000018",
+      "payload": {
+        "name": "Science fiction",
+        "weight": 0.8
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0019",
+      "recordId": "watchlist-1",
+      "type": "watchlist",
+      "category": "entertainment.watchlists",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000019",
+      "payload": {
+        "title": "A documentary",
+        "kind": "movie",
+        "addedAt": "2026-12-20"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0020",
+      "recordId": "completed-1",
+      "type": "completed",
+      "category": "entertainment.completed",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000020",
+      "payload": {
+        "title": "A novel",
+        "kind": "book",
+        "completedAt": "2026-12-30",
+        "rating": 8
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0021",
+      "recordId": "interest-1",
+      "type": "interest",
+      "category": "entertainment.interests",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000021",
+      "payload": {
+        "name": "Film scoring"
+      }
+    },
+    {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "entertainment-os.fixture.0022",
+      "recordId": "entgoal-1",
+      "type": "entgoal",
+      "category": "entertainment.goals",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000022",
+      "payload": {
+        "title": "Read 24 books",
+        "target": 24,
+        "progress": 1,
+        "unit": "books",
+        "period": "year"
+      }
+    }
+  ],
+  "next": "00000022",
+  "more": false
+}

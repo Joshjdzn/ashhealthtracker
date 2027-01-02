@@ -1,0 +1,224 @@
+[
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "entertainment-os",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "a source can only send its own categories",
+    "refusedBecause": [
+      "$.source: entertainment-os can't send business.deadlines"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-02-30",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "dates must be real calendar dates",
+    "refusedBecause": [
+      "$.payload.due: not a date (YYYY-MM-DD)"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1",
+        "internalNote": "x"
+      }
+    },
+    "why": "no fields beyond the schema",
+    "refusedBecause": [
+      "$.payload.internalNote: not allowed"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "delete",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "a delete carries no payload",
+    "refusedBecause": [
+      "$.payload: a delete carries no payload"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 0,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "revisions start at 1",
+    "refusedBecause": [
+      "$.rev: below 1"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.deadlines",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05 10:00",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "instants carry a zone",
+    "refusedBecause": [
+      "$.at: not an instant with a zone"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0009",
+      "recordId": "income-1",
+      "type": "income",
+      "category": "business.income",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000009",
+      "payload": {
+        "date": "2027-01-31",
+        "amountMinor": 5000.5,
+        "currency": "USD",
+        "kind": "distribution",
+        "status": "expected"
+      }
+    },
+    "why": "money is whole minor units",
+    "refusedBecause": [
+      "$.payload.amountMinor: not a whole number"
+    ]
+  },
+  {
+    "event": {
+      "schema": "ecosystem-bridge/1",
+      "source": "specular-hq",
+      "eventId": "specular-hq.fixture.0001",
+      "recordId": "deadline-1",
+      "type": "deadline",
+      "category": "business.secrets",
+      "rev": 1,
+      "op": "create",
+      "at": "2027-01-05T10:00:00Z",
+      "cursor": "00000001",
+      "payload": {
+        "title": "Campaign cut due",
+        "due": "2027-01-14",
+        "dueTime": "17:00",
+        "tz": "America/New_York",
+        "project": "Spring campaign",
+        "priority": "high",
+        "status": "open",
+        "url": "https://specular.example.com/projects/p1"
+      }
+    },
+    "why": "unknown categories are refused",
+    "refusedBecause": [
+      "$.category: unknown (business.secrets)"
+    ]
+  }
+]

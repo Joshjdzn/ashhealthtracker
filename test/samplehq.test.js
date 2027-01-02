@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { initHQ, saveHQ } from "../js/hq/registry.js";
-import { cleanHQ, dropSampleRefs } from "../js/hq/records.js";
+import { cleanHQ, withoutSamples } from "../js/hq/records.js";
 import { openStore } from "../server/db.mjs";
 import { createApp } from "../server/app.mjs";
 
@@ -72,7 +72,8 @@ test("with your own data (and in first-run sample mode) settings are sent, witho
     assert.equal(seen.put.length, 1);
     const sent = seen.put[0];
     assert.doesNotMatch(JSON.stringify(sent), /(^|[^\w])demo_[\w-]/, "no sample id sent");
-    assert.deepEqual(state.hq, sent, "the page holds what was sent");
+    assert.deepEqual(sent, cleanHQ(withoutSamples(state.hq)), "what's sent is the page's settings without sample references");
+    assert.equal(state.hq.travel.mode?.tripId, "demo_tr1", "the page keeps them until it reloads (in first-run sample mode, what you pinned still shows)");
     assert.equal(sent.overview.arrange, "grid", "the change itself is kept");
     assert.equal(sent.travel.mode, null, "Travel Mode on a sample trip is not kept");
     assert.deepEqual(Object.keys(sent.actions.snooze), ["att:time:t_1:Call the bank"]);
@@ -90,13 +91,13 @@ test("with your own data (and in first-run sample mode) settings are sent, witho
   assert.equal(seen.render, 0);
 });
 
-test("dropSampleRefs leaves settings without sample ids exactly as they were", () => {
+test("withoutSamples leaves settings without sample ids exactly as they were", () => {
   const hq = cleanHQ({ ...withRefs(cleanHQ({})), travel: { mode: { tripId: "tr_1", since: DAY } } });
-  const clean = dropSampleRefs(cleanHQ({ ...hq, actions: { snooze: { "att:time:t_1:Call the bank": "2027-01-05" }, dismiss: {}, mute: {} }, wealth: { ...hq.wealth, dismissed: {}, imports: [], mappings: {} } }));
+  const clean = withoutSamples(cleanHQ({ ...hq, actions: { snooze: { "att:time:t_1:Call the bank": "2027-01-05" }, dismiss: {}, mute: {} }, wealth: { ...hq.wealth, dismissed: {}, imports: [], mappings: {} } }));
   assert.deepEqual(cleanHQ(clean), clean);
-  assert.deepEqual(dropSampleRefs(cleanHQ({})), cleanHQ({}));
-  assert.equal(cleanHQ(dropSampleRefs(hq)).travel.mode.tripId, "tr_1");
-  assert.deepEqual(dropSampleRefs(["demo_a", "a_demo_b", "x", { id: "demo_c" }, { id: "d" }]), ["a_demo_b", "x", { id: "d" }]);
+  assert.deepEqual(withoutSamples(cleanHQ({})), cleanHQ({}));
+  assert.equal(cleanHQ(withoutSamples(hq)).travel.mode.tripId, "tr_1");
+  assert.deepEqual(withoutSamples(["demo_a", "a_demo_b", "x", { id: "demo_c" }, { id: "d" }]), ["a_demo_b", "x", { id: "d" }]);
 });
 
 test("the network guard refuses /api/hq while exploring, before anything leaves the page", async () => {
@@ -127,12 +128,16 @@ test("exploring also keeps Health goals and routines, preferences, notifications
     putPrefs: () => api.putPrefs({ dayStart: 4 }), putNotifSettings: () => api.putNotifSettings({}),
     notifRead: () => api.notifRead(["n1"]), notifDismiss: () => api.notifDismiss(["n1"]), notifSnooze: () => api.notifSnooze(["n1"]),
     createShare: () => api.createShare({}), revokeShare: () => api.revokeShare("sh1"), backfillRule: () => api.backfillRule("ru1", 30),
-    uploadDocFile: () => uploadDocFile({ name: "x.pdf" }), restoreDocsArchive: () => restoreDocsArchive(new Uint8Array(1)),
+    // automation that acts on real data, a rule waiting for your OK, the bin, the Specular HQ sync (Sprint 12)
+    automationApply: () => api.automationApply("categorize", "k", [0]), automationUndo: () => api.automationUndo("al1"),
+    automationRun: () => api.automationRun("autopilot", true), decideRule: () => api.decideRule("ru1", "approve"),
+    restoreBin: () => api.restoreBin("task:t1"), ecoSync: () => api.ecoSync(),
   };
+  const notSaved = { uploadDocFile: () => uploadDocFile({ name: "x.pdf" }), restoreDocsArchive: () => restoreDocsArchive(new Uint8Array(1)), putItem: () => api.putItem("task", { id: "t1" }) };
   const inbox = {
     mailDo: () => api.mailDo("th1", "archive"), mailCats: () => api.mailCats("th1", ["travel"], []), mailHandled: () => api.mailHandled("th1", true),
     putDraft: () => api.putDraft({ id: "d1" }), deleteDraft: () => api.deleteDraft("d1"), sendMail: () => api.sendMail("d1"),
-    resolveSend: () => api.resolveSend("d1", true), reclassifyMail: () => api.reclassifyMail(),
+    resolveSend: () => api.resolveSend("d1", true), reclassifyMail: () => api.reclassifyMail(), checkSent: () => api.checkSent("d1"),
   };
   const calendar = {
     gcalCreate: () => api.gcalCreate({ conn: "c1", cal: "primary", event: { title: "Lunch" } }), gcalRsvp: () => api.gcalRsvp("ev1", "accepted"),
@@ -144,14 +149,15 @@ test("exploring also keeps Health goals and routines, preferences, notifications
     changePassword: () => api.changePassword("a", "b"), secPolicy: () => api.secPolicy({}), createToken: () => api.createToken("Shortcut"),
     putFoodApis: () => api.putFoodApis({}), putConnection: () => api.putConnection("c1", {}), syncConnection: () => api.syncConnection("c1"),
     pushSubscribe: () => api.pushSubscribe({}), testRule: () => api.testRule({}, 30), testMailRule: () => api.testMailRule({}),
-    checkSent: () => api.checkSent("d1"), notifCheck: () => api.notifCheck(), state: () => api.settings(),
+    notifCheck: () => api.notifCheck(), state: () => api.settings(),
     // reads: which calendars there are, guests' busy times, Ask Ash's usage and record
     gcals: () => api.gcals(), gcalFreeBusy: () => api.gcalFreeBusy(["a@example.com"], "2027-01-05", "2027-01-06"),
     askUsage: () => api.askUsage(), askLog: () => api.askLog(),
   };
   try {
     sampleGuard.on = true;
-    for (const [name, go] of Object.entries(refused)) await assert.rejects(go, (e) => e.sample === true && /nothing was saved/.test(e.message), name);
+    for (const [name, go] of Object.entries(refused)) await assert.rejects(go, (e) => e.sample === true && /this change stays in this tab and isn't saved/.test(e.message), name);
+    for (const [name, go] of Object.entries(notSaved)) await assert.rejects(go, (e) => e.sample === true && /nothing was saved/.test(e.message), name);
     for (const [name, go] of Object.entries(inbox)) await assert.rejects(go, (e) => e.sample === true && /your Inbox isn't changed and nothing is sent/.test(e.message), name);
     for (const [name, go] of Object.entries(calendar)) await assert.rejects(go, (e) => e.sample === true && /nothing is added to Google Calendar and no one is invited/.test(e.message), name);
     for (const [name, go] of Object.entries(ask)) await assert.rejects(go, (e) => e.sample === true && /^Ask Ash is paused while you explore sample data: it answers from your real records\./.test(e.message), name);
@@ -159,8 +165,9 @@ test("exploring also keeps Health goals and routines, preferences, notifications
     for (const [name, go] of Object.entries(allowed)) { const n = sent.length; await go(); assert.equal(sent.length, n + 1, `${name} still goes through`); }
     sampleGuard.on = false;
     sent.length = 0;
-    for (const go of [...Object.values(refused).slice(0, 12), ...Object.values(inbox), ...Object.values(calendar), ...Object.values(ask)]) await go();
-    assert.equal(sent.length, 25, "all sent again once you're back");
+    const again = [...Object.values(refused), ...Object.values(inbox), ...Object.values(calendar), ...Object.values(ask), notSaved.putItem];
+    for (const go of again) await go();
+    assert.equal(sent.length, again.length, "all sent again once you're back");
   } finally { sampleGuard.on = false; globalThis.fetch = prevFetch; }
 });
 

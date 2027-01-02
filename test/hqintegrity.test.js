@@ -20,7 +20,7 @@ const PASSWORD = "a long scratch password";
 async function boot() {
   const dir = await mkdtemp(join(tmpdir(), "ash-int-"));
   const store = await openStore({ file: join(dir, "data.json") });
-  const server = await createApp({ store, root, password: PASSWORD, secret: "i".repeat(32), requireAuth: true, backupSchedule: false, notifySchedule: false });
+  const server = await createApp({ store, root, password: PASSWORD, secret: "i".repeat(32), requireAuth: true, backupSchedule: false, notifySchedule: false, feedSchedule: false, connSchedule: false, jobSchedule: false });
   await new Promise((r) => server.listen(0, r));
   const base = `http://localhost:${server.address().port}`;
   const r = await fetch(`${base}/login`, { method: "POST", body: `password=${encodeURIComponent(PASSWORD)}`, redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" } });
@@ -29,7 +29,10 @@ async function boot() {
     const res = await fetch(`${base}${path}`, { method, headers: { cookie, ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: res.status, body: await res.json().catch(() => null) };
   };
-  const close = async () => { await new Promise((res) => server.close(res)); await rm(dir, { recursive: true, force: true }); };
+  // Sprint 12: the intermittent failure of "a partial import…" was this teardown: the HTTP server closed but the store
+  // didn't, so its debounced write of outside data (300 ms) could land while the folder was being removed (ENOTEMPTY).
+  // shutdown() stops the timers and closes the store, which waits for that write.
+  const close = async () => { await server.shutdown(); await rm(dir, { recursive: true, force: true }); };
   return { store, base, call, close };
 }
 
@@ -150,7 +153,7 @@ test("someone who only uses Ash HQ is protected: backups, the off-site link and 
   const st = (await call("GET", "/api/state")).body;
   assert.ok(st.backup.recovery, "an empty site offers the HQ-only backup back");
   assert.equal(st.backup.recovery.summary.records, 3);
-  const r = await call("POST", `/api/backups/${st.backup.recovery.id}/restore`, {});
+  const r = await call("POST", `/api/backups/${st.backup.recovery.id}/restore`, { mode: "replace", confirm: "REPLACE" });
   assert.equal(r.status, 200);
   const after = (await call("GET", "/api/state")).body;
   assert.equal(after.library.tasks.length, 2);
@@ -166,7 +169,7 @@ test("rolling back to a pre-HQ backup keeps every HQ record; Health data goes ba
     const payload = { days: { "2026-11-30": { manual: { weight: 185 } } }, meta: {}, items: { food: [], meal: [], reward: [] } };
     const data = gzipSync(JSON.stringify(payload));
     await s.store.putSnapshot({ id: "bk_legacy", createdAt: "2026-11-30T12:00:00.000Z", reason: "Old", kind: "auto", version: "", hash: "x", bytes: data.length, summary: { days: 1 }, data });
-    assert.equal((await s.call("POST", "/api/backups/bk_legacy/restore", {})).status, 200);
+    assert.equal((await s.call("POST", "/api/backups/bk_legacy/restore", { mode: "replace", confirm: "REPLACE" })).status, 200);
     const st = (await s.call("GET", "/api/state")).body;
     assert.deepEqual(Object.keys(st.days), ["2026-11-30"], "Health days are the backup's");
     assert.equal(st.library.tasks.length, 1, "the HQ task survived the rollback");

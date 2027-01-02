@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/changes-page.schema.json",
+  "title": "A page of changes",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "contract",
+    "app",
+    "events",
+    "next",
+    "more"
+  ],
+  "properties": {
+    "contract": {
+      "enum": [
+        "ecosystem-bridge/1"
+      ]
+    },
+    "app": {
+      "enum": [
+        "ash-hq",
+        "specular-hq",
+        "entertainment-os"
+      ]
+    },
+    "schemaVersion": {
+      "type": "integer"
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "envelope.schema.json"
+      }
+    },
+    "next": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "Opaque cursor: pass it back as ?since= to continue"
+    },
+    "more": {
+      "type": "boolean",
+      "description": "True if another page is ready now"
+    },
+    "resync": {
+      "type": "boolean",
+      "description": "The cursor given was older than what's retained: start again with since=0 (a snapshot)"
+    },
+    "snapshot": {
+      "type": "boolean",
+      "description": "This page is part of a snapshot of the current state (since=0)"
+    },
+    "serverTime": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

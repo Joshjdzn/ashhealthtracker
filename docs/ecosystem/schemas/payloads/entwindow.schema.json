@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/entwindow.schema.json",
+  "title": "Payload: entwindow",
+  "type": "object",
+  "properties": {
+    "weekday": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 6
+    },
+    "start": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "end": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    }
+  },
+  "required": [
+    "weekday",
+    "start",
+    "end"
+  ],
+  "additionalProperties": false
+}

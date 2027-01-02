@@ -8,6 +8,7 @@
 import { esc, icon, header, section, empty, money, shortDate, plural, relDays, bar, MO } from "./kit.js";
 import { R, H, list, byId, saveRecord, isDemo } from "./registry.js";
 import { hqOf } from "./records.js";
+import { cachedBy, stateDeps } from "./cache.js";
 import { reconcile, contribVsGrowth, subsView, whatIf, overlaps, subCandidates, freqOf, freqText, finCalendar, cardView, utilization, loanView, peopleBalances, netWorth2, taxYear, taxCsv, rewardView, observations, milestoneTrack } from "./wealth2.js";
 import { balanceOn, netWorthSeries, cashFlow, monthStart, monthEnd, prevMonth, goalProgress as wealthGoalProgress } from "./wealth.js";
 import { monthlyFlow, merchantKey } from "./wealthintel.js";
@@ -15,7 +16,8 @@ import { scopedAccounts, scopedTxns, duplicateIds } from "./wealthview.js";
 import { equivalents, nextDate, toMinor, fromMinor, goalOverlap, goalEta } from "./money.js";
 import { tripCosts, deadlines as tripDeadlines, tripGroups } from "./travel.js";
 import { ownImage } from "./travelview.js";
-import { tiles, segmented, chips, more, toggle, preview, previews, stepper, slider } from "./ix.js";
+import { tiles, segmented, chips, more, toggle, preview, previews, stepper, slider, people as pickPeople } from "./ix.js";
+import { cancelDeadlines, myShare } from "./wealth3.js";
 import { addDays, daysBetween } from "./recur.js";
 import { frame } from "./widgets.js";
 
@@ -87,7 +89,7 @@ R.pages.subscriptions = {
         <span class="sb-n"><b>${esc(r.b.name)}</b><small>${esc([r.category, freqText(r.freq), r.scope === "business" ? "business" : ""].filter(Boolean).join(" · "))}</small></span>
         <span class="sb-st ${esc(r.b.status || "active")}">${esc({ active: "Active", trial: "Trial", paused: "Paused", cancelled: "Cancelled", expired: "Expired" }[r.b.status || "active"])}</span></header>
       <div class="sb-m"><b>${r.b.amount != null ? money(r.b.amount, r.b.currency || w.cur) : "—"}</b><span>${r.monthly != null && r.freq?.unit !== "month" ? `${money(r.monthly, w.cur)}/mo · ` : ""}${r.yearly != null ? `${M(r.yearly, w.cur)}/yr` : ""}${r.estimated ? " · estimated" : ""}${r.missingRate ? " · no exchange rate" : ""}</span></div>
-      <p class="sb-x">${r.trialIn != null && r.trialIn >= 0 ? `<span class="hq-chip warn">${icon("hourglass")}Trial ends ${esc(relDays(r.b.trialEnds, w.today))}</span>` : ""}${r.priceUp ? `<span class="hq-chip warn">${icon("trend")}Up from ${money(r.priceUp.from, r.b.currency || w.cur)}</span>` : ""}${r.next ? `<span>Next ${esc(shortDate(r.next))} (${esc(relDays(r.next, w.today))})</span>` : ""}</p>
+      <p class="sb-x">${r.trialIn != null && r.trialIn >= 0 ? `<span class="hq-chip warn">${icon("hourglass")}Trial ends ${esc(relDays(r.b.trialEnds, w.today))}</span>` : ""}${r.priceUp ? `<span class="hq-chip warn">${icon("trend")}Up from ${money(r.priceUp.from, r.b.currency || w.cur)}</span>` : ""}${r.next ? `<span>Next ${esc(shortDate(r.next))} (${esc(relDays(r.next, w.today))})</span>` : ""}${(r.b.sharedWith || []).length || r.b.sharePct != null ? `<span class="hq-chip">${icon("users")}Shared${r.b.sharePct != null ? ` · your share ${money(myShare(r.b), r.b.currency || w.cur)}` : ""}</span>` : ""}</p>
       <footer>${r.live ? `<label class="sb-wi"><input type="checkbox" data-act-change="sub-wi" value="${esc(r.b.id)}"${sel.has(r.b.id) ? " checked" : ""}><span>What if I cancelled it?</span></label>` : ""}<button type="button" class="btn xs" data-act="sub-edit" data-id="${esc(r.b.id)}">${icon("edit")}<span>Open</span></button></footer>
     </article>`;
     return `${header(ctx, { title: "Subscriptions", actions: `<button type="button" class="btn primary" data-act="sub-new">${icon("plus")}<span>Add subscription</span></button>` })}
@@ -100,6 +102,7 @@ R.pages.subscriptions = {
     </section>
     <div class="tw-cols">
       ${section("By category", Object.keys(v.byCategory).length ? `<ul class="tm-cats">${Object.entries(v.byCategory).sort((a, b) => b[1] - a[1]).map(([k, x]) => `<li><span class="tm-cat static"><span>${esc(k)}</span><i style="--w:${(x / maxCat) * 100}%" data-fill></i><b>${money(x, w.cur)}</b></span></li>`).join("")}</ul>` : `<p class="hint small">No active subscriptions.</p>`, { ico: "pie" })}
+      ${(() => { const dl = cancelDeadlines(w.bills, w.today, 45); return dl.length ? section("Decide by", `<ul class="sb-cal">${dl.map((x) => `<li><span class="dl-d"><b>${esc(shortDate(x.date))}</b><small>${esc(relDays(x.date, w.today))}</small></span><span>${esc(x.bill.name)}<small class="sb-why">${x.basis === "trial" ? "the trial converts" : "it renews"} ${esc(shortDate(x.end))}${x.bill.noticeDays ? `, ${x.bill.noticeDays} days' notice` : ""}</small></span><b>${x.bill.amount != null ? money(x.bill.amount, x.bill.currency || w.cur) : "—"}</b></li>`).join("")}</ul><p class="hint small">The last day to change your mind before the next charge. A reminder only: keeping or cancelling is your call.</p>`, { ico: "hourglass" }) : ""; })()}
       ${section("Next 30 days", v.upcoming.length ? `<ul class="sb-cal">${v.upcoming.map((r) => `<li><span class="dl-d"><b>${esc(shortDate(r.next))}</b><small>${esc(relDays(r.next, w.today))}</small></span><span>${esc(r.b.name)}</span><b>${r.b.amount != null ? money(r.b.amount, r.b.currency || w.cur) : "—"}</b></li>`).join("")}</ul>` : `<p class="hint small">No renewals in the next 30 days.</p>`, { ico: "calendar" })}
     </div>
     ${cands.length ? (() => { const candLi = (c) => `<li class="${c.kind}"><span><b>${esc(c.name)}</b><small>${esc(c.why)}</small></span><em>${money(c.amount, w.cur)} ${esc(c.freq)}</em>${c.kind === "subscription" ? `<button type="button" class="btn xs" data-act="sub-confirm" data-key="${esc(c.key)}" data-name="${esc(c.name)}" data-amount="${c.amount}" data-freq="${esc(c.freq)}" data-next="${esc(c.next)}">Track it</button>` : `<span class="hq-chip">${c.kind === "installment" ? "Payment plan" : "Regular shopping"}</span>`}<button type="button" class="btn xs ghost" data-act="sub-dismiss" data-key="${esc(c.key)}">Not one</button></li>`; const strong = cands.filter((c) => c.kind !== "repeat"), loose = cands.filter((c) => c.kind === "repeat");
@@ -155,6 +158,10 @@ R.panels.billedit = (ctx, p) => {
         ${more("Cancellation, terms, history and notes", `<div class="rse-g"><label class="kxf"><span class="kxf-l">Started</span><span class="kx-sv"><input type="date" name="f.started" value="${esc(d.started || "")}"></span></label><label class="kxf"><span class="kxf-l">Renews or contract ends</span><span class="kx-sv"><input type="date" name="f.renewsOn" value="${esc(d.renewsOn || "")}"></span></label><label class="kxf"><span class="kxf-l">Cancel page (https)</span><span class="kx-sv wide"><input type="url" name="f.cancelUrl" value="${esc(d.cancelUrl || "")}"></span></label><label class="kxf"><span class="kxf-l">Logo link (https)</span><span class="kx-sv wide"><input type="url" name="f.logo" value="${esc(d.logo || "")}"></span><em class="kxf-h">Only images stored in Ash HQ itself are shown (privacy: outside images are never loaded); otherwise the first letter is used.</em></label></div>
           <label class="kxf wide"><span class="kxf-l">How to cancel</span><textarea name="f.cancelHow" rows="2">${esc(d.cancelHow || "")}</textarea></label><label class="kxf wide"><span class="kxf-l">Contract terms</span><textarea name="f.terms" rows="2">${esc(d.terms || "")}</textarea></label><label class="kxf wide"><span class="kxf-l">How much you use it</span><textarea name="f.usage" rows="2">${esc(d.usage || "")}</textarea></label>
           <div class="kxf"><span class="kxf-l">Price history</span>${ph.length ? `<ul class="bie-ph">${ph.map((x) => `<li><span>${esc(shortDate(x.date))} ${x.date.slice(0, 4)}</span><b>${money(x.amount, d.currency || "USD")}</b></li>`).join("")}</ul>` : `<p class="kxf-h">Changing the amount and saving records the old price here, dated today.</p>`}</div>
+          <div class="rse-g"><label class="kxf"><span class="kxf-l">Notice needed to cancel (days)</span><span class="kx-sv"><input type="number" name="f.noticeDays" value="${esc(d.noticeDays ?? "")}" min="0" max="365" inputmode="numeric"></span></label>
+            <label class="kxf"><span class="kxf-l">Your share if it's shared (%)</span><span class="kx-sv"><input type="number" name="f.sharePct" value="${esc(d.sharePct ?? "")}" min="0" max="100" step="any" inputmode="decimal"></span></label></div>
+          ${pickPeople({ name: "f.sharedWith", value: d.sharedWith || [], list: list(st, "person").sort((a, b) => a.name.localeCompare(b.name)), label: "Shared with", withMe: false, empty: "Add people on the People page to note who shares it." })}
+          <label class="kxf wide"><span class="kxf-l">Alternatives you've noted</span><textarea name="f.alternatives" rows="2">${esc(d.alternatives || "")}</textarea></label>
           ${d.cancelUrl ? `<p><a class="linkish" href="${esc(d.cancelUrl)}" target="_blank" rel="noopener noreferrer nofollow">Open the service's cancellation page ${icon("link")}</a></p>` : ""}`)}
       </div>
       <div class="rse-side" role="complementary" aria-label="Preview">${preview("bill", billPreview(d))}</div>
@@ -246,6 +253,7 @@ R.pages.bills = {
           <div class="crd-grid">${cards.map(({ a, v }) => `<button type="button" class="crd" data-act="hq-edit" data-kind="account" data-id="${esc(a.id)}" style="--h:${hueOf(a.institution || a.name)}">
             <span class="crd-top"><b>${esc(a.name)}</b><small>${esc(a.institution || "")}${a.last4 ? ` ·· ${esc(a.last4)}` : ""}</small></span>
             <span class="crd-bal"><small>Balance${v.asOf ? ` (${esc(shortDate(v.asOf))})` : ""}</small><b>${v.owed != null ? money(v.owed, a.currency || w.cur) : "—"}</b></span>
+            ${R.cardCycleHtml ? R.cardCycleHtml(a, w.txns, w.today, w.cur) : ""}
             ${v.util != null ? `<span class="crd-util">${bar(v.util, "Utilization", v.util > 0.3 ? "over" : "")}<small>${Math.round(v.util * 100)}% of ${M(v.limit, a.currency || w.cur)} · ${M(v.available, a.currency || w.cur)} available</small></span>` : ""}
             <span class="crd-f">${v.due ? `<span>Due ${esc(shortDate(v.due))}${v.minPay != null ? ` · min ${money(v.minPay, a.currency || w.cur)}` : ""}${a.autopay ? ` · autopay ${esc(a.autopay)}` : ""}</span>` : ""}${a.apr ? `<span>APR ${a.apr}%</span>` : ""}${v.interest12 ? `<span>Interest this year ${money(v.interest12, a.currency || w.cur)}</span>` : ""}${a.annualFee ? `<span>Annual fee ${money(a.annualFee, a.currency || w.cur)}${a.feeMonth ? ` in ${MO[a.feeMonth - 1]}` : ""}</span>` : ""}${a.rewardsProgram ? `<span>${esc(a.rewardsProgram)}</span>` : ""}</span>
             ${v.missing.length ? `<span class="crd-miss">${icon("alert")}Not recorded: ${esc(v.missing.join(", "))}</span>` : ""}
@@ -519,7 +527,8 @@ R.widgets.moneyalerts = {
 function wframe(id, w, o) { return frame(id, w, o); }
 
 /* ══ Reconcile (milestone 26): what needs a look; links only when you press Link ══ */
-function reconOf(ctx) {
+function reconOf(ctx) { return cachedBy("recon", stateDeps(ctx), () => reconOfRaw(ctx)); } // Sprint 10: the nav badge asks on every draw
+function reconOfRaw(ctx) {
   const x = wctx(ctx);
   const pb = peopleBalances({ expenses: x.expenses, peers: x.peers, loans: x.loans, reservations: x.reservations, cur: x.cur, rates: x.rates, today: x.today }).people;
   return { x, r: reconcile({ accounts: x.accounts, txns: x.txns, purchases: list(x.st, "purchase"), peers: x.peers, docs: x.docs, people: pb, names: Object.fromEntries(x.people.map((p) => [p.id, p.name])), today: x.today, balanceOf: balanceOn, cur: x.cur, dupIds: duplicateIds(x.txns), bills: x.bills,

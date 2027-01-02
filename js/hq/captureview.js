@@ -13,9 +13,12 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { esc, icon, header, empty, plural, shortDate, timeText, relDays, WD } from "./kit.js";
 import { parseKey } from "./recur.js";
+import { CAPQ_KEY, enqueue, dequeue, markFailed, pending, prune, captureStates } from "./capq.js";
 import { R, H, list, byId, saveRecord, patchRecord, deleteRecord } from "./registry.js";
+import { newId } from "./records.js";
 import { classifyCapture, eventFromParse, parseEvent, CAPTURE_KINDS } from "./nlparse.js";
 import { frame } from "./widgets.js";
+import { planFor } from "./capturereview.js";
 
 /** "today", "tomorrow", else "Fri Jan 1". */
 const dayWord = (k, today) => { const r = relDays(k, today); return /^(today|tomorrow|yesterday)$/i.test(r) ? r : `${WD[parseKey(k).getDay()]} ${shortDate(k)}`; };
@@ -32,7 +35,9 @@ export function captureBox(ctx, { id = "cap", compact = false } = {}) {
   return `<form class="cap${compact ? " compact" : ""}" data-form="cap-add" id="${id}" autocomplete="off">
     <span class="cap-ico">${icon("capture")}</span>
     <input name="t" maxlength="2000" placeholder="Capture anything: “Dinner Friday 7pm”, “buy oat milk”, an idea…" aria-label="Capture" data-cap-input enterkeyhint="done">
+    <button type="button" class="cap-mic" data-act="cap-mic" aria-label="Dictate" title="Dictate (your browser's speech service)" hidden>${icon("mic")}</button>
     <button type="submit" class="btn">Keep</button>
+    <div class="cap-live" data-cap-live role="status" aria-live="polite" hidden><i></i><span>Listening… speak now</span><button type="button" class="btn sm ghost" data-act="cap-mic-stop">Stop</button></div>
     <div class="cap-pre" data-cap-preview aria-live="polite" hidden></div>
   </form>`;
 }
@@ -47,6 +52,15 @@ function preview(form, today) {
   const d = detail(c, today);
   const amb = c.fields.ambiguous?.length ? `<em class="cap-amb">${icon("alert")}${esc(c.fields.ambiguous.join("; "))}</em>` : "";
   out.hidden = false;
+  // Capture 2.0: a line that reads as several things (a dinner with people and a price, a call, a birthday) is reviewed as a set
+  const plan = planFor(text);
+  if (plan.items.length) {
+    const kinds = [...new Set(plan.items.filter((x) => x.on).map((x) => ({ restaurant: "a visit", interaction: "People", txn: "a charge", expense: "trip spending", experience: "a memory", person: "a person" }[x.kind])))];
+    out.innerHTML = `<span class="cap-k" style="--acc:var(--a-people)">${icon("layers")}<b>${plural(plan.items.length, "thing")} to review</b>${kinds.length ? `<span>${esc(kinds.join(", "))}</span>` : ""}</span>
+      <span class="cap-why">Read from your words and your records</span>
+      <button type="button" class="btn sm primary" data-act="cap-review">Review</button>`;
+    return;
+  }
   out.innerHTML = `<span class="cap-k" style="--acc:var(--a-${k.dept})">${icon(k.ico)}<b>${esc(k.label)}</b>${d ? `<span>${esc(d)}</span>` : ""}</span>
     <span class="cap-why">${esc(c.why)}</span>${amb}
     <button type="button" class="btn sm primary" data-act="cap-now">${c.kind === "event" && (c.fields.ambiguous?.length) || c.kind === "goal" ? "Review & file" : "File now"}</button>`;
@@ -107,21 +121,26 @@ R.pages.capture = {
       const s = classifyCapture(c.text, ctx.today);
       const k = CAPTURE_KINDS[s.kind];
       const d = detail(s, ctx.today);
+      const many = planFor(c.text, ctx.state, ctx.today).items.length;
       return `<li class="card cap-row" id="cap-${esc(c.id)}">
         <p class="cap-t">${esc(c.text)}</p>
         <div class="cap-s"><span class="cap-k" style="--acc:var(--a-${k.dept})">${icon(k.ico)}<b>${esc(k.label)}</b>${d ? `<span>${esc(d)}</span>` : ""}</span><span class="cap-why">${esc(s.why)}</span></div>
         <div class="cap-a">
-          <button type="button" class="btn sm primary" data-act="cap-file" data-id="${esc(c.id)}" data-k="${s.kind}">File as ${esc(k.label.toLowerCase())}</button>
+          ${many ? `<button type="button" class="btn sm primary" data-act="cap-review" data-id="${esc(c.id)}">${icon("layers")}<span>Review as several</span></button>` : ""}
+          <button type="button" class="btn sm${many ? "" : " primary"}" data-act="cap-file" data-id="${esc(c.id)}" data-k="${s.kind}">File as ${esc(k.label.toLowerCase())}</button>
           <label class="cap-other"><span class="sr-only">File as something else</span><select data-cap-other="${esc(c.id)}"><option value="">Something else…</option>${Object.entries(CAPTURE_KINDS).filter(([id]) => id !== s.kind).map(([id, x]) => `<option value="${id}">${esc(x.label)}</option>`).join("")}</select></label>
           <button type="button" class="btn sm ghost" data-act="cap-dismiss" data-id="${esc(c.id)}">Dismiss</button>
           <span class="cap-when">${c.createdAt ? esc(shortDate(c.createdAt.slice(0, 10))) : ""}</span>
         </div>
       </li>`;
     }).join("");
-    return `${header(ctx, { title: "Captures", sub: "Things you jotted down without deciding where they go. Each has a suggestion; file it, pick another place, or let it go." })}
+    return `${header(ctx, { title: "Captures", sub: "Things you jotted down without deciding where they go. Each has a suggestion; file it, pick another place, or let it go.", actions: `<button type="button" class="btn" data-act="scan-open">${icon("camera")}<span>Scan a document</span></button>` })}
       <section class="card cap-hero">${captureBox(ctx, { id: "cap-page" })}<p class="hint small">Prefixes skip the guess: <b>e:</b> event, <b>t:</b> task, <b>s:</b> shopping, <b>n:</b> note, <b>i:</b> idea, <b>g:</b> goal, <b>j:</b> journal, <b>trip:</b> travel, <b>a:</b> admin. Suggestions come from the words, not from AI.</p></section>
+      ${(() => { const cs = captureStates(all, { queue: readQ(), tasks: list(ctx.state, "task"), ambiguous: (c) => !!classifyCapture(c.text, ctx.today).fields?.ambiguous?.length });
+        const chips = [["unprocessed", "To sort"], ["correction", "Needs a look"], ["duplicates", "Possible duplicates"], ["waiting", "Waiting to send"], ["failed", "Couldn't save"], ["completed", "Filed"], ["archived", "Dismissed"]].filter(([k2]) => cs[k2].length);
+        return chips.length ? `<div class="cap-states" role="list" aria-label="Capture inbox">${chips.map(([k2, l]) => `<span role="listitem" class="cap-st s-${k2}"><b>${cs[k2].length}</b>${esc(l)}</span>`).join("")}</div>${cs.waiting.length || cs.failed.length ? `<p class="hint small">${icon("cloud")} ${cs.waiting.length ? `${plural(cs.waiting.length, "capture")} kept in this browser, sent when the connection is back. ` : ""}${cs.failed.length ? `${plural(cs.failed.length, "capture")} the server refused: ${cs.failed.map((x) => `“${esc(x.text.slice(0, 40))}”`).join(", ")}. <button type="button" class="linkish" data-act="cap-retry">Try again</button>` : ""}</p>` : ""}` : ""; })()}
       ${inbox.length ? `<ul class="cap-list">${rows}</ul>` : `<section class="card">${empty({ ico: "capture", title: "Nothing waiting", text: "Captures you keep for later collect here with a suggestion each." })}</section>`}
-      ${done.length ? `<details class="card cap-done"><summary>Recently filed or dismissed (${done.length})</summary><ul>${done.map((c) => `<li><span>${esc(c.text)}</span><em>${c.status === "filed" ? `filed as ${esc(CAPTURE_KINDS[c.filedKind]?.label.toLowerCase() || c.filedKind)}` : "dismissed"}</em><button type="button" class="linkbtn" data-act="cap-restore" data-id="${esc(c.id)}">Back to Captures</button></li>`).join("")}</ul></details>` : ""}`;
+      ${done.length ? `<details class="card cap-done"><summary>Recently filed or dismissed (${done.length})</summary><ul>${done.map((c) => `<li><span>${esc(c.text)}</span><em>${c.status === "filed" ? (c.filedKind === "several" ? "filed as several linked records" : `filed as ${esc(CAPTURE_KINDS[c.filedKind]?.label.toLowerCase() || c.filedKind)}`) : "dismissed"}</em><button type="button" class="linkbtn" data-act="cap-restore" data-id="${esc(c.id)}">Back to Captures</button></li>`).join("")}</ul></details>` : ""}`;
   },
   mount: (view) => {
     mountCapture(view);
@@ -140,13 +159,43 @@ export function mountCapture(root) {
     if (form.dataset.wired) return;
     form.dataset.wired = "1";
     form.querySelector("[data-cap-input]").addEventListener("input", () => preview(form, H.ctx().today));
+    // Sprint 11 §26: dictation only where the browser offers it; never continuous, always shown while listening
+    if (typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition)) form.querySelector("[data-act='cap-mic']")?.removeAttribute("hidden");
   });
+  flushQueue();
 }
+
+/* ── Sprint 11 §25: the durable capture queue (this browser), sent when the server is reachable ── */
+const readQ = () => { try { return JSON.parse(localStorage.getItem(CAPQ_KEY) || "[]"); } catch { return []; } };
+const writeQ = (q) => { try { localStorage.setItem(CAPQ_KEY, JSON.stringify(q)); } catch { /* storage blocked: the normal save still runs */ } };
+export const captureQueue = () => readQ();
+const sending = new Set();
+function sendCapture(item) {
+  if (sending.has(item.id)) return;
+  sending.add(item.id);
+  saveRecord("capture", { id: item.id, text: item.text, suggested: item.suggested, status: "inbox" }, { silent: true, quiet: true, onSaved: (r) => {
+    sending.delete(item.id);
+    if (r === "saved" || r === "sample") writeQ(dequeue(readQ(), item.id));
+    else if (r === "failed") writeQ(markFailed(readQ(), item.id));
+    H.render();
+  } });
+}
+function flushQueue() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const have = new Set(list(H.state(), "capture").map((c) => c.id));
+  const q = readQ();
+  writeQ(prune(q, have));
+  for (const item of pending(q, have)) sendCapture(item);
+}
+if (typeof window !== "undefined") window.addEventListener("online", () => setTimeout(flushQueue, 1500));
 R.forms["cap-add"] = (f) => {
   const text = f.elements.t.value.trim();
   if (!text) return;
   const c = classifyCapture(text, H.ctx().today);
-  saveRecord("capture", { text, suggested: c.kind, status: "inbox" }, { silent: true });
+  const item = { id: newId("ca"), text, suggested: c.kind }; // in sample mode the save itself turns it into a sample record
+  if (!H.state().explore) writeQ(enqueue(readQ(), item)); // kept in this browser until the server has it
+  sendCapture(item);
+  H.render();
   f.reset();
   f.querySelector("[data-cap-preview]").hidden = true;
   H.toast(`Kept in Captures, suggested: ${CAPTURE_KINDS[c.kind].label.toLowerCase()}`);
@@ -177,3 +226,35 @@ R.widgets.capture = {
     return frame("capture", w, { label: "Quick capture", ico: "capture", href: "#/capture", body });
   },
 };
+
+/* ── Sprint 11 §26: dictation with the browser's own speech recognition (no paid provider, no continuous listening) ── */
+const MIC_OK = "ash.mic.ok";
+let rec = null, recTimer = null;
+function stopMic(form) {
+  try { rec?.stop(); } catch { /* already stopped */ }
+  rec = null; clearTimeout(recTimer);
+  const live = (form || document).querySelector?.("[data-cap-live]"); if (live) live.hidden = true;
+  document.querySelectorAll(".cap-mic.on").forEach((b) => b.classList.remove("on"));
+}
+R.acts["cap-mic"] = (el) => {
+  const form = el.closest("form"); const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR || !form) return false;
+  if (rec) { stopMic(form); return false; }
+  let ok = false; try { ok = localStorage.getItem(MIC_OK) === "1"; } catch { /* ask again */ }
+  if (!ok) {
+    if (!confirm("Dictate with your browser's speech recognition?\n\nYour browser asks to use the microphone, and it listens only until you stop talking (about 20 seconds at most). In some browsers the audio is processed by the browser maker's speech service. Nothing is saved until you press Keep.")) return false;
+    try { localStorage.setItem(MIC_OK, "1"); } catch { /* fine */ }
+  }
+  const input = form.querySelector("[data-cap-input]"), live = form.querySelector("[data-cap-live]");
+  rec = new SR(); rec.lang = navigator.language || "en-US"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  const before = input.value ? `${input.value.trim()} ` : "";
+  rec.onresult = (e) => { let t = ""; for (const r of e.results) t += r[0].transcript; input.value = (before + t).slice(0, 2000); preview(form, H.ctx().today); };
+  rec.onerror = (e) => { stopMic(form); if (e.error === "not-allowed" || e.error === "service-not-allowed") H.toast("The microphone isn't allowed for this site. You can still type, or use your keyboard's dictation."); else if (e.error !== "aborted" && e.error !== "no-speech") H.toast("Dictation stopped. You can type instead."); };
+  rec.onend = () => { stopMic(form); input.focus(); };
+  try { rec.start(); } catch { stopMic(form); return false; }
+  el.classList.add("on"); live.hidden = false;
+  recTimer = setTimeout(() => stopMic(form), 20000);
+  return false;
+};
+R.acts["cap-mic-stop"] = (el) => { stopMic(el.closest("form")); return false; };
+R.acts["cap-retry"] = () => { writeQ(readQ().map((x) => ({ ...x, failed: false }))); flushQueue(); return false; };

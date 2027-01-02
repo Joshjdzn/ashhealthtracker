@@ -21,8 +21,7 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 after(async () => {
-  server.close();
-  await store.close();
+  await server.shutdown(); // stops the timers, then closes the store (Sprint 12: no write can land while the folder is removed)
   await rm(dir, { recursive: true, force: true });
 });
 const call = async (method, path, body) => {

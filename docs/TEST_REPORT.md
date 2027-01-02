@@ -1,170 +1,61 @@
-# Test report: Sprint 09
+# Test report (Sprint 12)
 
-All results are from this environment on invented data. No real Google, bank, broker, Venmo, Anthropic or Apple account was connected, and no production data was touched.
+Raw output of each run is in the review archive under `evidence/`.
 
-## Automated tests (`npm test`, node:test)
+## Data protection (after Sprint 12)
 
-| Run | Result |
-|---|---|
-| `npm test` | **726 passed, 0 failed** |
-| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **718 passed, 0 failed, 8 skipped** (they read plaintext storage, which doesn't apply when everything is sealed) |
-| `TEST_DATABASE_URL=… node --test --test-concurrency=1 test/s9jobs.test.js test/backup.test.js` (scratch Postgres) | **25 passed, 0 failed** (run one file at a time: two files sharing one scratch database interfere with each other) |
-| `npm run smoke` | **All pages passed** at 1440, 1280, 390, 360 and 430 wide, dark and light, after every checkpoint |
-
-New this sprint (62 tests in 12 files):
-
-| File | Tests | What it covers |
+| Run | Command | Result |
 |---|---|---|
-| `s9teardown` | 3 | The old delayed-write race that left folders behind; `close()` flushes; `shutdown()` waits for work |
-| `s9jobs` | 11 (+2 on Postgres) | Atomic writes, leases, one run across engines, backoff, recovery, pause and simulate, sync triggers, atomic apply and undo, skipped changed records, server API end to end, big batches split, headless evidence |
-| `s9autopilot` | 9 | Levels, departments and the new checks (finance, travel, lifestyle, goals, relationships, admin) |
-| `s9connect` | 6 | Integration catalogue and status (never "connected" without proof) |
-| `s9notify` | 6 | Findings become notifications (combined, discreet), failure alerts, snooze, history |
-| `s9ask` | 5 | New Ask Ash tools behind permissions; no health or private records; internal links only |
-| `s9travel` | 6 | Readiness checks from records; the offline copy leaves sensitive fields out and expires; the service worker caches no data |
-| `s9pwa` | 2 | A signed-out save is kept, not lost; recovery hooks |
-| `s9perf` | 2 | Compression only where safe |
-| `s9migration` | 3 | Pre-Sprint 09 settings; backups, restores and import with split history |
-| `s9security` | 4 | Auto needs a recent sign-in; routes need a session and refuse other sites; forged approvals refused; offline script public and empty; run history sealed |
-| `s9ios` | 3 | Shortcuts actions confirm first and refuse bad input; manifest shortcuts and share target |
+| Standard | `npm test` | 1042 pass, 1 skipped (the Postgres case, run below), 0 fail |
+| Sealed records | `ASH_TEST_SEAL_RECORDS=1 npm test` | 1034 pass, 9 skipped, 0 fail |
+| Postgres | `TEST_DATABASE_URL=… node --test --test-concurrency=1 <12 files>` on a fresh local scratch database | 124 / 124 |
+| Data protection | `test/dataprotect.test.js` (17) | pass: fingerprints, keep-newer merge, secrets scrubbed, sign-in and recent sign-in, recovery kit never cached or backed up, off-site archive sealed and checked (wrong key and tampering refused), receipts, isolated rehearsal, typed-word restores with preview, budget, damaged backup caught (verify, restore refusal, integrity, alert without content), booleans-only health, the deployment gate (pass, pin, pre-migration, damaged store, changed key, override, unreachable database), pre-migration copy at start, `recover.mjs` check/decrypt/restore-into-empty-only, no record content in any run |
+| Retention | `test/backup.test.js` (new tiers, legacy backups kept, budget never removes the only copy) | pass |
+| Sheet script | `test/sheet.test.js` (weekly encrypted copy: stored, read back, checksum, receipt, download dialog, damaged copy refused) | pass |
+| Smoke | `npm run smoke` | all pages passed |
+| Browser | Data protection at 1440 and 390, dark and light; restore dialog submitted through the UI | pass; no horizontal overflow, no page errors |
+| Production | Railway's GitHub deployment for `8d95527` (the first deploy through the pre-deploy gate) | success, reported by Railway; the in-app history line wasn't visible from here (pages need sign-in) |
 
-## Browser checks (Playwright, Chromium, scratch servers)
+## Sprint 12
 
-| Check | Widths / profiles | Result |
+| Run | Command | Result |
 |---|---|---|
-| Autopilot page on real (invented) data: engine card, dry run, Auto after confirmation, Run now, Undo, duplicates | 1440 | Works; no console errors |
-| Connections Centre | 1440, 390 | Works |
-| Notifications: snooze, delivery history | 1440, 390 | Works |
-| Trip readiness, Travel dashboard summary | 1440, 390 | Works |
-| Offline itinerary: keep, preview, go offline (service worker page), reconnect | 1440, 390 | Works; the kept copy has no confirmation codes or costs |
-| Overview: department sections, remembered open state, Customize (arrange, quick actions), trip card | 1440, 390 | Works; 3,866 px tall → 2,742 px (desktop), 6,951 → 4,605 (phone) |
-| Session ends mid-edit, then sign in again; connection drops, then returns | 1280 | Both changes reached the server |
-| Checklist and Plan editors, Add and start another | 1440, 390 | Works |
-| Settings groups, index jumps, `?s=` links | 1440, 390 | Works; 13,724 px → 4,068 px (desktop) |
-| Tap-target audit | 390 | Small targets fixed (remaining: tall chart columns and controls with invisible hit areas) |
-| iPhone and iPad profiles: layout, Shortcuts actions, share target, camera button, haptics hook, offline | iPhone SE, 15 Pro, 15 Pro Max landscape, iPad Mini, iPad Pro 11 portrait and landscape | Works; no sideways scroll; no console errors |
-| Performance with 27,366 invented records | 1440, 390 throttled | See `PERFORMANCE_REPORT.md` |
+| Standard | `npm test` | 1023 pass, 0 fail |
+| Sealed records | `ASH_TEST_SEAL_RECORDS=1 npm test` | 1015 pass, 8 skipped, 0 fail |
+| Postgres | `TEST_DATABASE_URL=… node --test --test-concurrency=1 <11 files>` on a local scratch database | 105 / 105 |
+| Concurrency and revocation | `test/s12creds.test.js` (two workers, file and Postgres) | pass; reproduced the race on the old code first |
+| Multi-page snapshot recovery | `test/s12sync.test.js` (16) | pass |
+| Offline privacy | `test/s12offline.test.js` (8) + Playwright offline workflow | pass; browser 15/15 |
+| Ecosystem compatibility | `test/s12adapt.test.js` (9) + Specular's real bridge code and migrations | pass; interop 17/17 |
+| Backup, restore, migration | backup/restore suites in the standard and Postgres runs | pass |
+| Smoke | `node scripts/smoke.mjs --large --connected` | 128 pages × 6 widths and themes; median draw 27 ms; palette 7.1 ms a keystroke |
+| Interaction checks (Chromium) | scan, voice, weather, map, radar, offline, ecosystem, friction audit harnesses | all pass |
+| WebKit | WebKitGTK 2.52 via WebKitWebDriver | 21 / 21 |
+| Accessibility | names, labels, alt text, duplicate ids, positive tabindex, focus visible, 24 px targets on phones | 0 issues except exempt targets (browser checkboxes in labels, chart bars with a table alternative) |
+| Performance | Chromium, sample data | first paint 124–244 ms; page switches 1–47 ms; `/api/state` 4 KB |
+| Independent | the archive's `project/` in a new folder, `npm ci`, `npm test` | see the archive's `evidence/independent-test.log` |
 
-## Not tested
-- Real devices (iPhone, iPad, Android). WebKit itself couldn't be installed here (see `IOS_COMPATIBILITY_REPORT.md`).
-- Real accounts for any integration (everything is synthetic-tested; see `INTEGRATION_MATRIX.md`).
-- Screen readers beyond the structure checks.
-- Production data, production backups and production restores (never touched).
+Earlier sprints' reports follow.
 
----
+## Sprint 11
 
-# Test report: Sprint 08
+Full details and the per-feature browser checks are in `DEVELOPMENT_PROGRESS.md` (Sprint 11). The raw output of each run is in the review archive under `evidence/`.
 
-All results below are from this environment on invented data. No real Google, bank, broker, Venmo or Anthropic account was connected, and no production data was touched.
-
-## Automated tests (`npm test`, node:test)
-
-| Run | Result |
-|---|---|
-| `npm test` | **664 passed, 0 failed** |
-| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **657 passed, 0 failed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed) |
-| `npm run smoke` | **All pages passed** at 1440, 1280, 390, 360 and 430 wide, dark and light, after every checkpoint |
-
-Sprint 08 added 42 tests in 6 files:
-
-| File | Tests | Covers |
+| Run | Command | Result |
 |---|---|---|
-| `s8autopilot.test.js` | 12 | category suggestions only when your history agrees (two or more, three in four), charges linked to subscriptions, trip spending, duplicate pairs and "not a duplicate", proposals with reasons, planRun applies each op once ever and only for trusted detectors, logOps/undoPatches keep and restore previous values (a later change of yours is kept), the `autolog` kind and its settings, `dupOf` leaves spending and cash flow, what lands while you're away |
-| `s8calendar.test.js` | 6 | fitted hours (around the first and last item, at least the working day, at least eight hours), category suggestions with reasons, usual times, Specular marks and scope, Google colours mapped read-only, calendar settings cleaning |
-| `s8wealth.test.js` | 9 | milestone tracks (yours or quarters, ticked ones, above-target ones left out), unknown balance isn't zero, pace from the last 90 days (future and older contributions ignored), no pace means no date, the what-if arithmetic |
-| `s8security.test.js` | 9 | Autopilot's field and id limits, trust limited to three detectors, no sending/paying/booking acts, no network calls in the new modules, automation history backed up and private, settings cleaning, Google colours never written back, editors never pre-fill amounts, no Autopilot on sample data |
-| `s8layout.test.js` | 2 | every desktop width on an editor dialog has a full-width phone override; the calendar header wraps on phones |
-| `s8migration.test.js` | 4 | Sprint 07 settings load with defaults and keep every choice, cleaning is stable, a pre-Sprint 08 backup restores (and forward again), Sprint 08 data survives backup, restore and export/import (real server, scratch stores) |
+| Standard | `npm test` | 922 pass, 0 fail (one intermittent failure in `hqintegrity` "a partial import…" seen once while three suites ran in parallel; not reproduced in isolation or in three further full runs) |
+| Sealed records | `ASH_TEST_SEAL_RECORDS=1 npm test` | 914 pass, 8 skipped, 0 fail |
+| Postgres | `TEST_DATABASE_URL=… node --test --test-concurrency=1 <10 files>` on a local scratch database | 90 / 90 |
+| End-to-end workflows | `test/s11workflows.test.js` (A–F); G (offline, close, reopen, reconnect, conflict) in Playwright | A–F pass; G passes (both offline edits reached the server; the clashing one became a conflict) |
+| Smoke | `npm run smoke` | 126 pages × 6 widths and themes passed; median draw about 26 ms; palette 2.4 ms a keystroke |
+| Independent | the archive's `project/` extracted to a new folder, `npm ci`, `npm test` | 922 / 922 |
+| Secret scan | grep for key formats, private keys, connection strings and personal values across the archive | only deliberately fake test keys and `.env.example` placeholders |
 
-## Browser checks (Playwright, Chromium, sample/explore data, 1440 and 390)
-- **Motion:**
-  - page cross-fade between pages only;
-  - dialog exit, reopening mid-exit, Escape;
-  - phone swipe-to-dismiss with spring-back below the threshold;
-  - FLIP row movement when a task is completed;
-  - the toast check on "Task added";
-  - reduced motion turns them off.
-- **Editors:**
-  - all 23 generic editors open with no console errors;
-  - task flow: date chips and priority save and persist;
-  - merchant autofill fills category and account, never the amount;
-  - habit fields appear with the answer;
-  - the rewards editor keeps older balances;
-  - the rule action opens the Rules editor.
-- **Autopilot:**
-  - review → apply → history → Undo;
-  - Action Center items;
-  - "while you're away" for the sample trip;
-  - trusted runner on a throwaway server with invented data: it categorised with `catBy: history`, logged the change, Undo restored it on the server, and nothing was re-applied after a reload.
-- **Command centre:** 1440 dark and light, and 390, with no console errors or horizontal overflow. The Needs-you badge matches the rail.
-- **Calendar:**
-  - fitted hours (6–23) and Full day (0–24);
-  - saving a template;
-  - Plan tray drag to a visible slot ("Scheduled … at 9 AM", visible on the grid);
-  - suggestion "Looks like Meetings (the word 'sync')" and applying it;
-  - "Usually 7 AM" for Exercise;
-  - Specular badge and view;
-  - phone swipe Friday → Saturday;
-  - phone tap-to-place.
-- **Wealth:** savings milestones at 1440 dark and light and at 390; the what-if updates with the slider (Jul 2027 → Apr 2027 at +1,500 a month) with no console errors and no overflow.
-- **Settings:** the Ash HQ index row jumps to its section, and the privacy groups read "Outside calendars" and "Documents".
-- **Phone pass** (touch targets and input sizes on the Sprint 08 screens):
-  - editors: no targets under 32px, 16px inputs, no overflow;
-  - small round controls have about 40px hit areas;
-  - fixed: editor sheets were 358px wide on a 390px phone (now full width at 390 and 768, centred at 1024);
-  - fixed: the calendar arrows were squeezed to 16px, and Full day and Plan were off-screen on phones (the header wraps now; every header button fits from 360 to 1280 wide);
-  - improved: command-centre link hit areas on touch.
+Not run here: live Google, Anthropic or bank providers; live peer apps; WebKit or Apple hardware; production.
 
-## Not tested
-- Real external accounts (Google, SimpleFIN, Anthropic): stand-ins only. Autopilot has never run on the owner's real records.
-- Safari and Firefox (Chromium only); a real phone (emulated viewports only).
-- A full screen-reader walkthrough.
+## Commit ids after the history rewrite
 
----
+The first push of this branch was refused by GitHub's secret scanning: a test in `test/s10studio.test.js` used a fake key shaped like a live payment-provider key. The unpushed commits were rewritten to change that one string (the test still checks that Ash HQ refuses it), which changed every later commit id. The application code is byte-identical before and after.
 
-# Earlier: Sprint 07
-
-All results below are from this environment on invented data. No real Google, bank, broker, Venmo or Anthropic account was connected, and no production data was touched.
-
-## Automated tests (`npm test`, node:test)
-
-| Run | Result |
-|---|---|
-| `npm test` | **622 passed, 0 failed** (72 files) |
-| `ASH_TEST_SEAL_RECORDS=1 npm test` (every write encrypted at rest) | **615 passed, 0 failed, 7 skipped** (the 7 check plaintext storage and don't apply when everything is sealed) |
-
-Sprint 07 added 74 tests in 9 files (the node runner counts 622 in total):
-
-| File | Tests | Covers |
-|---|---|---|
-| `s7money.test.js` | 15 | minor units, conversion bases (same, documented, estimated, actual, missing), allocation to the cent, splits, ledgers, trip money without double counting, recurring equivalents, price changes, level payments, schedules (amortizing, interest-only, zero, extra and lump payments, never-paid-off), loan ledgers by method with rate changes, fees and write-offs, payment states, Modified Dietz returns, goal overlap and ETA, splits in another currency (worked out in that currency, then converted) |
-| `s7links.test.js` | 9 | references and back-links, provenance, server-written history that a client can't forge, duplicates with normalised references, bank match scoring, delete plans (money never pre-ticked), unlinking, Recently deleted restore once, kind names not colliding with Health's lists, new kinds in backups |
-| `s7travel.test.js` | 14 | zone conversion across daylight saving, leg times and connections, trip length and state, itinerary (days, ideas, outside), conflicts, packing and preparation progress, automatic checks, deadlines (met prep skipped, overdue marked), trip costs, statistics, kits, migration with stable ids, booking detection from emails (flights with legs, stays, changes and cancellations, confirmation codes) |
-| `s7share.test.js` | 4 | only ticked parts, server re-check and escaping, `.ics` and text, links: recent sign-in and confirmation, public page policy, 404/410, revoke, not in backups |
-| `s7wealth.test.js` | 11 | subscriptions and candidates, financial calendar, cards, loans, people balances, net worth with ownership and stale/missing, tax year and CSV, observations with basis, contributions vs growth, reconcile |
-| `s7calendar.test.js` | 10 | category colours and icons, colour by calendar, naming rules, scope, all-day tidying, day summary, allocation and gaps, bookings in local time, money dates and bookings as layers, calendar settings cleaning, briefing sections |
-| `s7ask.test.js` | 1 | Ask Ash's Travel and Money tools only when allowed; no booking codes, seats, notes, account digits or passport checks sent; no money-moving tools |
-| `s7security.test.js` | 4 | new kinds backed up and privacy-grouped, share links not backed up, Recently deleted sealed at rest and restorable once, no money-moving routes, settings cleaning |
-| `s7scenarios.test.js` | 6 | A, B and C twice: a compact version, and one following the brief's numbered steps (A: two travellers, round-trip flight from its email, stay, car from its email with no duplicate on re-import, itinerary, splits, a matched charge, a partial repayment, packing and preparation done, a filtered share, completion, a summary where every cost is counted once; B: bank CSV import, subscriptions and a price rise, transfer and card-payment matching, a loan with a short repayment, a Venmo shared expense and reimbursement, contributions vs growth, a savings goal, observations; C: an emailed booking through the trip, preparation, money, calendar, a matched charge, a reimbursement and a person's balance) |
-
-Older tests updated: `hqtime` (the Meetings category now has its own default colour) and `hqprivacy` (the Ask Ash monthly-limit test used the UTC month; it now uses the owner's day like the server, which only mattered in the first hours of a month).
-
-## Browser checks (Playwright, Chromium)
-- `npm run smoke`: every page at 1440, 1280, 390, 360 and 430 wide, dark and light: **all pages passed**. Also passed in `--connected` (synthetic Google and bank accounts) and `--large` (a large data set) modes.
-- Interaction runs (explore mode, nothing saved), at 1440 and 390:
-  - calendar: card → Edit → 30-minute duration → arrow keys on the time strip moved 10:00 → 10:30 (end 11:00) → weekly repeat previewed ("Weekly on Thu") → saved; a new event created from the editor (title, category tile, date chip, 2 PM preset, 45-minute preset) appeared on the calendar; deleted with Undo;
-  - the generic "new" action opens the purpose-built editor for trips, reservations, bills, loans, expenses, payments and places;
-  - every Sprint 07 page at 1440 and 390 with no console errors and no horizontal overflow (Travel: dashboard, trips, all trip tabs, sharing, destinations, money, templates, wallet, history; Wealth: overview, subscriptions, bills, loans and a loan page, calculator, shared, net worth, tax, reports, reconcile, purchases, investments, savings; Calendar: day, 3 days, week, month, agenda; Overview widgets).
-- Bugs found by the scenario tests and fixed: a split with fixed amounts in another currency (say €20 and €30 of a €50 bill) was applied to the already-converted total, so people balances skipped it and trip money mixed currencies. Shares are now worked out in the cost's own currency and then converted (`sharesIn`).
-- Bugs found and fixed by the browser runs (selection):
-  - an `<aside>` in page content was hidden on phones (the day summary, three editor previews and the journal side column);
-  - category bars on Wealth pages had no colour;
-  - subscription candidates listed regular shopping as prominently as real subscriptions;
-  - the Travel widget listed a stay before the flight on the same day;
-  - "worth knowing" notes showed raw numbers and ISO dates;
-  - the Ask Ash trips tool read the pre-Sprint 07 booking list.
-
-## Not tested
-- Real external accounts (Google, SimpleFIN, Venmo exports from a real account, Anthropic): stand-ins only.
-- Safari and Firefox (Chromium only); a real phone (emulated iPhone-sized viewports only).
-- A full screen-reader walkthrough.
+- The standard, sealed and independent runs above were repeated on the rewritten source, and their logs name the commit they ran on.
+- The Postgres and smoke runs were made before the rewrite, on `a149375`. The rewritten equivalent of that commit is `83a6101`, and its tree differs only by that test string.

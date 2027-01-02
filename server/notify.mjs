@@ -26,9 +26,12 @@
    Rules that watch your data live in notify-rules.mjs; one-off events
    (a failed sync, a password change) come in through event().
    ────────────────────────────────────────────────────────────────────────── */
+import { classOf, sourceOf } from "../js/hq/notifyclass.js";
 import { getWeekStart } from "../js/week.js";
 import { randomUUID } from "node:crypto";
 import { makeVapidKeys, sendPush } from "./webpush.mjs";
+import { cleanHQ } from "../js/hq/records.js";
+import { activeMode, notifyNow } from "../js/hq/modes.js";
 
 export const CATEGORIES = {
   nutrition: "Nutrition",
@@ -199,11 +202,14 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
       const today = st.items.filter((i) => i.day === local.key && !i.held && i.priority !== "critical" && i.priority !== "reminder" && !i.digest).length;
       let held = mode === "daily" || mode === "weekly" ? mode : null;
       if (!held && n.priority !== "critical" && n.priority !== "reminder" && today >= s.maxPerDay) held = "daily";
+      // a life mode you switched on (Work, Vacation…) lets only some priorities through now; the rest wait for the digest
+      let heldMode = null;
+      if (!held) { try { const m = activeMode(cleanHQ(await store.getMeta("hq")), local.key); if (m && !notifyNow(m, n.priority)) { held = "daily"; heldMode = m.label; } } catch { /* no mode: as usual */ } }
       const old = st.items.find((i) => i.key === n.key && !i.dismissedAt);
       const item = {
         id: old && !old.readAt ? old.id : randomUUID(), type: n.type, category: n.category, priority: n.priority,
         key: n.key, fp, title: String(n.title).slice(0, 140), body: String(n.body || "").slice(0, 600), link: n.link || null,
-        createdAt: new Date(at).toISOString(), day: local.key, held, readAt: null, dismissedAt: null,
+        createdAt: new Date(at).toISOString(), day: local.key, held, ...(heldMode ? { heldMode } : {}), readAt: null, dismissedAt: null,
       };
       st.items = st.items.filter((i) => !(i.key === n.key && !i.dismissedAt));
       st.items.unshift(item);
@@ -279,7 +285,7 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   async function list() {
     const st = await loadState();
     const nowIso = new Date(now()).toISOString();
-    const items = st.items.filter((i) => !i.dismissedAt && !i.held && !(i.snoozedUntil && i.snoozedUntil > nowIso));
+    const items = st.items.filter((i) => !i.dismissedAt && !i.held && !(i.snoozedUntil && i.snoozedUntil > nowIso)).map((i) => ({ ...i, cls: classOf(i), source: sourceOf(i) })); // Sprint 11 §17
     return { items, unread: items.filter((i) => !i.readAt).length, held: st.items.filter((i) => i.held && !i.dismissedAt).length, snoozed: st.items.filter((i) => !i.dismissedAt && i.snoozedUntil && i.snoozedUntil > nowIso).length };
   }
   const mark = (field) => (ids) => serial(async () => {
@@ -299,6 +305,8 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   const EVENTS = {
     "ingest-failed": (d) => ({ type: "sync.failed", category: "system", priority: "important", key: "sys:ingest", fp: d.message, minGapH: 6, title: "An Apple Health upload was refused", body: `${d.message}. Nothing was saved from it — check the app's settings in Settings → Apple Health.`, link: "#/settings" }),
     "backup-failed": (d) => ({ type: "backup.failed", category: "system", priority: "critical", key: "sys:backup", fp: d.message, minGapH: 12, title: "A scheduled backup failed", body: `${d.message}. Your data is untouched; the next check retries. If it keeps failing, download a backup from Settings → Backups.`, link: "#/settings" }),
+    // data protection (server/protect.mjs): verification, rehearsal, off-site, integrity and deployment-gate failures; never record content
+    "protect-alert": (d) => ({ type: "backup.failed", category: "system", priority: "critical", key: `sys:protect:${d.what || "check"}`, fp: String(d.message || "").slice(0, 200), minGapH: 12, title: d.title || "A data-protection check failed", body: `${String(d.message || "").slice(0, 300)}. Your data is untouched. Open Settings → Data protection for details.`, link: "#/settings?s=backups" }),
     "login-burst": (d) => ({ type: "security.login", category: "system", priority: "critical", key: "sec:login", fp: d.hour, title: "Several wrong passwords in a row", body: `Sign-in was paused after repeated wrong passwords${d.ip ? ` from a network near ${d.ip}` : ""}. If that wasn't you, change your password and turn on two-step sign-in in Privacy & security.`, link: "#/security" }),
     "password-changed": () => ({ type: "security.password", category: "system", priority: "important", key: "sec:pw", fp: String(now()), title: "Your password was changed", body: "Other devices were signed out. If this wasn't you, set a new password with PASSWORD_RESET in Railway.", link: "#/security" }),
     "sessions-revoked": () => ({ type: "security.sessions", category: "system", priority: "important", key: "sec:sessions", fp: String(now()), title: "Every other device was signed out", body: "Done from Devices & sessions.", link: "#/devices" }),
@@ -355,7 +363,9 @@ export function createNotifier({ store, now = () => Date.now(), log = console, f
   /** Delivery history: what was sent, held for a digest, pushed, read or dismissed (newest first). */
   async function history(limit = 100) {
     const st = await loadState();
-    return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
+    return st.items.slice(0, Math.min(300, limit)).map((i) => ({ id: i.id, title: i.title, category: i.category, priority: i.priority, type: i.type || null, cls: classOf(i), createdAt: i.createdAt, held: i.held || null, pushed: !!i.pushed, pushLater: !!i.pushLater, readAt: i.readAt, dismissedAt: i.dismissedAt, snoozedUntil: i.snoozedUntil || null, link: i.link, digest: !!i.digest }));
   }
-  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial };
+  // Sprint 12: shutdown waits for notifications still being written (a sign-in raises one without waiting for it)
+  const idle = async () => { for (let i = 0; i < 5; i++) { const c = chain; await c; if (c === chain) return; } };
+  return { emit, cancel, digest, list, read: mark("readAt"), dismiss: mark("dismissedAt"), snooze, history, event, settings, saveSettings, subscribe, unsubscribe, pushInfo, test, loadState, saveState, serial, idle };
 }

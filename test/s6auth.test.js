@@ -466,7 +466,12 @@ test("the security settings and session list hold no secrets in the clear", asyn
   const raw = await readFile(join(dir, "db.json"), "utf8");
   const m = JSON.parse(raw).meta;
   assert.ok(m.security.box.startsWith("d1."), "sealed");
-  assert.ok(!/mfa|recovery|passkeys/.test(JSON.stringify(m.security)), "nothing readable inside");
+  // The box is base64url ciphertext, which can spell "mfa" by chance (a random failure before Sprint 10). What the
+  // check means is unchanged: the box holds no readable JSON (base64url has no quotes, braces or colons), and
+  // nothing outside the box names the secrets.
+  const { box, ...rest } = m.security;
+  assert.match(box, /^d1\.[A-Za-z0-9_-]+$/, "nothing readable inside the box");
+  assert.ok(!/mfa|recovery|passkeys/.test(JSON.stringify(rest)), "nothing readable beside it");
   assert.ok(m.sessions.every((s) => /^[0-9a-f]{64}$/.test(s.h)), "sessions keep a keyed fingerprint only");
 });
 

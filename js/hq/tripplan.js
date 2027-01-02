@@ -4,6 +4,7 @@
    memories. Each one edits real records — the trip's own lists, shared
    expenses, peer payments, reservations — never a copy.
    ────────────────────────────────────────────────────────────────────────── */
+import { PLACE_CATS, OCCASIONS } from "./places.js";
 import { esc, icon, money, shortDate, plural, dateText, relDays, timeText, bar, dur, WD } from "./kit.js";
 import { R, H, list, byId, saveRecord, patchRecord, isDemo } from "./registry.js";
 import { hqOf, newId } from "./records.js";
@@ -476,7 +477,7 @@ R.forms.ppedit = (f) => {
 R.acts["pp-del"] = (el) => { const t = trip(el.dataset.trip); if (!t) return false; const old = t.prep; patchList(t, "prep", (l) => l.filter((x) => x.id !== el.dataset.id)); H.closePanel(); H.toast("Removed", { label: "Undo", run: () => patchRecord("trip", t.id, { prep: old }) }); return false; };
 
 /* ══ places ═════════════════════════════════════════════════════════════ */
-const PLACE_CAT = { sight: ["Sight", "pin"], food: ["Food", "fork"], stay: ["Stay", "bed"], airport: ["Airport", "plane"], station: ["Station", "train"], car: ["Car rental", "car"], activity: ["Activity", "ticket"], shopping: ["Shopping", "bag"], city: ["City", "map"], country: ["Country", "travel"], other: ["Other", "dots"] };
+const PLACE_CAT = PLACE_CATS; // Sprint 11: one list of place categories for Travel and the places library ([label, icon, group])
 export const placeCats = PLACE_CAT;
 const mapLink = (q) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`;
 TAB.maps = (t, tr, ctx) => {
@@ -510,6 +511,11 @@ R.panels.placeedit = (ctx, p) => {
     ${segmented({ name: "f.status", value: d.status || "saved", label: "Status", options: [["saved", "Saved"], ["wishlist", "Want to go"], ["visited", "Been there"], ["favorite", "Favourite"]] })}
     <div class="rse-g"><label class="kxf"><span class="kxf-l">Address</span><span class="kx-sv wide"><input name="f.address" value="${esc(d.address || "")}"></span></label><label class="kxf"><span class="kxf-l">City</span><span class="kx-sv wide"><input name="f.city" value="${esc(d.city || "")}"></span></label><label class="kxf"><span class="kxf-l">Country</span><span class="kx-sv wide"><input name="f.country" value="${esc(d.country || "")}"></span></label></div>
     ${more("Coordinates, link, rating and notes", `<p class="hint small">Only if you have them (from a map you trust): they're never filled in for you.</p><div class="rse-g"><label class="kxf"><span class="kxf-l">Latitude</span><span class="kx-sv"><input type="number" step="any" name="f.lat" value="${esc(d.lat ?? "")}" min="-90" max="90"></span></label><label class="kxf"><span class="kxf-l">Longitude</span><span class="kx-sv"><input type="number" step="any" name="f.lng" value="${esc(d.lng ?? "")}" min="-180" max="180"></span></label><label class="kxf"><span class="kxf-l">Link (https)</span><span class="kx-sv wide"><input type="url" name="f.url" value="${esc(d.url || "")}"></span></label></div>${rating({ name: "f.rating", value: d.rating || 0, label: "Your rating" })}<label class="kxf wide"><span class="kxf-l">Notes</span><textarea name="f.notes" rows="2">${esc(d.notes || "")}</textarea></label>`)}
+    ${more("Price, occasions, favourites and people", `${segmented({ name: "f.price", value: String(d.price || ""), label: "Price", options: [["", "Not set"], ["1", "$"], ["2", "$$"], ["3", "$$$"], ["4", "$$$$"]] })}
+      ${chips({ name: "f.occasions", value: d.occasions || [], label: "Good for", options: [...new Set([...OCCASIONS, ...(d.occasions || [])])].map((o) => [o, o]) })}
+      <label class="kxf wide"><span class="kxf-l">Worth ordering or doing again <small>(one per line)</small></span><textarea name="f.favItems" rows="3">${esc((d.favItems || []).join("\n"))}</textarea></label>
+      ${peoplePick({ name: "f.personIds", value: d.personIds || [], list: list(ctx.state, "person").slice(0, 30).map((x) => ({ id: x.id, name: x.name })), label: "People it's linked to", withMe: false })}
+      <label class="kxf wide"><span class="kxf-l">Your review</span><textarea name="f.review" rows="3" maxlength="4000">${esc(d.review || "")}</textarea></label>`)}
     <footer class="rse-f">${!d._new ? `<button type="button" class="btn danger ghost" data-act="hq-del" data-kind="place" data-id="${esc(d.id)}">Delete</button>` : ""}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary">Save</button></footer></form>`;
 };
 R.forms.placeedit = async (f) => {

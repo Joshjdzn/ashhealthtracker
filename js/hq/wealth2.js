@@ -194,12 +194,18 @@ const methodOf = (l) => (l.method === "amortizing" ? "monthly" : l.method || "ze
  */
 export function loanView(l, today) {
   const cur = l.currency || "USD";
-  const lg = loanLedger({ principal: l.principal, start: l.start, ratePct: l.method === "zero" ? 0 : l.ratePct || 0, method: methodOf(l), dayCount: l.dayCount, rates: l.rates, cur }, (l.events || []).map((e) => ({ ...e })), today);
+  const lg = loanLedger({ principal: l.principal, start: l.start, ratePct: l.method === "zero" ? 0 : l.ratePct || 0, method: methodOf(l), dayCount: l.dayCount, rates: l.rates, cur, premium: l.premium, allocation: l.allocation }, (l.events || []).map((e) => ({ ...e })), today);
   const perYear = l.perYear || 12;
   const nx = nextPayDate(l, today);
-  const remaining = lg.balance > 0 && (l.payment || l.n) ? schedule({ principal: lg.balance, ratePct: l.method === "zero" ? 0 : l.ratePct || 0, perYear, n: l.payment ? undefined : Math.max(1, (l.n || 12) - paymentsMade(l)), method: l.method === "zero" ? "zero" : "amortizing", start: nx ? stepBack(nx, perYear) : today, paymentAmount: l.payment || null, cur }) : null;
+  const remaining = lg.balance > 0 && (l.payment || l.n) && !(l.custom || []).length ? schedule({ principal: lg.balance, ratePct: l.method === "zero" ? 0 : l.ratePct || 0, perYear, n: l.payment ? undefined : Math.max(1, (l.n || 12) - paymentsMade(l)), method: l.method === "zero" ? "zero" : "amortizing", start: nx ? stepBack(nx, perYear) : today, paymentAmount: l.payment || null, cur }) : null;
   const paidFrac = l.principal ? Math.min(1, Math.max(0, lg.principalPaid / l.principal)) : null;
   const late = latePayments(l, today);
+  // a custom plan (Sprint 10) replaces the level-payment projection: its next unpaid instalment and its last date
+  const plan = (l.custom || []).length ? customPlan(l, today) : null;
+  if (plan) {
+    const open = plan.rows.filter((r) => r.status !== "paid");
+    return { ...lg, plan, remaining: null, payoff: open.length ? plan.rows.at(-1).date : null, never: false, paidFrac, late, next: open.find((r) => r.date >= today)?.date || null, dir: l.dir, totalInterest: lg.interestPaid, currency: cur };
+  }
   return { ...lg, remaining, payoff: remaining?.payoffDate || null, never: !!remaining?.never, paidFrac, late, next: nextPayDate(l, today), dir: l.dir, totalInterest: lg.interestPaid, currency: cur };
 }
 /** One payment period before a date (the schedule counts its first row one period after its start). */
@@ -211,8 +217,35 @@ function nextPayDate(l, today) {
   const f = per === 12 ? { unit: "month", every: 1 } : per === 52 ? { unit: "week", every: 1 } : per === 26 ? { unit: "week", every: 2 } : per === 4 ? { unit: "quarter", every: 1 } : { unit: "year", every: 1 };
   return nextDate(l.firstDue, f, today);
 }
-/** Scheduled dates (from the first due date) that passed with less paid than scheduled by then. A grace period counts. */
+/**
+ * A custom plan: each agreed instalment against what's been paid (payments fill the earliest first).
+ * A past instalment counts as late only after the grace period, only while the loan is active.
+ * → { rows: [{ date, amount, status: paid|partly|late|due|upcoming, short }], due, paid, left, late: [{ date, short }] }
+ */
+export function customPlan(l, today) {
+  const cur = l.currency || "USD";
+  const plan = (l.custom || []).filter((r) => r?.date && Number(r.amount) > 0).slice().sort((a, b) => a.date.localeCompare(b.date));
+  if (!plan.length) return null;
+  const paid = (l.events || []).filter((e) => e.type === "payment" && e.date <= today).reduce((a, e) => a + (toMinor(e.amount, cur) || 0), 0);
+  const grace = l.graceDays || 0, active = (l.status || "active") === "active";
+  let cum = 0, late = null;
+  const rows = plan.map((r) => {
+    const amt = toMinor(r.amount, cur), before = cum; cum += amt;
+    const covered = Math.max(0, Math.min(amt, paid - before));
+    let status;
+    if (covered >= amt) status = "paid";
+    else if (r.date > today) status = covered > 0 ? "partly" : "upcoming";
+    else if (active && addDays(r.date, grace) < today) status = "late";
+    else status = covered > 0 ? "partly" : "due";
+    const short = fromMinor(amt - covered, cur);
+    if (status === "late") late = { date: r.date, short: fromMinor(cum - Math.min(paid, cum), cur) };
+    return { date: r.date, amount: fromMinor(amt, cur), note: r.note || "", status, short };
+  });
+  return { rows, due: fromMinor(cum, cur), paid: fromMinor(Math.min(paid, cum), cur), left: fromMinor(Math.max(0, cum - paid), cur), late: late ? [late] : [] };
+}
+/** Scheduled dates (from the first due date, or the custom plan) that passed with less paid than scheduled by then. A grace period counts. */
 export function latePayments(l, today) {
+  if ((l.custom || []).length) return l.status === "active" ? customPlan(l, today)?.late || [] : [];
   if (!l.firstDue || !l.payment || l.status !== "active") return [];
   const per = l.perYear || 12;
   const f = per === 12 ? { unit: "month", every: 1 } : per === 52 ? { unit: "week", every: 1 } : per === 26 ? { unit: "week", every: 2 } : per === 4 ? { unit: "quarter", every: 1 } : { unit: "year", every: 1 };

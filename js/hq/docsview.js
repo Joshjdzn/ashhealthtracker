@@ -18,8 +18,9 @@ import { bookingsFrom, proposalPlan, toReservation } from "./bookings.js";
 import { RES_TYPES } from "./travel.js";
 import { connectionsCache, loadConnections } from "./connectionsview.js";
 import { uploadDocFile } from "../store.js";
+import { suggestCategory, renewalChain, searchDocs, collections, expiring } from "./docs2.js";
 
-const CATS = { insurance: "Insurance", home: "Home", vehicle: "Vehicle", medical: "Medical", tax: "Tax", warranty: "Warranties", receipt: "Receipts", travel: "Travel", legal: "Legal", identity: "Identity", other: "Other" };
+const CATS = { insurance: "Insurance", home: "Home", vehicle: "Vehicle", medical: "Medical", tax: "Tax", warranty: "Warranties", receipt: "Receipts", travel: "Travel", legal: "Legal", identity: "Identity", contract: "Contracts", loan: "Loans", certificate: "Certificates", correspondence: "Letters", education: "Education", other: "Other" };
 const kb = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const strongKey = () => connectionsCache.data?.providers?.vault === "TOKEN_KEY";
 
@@ -32,24 +33,35 @@ function expiryChip(d, k) {
 R.pages.documents = {
   title: "Documents",
   render: (ctx) => {
-    const docs = list(ctx.state, "doc");
-    const k = ctx.today;
+    const all = list(ctx.state, "doc");
+    const k = ctx.today, q = ctx.params?.q || "", col = ctx.params?.col || "";
+    // Sprint 10: search, your folders, and what's coming up for renewal
+    const docs = searchDocs(all, q).filter((d) => !col || d.collection === col);
+    const cols = collections(all), soon = expiring(all, k, 90);
     const by = {};
     for (const d of docs) (by[d.category] ||= []).push(d);
     const head = header(ctx, { title: "Documents", sub: `${icon("lock")} The papers you need to find quickly. Details live here; each file is encrypted on your server and only ever downloaded by you.`, actions: `<button type="button" class="btn primary" data-act="doc-new">${icon("plus")}<span>Add a document</span></button>` });
     const card = (d) => `<li class="dc">
       <span class="dc-ico">${icon(d.identity ? "shield" : d.mime?.startsWith("image/") ? "file" : "file")}</span>
-      <div class="dc-b"><b>${esc(d.title)}</b><span>${[d.issuer, d.number4 ? `…${d.number4}` : "", d.file ? `${esc(d.fileName || "file")} · ${kb(d.size || 0)}` : "No file"].filter(Boolean).map((x) => (x.startsWith("<") ? x : esc(x))).join(" · ")}</span></div>
+      <div class="dc-b"><b>${esc(d.title)}</b><span>${[d.holder, d.collection, renewalChain(all, d.id).length > 1 ? `${renewalChain(all, d.id).length - 1} earlier` : "", d.issuer, d.number4 ? `…${d.number4}` : "", d.file ? `${esc(d.fileName || "file")} · ${kb(d.size || 0)}` : "No file"].filter(Boolean).map((x) => (x.startsWith("<") ? x : esc(x))).join(" · ")}</span></div>
       ${expiryChip(d, k)}
       <div class="dc-a">${d.file ? `${d.mime?.startsWith("image/") && d.mime !== "image/heic" ? `<a class="btn sm ghost" href="/api/docs/file/${esc(d.file)}?inline=1" target="_blank" rel="noopener">View</a>` : ""}<a class="btn sm ghost" href="/api/docs/file/${esc(d.file)}" download>${icon("upload")}<span>Download</span></a>` : ""}<button type="button" class="btn sm" data-act="doc-edit" data-id="${esc(d.id)}">${icon("edit")}<span>Edit</span></button></div>
     </li>`;
-    return `${head}
+    const tools = all.length ? `<div class="dc-tools"><form class="kn-search" data-form="doc-q" role="search"><span class="kx-sv">${icon("search")}<input name="q" type="search" value="${esc(q)}" placeholder="Search documents" aria-label="Search documents"></span></form>${cols.length ? `<div class="prs-chips" role="group" aria-label="Folder"><button type="button" class="srcchip${col ? "" : " on"}" data-act="doc-col" data-v="" aria-pressed="${!col}">All</button>${cols.map((c) => `<button type="button" class="srcchip${col === c.name ? " on" : ""}" aria-pressed="${col === c.name}" data-act="doc-col" data-v="${esc(c.name)}">${esc(c.name)} · ${c.n}</button>`).join("")}</div>` : ""}</div>
+      ${soon.length && !q && !col ? section("Coming up for renewal", `<ul class="mdr-list">${soon.slice(0, 8).map((x) => `<li class="${x.days < 0 ? "late" : ""}"><button type="button" class="mdr-row" data-act="doc-edit" data-id="${esc(x.d.id)}"><span><b>${esc(x.d.title)}</b><small>${esc([x.d.holder, x.days < 0 ? `expired ${relDays(x.d.expires, k)}` : `expires ${relDays(x.d.expires, k)}`].filter(Boolean).join(" · "))}</small></span></button><button type="button" class="btn xs" data-act="doc-renew" data-id="${esc(x.d.id)}">Renewed</button></li>`).join("")}</ul><p class="hint small">When you get the new one, “Renewed” adds it and keeps the old one in its history.</p>`, { ico: "hourglass" }) : ""}` : "";
+    return `${head}${tools}
       ${docs.length ? Object.keys(CATS).filter((c) => by[c]).map((c) => section(CATS[c], `<ul class="dc-list">${by[c].sort((a, b) => (a.expires || "9") < (b.expires || "9") ? -1 : 1).map(card).join("")}</ul>`, { ico: c === "identity" ? "shield" : "file" })).join("")
         : `<section class="card">${empty({ ico: "file", title: "No documents yet", text: "Insurance cards, warranties, the car's papers, tax letters: add the details and, if you like, the file. Expiry dates show up in the Action Center before they arrive." })}</section>`}
       ${section("How files are kept", `<ul class="fresh"><li>Only PDF, PNG, JPEG, WebP and HEIC, checked by their contents. Nothing that could run or display as a page is accepted. 15 MB at most.</li><li>Photos lose their location and camera details. Every file is encrypted before it's stored, and checked when it's read back.</li><li>Files always download (images can be viewed in a locked-down tab). They're never read, indexed or sent anywhere.</li><li>The list of documents is in your backups; the files themselves aren't (your database's own backups hold them), so keep the originals.</li><li>Identity documents (passport, licence, ID card) ${strongKey() ? "are accepted: this server has its own encryption key. They never leave it, even if you allow documents in off-site copies." : "need the server's own encryption key first (TOKEN_KEY on Railway). Until then, keep only the details here, not the file."}</li></ul>`, { ico: "shield" })}`;
   },
   mount: () => { if (!connectionsCache.data) loadConnections(); },
 };
+R.forms["doc-q"] = (f) => { const p = { ...(H.ctx().params || {}) }; const q = f.elements.q.value.trim(); if (q) p.q = q; else delete p.q; H.setRouteParams(p); return false; };
+R.acts["doc-col"] = (el) => { const p = { ...(H.ctx().params || {}) }; if (el.dataset.v && p.col !== el.dataset.v) p.col = el.dataset.v; else delete p.col; H.setRouteParams(p); return false; };
+// a local guess from the words you typed (no AI, nothing sent): it only fills the choice, you still save
+R.acts["doc-sug"] = (el) => { const f = el.closest("form"); const c = suggestCategory(f.elements.title.value, f.elements.issuer.value); if (c && f.elements.category.querySelector(`option[value="${c}"]`)) { f.elements.category.value = c; H.toast(`Looks like ${CATS[c] || c}`); } else H.toast("No suggestion from those words"); return false; };
+// renewed: a new record that remembers the old one (the old one stays, with its file, in the history)
+R.acts["doc-renew"] = (el) => { const d = byId(H.state(), "doc", el.dataset.id); if (d) H.openPanel({ kind: "docedit", doc: { id: null, title: d.title, category: d.category, issuer: d.issuer, holder: d.holder, collection: d.collection, tags: d.tags, identity: d.identity, remindDays: d.remindDays, renewedFrom: d.id } }); return false; };
 R.acts["doc-new"] = () => { H.openPanel({ kind: "docedit", doc: { id: null, title: "", category: "insurance" } }); return false; };
 R.acts["doc-edit"] = (el) => { const d = byId(H.state(), "doc", el.dataset.id); if (d) H.openPanel({ kind: "docedit", doc: { ...d } }); return false; };
 R.panels.docedit = (ctx, p) => {
@@ -59,11 +71,16 @@ R.panels.docedit = (ctx, p) => {
     <header><div><div class="eyebrow">Document</div><h2>${esc(d.id ? d.title : "Add a document")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="hq-fields">
       <label class="field wide"><span>What it is</span><span class="inp"><input name="title" value="${esc(d.title)}" maxlength="200" required placeholder="e.g. Car insurance card" data-focus></span></label>
-      <label class="field"><span>Kind</span><span class="inp"><select name="category">${Object.entries(CATS).map(([v, l]) => `<option value="${v}"${d.category === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
+      <label class="field"><span>Kind <button type="button" class="linkish small" data-act="doc-sug">Suggest</button></span><span class="inp"><select name="category">${Object.entries(CATS).map(([v, l]) => `<option value="${v}"${d.category === v ? " selected" : ""}>${l}</option>`).join("")}</select></span></label>
       <label class="field"><span>From (issuer)</span><span class="inp"><input name="issuer" value="${esc(d.issuer || "")}" maxlength="120"></span></label>
       <label class="field"><span>Last 4 of its number (optional)</span><span class="inp"><input name="number4" value="${esc(d.number4 || "")}" maxlength="4" inputmode="numeric" pattern="[0-9A-Za-z]{0,4}"></span></label>
       <label class="field"><span>Expires</span><span class="inp"><input type="date" name="expires" value="${esc(d.expires || "")}"></span></label>
       <label class="field"><span>Remind me (days before)</span><span class="inp"><input type="number" name="remindDays" min="0" max="365" value="${esc(d.remindDays ?? 60)}"></span></label>
+      <label class="field"><span>Issued</span><span class="inp"><input type="date" name="issued" value="${esc(d.issued || "")}"></span></label>
+      <label class="field"><span>Whose (optional)</span><span class="inp"><input name="holder" value="${esc(d.holder || "")}" maxlength="80" placeholder="Me, a family member…"></span></label>
+      <label class="field"><span>Folder (optional)</span><span class="inp"><input name="collection" value="${esc(d.collection || "")}" maxlength="80" list="doc-cols"><datalist id="doc-cols">${collections(list(ctx.state, "doc")).map((c) => `<option value="${esc(c.name)}">`).join("")}</datalist></span></label>
+      <label class="field"><span>Tags</span><span class="inp"><input name="tags" value="${esc((d.tags || []).join(", "))}" placeholder="Separate with commas"></span></label>
+      <label class="field wide"><span>Replaces an older one (renewal history)</span><span class="inp"><select name="renewedFrom"><option value="">—</option>${list(ctx.state, "doc").filter((x) => x.id !== d.id).map((x) => `<option value="${esc(x.id)}"${d.renewedFrom === x.id ? " selected" : ""}>${esc(x.title)}${x.expires ? ` (expires ${esc(x.expires)})` : ""}</option>`).join("")}</select></span></label>
       <label class="chk hq-chk wide"><input type="checkbox" name="identity"${d.identity ? " checked" : ""}${idOk || d.identity ? "" : " disabled"}><i></i>Identity document (passport, licence, ID card)${idOk ? "" : " · needs TOKEN_KEY on the server before a file can be added"}</label>
       <label class="field wide"><span>${d.file ? `File: ${esc(d.fileName || "")} (${kb(d.size || 0)}). Choose another to replace it` : "File (optional): PDF, PNG, JPEG, WebP or HEIC, up to 15 MB"}</span><span class="inp"><input type="file" name="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/heic,.heic"></span></label><div class="cam-row wide">${cameraButton("file")}<span class="hint small">On a phone or tablet: the photo goes into the file field above, then Save.</span></div>
       <label class="field wide"><span>Notes</span><span class="inp ta"><textarea name="notes" rows="3" maxlength="4000">${esc(d.notes || "")}</textarea></span></label>
@@ -88,6 +105,7 @@ R.forms.docedit = async (f) => {
   H.leaveDemo?.();
   const old = d.file;
   const rec = saveRecord("doc", { ...d, id: d.id || newId("dc"), title: v("title"), category: v("category"), issuer: v("issuer"), number4: v("number4"), expires: v("expires"), remindDays: Number(v("remindDays")) || 0, notes: v("notes"), identity,
+    issued: v("issued"), holder: v("holder"), collection: v("collection"), renewedFrom: v("renewedFrom"), tags: (v("tags") || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean),
     ...(info ? { file: info.id, fileName: info.name, mime: info.mime, size: info.size, sha: info.sha } : {}) });
   if (rec) {
     if (info && old && old !== info.id) H.api.deleteDocFile?.(old).catch(() => {});

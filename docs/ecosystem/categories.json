@@ -1,0 +1,277 @@
+{
+  "contract": "ecosystem-bridge/1",
+  "apps": {
+    "ash-hq": {
+      "name": "Ash HQ",
+      "role": "Personal life: time, health, money, travel, people (private by default)"
+    },
+    "specular-hq": {
+      "name": "Specular HQ",
+      "role": "Business and workflow: projects, deadlines, production, company metrics"
+    },
+    "entertainment-os": {
+      "name": "Entertainment OS",
+      "role": "Entertainment: watching, gaming, reading, releases, discovery"
+    }
+  },
+  "categories": {
+    "business.deadlines": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Upcoming business deadlines",
+      "type": "deadline",
+      "use": "Calendar layer, planning, briefings, overcommitment"
+    },
+    "business.meetings": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Important meetings",
+      "type": "meeting",
+      "use": "Calendar layer, time planning, travel preparation"
+    },
+    "business.workload": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Your personal workload",
+      "type": "workload",
+      "use": "Work-life balance, weekly planning"
+    },
+    "business.tasks": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Tasks assigned to you",
+      "type": "task",
+      "use": "Shown read-only; they stay in Specular HQ"
+    },
+    "business.production": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Upcoming production requirements",
+      "type": "production",
+      "use": "Calendar and travel preparation"
+    },
+    "business.forecast": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Workload forecasts",
+      "type": "forecast",
+      "use": "Planning and overcommitment checks"
+    },
+    "business.metrics": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Selected company metrics",
+      "type": "metric",
+      "use": "Overview and reviews (only the metrics you pick there)"
+    },
+    "business.revenue": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Selected revenue summaries",
+      "type": "revenue",
+      "use": "Financial summaries, labelled as business"
+    },
+    "business.income": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Approved business income and distributions",
+      "type": "income",
+      "use": "Expected income in Wealth, kept apart from bank transactions",
+      "sensitive": "finance"
+    },
+    "business.alerts": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Important operational alerts",
+      "type": "alert",
+      "use": "Action Center"
+    },
+    "business.commitments": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Personal commitments for Specular",
+      "type": "commitment",
+      "use": "Calendar, briefings"
+    },
+    "business.availability": {
+      "from": "specular-hq",
+      "to": "ash-hq",
+      "label": "Business availability requirements",
+      "type": "availreq",
+      "use": "Planning and travel preparation"
+    },
+    "entertainment.activity": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Watching, gaming and reading activity",
+      "type": "activity",
+      "use": "Leisure time, weekly reviews, time analysis"
+    },
+    "entertainment.time": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Entertainment time per day",
+      "type": "enttime",
+      "use": "Life balance and the 168-hour week"
+    },
+    "entertainment.releases": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Upcoming releases",
+      "type": "release",
+      "use": "Leisure planning, Opportunity Radar"
+    },
+    "entertainment.active": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Series you're in the middle of",
+      "type": "series",
+      "use": "Leisure planning"
+    },
+    "entertainment.planned": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Planned entertainment",
+      "type": "planned",
+      "use": "Scheduling into free time"
+    },
+    "entertainment.genres": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Favourite genres",
+      "type": "genre",
+      "use": "Personal interests"
+    },
+    "entertainment.watchlists": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Selected watchlists",
+      "type": "watchlist",
+      "use": "Leisure planning"
+    },
+    "entertainment.completed": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Completed entertainment",
+      "type": "completed",
+      "use": "Personal memory, annual retrospectives"
+    },
+    "entertainment.interests": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Personal interests",
+      "type": "interest",
+      "use": "Interests and Opportunity Radar"
+    },
+    "entertainment.goals": {
+      "from": "entertainment-os",
+      "to": "ash-hq",
+      "label": "Entertainment goals",
+      "type": "entgoal",
+      "use": "Goals"
+    },
+    "personal.availability": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Busy times (no titles, reasons or places)",
+      "type": "busy",
+      "use": "Specular schedules around you"
+    },
+    "personal.unavailable": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Days you're unavailable (no reason)",
+      "type": "unavailable",
+      "use": "Specular schedules around you"
+    },
+    "personal.travel": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Travel-related work limits (dates only, never where)",
+      "type": "travelrestrict",
+      "use": "Specular knows when you're away"
+    },
+    "personal.vacation": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Vacation dates",
+      "type": "vacation",
+      "use": "Specular plans around your time off"
+    },
+    "personal.workprefs": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Working days and hours",
+      "type": "schedprefs",
+      "use": "Specular suggests times inside them"
+    },
+    "personal.capacity": {
+      "from": "ash-hq",
+      "to": "specular-hq",
+      "label": "Your weekly work capacity",
+      "type": "capacity",
+      "use": "Specular's workload planning"
+    },
+    "personal.leisure": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Free time for entertainment",
+      "type": "leisure",
+      "use": "Entertainment OS suggests what fits"
+    },
+    "personal.entwindows": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Preferred entertainment windows",
+      "type": "entwindow",
+      "use": "Entertainment OS schedules releases and sessions"
+    },
+    "personal.interests": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Selected personal interests",
+      "type": "interest",
+      "use": "Discovery in Entertainment OS"
+    },
+    "personal.entgoals": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Entertainment-related goals",
+      "type": "entgoal",
+      "use": "Entertainment OS tracks them"
+    },
+    "personal.socialplans": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "Approved social entertainment plans (no names)",
+      "type": "socialplan",
+      "use": "Entertainment OS prepares for them"
+    },
+    "personal.entprefs": {
+      "from": "ash-hq",
+      "to": "entertainment-os",
+      "label": "General scheduling preferences",
+      "type": "schedprefs",
+      "use": "Entertainment OS schedules sensibly"
+    }
+  },
+  "peerConventions": {
+    "media.franchise": "Franchise research (public franchise metadata only)",
+    "media.trends": "Entertainment trends (aggregate, public)",
+    "media.releases": "Relevant release calendars",
+    "media.priorities": "Approved content research priorities",
+    "media.metadata": "Shared public franchise metadata"
+  },
+  "neverSharedByAshHq": [
+    "health",
+    "people",
+    "relationships",
+    "location",
+    "journal",
+    "finance",
+    "documents",
+    "communications",
+    "calendar titles and notes",
+    "private records"
+  ]
+}

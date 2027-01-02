@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/capabilities.schema.json",
+  "title": "Capabilities",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "contract",
+    "app",
+    "versions",
+    "schemaVersion",
+    "offers",
+    "accepts"
+  ],
+  "properties": {
+    "contract": {
+      "type": "string",
+      "pattern": "^ecosystem-bridge/\\d+$"
+    },
+    "app": {
+      "enum": [
+        "ash-hq",
+        "specular-hq",
+        "entertainment-os"
+      ]
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "versions": {
+      "type": "array",
+      "items": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "offers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Categories the CALLER may read now (decided by this app from its owner's choices)"
+    },
+    "accepts": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Categories this app's owner chose to receive from the caller"
+    },
+    "endpoints": {
+      "type": "object"
+    },
+    "limits": {
+      "type": "object"
+    },
+    "serverTime": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

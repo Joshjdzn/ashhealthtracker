@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/deadline.schema.json",
+  "title": "Payload: deadline",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "due": {
+      "type": "string",
+      "format": "date"
+    },
+    "dueTime": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "tz": {
+      "type": "string",
+      "maxLength": 60
+    },
+    "project": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "priority": {
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "urgent"
+      ]
+    },
+    "status": {
+      "enum": [
+        "open",
+        "done",
+        "cancelled"
+      ]
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://",
+      "maxLength": 500
+    }
+  },
+  "required": [
+    "title",
+    "due"
+  ],
+  "additionalProperties": false
+}

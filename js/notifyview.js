@@ -5,6 +5,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { esc } from "./charts.js";
 import { ago } from "./metrics.js";
+import { NOTIFY_CLASSES, classOf, sourceOf } from "./hq/notifyclass.js"; // Sprint 11 §17
 
 const PRIORITY = {
   critical: { word: "Critical", cls: "crit" },
@@ -41,9 +42,10 @@ export function notificationsPage(ctx) {
   const cats = ctx.state.notifySettings?.categories || {};
   const f = ctx.ui.notifFilter || "all";
   const fresh = ctx.ui.notifFresh || new Set();
-  const list = n.items.filter((i) => f === "all" || (f === "unread" ? fresh.has(i.id) || !i.readAt : i.category === f));
-  const usedCats = [...new Set(n.items.map((i) => i.category))];
-  const chips = [["all", "All"], ["unread", "New"], ...usedCats.map((c) => [c, cats[c] || c])]
+  const clsOf = (i) => i.cls || classOf(i);
+  const list = n.items.filter((i) => f === "all" || (f === "unread" ? fresh.has(i.id) || !i.readAt : f.startsWith("cls:") ? clsOf(i) === f.slice(4) : i.category === f));
+  const usedCls = Object.keys(NOTIFY_CLASSES).filter((c) => n.items.some((i) => clsOf(i) === c));
+  const chips = [["all", "All"], ["unread", "New"], ...usedCls.map((c) => [`cls:${c}`, NOTIFY_CLASSES[c].label])]
     .map(([v, l]) => `<button type="button" class="tab${v === f ? " on" : ""}" data-act="notif-filter" data-v="${esc(v)}">${esc(l)}</button>`).join("");
   let lastHead = "";
   const rows = list.map((i) => {
@@ -57,7 +59,7 @@ export function notificationsPage(ctx) {
       <div class="nf-main">
         <div class="nf-top"><b>${esc(i.title)}</b>${isNew ? `<span class="nf-dot" aria-label="New"></span>` : ""}</div>
         ${i.body ? `<p>${esc(i.body).replace(/\n/g, "<br>")}</p>` : ""}
-        <div class="nf-meta"><span class="nf-pri">${p.word}</span><span>${esc(cats[i.category] || i.category)}</span><span>${esc(ago(new Date(i.createdAt)))}</span>
+        <div class="nf-meta"><span class="nf-pri">${p.word}</span><span class="nf-cls">${esc(NOTIFY_CLASSES[clsOf(i)]?.label || "")}</span><span title="Where it came from">From ${esc(i.source || sourceOf(i))}</span><span>${esc(ago(new Date(i.createdAt)))}</span>
           ${i.link && i.link !== "#/notifications" ? `<a class="linkbtn quiet" href="${esc(i.link)}" data-act="notif-open" data-v="${esc(i.id)}">Open</a>` : ""}</div>
       </div>
       <div class="nf-side"><button type="button" class="ib" data-act="notif-dismiss" data-v="${esc(i.id)}" title="Dismiss" aria-label="Dismiss">×</button>

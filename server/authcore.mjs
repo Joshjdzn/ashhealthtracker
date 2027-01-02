@@ -124,16 +124,59 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
     if (!state.sec) return;
     await store.setMeta("security", { box: secBox.seal(state.sec, "config"), keyId: secBox.keyId, at: new Date(now()).toISOString() });
   }
-  const saveSessions = () => store.setMeta("sessions", state.sessions);
-  const saveDevices = () => store.setMeta("authDevices", state.devices);
+  /**
+   * Sprint 12: sessions are written as a merge with what's stored (one atomic read-modify-write), never as this
+   * process's copy over the top: a sign-out made by another worker can't be undone by this one noting "last seen",
+   * and sessions another worker created aren't dropped. What's stored then flows back into memory (absorb).
+   */
+  async function saveSessions() {
+    if (!store.updateMeta) return store.setMeta("sessions", state.sessions.map(stripLocal));
+    const r = await store.updateMeta("sessions", (cur) => pruneList(mergeSessions(Array.isArray(cur) ? cur : [], state.sessions.map(stripLocal)), now()));
+    absorb(r.value);
+  }
+  const saveDevices = async () => {
+    if (!store.updateMeta) return store.setMeta("authDevices", state.devices);
+    const r = await store.updateMeta("authDevices", (cur) => {
+      const byId = new Map((Array.isArray(cur) ? cur : []).map((d) => [d.id, d]));
+      for (const d of state.devices) { const o = byId.get(d.id); byId.set(d.id, o ? { ...o, ...d, lastAt: [o.lastAt, d.lastAt].sort().at(-1) } : d); }
+      return [...byId.values()].slice(-MAX_DEVICES);
+    });
+    state.devices = Array.isArray(r.value) ? r.value : state.devices;
+  };
+  /** Fold the stored sessions into memory, in place (requests part-way keep their objects). */
+  function absorb(stored) {
+    if (!Array.isArray(stored)) return;
+    const mine = new Map(state.sessions.map((x) => [x.id, x]));
+    const next = [];
+    for (const st of stored) {
+      const m = mine.get(st.id);
+      if (m) { const keepP = m._p; Object.assign(m, mergeOne(st, stripLocal(m))); if (keepP) m._p = keepP; next.push(m); } else next.push({ ...st });
+    }
+    state.sessions = next;
+  }
+  let freshAt = 0;
+  /** Sprint 12: re-read sessions (at most every two seconds) so a sign-out on another worker is honoured here too. */
+  async function freshen() {
+    const t = now();
+    if (t - freshAt < 2000 && t >= freshAt) return;
+    freshAt = t;
+    try { absorb(await store.getMeta("sessions")); } catch { /* keep what's in memory */ }
+  }
 
   /** SECURITY_RESET on Railway: two-step sign-in off, recovery codes and passkeys removed, every session ended. */
   async function reset(reason = "SECURITY_RESET") {
     state.sec = { ...blank(), legacy: { until: null, closedAt: new Date(now()).toISOString() } };
     state.broken = false;
     await saveSec();
-    state.sessions = [];
-    await saveSessions();
+    // Sprint 12: every session is ended in the stored list itself (one atomic step), not just forgotten in this
+    // process's memory, so no worker's later merge can bring one back
+    const at = new Date(now()).toISOString();
+    if (store.updateMeta) {
+      const r = await store.updateMeta("sessions", (cur) => (Array.isArray(cur) ? cur : []).map((x) => (x.revokedAt ? x : { ...x, revokedAt: at, endedBy: reason })));
+      state.sessions = [];
+      absorb(r.value);
+      for (const x of state.sessions) if (!x.revokedAt) Object.assign(x, { revokedAt: at, endedBy: reason });
+    } else { state.sessions = []; await saveSessions(); }
     await log("security.reset", { reason });
   }
 
@@ -186,9 +229,16 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
     if (t - persisted > 5 * 60_000) {
       s._p = t;
       clearTimeout(state.seenFlush);
-      state.seenFlush = setTimeout(() => saveSessions().catch(() => {}), 1500);
+      state.seenFlush = setTimeout(() => { state.seenFlush = null; saveSessions().catch(() => {}); }, 1500);
       state.seenFlush.unref?.();
     }
+  }
+  /** Sprint 12: write a pending "last seen" now (on shutdown), so nothing is written after the store closes. */
+  async function flushPending() {
+    if (!state.seenFlush) return;
+    clearTimeout(state.seenFlush);
+    state.seenFlush = null;
+    await saveSessions().catch(() => {});
   }
   async function revoke(id, { wipe = false, by = "you" } = {}) {
     const s = state.sessions.find((x) => x.id === id);
@@ -211,9 +261,9 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
   const strong = (s) => /totp|recovery|passkey/.test(s.method || "");
   /** The wipe was delivered (Clear-Site-Data sent): don't send it again. */
   async function wiped(s) { s.wipe = false; s.wipedAt = new Date(now()).toISOString(); await saveSessions(); }
-  function prune() {
-    const t = now();
-    state.sessions = state.sessions.filter((s) => {
+  function prune() { state.sessions = pruneList(state.sessions, now()); }
+  function pruneList(list, t) {
+    return list.filter((s) => {
       if (s.wipe) return t < expiresAt({ ...s, revokedAt: null }) + 30 * DAY; // still waiting to clear that browser
       const ended = s.revokedAt ? Date.parse(s.revokedAt) : expiresAt(s);
       return t - ended < 30 * DAY; // ended ones stay listed for a month ("signed out 3 days ago")
@@ -232,13 +282,13 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
   async function rotate(s) {
     const secret = randomBytes(32).toString("base64url");
     s.h = fp(secret);
-    s.reauthAt = new Date(now()).toISOString();
+    s.reauthAt = s.secAt = stampAfter(s.secAt || s.createdAt, now());
     await saveSessions();
     return `s2.${s.id}.${secret}`;
   }
   async function markReauth(s) { s.reauthAt = new Date(now()).toISOString(); await saveSessions(); }
   const recent = (s) => !!s?.reauthAt && now() - Date.parse(s.reauthAt) < REAUTH_MS;
-  async function setMethod(s, method) { s.method = method; s.reauthAt = new Date(now()).toISOString(); await saveSessions(); }
+  async function setMethod(s, method) { s.method = method; s.reauthAt = s.secAt = stampAfter(s.secAt || s.createdAt, now()); await saveSessions(); }
 
   /* ── trusted devices (only for the guessing limits: a device cookie alone grants nothing) ── */
   function deviceOf(cookie) {
@@ -407,7 +457,7 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
 
   const api = {
     load, reset, status, policy, setPolicy,
-    issue, lookup, touch, rotate, revoke, revokeAll, wiped, list, alive, expiresAt, markReauth, recent, setMethod, legacyOpen, closeLegacy,
+    issue, lookup, touch, rotate, revoke, revokeAll, wiped, list, alive, expiresAt, markReauth, recent, setMethod, legacyOpen, closeLegacy, freshen, flushPending,
     deviceOf, trustDevice, gate, fail, cleared, delayFor, codeGate, codeFail,
     openChallenge, challengeOf, closeChallenge,
     mfaOn, startEnroll, confirmEnroll, verifySecond, disableMfa, newRecovery,
@@ -418,4 +468,37 @@ export function createAuthCore({ store, vault, now = () => Date.now(), onEvent =
     get sessions() { return state.sessions; },
   };
   return api;
+}
+
+
+/* ── Sprint 12: merging session lists from several workers ─────────────── */
+/** Drop fields that only make sense in one process's memory. */
+export const stripLocal = (s) => { const { _p, ...rest } = s || {}; return rest; };
+const later = (a, b) => (!a ? b || null : !b ? a : a > b ? a : b);
+/** A timestamp strictly after prev (so a rotation always reads as newer). */
+export const stampAfter = (prev, at) => { const p = prev ? Date.parse(prev) : NaN; return new Date(Number.isFinite(p) && p >= at ? p + 1 : at).toISOString(); };
+/**
+ * One session as two workers know it → the merged truth. A sign-out is never undone (the earliest revocation
+ * stands); the secret and method come from whichever side changed them last (secAt); activity times take the later;
+ * a wipe that was delivered stays delivered.
+ */
+export function mergeOne(a, b) {
+  const out = { ...a, ...b };
+  const rv = [a.revokedAt, b.revokedAt].filter(Boolean).sort()[0] || null;
+  if (rv) { out.revokedAt = rv; out.endedBy = a.revokedAt === rv ? a.endedBy : b.endedBy; } else { delete out.revokedAt; delete out.endedBy; }
+  out.lastSeenAt = later(a.lastSeenAt, b.lastSeenAt);
+  out.reauthAt = later(a.reauthAt, b.reauthAt);
+  const sa = a.secAt || a.createdAt || "", sb = b.secAt || b.createdAt || "";
+  const src = sb > sa ? b : a;
+  out.h = src.h; out.method = src.method;
+  if (src.secAt) out.secAt = src.secAt; else delete out.secAt;
+  const wipedAt = a.wipedAt || b.wipedAt || null;
+  if (wipedAt) { out.wipedAt = wipedAt; out.wipe = false; } else if (a.wipe || b.wipe) out.wipe = true;
+  return out;
+}
+/** stored + local → merged list (sessions only one side knows are kept). */
+export function mergeSessions(stored, local) {
+  const byId = new Map(stored.filter((x) => x && x.id).map((x) => [x.id, x]));
+  for (const l of local) { if (!l?.id) continue; const st = byId.get(l.id); byId.set(l.id, st ? mergeOne(st, l) : l); }
+  return [...byId.values()];
 }

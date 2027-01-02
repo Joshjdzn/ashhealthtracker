@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/travelrestrict.schema.json",
+  "title": "Payload: travelrestrict",
+  "type": "object",
+  "properties": {
+    "startDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "endDate": {
+      "type": "string",
+      "format": "date"
+    },
+    "availability": {
+      "enum": [
+        "none",
+        "limited"
+      ]
+    }
+  },
+  "required": [
+    "startDate",
+    "endDate",
+    "availability"
+  ],
+  "additionalProperties": false
+}

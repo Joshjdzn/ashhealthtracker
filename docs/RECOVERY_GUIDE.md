@@ -9,7 +9,8 @@ Short answers for when something goes wrong. Railway steps happen in your Railwa
    - Without it, encrypted data can't be read: Google and bank connections, documents and (once you switch it on) your records and new backups.
    - Never paste it into a chat, an email or a document.
 2. **Recovery codes** for two-step sign-in. Save them when they're shown (in your password manager, or printed and put away). Each one works once.
-3. **An encrypted export** now and then (Settings → Your data → Encrypted export). It opens with a passphrase you choose, so it's safe in iCloud or Google Drive. Keep the passphrase in your password manager.
+3. **The recovery kit** (Settings → Security & data → Data protection → Download kit). It opens the weekly encrypted off-site copies if the server is ever lost. It isn't in any backup. Keep it with TOKEN_KEY. Full disaster-recovery steps: `docs/BACKUP_AND_RECOVERY.md`.
+4. **An encrypted export** now and then (Settings → Your data → Encrypted export). It opens with a passphrase you choose, so it's safe in iCloud or Google Drive. Keep the passphrase in your password manager.
 4. **Keep older backups.** Ash HQ never deletes a downloaded file. Downloaded backups from before Sprint 06 are readable JSON: keep them somewhere private, or import and then re-download them as encrypted exports.
 
 ## I forgot my password

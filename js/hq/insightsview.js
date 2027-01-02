@@ -10,10 +10,15 @@
    Monthly review: each department's month in facts, with months that aren't
    over (or have little data) flagged as incomplete rather than compared.
    ────────────────────────────────────────────────────────────────────────── */
+import { cachedBy, stateDeps } from "./cache.js";
 import { esc, icon, header, section, empty, chip, bar, dur, hours, money, plural, shortDate } from "./kit.js";
 import { R, H, list, saveHQ } from "./registry.js";
 import { hqOf } from "./records.js";
 import { buildInsights, visibleRecs, overdue } from "./insights.js";
+import { crossRecs, applyFeedback } from "./recommend.js"; // Sprint 11 §15/§16
+import { appointmentList } from "./lifeadmin.js";
+import { catchUps as dueCatchUps } from "./people.js";
+import { onThisDay } from "./memory.js";
 import { sourcesFor } from "./bridge.js";
 import { habitScheduled, habitMet, quietGoals } from "./goals.js";
 import { planDay } from "./planner.js";
@@ -48,10 +53,11 @@ export function insightsFor(ctx) {
 
 /* ── recommendations ───────────────────────────────────────────────────── */
 
-const CAT_NAME = { time: "Time and tasks", wealth: "Money", mind: "Mind", lifestyle: "Home and travel", goals: "Goals", health: "Health", insights: "Patterns" };
+const CAT_NAME = { time: "Time and tasks", wealth: "Money", mind: "Mind", lifestyle: "Home and travel", goals: "Goals", health: "Health", insights: "Patterns", people: "People", travel: "Travel" };
 
 /** Suggestions from your records: each says why, links to where to act, and carries a fingerprint of its numbers. */
-export function recommendations(ctx) {
+export function recommendations(ctx) { return cachedBy("recs", stateDeps(ctx), () => recommendationsRaw(ctx)); }
+function recommendationsRaw(ctx) {
   const st = ctx.state, hq = hqOf(st), k = ctx.today;
   if (st.demo) return [];
   const out = [];
@@ -80,28 +86,35 @@ export function recommendations(ctx) {
   const quiet = quietGoals(list(st, "goal"), k);
   if (quiet.length) add({ id: "quiet-goals", cat: "goals", weight: 1, title: `${plural(quiet.length, "goal")} quiet for three weeks`, why: `${quiet.slice(0, 2).map((g) => `“${g.title}”`).join(", ")}: no milestone, number or change lately. Still the right goal? Pausing is fine.`, href: "#/goals", sig: quiet.map((g) => g.id).join(",") });
   for (const it of insightsFor(ctx).items.filter((x) => x.kind === "pattern").slice(0, 2)) add({ id: `pattern:${it.id}`, cat: "insights", weight: 1, title: it.title, why: `${it.text} A pattern in your records, not proof of a cause.`, href: "#/insights", sig: it.sig });
+  // Sprint 11 §16: suggestions from cases, appointments, gifts, people, card credits, money owed, research, projects, places and memories
+  try {
+    const lib = st.library || {};
+    for (const r of crossRecs({ lib, today: k, appts: appointmentList({ appts: list(st, "appt"), medical: [], today: k }), catchups: dueCatchUps(list(st, "person").filter((p) => !p.private), list(st, "interaction"), k), memories: onThisDay(lib, hq.memory || {}, k) })) add(r);
+  } catch { /* a suggestion source failing never blocks the page */ }
   return out;
 }
 
 function recCard(r, mine) {
-  return `<li class="rec" data-cat="${esc(r.cat)}"><details><summary><span class="rec-c">${esc(CAT_NAME[r.cat] || r.cat)}</span><b>${esc(r.title)}</b>${mine?.s === "useful" ? chip("Useful", "ok") : ""}</summary>
+  const type = r.type || String(r.id).split(":")[0];
+  const fb = (sv, l) => `<button type="button" class="btn sm ghost" data-act="rec-set" data-id="${esc(r.id)}" data-s="${sv}" data-sig="${esc(r.sig)}" data-cat="${esc(r.cat)}">${l}</button>`;
+  return `<li class="rec" data-cat="${esc(r.cat)}"><details><summary><span class="rec-c">${esc(CAT_NAME[r.cat] || r.cat)}</span><b>${esc(r.title)}</b>${mine?.s === "useful" ? chip("Helpful", "ok") : ""}${r.when ? `<span class="rec-w">${esc(r.when)}</span>` : ""}</summary>
     <p>${esc(r.why)}</p>
+    ${r.evidence?.length || r.effort ? `<p class="rec-ev">${r.effort ? `<span>${icon("timer")} ${esc(r.effort)}</span>` : ""}${r.evidence?.length ? `<span>${icon("link")} From: ${r.evidence.slice(0, 4).map((e) => esc(e.title)).join(", ")}</span>` : ""}</p>` : ""}
     <div class="rec-a">${r.href ? `<a class="btn sm" href="${esc(r.href)}">Go there</a>` : ""}
-      <button type="button" class="btn sm ghost" data-act="rec-set" data-id="${esc(r.id)}" data-s="useful" data-sig="${esc(r.sig)}" data-cat="${esc(r.cat)}">Useful</button>
-      <button type="button" class="btn sm ghost" data-act="rec-set" data-id="${esc(r.id)}" data-s="snoozed" data-sig="${esc(r.sig)}" data-cat="${esc(r.cat)}">Later</button>
-      <button type="button" class="btn sm ghost" data-act="rec-set" data-id="${esc(r.id)}" data-s="irrelevant" data-sig="${esc(r.sig)}" data-cat="${esc(r.cat)}">Not relevant</button>
-      <button type="button" class="btn sm ghost" data-act="rec-set" data-id="${esc(r.id)}" data-s="dismissed" data-sig="${esc(r.sig)}" data-cat="${esc(r.cat)}">Dismiss</button>
-      <button type="button" class="linkbtn" data-act="rec-off" data-cat="${esc(r.cat)}">Stop ${esc((CAT_NAME[r.cat] || r.cat).toLowerCase())} suggestions</button></div>
+      ${fb("useful", "Helpful")}${fb("nothelpful", "Not helpful")}${fb("incorrect", "Incorrect")}${fb("irrelevant", "Not relevant")}${fb("snoozed", "Later")}${fb("dismissed", "Dismiss")}</div>
+    <div class="rec-k"><span>This kind:</span><button type="button" class="linkbtn" data-act="rec-freq" data-t="${esc(type)}" data-v="less">Less often</button><button type="button" class="linkbtn" data-act="rec-freq" data-t="${esc(type)}" data-v="more">More often</button><button type="button" class="linkbtn" data-act="rec-never" data-t="${esc(type)}">Never</button><button type="button" class="linkbtn" data-act="rec-off" data-cat="${esc(r.cat)}">Stop ${esc((CAT_NAME[r.cat] || r.cat).toLowerCase())} suggestions</button></div>
   </details></li>`;
 }
 R.acts["rec-set"] = (el) => {
   const hq = hqOf(H.state());
   const d = el.dataset;
   const until = d.s === "snoozed" ? addDays(H.ctx().today, 7) : undefined;
-  saveHQ({ ...hq, recs: { ...hq.recs, items: { ...hq.recs.items, [d.id]: { s: d.s, sig: d.sig, cat: d.cat, until } } } });
-  H.toast({ useful: "Noted: more like this", snoozed: "Back in a week", irrelevant: "Noted: less like this, and this one stays away while nothing changes", dismissed: "Dismissed. It comes back only if its numbers change" }[d.s]);
+  saveHQ({ ...hq, recs: { ...hq.recs, items: { ...hq.recs.items, [d.id]: { s: d.s, sig: d.sig, cat: d.cat, until, at: H.ctx().today } } } });
+  H.toast({ useful: "Noted: more like this", snoozed: "Back in a week", irrelevant: "Noted: less like this, and this one stays away while nothing changes", nothelpful: "Noted. It stays away while nothing changes", incorrect: "Thanks: marked incorrect. It stays away while its facts stay the same", dismissed: "Dismissed. It comes back only if its numbers change" }[d.s]);
   return false;
 };
+R.acts["rec-freq"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, recs: { ...hq.recs, freq: { ...hq.recs.freq, [el.dataset.t]: el.dataset.v } } }); H.toast(el.dataset.v === "less" ? "Fewer of these: only the strongest show" : "More of these, higher up"); return false; };
+R.acts["rec-never"] = (el) => { const hq = hqOf(H.state()); saveHQ({ ...hq, recs: { ...hq.recs, never: { ...hq.recs.never, [el.dataset.t]: true } } }); H.toast("You won't see this kind again. Turn it back on in What Ash has learned"); return false; };
 R.acts["rec-off"] = (el) => {
   const hq = hqOf(H.state());
   saveHQ({ ...hq, recs: { ...hq.recs, off: { ...hq.recs.off, [el.dataset.cat]: true } } });
@@ -123,7 +136,7 @@ R.pages.insights = {
   title: "Insights",
   render: (ctx) => {
     const st = ctx.state, hq = hqOf(st), k = ctx.today;
-    const recs = visibleRecs(recommendations(ctx), hq.recs, k);
+    const recs = applyFeedback(recommendations(ctx), hq.recs, k);
     const ins = insightsFor(ctx);
     const pct = (v) => `${Math.round(v * 100)}%`;
     const offCats = Object.keys(hq.recs.off || {});

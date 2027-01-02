@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ash-hq/ecosystem-bridge/v1/payloads/schedprefs.schema.json",
+  "title": "Payload: schedprefs",
+  "type": "object",
+  "properties": {
+    "workdays": {
+      "type": "array",
+      "maxItems": 7,
+      "items": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 6
+      }
+    },
+    "workStart": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "workEnd": {
+      "type": "string",
+      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "tz": {
+      "type": "string",
+      "maxLength": 60
+    }
+  },
+  "required": [
+    "workdays"
+  ],
+  "additionalProperties": false
+}

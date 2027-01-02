@@ -21,6 +21,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { readFile, writeFile, mkdir, rename, rm, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { ConflictError, LeaseLostError, revOfPlain, lockOrder, fenceOk, checkExpect, isGuard, atPath, checkGuard, syncResult } from "./storeguard.mjs";
 
 export async function openStore({ databaseUrl, file }) {
   return databaseUrl ? openPg(databaseUrl) : openFile(file);
@@ -86,6 +87,7 @@ async function openPg(url) {
       holder text not null,
       until bigint not null
     );
+    alter table leases add column if not exists fence bigint not null default 0;
   `);
 
   const tx = async (fn) => {
@@ -103,17 +105,54 @@ async function openPg(url) {
     }
   };
 
+  /**
+   * Sprint 10: take (or extend) a lease and get its fencing token. The token grows every time the lease changes
+   * hands (or is taken again after it lapsed or was released), so writes fenced with an old token are refused.
+   * → token (≥ 1) or 0 when someone else holds it. One statement, so two processes can't both win.
+   */
+  const acquire = async (name, holder, ttlMs, at = Date.now()) => {
+    const r = await pool.query(`insert into leases (name, holder, until, fence) values ($1, $2, $3, 1)
+      on conflict (name) do update set holder = excluded.holder, until = excluded.until,
+        fence = case when leases.holder = excluded.holder and leases.until >= $4 then leases.fence else leases.fence + 1 end
+      where leases.until < $4 or leases.holder = excluded.holder returning fence`, [name, holder, at + ttlMs, at]);
+    return r.rowCount === 1 ? Number(r.rows[0].fence) : 0;
+  };
+
   return {
     kind: "postgres",
     /**
      * Several record writes that succeed or fail together (one transaction): an automation's changes and the history
      * entry that records them can never be saved apart. entries: [{ kind, id, data } | { kind, id, del: true }]
      */
-    async putItems(entries) {
+    async putItems(entries, { fence = null, at = Date.now(), revOf = revOfPlain } = {}) {
       await tx(async (c) => {
+        // Sprint 10: the checks happen here, with the rows locked, so nothing can change between check and write
+        if (fence) {
+          const l = (await c.query("select holder, until, fence from leases where name = $1 for update", [fence.name])).rows[0];
+          if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name, !l ? "released" : l.holder !== fence.holder ? "taken over" : "expired or renewed by another run");
+        }
+        const conflicts = [];
+        // Sprint 12: guards (a configuration revision that must not have moved), checked with the setting locked
+        for (const e of entries.filter(isGuard).sort((a, b) => (a.guardMeta < b.guardMeta ? -1 : 1))) {
+          const row = (await c.query("select v from meta where k = $1 for update", [e.guardMeta])).rows[0];
+          const bad = checkGuard(e, atPath(row?.v ?? null, e.path));
+          if (bad) conflicts.push(bad);
+        }
+        for (const e of lockOrder(entries)) {
+          const row = (await c.query("select data from items where kind = $1 and id = $2 for update", [e.kind, e.id])).rows[0];
+          const bad = checkExpect(e, row?.data ?? null, revOf);
+          if (bad) conflicts.push(bad);
+        }
+        if (conflicts.length) throw new ConflictError(conflicts);
         for (const e of entries) {
-          if (e.del) await c.query("delete from items where kind = $1 and id = $2", [e.kind, e.id]);
-          else await c.query(`insert into items (kind, id, data) values ($1, $2, $3::jsonb)
+          if (isGuard(e)) continue;
+          if (e.meta) await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [e.meta, JSON.stringify(e.value)]);
+          else if (e.del) await c.query("delete from items where kind = $1 and id = $2", [e.kind, e.id]);
+          else if (e.expect === null) {
+            // must not exist: a concurrent insert of the same id can't slip past (no row to lock yet)
+            const r = await c.query("insert into items (kind, id, data) values ($1, $2, $3::jsonb) on conflict (kind, id) do nothing", [e.kind, e.id, JSON.stringify(e.data)]);
+            if (r.rowCount !== 1) throw new ConflictError([{ kind: e.kind, id: e.id, expected: null, actual: "exists" }]);
+          } else await c.query(`insert into items (kind, id, data) values ($1, $2, $3::jsonb)
             on conflict (kind, id) do update set data = excluded.data, updated_at = now()`, [e.kind, e.id, JSON.stringify(e.data)]);
         }
       });
@@ -122,14 +161,45 @@ async function openPg(url) {
      * A time-limited lease: true if `holder` now holds `name` (it was free, expired, or already this holder's).
      * One statement, so two processes can't both win. Used so only one worker runs scheduled automation.
      */
-    async lease(name, holder, ttlMs, at = Date.now()) {
-      const r = await pool.query(`insert into leases (name, holder, until) values ($1, $2, $3)
-        on conflict (name) do update set holder = excluded.holder, until = excluded.until
-        where leases.until < $4 or leases.holder = excluded.holder returning holder`, [name, holder, at + ttlMs, at]);
+    async lease(name, holder, ttlMs, at = Date.now()) { return (await acquire(name, holder, ttlMs, at)) > 0; },
+    /** One setting, written only if the fence still holds (job state from a worker that lost its lease is refused). */
+    async putMeta(k, v, { fence = null, at = Date.now() } = {}) {
+      await tx(async (c) => {
+        if (fence) {
+          const l = (await c.query("select holder, until, fence from leases where name = $1 for update", [fence.name])).rows[0];
+          if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name);
+        }
+        await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [k, JSON.stringify(v)]);
+      });
+    },
+    /**
+     * Sprint 12: atomic read-modify-write of one setting (see storeguard.mjs). The key is serialised with a
+     * transaction-scoped advisory lock (so a missing row can't be created twice) and the row is locked too, so
+     * putItems meta entries and guards wait for it. → { value, written }
+     */
+    async updateMeta(k, fn, { fence = null, at = Date.now() } = {}) {
+      return tx(async (c) => {
+        if (fence) {
+          const l = (await c.query("select holder, until, fence from leases where name = $1 for update", [fence.name])).rows[0];
+          if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name);
+        }
+        await c.query("select pg_advisory_xact_lock(hashtext($1))", [`meta:${k}`]);
+        const cur = (await c.query("select v from meta where k = $1 for update", [k])).rows[0]?.v ?? null;
+        const next = syncResult(fn(cur == null ? null : structuredClone(cur)));
+        if (next === undefined) return { value: cur, written: false };
+        await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [k, JSON.stringify(next)]);
+        return { value: next, written: true };
+      });
+    },
+    acquireLease: (...a) => acquire(...a), // Sprint 10: the lease and its fencing token (see acquire above)
+    /** Extend a lease only if this holder still has it with this token and it hasn't lapsed. → true/false */
+    async renewLease(name, holder, token, ttlMs, at = Date.now()) {
+      const r = await pool.query("update leases set until = $3 where name = $1 and holder = $2 and fence = $4 and until >= $5", [name, holder, at + ttlMs, token, at]);
       return r.rowCount === 1;
     },
-    async releaseLease(name, holder) { await pool.query("delete from leases where name = $1 and holder = $2", [name, holder]); },
-    async leaseInfo(name) { const r = await pool.query("select holder, until from leases where name = $1", [name]); return r.rows[0] ? { holder: r.rows[0].holder, until: Number(r.rows[0].until) } : null; },
+    // released leases keep their row (and token), so the next holder's token is always higher
+    async releaseLease(name, holder) { await pool.query("update leases set until = 0 where name = $1 and holder = $2", [name, holder]); },
+    async leaseInfo(name) { const r = await pool.query("select holder, until, fence from leases where name = $1", [name]); const x = r.rows[0]; return x && Number(x.until) > 0 ? { holder: x.holder, until: Number(x.until), fence: Number(x.fence) } : null; },
     async getAll() {
       const [d, m] = await Promise.all([
         pool.query("select key, data from days"),
@@ -311,6 +381,22 @@ async function openPg(url) {
         }
       });
     },
+    /**
+     * Sprint 12: write each row only if what's stored is still exactly `expect` (the raw value read earlier). → how
+     * many were written. The re-seal migration uses it, so a row changed meanwhile is never reverted to the old copy.
+     */
+    async extPutIf(coll, rows) {
+      let n = 0;
+      if (!rows.length) return 0;
+      await tx(async (c) => {
+        for (const r of rows) {
+          const q = await c.query("update ext set sort = $3, search = $4, tags = $5, data = $6::jsonb where coll = $1 and id = $2 and data = $7::jsonb",
+            [coll, r.id, r.sort || "", r.search || "", r.tags || [], JSON.stringify(r.data), JSON.stringify(r.expect)]);
+          n += q.rowCount;
+        }
+      });
+      return n;
+    },
     async extGet(coll, id) {
       const r = await pool.query("select id, sort, tags, data from ext where coll = $1 and id = $2", [coll, id]);
       return r.rows[0] || null;
@@ -457,6 +543,13 @@ async function openFile(file) {
       for (const r of rows) c[r.id] = { id: r.id, sort: r.sort || "", search: r.search || "", tags: r.tags || [], data: r.data };
       extFlush();
     },
+    async extPutIf(coll, rows) {
+      const c = ((await extLoad())[coll] ||= {});
+      let n = 0;
+      for (const r of rows) { const cur = c[r.id]; if (!cur || JSON.stringify(cur.data) !== JSON.stringify(r.expect)) continue; c[r.id] = { id: r.id, sort: r.sort || "", search: r.search || "", tags: r.tags || [], data: r.data }; n += 1; }
+      if (n) extFlush();
+      return n;
+    },
     async extGet(coll, id) { return pub((await extLoad())[coll]?.[id]) || null; },
     async extGetMany(coll, ids) { const c = (await extLoad())[coll] || {}; return ids.map((id) => pub(c[id])).filter(Boolean); },
     async extDelete(coll, ids) { const c = (await extLoad())[coll]; if (c) { for (const id of ids) delete c[id]; extFlush(); } },
@@ -505,24 +598,58 @@ async function openFile(file) {
     },
     async getItem(kind, id) { return doc.items[kind]?.[id] ? structuredClone(doc.items[kind][id]) : null; },
     async putItem(kind, id, data) { (doc.items[kind] ||= {})[id] = data; await flush(); },
-    /** All or nothing, as on Postgres: one file write holds every change; if it fails, memory goes back as it was. */
-    async putItems(entries) {
-      const before = entries.map((e) => [e.kind, e.id, doc.items[e.kind]?.[e.id]]);
-      for (const e of entries) { if (e.del) { if (doc.items[e.kind]) delete doc.items[e.kind][e.id]; } else (doc.items[e.kind] ||= {})[e.id] = e.data; }
+    /**
+     * All or nothing, as on Postgres: one file write holds every change; if it fails, memory goes back as it was.
+     * The fence and revision checks run in the same synchronous step as the change (nothing else can interleave).
+     */
+    async putItems(entries, { fence = null, at = Date.now(), revOf = revOfPlain } = {}) {
+      if (fence && !fenceOk(leases.get(fence.name), fence, at)) { const l = leases.get(fence.name); throw new LeaseLostError(fence.name, !l || !l.until ? "released" : l.holder !== fence.holder ? "taken over" : "expired or renewed by another run"); }
+      const conflicts = [];
+      for (const e of entries.filter(isGuard)) { const bad = checkGuard(e, atPath(doc.meta[e.guardMeta] ?? null, e.path)); if (bad) conflicts.push(bad); }
+      for (const e of lockOrder(entries)) { const bad = checkExpect(e, doc.items[e.kind]?.[e.id] ?? null, revOf); if (bad) conflicts.push(bad); }
+      if (conflicts.length) throw new ConflictError(conflicts);
+      entries = entries.filter((e) => !isGuard(e));
+      const before = entries.map((e) => (e.meta ? ["\u0000meta", e.meta, doc.meta[e.meta]] : [e.kind, e.id, doc.items[e.kind]?.[e.id]]));
+      for (const e of entries) { if (e.meta) doc.meta[e.meta] = e.value; else if (e.del) { if (doc.items[e.kind]) delete doc.items[e.kind][e.id]; } else (doc.items[e.kind] ||= {})[e.id] = e.data; }
       try { if (api.failWrite) api.failWrite(entries); await flush(); } catch (err) {
-        for (const [k, id, v] of before.reverse()) { if (v === undefined) { if (doc.items[k]) delete doc.items[k][id]; } else (doc.items[k] ||= {})[id] = v; }
+        for (const [k, id, v] of before.reverse()) {
+          if (k === "\u0000meta") { if (v === undefined) delete doc.meta[id]; else doc.meta[id] = v; continue; }
+          if (v === undefined) { if (doc.items[k]) delete doc.items[k][id]; } else (doc.items[k] ||= {})[id] = v;
+        }
         throw err;
       }
     },
-    /** Leases within one process (the file store is for local, single-process use). */
-    async lease(name, holder, ttlMs, at = Date.now()) {
+    async putMeta(k, v, { fence = null, at = Date.now() } = {}) {
+      if (fence && !fenceOk(leases.get(fence.name), fence, at)) throw new LeaseLostError(fence.name);
+      doc.meta[k] = v; await flush();
+    },
+    /** Sprint 12: atomic read-modify-write of one setting: fn runs synchronously, so nothing can interleave. */
+    async updateMeta(k, fn, { fence = null, at = Date.now() } = {}) {
+      if (fence && !fenceOk(leases.get(fence.name), fence, at)) throw new LeaseLostError(fence.name);
+      const had = doc.meta[k];
+      const next = syncResult(fn(had === undefined || had === null ? null : structuredClone(had)));
+      if (next === undefined) return { value: had ?? null, written: false };
+      doc.meta[k] = structuredClone(next);
+      try { await flush(); } catch (err) { if (doc.meta[k] !== undefined && JSON.stringify(doc.meta[k]) === JSON.stringify(next)) { if (had === undefined) delete doc.meta[k]; else doc.meta[k] = had; } throw err; }
+      return { value: structuredClone(next), written: true };
+    },
+    /** Leases within one process (the file store is for local, single-process use), with fencing tokens as on Postgres. */
+    async lease(name, holder, ttlMs, at = Date.now()) { return (await api.acquireLease(name, holder, ttlMs, at)) > 0; },
+    async acquireLease(name, holder, ttlMs, at = Date.now()) {
       const l = leases.get(name);
-      if (l && l.until >= at && l.holder !== holder) return false;
-      leases.set(name, { holder, until: at + ttlMs });
+      if (l && l.until >= at && l.holder !== holder) return 0;
+      const fence = l && l.holder === holder && l.until >= at ? l.fence : (l?.fence || 0) + 1;
+      leases.set(name, { holder, until: at + ttlMs, fence });
+      return fence;
+    },
+    async renewLease(name, holder, token, ttlMs, at = Date.now()) {
+      const l = leases.get(name);
+      if (!l || l.holder !== holder || l.fence !== token || l.until < at) return false;
+      l.until = at + ttlMs;
       return true;
     },
-    async releaseLease(name, holder) { if (leases.get(name)?.holder === holder) leases.delete(name); },
-    async leaseInfo(name) { return leases.get(name) ? { ...leases.get(name) } : null; },
+    async releaseLease(name, holder) { const l = leases.get(name); if (l?.holder === holder) l.until = 0; },
+    async leaseInfo(name) { const l = leases.get(name); return l && l.until > 0 ? { ...l } : null; },
     async deleteItem(kind, id) { if (doc.items[kind]) delete doc.items[kind][id]; await flush(); },
     async putDay(key, data) { doc.days[key] = data; await flush(); },
     async deleteDay(key) { delete doc.days[key]; await flush(); },
@@ -610,10 +737,15 @@ async function openFile(file) {
       await writePhotoIndex((await readPhotoIndex()).filter((x) => x.id !== id));
       await rm(join(photoDir, `${id}.jpg`), { force: true });
     },
+    // Sprint 12: keep waiting while writes queued during the close are still arriving, so nothing lands after it returns
     close: async () => {
-      await chain;
-      if (extTimer) { clearTimeout(extTimer); extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }
-      await extChain;
+      for (let i = 0; i < 10; i++) {
+        const c = chain, e = extChain;
+        await c.catch(() => {});
+        if (extTimer) { clearTimeout(extTimer); extTimer = null; extChain = extChain.catch(() => {}).then(extWrite); }
+        await extChain.catch(() => {});
+        if (c === chain && e === extChain && !extTimer) return;
+      }
     },
   };
   return api;

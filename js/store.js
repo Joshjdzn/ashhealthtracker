@@ -18,32 +18,12 @@ import { nutrientsFor } from "./nutrition.js";
  * of what was sent), and Google Calendar gets no new events, answers or invitations.
  *
  * Still sent while exploring, on purpose: sign-in and security (password, two-step, passkeys, sessions), upload
- * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, and dry
- * runs and checks that change nothing.
+ * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, and checks
+ * that change nothing. views.js EXPLORE_SAVES says the same to you: keep the two in step.
  */
 export const sampleGuard = { on: false };
-const SAMPLE_WRITES = [
-  // your records and days, imports, reviews, restores, the achievements ledger, Ash HQ settings
-  /^\/api\/(days|photos|items|import|review|hq|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/,
-  // Health goals and routines, preferences, notification settings and what you do with notifications
-  /^\/api\/(goals|plan|grooming|achievement-tiers|prefs|notifications\/(settings|read|dismiss|snooze))$/,
-  // trip share links, and automation rules applied to older mail, transactions and events
-  /^\/api\/shares(\/|$)/, /^\/api\/rules\/[^/]+\/backfill$/,
-];
-// refused with their own words: your Inbox (conversations, drafts, sending and re-sorting), Google Calendar (new
-// events, answers to invitations, one date of a series) and Ask Ash (a question, clearing its record)
-const OWN_WORDS = [
-  [/^\/api\/(mail\/(thread|drafts)\/|mail\/(send|send\/resolve|reclassify)$)/,
-    "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."],
-  [/^\/api\/calendar\/(create|rsvp|occurrence)$/,
-    "You're exploring sample data, so nothing is added to Google Calendar and no one is invited. Choose “Back to my data” to use your calendars."],
-  [/^\/api\/ask(\/log)?$/,
-    "Ask Ash is paused while you explore sample data: it answers from your real records. Choose “Back to my data” to ask it."],
-];
-/** Would this request be refused while exploring? (Exported for tests.) */
-export const sampleBlocked = (method, path) => method !== "GET" && [...SAMPLE_WRITES, ...OWN_WORDS.map(([re]) => re)].some((re) => re.test(path));
-const sampleRefusal = (path) => Object.assign(new Error(OWN_WORDS.find(([re]) => re.test(path))?.[1]
-  || "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
+// your records and days, imports, reviews, restores, the achievements ledger
+const RECORD_WRITES = /^\/api\/(days|photos|items|import|review|achievements\/ledger|backups\/[^/]+\/restore)(\/|$)/;
 
 /**
  * Sprint 06: a sensitive action answers 403 { reauth: true } unless you signed in or confirmed it's you in the
@@ -59,8 +39,8 @@ export const setReauthHandler = (fn) => { reauthHandler = fn; };
  */
 let authLostHandler = null;
 export const setAuthLostHandler = (fn) => { authLostHandler = fn; };
-const signedOut = (write) => {
-  if (authLostHandler?.({ write })) return Object.assign(new Error("Signed out"), { signedOut: true });
+const signedOut = (write, elsewhere = false) => {
+  if (authLostHandler?.({ write, elsewhere })) return Object.assign(new Error("Signed out"), { signedOut: true, elsewhere });
   location.href = "/login";
   return new Error("Signed out");
 };
@@ -73,6 +53,27 @@ export async function ensureRecent() {
   return reauthHandler ? reauthHandler(d) : false;
 }
 
+/* Sprint 12 (known bug): while exploring samples, settings and actions that touch your real data or an outside service
+   stayed live, so a change made while exploring (a dismissed suggestion, a dashboard, a hidden card, an RSVP) reached
+   your real settings or calendar. They stay in this tab now, as the sample banner promises. Account and security
+   settings (password, sessions, passkeys, backups, connections) aren't sample data and still work. */
+const SAMPLE_BLOCKED = /^\/api\/(hq|prefs|goals|grooming|plan|achievement-tiers|notifications\/(settings|dismiss|read|snooze)|automation\/(apply|undo|run)|rules\/decide|calendar\/(create|rsvp|occurrence)|mail\/(send|thread|reclassify|drafts)|shares|bin\/restore|ecosystem\/sync)(\/|$|\?)/;
+// also: automation rules applied to older mail, transactions and events, and Ask Ash (a question, clearing its record)
+const ALSO_BLOCKED = /^\/api\/(rules\/[^/]+\/backfill|ask(\/log)?)(\?|$)/;
+/** Would this request be refused while exploring? (Exported for tests.) */
+export const sampleBlocked = (method, path) => method !== "GET" && (RECORD_WRITES.test(path) || SAMPLE_BLOCKED.test(path) || ALSO_BLOCKED.test(path));
+// what a refusal says: your Inbox, Google Calendar and Ask Ash in their own words; a record or document wasn't saved
+// at all; a setting or an action stays in this tab
+const OWN_WORDS = [
+  [/^\/api\/mail\//, "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."],
+  [/^\/api\/calendar\//, "You're exploring sample data, so nothing is added to Google Calendar and no one is invited. Choose “Back to my data” to use your calendars."],
+  [/^\/api\/ask(\/|\?|$)/, "Ask Ash is paused while you explore sample data: it answers from your real records. Choose “Back to my data” to ask it."],
+];
+const sampleRefusal = (path) => Object.assign(new Error(OWN_WORDS.find(([re]) => re.test(path))?.[1]
+  || (RECORD_WRITES.test(path) || path.startsWith("/api/docs/")
+    ? "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."
+    : "You're exploring sample data, so this change stays in this tab and isn't saved.")), { sample: true });
+
 async function call(method, path, body, retried = false) {
   if (sampleGuard.on && sampleBlocked(method, path)) throw sampleRefusal(path);
   const res = await fetch(path, {
@@ -81,7 +82,7 @@ async function call(method, path, body, retried = false) {
     headers: body === undefined ? {} : { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (res.status === 401) throw signedOut(method !== "GET");
+  if (res.status === 401) { const d = await res.json().catch(() => ({})); throw signedOut(method !== "GET", d?.signedOutElsewhere === true); }
   const data = await res.json().catch(() => ({}));
   if (res.status === 403 && data.reauth && reauthHandler && !retried) {
     if (await reauthHandler(data)) return call(method, path, body, true);
@@ -171,16 +172,40 @@ export const api = {
   addSynthetic: (preset, name) => call("POST", "/api/connections/synthetic", { preset, name }),
   addSimplefin: (body) => call("POST", "/api/connections/simplefin", body),
   // automation rules: test (changes nothing), apply to older items (confirmed), history
-  ask: (messages) => call("POST", "/api/ask", { messages }),
+  ask: (messages, from) => call("POST", "/api/ask", { messages, ...(from ? { from } : {}) }),
   askUsage: () => call("GET", "/api/ask/usage"),
+  weather: (lat, lng) => call("GET", `/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
+  placeSearch: (q) => call("GET", `/api/weather/search?q=${encodeURIComponent(q)}`),
+  radarFeeds: () => call("GET", "/api/radar/feeds"),
+  systemCheck: () => call("GET", "/api/system/check"),
+  radarCheck: (url) => call("POST", "/api/radar/check", { url }),
   security: () => call("GET", "/api/security"),
   // Sprint 09: background automation on the server
   automation: () => call("GET", "/api/automation"),
   automationHistory: (job, cursor) => call("GET", `/api/automation/history?${new URLSearchParams({ ...(job ? { job } : {}), ...(cursor ? { cursor } : {}) })}`),
   automationRun: (job, dry = false) => call("POST", "/api/automation/run", { job, dry }),
   automationProposals: () => call("GET", "/api/automation/proposals"),
-  automationApply: (det, key, pick, ops = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}) }),
+  automationApply: (det, key, pick, ops = null, revs = null) => call("POST", "/api/automation/apply", { det, key, pick, ...(ops ? { ops } : {}), ...(revs ? { revs } : {}) }),
   automationUndo: (id) => call("POST", "/api/automation/undo", { id }),
+  // Sprint 10: Ecosystem Bridge (Specular HQ, Entertainment OS)
+  ecosystem: () => call("GET", "/api/ecosystem"),
+  ecoPeer: (app, body) => call("PUT", `/api/ecosystem/peers/${app}`, body),
+  ecoKeyIn: (app, key) => call("POST", `/api/ecosystem/peers/${app}/key`, { key }),
+  ecoCheck: (app) => call("POST", `/api/ecosystem/peers/${app}/check`, {}),
+  ecoPreview: (app) => call("GET", `/api/ecosystem/peers/${app}/preview`),
+  ecoVerify: (app) => call("POST", `/api/ecosystem/peers/${app}/verify`, {}),
+  companionList: () => call("GET", "/api/companion/devices"),
+  companionCreate: (name, scopes) => call("POST", "/api/companion/devices", { name, scopes }),
+  companionRevoke: (id) => call("DELETE", `/api/companion/devices/${id}`),
+  ecoDisconnect: (app, deleteData) => call("DELETE", `/api/ecosystem/peers/${app}`, { deleteData }),
+  ecoIssue: (app, rotate = null) => call("POST", "/api/ecosystem/keys", { app, ...(rotate ? { rotate } : {}) }),
+  ecoRevoke: (id) => call("DELETE", `/api/ecosystem/keys/${id}`),
+  ecoSync: () => call("POST", "/api/ecosystem/sync", {}),
+  // Sprint 12: Specular's provisional contract, resetting a sync
+  ecoSigning: (app) => call("POST", `/api/ecosystem/peers/${app}/signing`, {}),
+  ecoSigningRevoke: (app) => call("DELETE", `/api/ecosystem/peers/${app}/signing`),
+  ecoPushPreview: (app) => call("GET", `/api/ecosystem/peers/${app}/push-preview`),
+  ecoReset: (app) => call("POST", `/api/ecosystem/peers/${app}/reset`, {}),
   // Sprint 06: sign-in security
   secSessions: () => call("GET", "/api/security/sessions"),
   secEndSession: (id, wipe = false) => call("DELETE", `/api/security/sessions/${encodeURIComponent(id)}${wipe ? "?wipe=1" : ""}`),
@@ -212,6 +237,7 @@ export const api = {
   search: (q, scope = "all", cursor) => call("GET", `/api/search?${new URLSearchParams({ q, scope, ...(cursor ? { cursor } : {}) })}`),
   deleteDocFile: (id) => call("DELETE", `/api/docs/file/${encodeURIComponent(id)}`),
   testRule: (rule, days) => call("POST", "/api/rules/test", { rule, days }),
+  decideRule: (id, verdict) => call("POST", "/api/rules/decide", { id, verdict }), // Sprint 11 §22: approve or skip a run waiting for your OK
   backfillRule: (id, days) => call("POST", `/api/rules/${encodeURIComponent(id)}/backfill`, { days, confirm: true }),
   ruleLog: (id) => call("GET", `/api/rules/log${id ? `?rule=${encodeURIComponent(id)}` : ""}`),
   putConnection: (id, body) => call("PUT", `/api/connections/${id}`, body),
@@ -250,7 +276,15 @@ export const api = {
   backups: () => call("GET", "/api/backups"),
   backupNow: () => call("POST", "/api/backups", {}),
   setBackupEvery: (everyHours) => call("PUT", "/api/backups/settings", { everyHours }),
-  restoreBackup: (id) => call("POST", `/api/backups/${encodeURIComponent(id)}/restore`, {}),
+  restoreBackup: (id, body = {}) => call("POST", `/api/backups/${encodeURIComponent(id)}/restore`, body),
+  previewRestore: (id, mode) => call("POST", `/api/backups/${encodeURIComponent(id)}/preview`, { mode }),
+  setBackupBudget: (budgetMB) => call("PUT", "/api/backups/settings", { budgetMB }),
+  protect: () => call("GET", "/api/protect"),
+  protectVerify: () => call("POST", "/api/protect/verify-latest", {}),
+  protectIntegrity: () => call("POST", "/api/protect/integrity", {}),
+  protectRehearse: () => call("POST", "/api/protect/rehearse", {}),
+  kitSaved: () => call("POST", "/api/protect/recovery-kit/saved", {}),
+  rotateRecoveryKey: () => call("POST", "/api/protect/recovery-key/rotate", {}),
 };
 
 /** Check a file before sending it: it must look like an export. */
