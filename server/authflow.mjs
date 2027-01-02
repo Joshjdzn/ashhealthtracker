@@ -90,6 +90,7 @@ export function createAuthFlow({ core, passkeys, notifier, origins = [], checkPa
     if (isOpen()) return { open: true };
     const token = sessionCookieOf(req);
     if (!token) return null;
+    await core.freshen?.(); // Sprint 12: a sign-out made by another worker counts here within two seconds
     const r = core.lookup(token);
     if (r?.s) { core.touch(r.s); return { s: r.s }; }
     if (r?.revoked?.wipe && isHttps(req)) {

@@ -38,6 +38,8 @@ All are `GET`, HTTPS only, with `Authorization: Bearer <key the source issued to
 - `limit` is 1–200 (default 200). `more: true` means another page is ready now.
 - A cursor older than what the source retains gets `{ events: [], resync: true }`: start again with `since=0`. After a complete snapshot, a reader removes any copy it holds that the snapshot didn't include (that record was deleted while the reader was away).
 - The cursor advances past events you aren't allowed to see. You never learn they existed.
+- **Snapshots (clarified in Sprint 12).** Every page of a snapshot carries `snapshot: true`. A snapshot holds the *current* state of each record you may read, never deletions. It is ordered by a key that is fixed when the record first appears (Ash HQ: a per-record order number; cursor `snap.<upto>.o<n>`), **not by offset**, so a record changed, added or deleted while you page can't shift the pages and make you skip another. The last snapshot page has `more: false` and a `next` that continues incrementally from where the source was when the snapshot began: read at least one more page from it, because changes made while you paged arrive there. A record changed mid-snapshot may therefore reach you twice (same or newer `rev`); drop the repeat by `eventId`/`rev`.
+- A source must not answer `more: true` with a cursor that doesn't move. Readers refuse such a page (Ash HQ stops the run and keeps its cursor).
 
 ### Versioning
 
@@ -105,7 +107,9 @@ Every category has exactly one direction. The full table with payload schemas is
 3. Page through `changes` from your stored cursor. Validate every envelope (schema, category direction, payload schema). Refuse invalid ones and count them; never store them.
 4. Drop events whose `eventId` you've seen (keep a bounded set), and events whose `rev` isn't newer than what you hold.
 5. Write each page's records **and the new cursor in one transaction**. A crash must never leave the cursor ahead of the data.
-6. On `resync`, restart from `since=0` and, after the snapshot, remove copies the snapshot didn't include.
+6. On `resync`, restart from `since=0` and, after the snapshot, remove copies the snapshot didn't include. **Only after a complete, valid snapshot** (Sprint 12): keep the snapshot's membership durably, page by page, in the same transaction as each page and cursor, so a snapshot that stops at a page limit, fails, or spans a restart still knows its earlier pages; if any snapshot page held an event you couldn't read, don't remove anything (absence is unproven); write the removals, the cleared snapshot state and the final cursor in one transaction.
+6a. Fence a sync on your own settings (Sprint 12): if the owner disconnects the app, revokes a received category, changes its address or key, pauses or resets while a sync is part-way, the sync must write nothing more. Ash HQ keeps a revision per app and every page write is refused unless it is unchanged.
+6b. Bind the key a source gave you to the address it was given for: never send it to another origin (Ash HQ forgets the key when the address changes).
 7. Back off on errors (Ash HQ: 1, 2, 4 … 60 minutes), honour `Retry-After`, and keep what you already received when the source is unavailable (shown as last known).
 8. When the owner newly chooses a category to receive, rewind to a snapshot (events for it were skipped before).
 9. Never republish received records.
@@ -128,7 +132,7 @@ Every category has exactly one direction. The full table with payload schemas is
 | Mock peers (tests and fixtures only) | `server/ecomock.mjs` |
 | Received records | record kind `bridged` (in backups and restore; money categories marked private, so they're kept off-site like finance) |
 | Outbound feed | sealed ext collections `ecoevt` (events, cursor = sequence) and `ecopub` (what's currently published) |
-| Settings and state | meta `eco.peers` (inbound keys sealed with `vault.domain("ecosystem")`, bound to the peer), `eco.keys` (fingerprints), `eco.seq`, `eco.floor`, `eco.cursor.<app>`, `eco.seen.<app>`, `eco.status.<app>` |
+| Settings and state | meta `eco.peers` (inbound keys sealed with `vault.domain("ecosystem")`, bound to the peer and its origin; per-app `rev` and `epoch`), `eco.keys` (fingerprints; changed only through atomic updates, `server/credstore.mjs`), `eco.seq`, `eco.floor`, `eco.cursor.<app>`, `eco.seen.<app>`, `eco.sync.<app>` (epoch, snapshot in progress, last snapshot), `eco.snapm.<app>.<n>` (a snapshot page's membership), `eco.status.<app>` |
 | Owner routes | `GET /api/ecosystem`, `PUT/DELETE /api/ecosystem/peers/:app`, `POST …/key`, `POST …/check`, `GET …/preview`, `POST /api/ecosystem/keys`, `DELETE /api/ecosystem/keys/:id`, `POST /api/ecosystem/sync` |
 | Page | `#/ecosystem` (`js/hq/ecosystemview.js`), linked from the Connections Centre |
 | Where received data is used | the calendar's **Other apps** layer (`bridgedCalItem`), the morning briefing (`linkedSection`), an Overview card (next few days and workload) |

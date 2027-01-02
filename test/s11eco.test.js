@@ -39,16 +39,20 @@ test("contract check: a well-behaved app passes step by step, and the run is lab
   spq.emit("business.deadlines", "d1", { title: "Pitch deck", due: "2027-01-09" });
   spq.emit("business.deadlines", "d0", null, { op: "delete", rev: 2 });
   spq.emit("business.meetings", "m1", { title: "Client review", start: "2027-01-06T16:00:00Z", end: "2027-01-06T17:00:00Z" });
+  spq.emit("business.meetings", "m2", { title: "Design sync", start: "2027-01-07T16:00:00Z", end: "2027-01-07T17:00:00Z" });
   const a = await connected(spq);
   try {
     const before = await a.store.listItems("bridged");
+    // Sprint 12: a snapshot holds current records only, so a deletion is seen after it: one happens at the source
+    // while the check reads the snapshot's last page (the contract's way, not a deletion inside the snapshot)
+    let calls = 0;
+    spq.onChanges = (n, since) => { if (/^\d+$/.test(since) && since !== "0" && ++calls === 1) spq.emit("business.meetings", "m2", null, { op: "delete" }); };
     const r = await a.call("POST", "/api/ecosystem/peers/specular-hq/verify");
     assert.equal(r.status, 200, JSON.stringify(r.body));
     const v = r.body, c = byId(v);
     assert.equal(v.live, false, "a test double is never reported as a live connection");
     assert.deepEqual(v.checks.map((x) => x.id), VERIFY_CHECKS.map(([id]) => id));
-    for (const id of ["authRequired", "authKey", "appId", "contract", "versions", "scopes", "envelope", "schemaVersion", "cursor", "pagination", "deletions", "errors"]) assert.equal(c[id].state, "pass", `${id}: ${c[id].detail}`);
-    assert.equal(c.reach.state, "warn", "the mock has no health route; that's a warning, not a pass");
+    for (const id of ["reach", "authRequired", "authKey", "appId", "contract", "versions", "scopes", "envelope", "schemaVersion", "snapshot", "cursor", "pagination", "deletions", "errors"]) assert.equal(c[id].state, "pass", `${id}: ${c[id].detail}`);
     assert.equal(c.retry.state, "untested");
     assert.equal(v.summary.verdict, "works-with-gaps");
     assert.deepEqual(await a.store.listItems("bridged"), before, "checking imports nothing");

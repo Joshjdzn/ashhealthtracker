@@ -41,7 +41,7 @@ test("keys: made with scopes, shown once, stored as a fingerprint only", async (
   assert.equal(list.length, 1);
   assert.equal(list[0].hash, undefined, "the list never includes the fingerprint");
   const raw = await readFile(file, "utf8");
-  assert.ok(!raw.includes(r.body.key.split("_")[2]), "the secret part is never stored");
+  assert.ok(!raw.includes(r.body.key.split("_").slice(2).join("_")), "the secret part is never stored"); // the secret is base64url and may itself contain "_"
 });
 
 test("glance: counts only, no titles; only for a key with that scope; revocation is immediate", async () => {

@@ -1071,7 +1071,7 @@ export async function createApp({
       return json(res, ok ? 200 : 404, ok ? { ok: true } : { error: "No such device" });
     }
     if (path === "/api/ecosystem" && method === "GET") return json(res, 200, await eco.overview());
-    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify)?$/);
+    const ep = path.match(/^\/api\/ecosystem\/peers\/(specular-hq|entertainment-os)(\/key|\/check|\/preview|\/verify|\/reset)?$/);
     if (ep) {
       const [, app, sub] = ep;
       if (!sub && method === "PUT") {
@@ -1090,7 +1090,7 @@ export async function createApp({
         if (!recent(req, res)) return;
         const body = await readJson(req).catch(() => ({}));
         const r = await eco.disconnect(app, { deleteData: body?.deleteData === true });
-        await secLog("ecosystem.disconnected", { app, deletedData: body?.deleteData === true, removed: r.removed }, req);
+        await secLog("ecosystem.disconnected", { app, deletedData: body?.deleteData === true, removed: r.removed, keysRevoked: r.revoked }, req);
         return json(res, 200, { ok: true, ...r });
       }
       if (sub === "/key" && method === "POST") {
@@ -1103,6 +1103,8 @@ export async function createApp({
         try { return json(res, 200, await eco.check(app)); } catch (e) { return json(res, 200, { ok: false, why: e.message, code: e.code || "error" }); }
       }
       if (sub === "/preview" && method === "GET") return json(res, 200, { app, categories: await eco.preview(app) });
+      // Sprint 12: receive again from a snapshot (a sync part-way through stops writing)
+      if (sub === "/reset" && method === "POST") { const p = await eco.resetSync(app); await secLog("ecosystem.sync.reset", { app }, req); return json(res, 200, { ok: true, peer: p }); }
       // Sprint 11: the step-by-step contract check (reads only; the result is kept and shown on the Ecosystem page)
       if (sub === "/verify" && method === "POST") {
         try { return json(res, 200, await eco.verify(app)); } catch (e) { return json(res, 400, { error: e.message }); }
@@ -1112,7 +1114,9 @@ export async function createApp({
       if (!recent(req, res)) return;
       const body = await readJson(req);
       if (!["specular-hq", "entertainment-os"].includes(body?.app)) return json(res, 400, { error: "Which app is this key for?" });
-      const k = await eco.issueKey(body.app, { rotateOf: typeof body?.rotate === "string" ? body.rotate : null });
+      let k;
+      try { k = await eco.issueKey(body.app, { rotateOf: typeof body?.rotate === "string" ? body.rotate : null }); }
+      catch (e) { return json(res, e.status || 400, { error: e.message }); }
       await secLog(body?.rotate ? "ecosystem.key.rotated" : "ecosystem.key.issued", { app: body.app, id: k.id }, req); // never the key itself
       res.setHeader("cache-control", "no-store");
       return json(res, 200, { ok: true, ...k, note: "Shown once. Give it to the other app; Ash HQ keeps only a fingerprint." });

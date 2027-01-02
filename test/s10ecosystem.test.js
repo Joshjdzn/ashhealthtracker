@@ -251,7 +251,9 @@ test("receiver: a failure mid-sync keeps what committed with its cursor, and the
     const mid = (await bridged(a)).length;
     assert.ok(mid > 0 && mid < 450, `part of it committed (${mid})`);
     const cur = await a.store.getMeta("eco.cursor.specular-hq");
-    assert.equal(Number(cur), mid, "the cursor sits exactly after what was saved");
+    // Sprint 12: since=0 is a paged snapshot (the contract); its cursor is the source's own "after record n"
+    assert.equal(cur, `s.450.${mid}`, "the cursor sits exactly after what was saved");
+    assert.equal((await a.store.getMeta("eco.sync.specular-hq")).snap.pages, mid / 200, "the snapshot's progress is stored with it");
     const r2 = await a.call("POST", "/api/ecosystem/sync");
     assert.equal(r2.body.status, "ok");
     assert.equal((await bridged(a)).length, 450, "resumed: all of it, nothing twice");

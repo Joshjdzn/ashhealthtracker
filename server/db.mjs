@@ -21,7 +21,7 @@
    ────────────────────────────────────────────────────────────────────────── */
 import { readFile, writeFile, mkdir, rename, rm, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { ConflictError, LeaseLostError, revOfPlain, lockOrder, fenceOk, checkExpect } from "./storeguard.mjs";
+import { ConflictError, LeaseLostError, revOfPlain, lockOrder, fenceOk, checkExpect, isGuard, atPath, checkGuard, syncResult } from "./storeguard.mjs";
 
 export async function openStore({ databaseUrl, file }) {
   return databaseUrl ? openPg(databaseUrl) : openFile(file);
@@ -132,6 +132,12 @@ async function openPg(url) {
           if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name, !l ? "released" : l.holder !== fence.holder ? "taken over" : "expired or renewed by another run");
         }
         const conflicts = [];
+        // Sprint 12: guards (a configuration revision that must not have moved), checked with the setting locked
+        for (const e of entries.filter(isGuard).sort((a, b) => (a.guardMeta < b.guardMeta ? -1 : 1))) {
+          const row = (await c.query("select v from meta where k = $1 for update", [e.guardMeta])).rows[0];
+          const bad = checkGuard(e, atPath(row?.v ?? null, e.path));
+          if (bad) conflicts.push(bad);
+        }
         for (const e of lockOrder(entries)) {
           const row = (await c.query("select data from items where kind = $1 and id = $2 for update", [e.kind, e.id])).rows[0];
           const bad = checkExpect(e, row?.data ?? null, revOf);
@@ -139,6 +145,7 @@ async function openPg(url) {
         }
         if (conflicts.length) throw new ConflictError(conflicts);
         for (const e of entries) {
+          if (isGuard(e)) continue;
           if (e.meta) await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [e.meta, JSON.stringify(e.value)]);
           else if (e.del) await c.query("delete from items where kind = $1 and id = $2", [e.kind, e.id]);
           else if (e.expect === null) {
@@ -163,6 +170,25 @@ async function openPg(url) {
           if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name);
         }
         await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [k, JSON.stringify(v)]);
+      });
+    },
+    /**
+     * Sprint 12: atomic read-modify-write of one setting (see storeguard.mjs). The key is serialised with a
+     * transaction-scoped advisory lock (so a missing row can't be created twice) and the row is locked too, so
+     * putItems meta entries and guards wait for it. → { value, written }
+     */
+    async updateMeta(k, fn, { fence = null, at = Date.now() } = {}) {
+      return tx(async (c) => {
+        if (fence) {
+          const l = (await c.query("select holder, until, fence from leases where name = $1 for update", [fence.name])).rows[0];
+          if (!fenceOk(l, fence, at)) throw new LeaseLostError(fence.name);
+        }
+        await c.query("select pg_advisory_xact_lock(hashtext($1))", [`meta:${k}`]);
+        const cur = (await c.query("select v from meta where k = $1 for update", [k])).rows[0]?.v ?? null;
+        const next = syncResult(fn(cur == null ? null : structuredClone(cur)));
+        if (next === undefined) return { value: cur, written: false };
+        await c.query("insert into meta (k, v) values ($1, $2) on conflict (k) do update set v = excluded.v", [k, JSON.stringify(next)]);
+        return { value: next, written: true };
       });
     },
     acquireLease: (...a) => acquire(...a), // Sprint 10: the lease and its fencing token (see acquire above)
@@ -556,8 +582,10 @@ async function openFile(file) {
     async putItems(entries, { fence = null, at = Date.now(), revOf = revOfPlain } = {}) {
       if (fence && !fenceOk(leases.get(fence.name), fence, at)) { const l = leases.get(fence.name); throw new LeaseLostError(fence.name, !l || !l.until ? "released" : l.holder !== fence.holder ? "taken over" : "expired or renewed by another run"); }
       const conflicts = [];
+      for (const e of entries.filter(isGuard)) { const bad = checkGuard(e, atPath(doc.meta[e.guardMeta] ?? null, e.path)); if (bad) conflicts.push(bad); }
       for (const e of lockOrder(entries)) { const bad = checkExpect(e, doc.items[e.kind]?.[e.id] ?? null, revOf); if (bad) conflicts.push(bad); }
       if (conflicts.length) throw new ConflictError(conflicts);
+      entries = entries.filter((e) => !isGuard(e));
       const before = entries.map((e) => (e.meta ? ["\u0000meta", e.meta, doc.meta[e.meta]] : [e.kind, e.id, doc.items[e.kind]?.[e.id]]));
       for (const e of entries) { if (e.meta) doc.meta[e.meta] = e.value; else if (e.del) { if (doc.items[e.kind]) delete doc.items[e.kind][e.id]; } else (doc.items[e.kind] ||= {})[e.id] = e.data; }
       try { if (api.failWrite) api.failWrite(entries); await flush(); } catch (err) {
@@ -571,6 +599,16 @@ async function openFile(file) {
     async putMeta(k, v, { fence = null, at = Date.now() } = {}) {
       if (fence && !fenceOk(leases.get(fence.name), fence, at)) throw new LeaseLostError(fence.name);
       doc.meta[k] = v; await flush();
+    },
+    /** Sprint 12: atomic read-modify-write of one setting: fn runs synchronously, so nothing can interleave. */
+    async updateMeta(k, fn, { fence = null, at = Date.now() } = {}) {
+      if (fence && !fenceOk(leases.get(fence.name), fence, at)) throw new LeaseLostError(fence.name);
+      const had = doc.meta[k];
+      const next = syncResult(fn(had === undefined || had === null ? null : structuredClone(had)));
+      if (next === undefined) return { value: had ?? null, written: false };
+      doc.meta[k] = structuredClone(next);
+      try { await flush(); } catch (err) { if (doc.meta[k] !== undefined && JSON.stringify(doc.meta[k]) === JSON.stringify(next)) { if (had === undefined) delete doc.meta[k]; else doc.meta[k] = had; } throw err; }
+      return { value: structuredClone(next), written: true };
     },
     /** Leases within one process (the file store is for local, single-process use), with fencing tokens as on Postgres. */
     async lease(name, holder, ttlMs, at = Date.now()) { return (await api.acquireLease(name, holder, ttlMs, at)) > 0; },

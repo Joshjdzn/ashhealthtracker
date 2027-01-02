@@ -30,7 +30,8 @@
 import { randomBytes } from "node:crypto";
 import { CONTRACT, SCHEMA_VERSION, SUPPORTED_VERSIONS, SELF, APPS, PEERS, MAX_PAGE, CATEGORIES, PEER_CONVENTIONS, OUTBOUND, INBOUND, checkEnvelope, negotiate, outboundItems, diffPublished, planImport, VERIFY_CHECKS, verifySummary } from "../js/hq/ecosystem.js";
 import { cleanHQ, cleanRecord } from "../js/hq/records.js";
-import { stamp } from "./storeguard.mjs";
+import { stamp, ConflictError } from "./storeguard.mjs";
+import { credList, useCredential } from "./credstore.mjs";
 import { guardedFetch, checkPublicUrl } from "./netguard.mjs";
 import { ownerDay } from "./notify.mjs";
 
@@ -56,12 +57,25 @@ export function cleanPeers(raw = {}) {
     for (const c of INBOUND(app)) if (p.receive?.[c] === true) receive[c] = true;
     for (const c of OUTBOUND(app)) if (p.share?.[c] === true) share[c] = true;
     const url = typeof p.url === "string" && !(checkPublicUrl(p.url) instanceof Error) ? p.url.replace(/\/+$/, "") : null;
-    out[app] = { url, receive, share, paused: p.paused === true, keepDays: Number.isInteger(p.keepDays) && p.keepDays >= 7 && p.keepDays <= 3650 ? p.keepDays : 365, inKey: typeof p.inKey === "string" ? p.inKey : null, inKeyAt: typeof p.inKeyAt === "string" ? p.inKeyAt : null };
+    const n = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+    out[app] = { url, receive, share, paused: p.paused === true, keepDays: Number.isInteger(p.keepDays) && p.keepDays >= 7 && p.keepDays <= 3650 ? p.keepDays : 365, inKey: typeof p.inKey === "string" ? p.inKey : null, inKeyAt: typeof p.inKeyAt === "string" ? p.inKeyAt : null,
+      // Sprint 12: rev moves on every change that matters to receiving (an in-progress sync is fenced on it);
+      // epoch moves when the sync must start again from a snapshot; inKeyFor is the origin the key was given for
+      inKeyFor: typeof p.inKeyFor === "string" ? p.inKeyFor : null, rev: n(p.rev), epoch: n(p.epoch) };
   }
   return out;
 }
 /** What the page may see of the settings: never the sealed key itself. */
-const publicPeer = (p) => ({ url: p.url, receive: p.receive, share: p.share, paused: p.paused, keepDays: p.keepDays, hasKey: !!p.inKey, keyAddedAt: p.inKeyAt });
+const publicPeer = (p) => ({ url: p.url, receive: p.receive, share: p.share, paused: p.paused, keepDays: p.keepDays, hasKey: !!p.inKey, keyAddedAt: p.inKeyAt, keyForAddress: !p.inKey ? null : !p.inKeyFor ? "unbound" : p.url && originOf(p.url) === p.inKeyFor ? "this" : "other" });
+const originOf = (url) => { try { return new URL(url).origin; } catch { return null; } };
+/** Sprint 12: which settings changes stop an in-progress sync (rev) and which restart it from a snapshot (epoch). */
+function bumps(cur, next) {
+  const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  const gained = Object.keys(next.receive).some((c) => !cur.receive[c]);
+  const fence = next.url !== cur.url || next.inKey !== cur.inKey || changed(cur.receive, next.receive) || next.paused !== cur.paused;
+  const restart = next.url !== cur.url || gained;
+  return { fence, restart };
+}
 
 /**
  * @param {object} o
@@ -74,29 +88,64 @@ const publicPeer = (p) => ({ url: p.url, receive: p.receive, share: p.share, pau
 export function createEcosystem({ store, vault, now = () => Date.now(), fetchImpl = null, secLog = async () => {} }) {
   const dom = vault.domain("ecosystem");
   const fetchPeer = fetchImpl || guardedFetch({ timeoutMs: 15_000, maxBytes: 4_000_000 });
-  const rate = new Map(); // key id → { start, n }
-
   const getPeers = async () => cleanPeers((await store.getMeta("eco.peers")) || {});
-  const setPeers = (p) => store.setMeta("eco.peers", p);
-  const getKeys = async () => (await store.getMeta("eco.keys")) || [];
-  const setKeys = (k) => store.setMeta("eco.keys", k);
-  const inKeyOf = (app, p) => { if (!p.inKey) return null; try { return dom.open(p.inKey, `inbound|${app}`); } catch { return null; } };
+  /**
+   * Sprint 12: change one app's settings in one atomic step (never from an earlier read). fn(cur) → next (or
+   * undefined to change nothing; may throw to refuse). rev and epoch move as bumps() says. → { before, after }
+   */
+  async function updatePeer(app, fn, { forceFence = false, forceRestart = false } = {}) {
+    let before = null, after = null;
+    await store.updateMeta("eco.peers", (raw) => {
+      const peers = cleanPeers(raw || {});
+      before = peers[app];
+      const next0 = fn(structuredClone(before));
+      if (next0 === undefined) { after = before; return undefined; }
+      const next = cleanPeers({ ...peers, [app]: next0 })[app];
+      const b = bumps(before, next);
+      next.rev = before.rev + (b.fence || forceFence || b.restart || forceRestart ? 1 : 0);
+      next.epoch = before.epoch + (b.restart || forceRestart ? 1 : 0);
+      after = next;
+      return { ...peers, [app]: next };
+    });
+    return { before, after };
+  }
+  // keys Ash HQ issued: one atomic read-modify-write per change, live keys never pruned (credstore.mjs)
+  const keyLive = (k) => !k.revokedAt && Date.parse(k.expiresAt) >= now() && !(k.graceUntil && Date.parse(k.graceUntil) < now());
+  const keyList = credList(store, "eco.keys", { keep: 50, isLive: keyLive });
+  const getKeys = () => keyList.all();
+  /** The key a peer gave Ash HQ: sealed, bound to that app and (Sprint 12) to the address it was given for. */
+  const inKeyOf = (app, p) => {
+    if (!p.inKey) return null;
+    if (p.inKeyFor && originOf(p.url) !== p.inKeyFor) return null; // never send a key to an address it wasn't given for
+    try { return dom.open(p.inKey, p.inKeyFor ? `inbound|${app}|${p.inKeyFor}` : `inbound|${app}`); } catch { return null; }
+  };
 
   /* ── keys Ash HQ issues to peers ──────────────────────────────────────── */
   async function issueKey(app, { rotateOf = null } = {}) {
     if (!okApp(app)) throw new Error("Unknown app");
     const id = randomBytes(6).toString("hex"), secret = randomBytes(24).toString("base64url");
     const at = now();
-    const keys = await getKeys();
-    const next = keys.map((k) => (rotateOf && k.id === rotateOf && !k.revokedAt ? { ...k, graceUntil: new Date(at + ROTATE_GRACE_DAYS * DAY).toISOString(), rotatedTo: id } : k));
-    next.push({ id, app, hash: dom.mac(`${id}.${secret}`), createdAt: new Date(at).toISOString(), expiresAt: new Date(at + KEY_DAYS * DAY).toISOString(), lastUsedAt: null, revokedAt: null, ...(rotateOf ? { rotatedFrom: rotateOf } : {}) });
-    await setKeys(next.slice(-50));
-    return { id, key: `ebk1_${id}_${secret}`, expiresAt: next.at(-1).expiresAt };
+    const entry = { id, app, hash: dom.mac(`${id}.${secret}`), createdAt: new Date(at).toISOString(), expiresAt: new Date(at + KEY_DAYS * DAY).toISOString(), lastUsedAt: null, revokedAt: null, ...(rotateOf ? { rotatedFrom: rotateOf } : {}) };
+    await keyList.update((keys) => {
+      if (rotateOf) {
+        // decided on the list as stored now: a key revoked or already rotated meanwhile is never revived or rotated twice
+        const old = keys.find((k) => k.id === rotateOf);
+        if (!old || old.app !== app) throw Object.assign(new Error("That key doesn't exist"), { status: 404 });
+        if (old.revokedAt) throw Object.assign(new Error("That key was revoked; issue a new one instead"), { status: 409 });
+        if (old.rotatedTo) throw Object.assign(new Error("That key was already rotated"), { status: 409 });
+        old.graceUntil = new Date(at + ROTATE_GRACE_DAYS * DAY).toISOString();
+        old.rotatedTo = id;
+      }
+      keys.push(entry);
+      return keys;
+    });
+    return { id, key: `ebk1_${id}_${secret}`, expiresAt: entry.expiresAt };
   }
+  /** → true if the key exists (revoked now or already) */
   async function revokeKey(id) {
-    const keys = await getKeys();
-    if (!keys.some((k) => k.id === id)) return false;
-    await setKeys(keys.map((k) => (k.id === id && !k.revokedAt ? { ...k, revokedAt: new Date(now()).toISOString() } : k)));
+    const exists = (await getKeys()).some((k) => k.id === id);
+    if (!exists) return false;
+    await keyList.revokeWhere((k) => k.id === id, now());
     return true;
   }
   const publicKey = (k, at) => ({ id: k.id, app: k.app, createdAt: k.createdAt, expiresAt: k.expiresAt, lastUsedAt: k.lastUsedAt, revokedAt: k.revokedAt, graceUntil: k.graceUntil || null, rotatedTo: k.rotatedTo || null, state: keyState(k, at) });
@@ -113,20 +162,13 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     const h = String(req.headers.authorization || "");
     const m = h.match(/^Bearer (ebk1_([a-f0-9]{12})_([A-Za-z0-9_-]{20,64}))$/);
     if (!m) return { status: 401, error: "An Ecosystem Bridge key is needed (Authorization: Bearer ebk1_…)" };
-    const keys = await getKeys();
-    const k = keys.find((x) => x.id === m[2]);
-    const at = now();
+    const k = (await getKeys()).find((x) => x.id === m[2]);
     if (!k || !dom.macMatches(`${m[2]}.${m[3]}`, k.hash)) return { status: 401, error: "That key isn't recognised" };
-    const st = keyState(k, at);
-    if (st === "revoked") return { status: 401, error: "That key was revoked" };
-    if (st === "expired" || st === "rotated") return { status: 401, error: "That key has expired; ask the owner for a new one" };
-    // rate limit per key
-    const r = rate.get(k.id) || { start: at, n: 0 };
-    if (at - r.start > 60_000) { r.start = at; r.n = 0; }
-    r.n += 1; rate.set(k.id, r);
-    if (r.n > RATE_PER_MIN) return { status: 429, error: "Too many requests; slow down", retryAfter: Math.ceil((r.start + 60_000 - at) / 1000) };
-    if (!k.lastUsedAt || at - Date.parse(k.lastUsedAt) > 10 * 60_000) await setKeys(keys.map((x) => (x.id === k.id ? { ...x, lastUsedAt: new Date(at).toISOString() } : x))).catch(() => {});
-    return { app: k.app, key: k };
+    // Sprint 12: decided again under the lock against the stored list; only usage fields change (credstore.mjs)
+    const r = await useCredential(store, keyList.key, { id: k.id, hash: k.hash, at: now(), limit: RATE_PER_MIN, touchEveryMs: 10 * 60_000,
+      check: (c, at) => { const st = keyState(c, at); return st === "revoked" ? { status: 401, error: "That key was revoked" } : st === "expired" || st === "rotated" ? { status: 401, error: "That key has expired; ask the owner for a new one" } : null; } });
+    if (!r.entry) return r.status === 429 ? { ...r, error: "Too many requests; slow down" } : r;
+    return { app: r.entry.app, key: r.entry };
   }
 
   /* ── publishing what Ash HQ shares ────────────────────────────────────── */
@@ -167,7 +209,9 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       const seq = seq0 + i + 1, cursor = seqText(seq);
       const ev = { schema: CONTRACT, source: SELF, eventId: `ash.${cursor}.${(c.fp || "del").slice(0, 8)}`, recordId: c.recordId, type: c.type, category: c.category, rev: c.rev, op: c.op, at: iso, cursor, payload: c.op === "delete" ? null : c.payload };
       evRows.push({ id: cursor, sort: cursor, tags: [`cat:${c.category}`, `to:${CATEGORIES[c.category].to}`], data: ev });
-      pubRows.push({ id: c.key, sort: c.key, tags: [`cat:${c.category}`], data: { rev: c.rev, fp: c.fp, type: c.type, deleted: c.op === "delete", payload: c.op === "delete" ? null : c.payload, seq } });
+      // ord: a number fixed when the record is first published, so snapshots can page by it (Sprint 12)
+      const was = prev.get(c.key);
+      pubRows.push({ id: c.key, sort: c.key, tags: [`cat:${c.category}`], data: { rev: c.rev, fp: c.fp, type: c.type, deleted: c.op === "delete", payload: c.op === "delete" ? null : c.payload, seq, ord: was?.ord ?? was?.seq ?? seq } });
       byCategory[c.category] = (byCategory[c.category] || 0) + 1;
     });
     await store.extPut("ecoevt", evRows);
@@ -209,8 +253,14 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
 
   /**
    * GET /changes?since=<cursor>&limit=<n>
-   * since missing or "0": a snapshot of what's shared now (paged with "snap.<seq>.<offset>"), then incremental.
-   * Deletes (tombstones) addressed to this app are always delivered, even after a category is unshared.
+   * since missing or "0": a snapshot of what's shared now, then incremental. Deletes (tombstones) addressed to this
+   * app are always delivered, even after a category is unshared.
+   *
+   * Sprint 12: snapshots page by each record's fixed order number (cursor "snap.<upto>.o<ord>"), over the records as
+   * they are now. Offsets shifted when something changed mid-snapshot and a record could be skipped; with a fixed
+   * order nothing is skipped: a record changed or added while the reader pages is either still ahead (and comes in
+   * its current state) or already behind (and its change comes after the snapshot, from <upto>). The old offset
+   * cursor ("snap.<upto>.<offset>") still works for a reader that was part-way through when this shipped.
    */
   async function changesFor(app, { since = "0", limit = MAX_PAGE } = {}) {
     const peers = await getPeers();
@@ -219,14 +269,28 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     const head = Number((await store.getMeta("eco.seq")) || 0);
     const floor = Number((await store.getMeta("eco.floor")) || 0);
     const base = { contract: CONTRACT, app: SELF, schemaVersion: SCHEMA_VERSION, serverTime: new Date(now()).toISOString() };
-    const snap = String(since).match(/^snap\.(\d{1,15})\.(\d{1,9})$/);
+    const snap = String(since).match(/^snap\.(\d{1,15})\.(o?)(\d{1,15})$/);
     if (since === "0" || since === "" || snap || (/^\d{1,15}$/.test(since) && Number(since) < floor)) {
-      const upto = snap ? Number(snap[1]) : head, offset = snap ? Number(snap[2]) : 0;
-      const pub = [...(await loadPublished()).entries()].filter(([k, v]) => !v.deleted && allowed.includes(k.split("|")[0]) && v.seq <= upto).sort(([a], [b]) => (a < b ? -1 : 1));
-      const page = pub.slice(offset, offset + lim);
+      const upto = snap ? Number(snap[1]) : head;
+      const keyset = !snap || snap[2] === "o";
+      const live = [...(await loadPublished()).entries()].filter(([k, v]) => !v.deleted && allowed.includes(k.split("|")[0]));
+      let page, more, nextCur;
+      if (keyset) {
+        const after = snap ? Number(snap[3]) : 0;
+        const ordOf = (v) => v.ord ?? v.seq;
+        const rest = live.filter(([, v]) => ordOf(v) > after).sort(([, a], [, b]) => ordOf(a) - ordOf(b));
+        page = rest.slice(0, lim);
+        more = rest.length > lim;
+        nextCur = more ? `snap.${upto}.o${ordOf(page.at(-1)[1])}` : seqText(upto);
+      } else { // legacy offset cursor
+        const offset = Number(snap[3]);
+        const pub = live.filter(([, v]) => v.seq <= upto).sort(([a], [b]) => (a < b ? -1 : 1));
+        page = pub.slice(offset, offset + lim);
+        more = offset + lim < pub.length;
+        nextCur = more ? `snap.${upto}.${offset + lim}` : seqText(upto);
+      }
       const events = page.map(([k, v]) => { const [category, ...rest] = k.split("|"); return { schema: CONTRACT, source: SELF, eventId: `ash.snap.${seqText(v.seq)}.${(v.fp || "").slice(0, 8)}`, recordId: rest.join("|"), type: v.type, category, rev: v.rev, op: "update", at: base.serverTime, cursor: seqText(v.seq), payload: v.payload }; });
-      const more = offset + lim < pub.length;
-      return { ...base, events, next: more ? `snap.${upto}.${offset + lim}` : seqText(upto), more, ...(!snap && since !== "0" && since !== "" ? { resync: true } : {}), snapshot: true };
+      return { ...base, events, next: nextCur, more, ...(!snap && since !== "0" && since !== "" ? { resync: true } : {}), snapshot: true };
     }
     if (!/^\d{1,15}$/.test(since)) throw new PeerError("That cursor isn't one this app gave", { status: 400, code: "bad-cursor" });
     const events = [];
@@ -346,27 +410,41 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     set("scopes", wrongWay.length ? "fail" : unknown.length ? "warn" : offers.length ? "pass" : "warn",
       wrongWay.length ? `Offers categories it can't send: ${wrongWay.join(", ")}` : unknown.length ? `Offers categories this contract doesn't know (ignored): ${unknown.slice(0, 6).join(", ")}` : offers.length ? `${offers.length} categories offered, all known` : "It offers nothing yet");
     if (!n.ok || caps.app !== app) return finish();
-    // one small page, then the next, to check envelopes, cursors and paging
+    // Sprint 12: small pages from zero, through the end of the snapshot and one incremental page after it, to check
+    // envelopes, the snapshot, cursors, paging and deletions the way the contract delivers them (a snapshot holds
+    // current records only, so a deletion can only be seen after it)
     const p1 = await raw("/api/ecosystem/v1/changes?since=0&limit=2", bearer);
     if (p1.status !== 200 || !Array.isArray(p1.body?.events)) { set("envelope", "fail", `Changes answered ${p1.status || "nothing"}${p1.body ? "" : " (not JSON)"}`); return finish(); }
-    const evs = p1.body.events;
+    const pages = [p1.body];
+    let cursorProblem = null, pagingProblem = null, pagedOk = false;
+    for (let i = 0; i < 5; i++) {
+      const cur = pages.at(-1);
+      if (typeof cur.next !== "string" || !/^[A-Za-z0-9_.:-]{1,200}$/.test(cur.next)) { cursorProblem = "The page has no usable next cursor"; break; }
+      const caughtUp = cur.snapshot !== true && cur.more !== true;
+      if (caughtUp && i > 0) break;
+      const nx = await raw(`/api/ecosystem/v1/changes?since=${encodeURIComponent(cur.next)}&limit=2`, bearer);
+      if (nx.status !== 200 || !Array.isArray(nx.body?.events)) { cursorProblem = `Following the cursor answered ${nx.status || "nothing"}`; break; }
+      const seenIds = new Set(cur.events.map((e) => e.eventId));
+      const repeats = nx.body.events.filter((e) => seenIds.has(e.eventId)).length;
+      if (repeats) { cursorProblem = `Following the cursor repeated ${repeats} event(s)`; break; }
+      // an empty page after "more" can be honest (a record deleted between pages); only a cursor that doesn't move is a fault
+      if (cur.more === true) { if (nx.body.events.length) pagedOk = true; else if (nx.body.next === cur.next && nx.body.more === true) pagingProblem = "It said there was more, but the next page was empty and the cursor didn't move"; }
+      pages.push(nx.body);
+      if (nx.body.snapshot !== true && nx.body.more !== true) break;
+    }
+    const evs = pages.flatMap((pg) => pg.events);
     const bads = evs.map((e) => checkEnvelope(e, { expectFrom: app })).filter((r) => !r.ok);
     set("envelope", !evs.length ? "untested" : bads.length ? "fail" : "pass", !evs.length ? "It has nothing to send yet" : bads.length ? `${bads.length} of ${evs.length} events don't match: ${bads[0].why.slice(0, 2).join("; ")}` : `${evs.length} events checked against their schemas`);
     const sv = p1.body.schemaVersion;
     set("schemaVersion", sv === SCHEMA_VERSION ? "pass" : sv == null ? "warn" : "fail", sv === SCHEMA_VERSION ? `Schema version ${sv}` : sv == null ? "The page doesn't say its schema version" : `Schema version ${sv}; Ash HQ reads ${SCHEMA_VERSION}`);
-    const next = p1.body.next;
-    if (typeof next !== "string" || !/^[A-Za-z0-9_.:-]{1,120}$/.test(next)) set("cursor", "fail", "The page has no usable next cursor");
-    else {
-      const p2 = await raw(`/api/ecosystem/v1/changes?since=${encodeURIComponent(next)}&limit=2`, bearer);
-      const seen = new Set(evs.map((e) => e.eventId));
-      const repeats = (p2.body?.events || []).filter((e) => seen.has(e.eventId)).length;
-      if (p2.status !== 200 || !Array.isArray(p2.body?.events)) set("cursor", "fail", `Following the cursor answered ${p2.status || "nothing"}`);
-      else set("cursor", repeats ? "fail" : "pass", repeats ? `Following the cursor repeated ${repeats} event(s)` : "Following the cursor moves forward");
-      if (p1.body.more === true) set("pagination", p2.status === 200 && (p2.body?.events || []).length ? "pass" : "fail", p2.status === 200 && (p2.body?.events || []).length ? "More than one page, and the next page arrived" : "It said there was more, but the next page was empty");
-      else set("pagination", "untested", evs.length < 2 ? "Fewer than two events, so paging wasn't exercised" : "Everything fitted on one page");
-    }
+    const snapPages = pages.filter((pg) => pg.snapshot === true);
+    const delsInSnap = snapPages.flatMap((pg) => pg.events).filter((e) => e.op === "delete").length;
+    set("snapshot", p1.body.snapshot !== true ? "warn" : delsInSnap ? "fail" : "pass",
+      p1.body.snapshot !== true ? "Starting from zero isn't marked snapshot: true, so Ash HQ can't remove copies of records deleted while it was away" : delsInSnap ? `The snapshot held ${delsInSnap} deletion(s); it should hold current records only` : `Starting from zero gave a snapshot (${snapPages.length} page${snapPages.length === 1 ? "" : "s"})`);
+    set("cursor", cursorProblem ? "fail" : pages.length > 1 ? "pass" : "untested", cursorProblem || (pages.length > 1 ? "Following the cursor moves forward" : "Only one page was read"));
+    set("pagination", pagingProblem ? "fail" : pagedOk ? "pass" : "untested", pagingProblem || (pagedOk ? "More than one page, and the next page arrived" : evs.length < 2 ? "Fewer than two events, so paging wasn't exercised" : "Everything fitted on one page"));
     const dels = evs.filter((e) => e.op === "delete");
-    set("deletions", dels.length ? (dels.every((e) => e.payload === null) ? "pass" : "fail") : "untested", dels.length ? "Deletions carry no payload" : "No deletion seen in the first page");
+    set("deletions", dels.length ? (dels.every((e) => e.payload === null) ? "pass" : "fail") : "untested", dels.length ? "Deletions carry no payload" : "No deletion was seen (they only appear after the snapshot)");
     const nf = await raw("/api/ecosystem/v1/not-a-route", bearer);
     set("errors", nf.status === 404 && nf.body && typeof nf.body.error === "string" ? "pass" : nf.status === 404 ? "warn" : "fail", nf.status === 404 ? (nf.body?.error ? "Unknown routes answer 404 with a JSON error" : "Unknown routes answer 404 without a JSON error") : `An unknown route answered ${nf.status || "nothing"}`);
     return finish();
@@ -382,6 +460,20 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
   /**
    * Pull one peer until caught up (or a page limit). Each page: validated, deduplicated, stale revisions ignored,
    * written with the new cursor in one transaction. → { app, pages, applied, stale, dupes, invalid, ignored, deleted, status }
+   *
+   * Sprint 12 (independent review):
+   * - Snapshot membership is durable. Each snapshot page's record keys are stored (meta eco.snapm.<app>.<n>) in the
+   *   same transaction as the page and the cursor, with the snapshot's state (meta eco.sync.<app>). A snapshot that
+   *   stops at the page limit, fails, or outlives a restart resumes where it was and still knows every earlier page.
+   * - Deletion only follows a complete, valid snapshot: the last page's write checks every stored page belongs to
+   *   this snapshot and none held an event Ash HQ couldn't read (absence is then unproven), and the tombstones, the
+   *   cleared snapshot state and the final cursor are that one transaction.
+   * - Fenced on the settings revision: every write carries a guard on eco.peers[app].rev, which moves when the app is
+   *   disconnected, a receive category is revoked or granted, the address or key changes, or the sync is reset. A sync
+   *   that was part-way through when that happened writes nothing more (status "settings-changed").
+   * - State from an earlier epoch (a reset, a new address, a newly chosen category) is ignored: the sync starts again.
+   * - Pages are checked before anything is stored: the right app, the right contract, a usable cursor, and no
+   *   cursor that stays put while claiming more.
    */
   async function syncPeer(app, { fence = null, signal = null, maxPages = 25 } = {}) {
     const peers = await getPeers();
@@ -389,30 +481,45 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     const st = { app, pages: 0, applied: 0, stale: 0, dupes: 0, invalid: 0, ignored: 0, deleted: 0, status: "ok", problems: [] };
     if (!p.url || !p.inKey) return { ...st, status: "not-set-up" };
     if (p.paused) return { ...st, status: "paused" };
+    if (!inKeyOf(app, p)) return { ...st, status: "key-not-for-this-address" };
     const wanted = INBOUND(app).filter((c) => p.receive[c]);
     if (!wanted.length) return { ...st, status: "nothing-chosen" };
     const chk = await check(app);
     if (!chk.ok) throw new PeerError(`Not compatible: ${chk.why}`, { code: "incompatible" });
-    let cursor = String((await store.getMeta(`eco.cursor.${app}`)) ?? "0");
-    const seenList = (await store.getMeta(`eco.seen.${app}`)) || [];
-    const seen = new Set(seenList);
+    const guard = { guardMeta: "eco.peers", path: [app, "rev"], equals: p.rev };
+    const sync0 = (await store.getMeta(`eco.sync.${app}`)) || null;
+    const fresh = !sync0 || sync0.epoch !== p.epoch; // a reset, new address or new category: start again
+    let cursor = fresh ? "0" : String((await store.getMeta(`eco.cursor.${app}`)) ?? "0");
+    const seen = new Set(fresh ? [] : (await store.getMeta(`eco.seen.${app}`)) || []);
+    let snap = fresh ? null : sync0.snap || null; // { id, pages, startedAt, tainted, why }
+    let lastSnapshot = fresh ? null : sync0?.lastSnapshot || null;
     let kept = await keptFor(app);
-    const snapshotKeys = new Set();
-    let inSnapshot = false;
+    const note = (msg) => { if (st.problems.length < 10) st.problems.push(msg); };
+    const write = async (entries, at) => {
+      try { await store.putItems([guard, ...entries], { fence, at }); return true; }
+      catch (e) { if (e instanceof ConflictError && e.conflicts.some((c) => c.meta === "eco.peers")) return false; throw e; }
+    };
+    let resyncs = 0;
     for (let page = 0; page < maxPages; page++) {
       signal?.throwIfAborted?.();
       const r = await call(app, p, `/api/ecosystem/v1/changes?since=${encodeURIComponent(cursor)}&limit=${MAX_PAGE}`);
-      if (!r || !Array.isArray(r.events) || typeof r.next !== "string") throw new PeerError(`${APPS[app].name} sent a page Ash HQ can't read`, { code: "bad-answer" });
-      if (r.resync && cursor !== "0") { cursor = "0"; inSnapshot = false; continue; } // the peer compacted past our cursor: start over from a snapshot
-      if (r.snapshot) inSnapshot = true;
+      const bad = pageProblem(r, app, cursor);
+      if (bad) throw new PeerError(`${APPS[app].name} sent a page Ash HQ can't use: ${bad}`, { code: "bad-answer" });
+      if (r.resync && cursor !== "0") { // the peer compacted past our cursor: start over from a snapshot (not a page of data)
+        if (++resyncs > 2) throw new PeerError(`${APPS[app].name} keeps asking Ash HQ to start again`, { code: "bad-answer" });
+        cursor = "0"; snap = null; page--; continue;
+      }
+      if (r.snapshot && cursor === "0") snap = { id: randomBytes(6).toString("hex"), pages: 0, startedAt: new Date(now()).toISOString(), tainted: false };
+      else if (r.snapshot && !snap) snap = { id: randomBytes(6).toString("hex"), pages: 0, startedAt: new Date(now()).toISOString(), tainted: true, why: "joined part-way" };
+      else if (!r.snapshot && snap) { note("The snapshot ended without a last page; nothing was removed"); snap = null; }
       st.pages++;
-      const good = [];
+      const good = [], members = [];
       for (const e of r.events) {
         const c = checkEnvelope(e, { expectFrom: app });
-        if (!c.ok) { st.invalid++; if (st.problems.length < 10) st.problems.push(`${e?.eventId || "?"}: ${c.why[0]}`); continue; }
+        if (!c.ok) { st.invalid++; note(`${e?.eventId || "?"}: ${c.why[0]}`); if (snap && !snap.tainted) { snap.tainted = true; snap.why = "an event couldn't be read"; } continue; }
         if (!wanted.includes(e.category)) { st.ignored++; continue; } // not chosen to receive: dropped, never stored
         if (e.source === SELF) { st.ignored++; continue; } // an echo of our own data: never imported (no loops)
-        if (inSnapshot) snapshotKeys.add(`${e.source}|${e.category}|${e.recordId}`);
+        if (snap) members.push(`${e.source}|${e.category}|${e.recordId}`);
         good.push(e);
       }
       const keptRev = new Map([...kept].map(([k, v]) => [k, { rev: v.rev }]));
@@ -420,6 +527,7 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       st.stale += plan.stale; st.dupes += plan.dupes;
       const entries = [];
       const at = now();
+      let applied = 0, deleted = 0;
       for (const { key, e, next } of plan.apply) {
         const prev = kept.get(key);
         const id = prev?.id || `br${app === "specular-hq" ? "s" : "e"}_${e.recordId.replace(/[^\w-]/g, "").slice(0, 40)}_${randomBytes(3).toString("hex")}`;
@@ -430,27 +538,49 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
         }, new Date(at));
         if (!rec) { st.invalid++; continue; }
         rec.updatedAt = stamp(prev?.updatedAt, at);
-        if (next.deleted) st.deleted++; else st.applied++;
+        if (next.deleted) deleted++; else applied++;
         entries.push({ kind: "bridged", id, data: rec, expect: prev ? prev.updatedAt ?? "" : null });
       }
       const seenOut = [...seen].slice(-SEEN_KEEP);
-      // the import and the advanced cursor are one write: a crash can't leave the cursor ahead of the data
-      await store.putItems([...entries, { meta: `eco.cursor.${app}`, value: r.next }, { meta: `eco.seen.${app}`, value: seenOut }], { fence, at });
+      const last = !!snap && r.more !== true;
+      const meta = [{ meta: `eco.cursor.${app}`, value: r.next }, { meta: `eco.seen.${app}`, value: seenOut }];
+      let gone = [];
+      if (snap && !last) {
+        meta.push({ meta: `eco.snapm.${app}.${snap.pages}`, value: { id: snap.id, keys: members } });
+        snap = { ...snap, pages: snap.pages + 1 };
+        meta.push({ meta: `eco.sync.${app}`, value: { epoch: p.epoch, snap } });
+      } else if (last) {
+        // the snapshot is complete: everything it held, from every page (stored) and this one
+        const all = new Set(members);
+        let complete = !snap.tainted;
+        for (let i = 0; i < snap.pages; i++) {
+          const pg = await store.getMeta(`eco.snapm.${app}.${i}`);
+          if (!pg || pg.id !== snap.id || !Array.isArray(pg.keys)) { complete = false; break; }
+          for (const k of pg.keys) all.add(k);
+        }
+        if (complete) {
+          const touched = new Set(entries.map((x) => x.id));
+          gone = [...kept.values()].filter((x) => !x.deleted && !touched.has(x.id) && wanted.includes(x.category) && !all.has(`${x.app}|${x.category}|${x.recordId}`));
+          for (const x of gone) { const { payload: _p, ...rest } = x; entries.push({ kind: "bridged", id: x.id, data: { ...rest, deleted: true, updatedAt: stamp(x.updatedAt, at) }, expect: x.updatedAt ?? "" }); }
+        } else note(`The snapshot wasn't complete (${snap.why || "a page was missing"}); nothing was removed`);
+        for (let i = 0; i < snap.pages; i++) meta.push({ meta: `eco.snapm.${app}.${i}`, value: null });
+        lastSnapshot = { id: snap.id, at: new Date(at).toISOString(), pages: snap.pages + 1, records: all.size, complete, removed: complete ? gone.length : 0 };
+        meta.push({ meta: `eco.sync.${app}`, value: { epoch: p.epoch, snap: null, lastSnapshot } });
+        snap = null;
+      } else meta.push({ meta: `eco.sync.${app}`, value: { epoch: p.epoch, snap: null, ...(lastSnapshot ? { lastSnapshot } : {}) } });
+      // the import, the snapshot's progress and the advanced cursor are one write, fenced on the settings revision
+      if (!(await write([...entries, ...meta], at))) { st.pages--; return { ...st, status: "settings-changed" }; }
+      st.applied += applied; st.deleted += deleted + gone.length;
       cursor = r.next;
       kept = await keptFor(app);
-      if (!r.more) {
-        // after a complete snapshot, anything kept that the snapshot didn't include was deleted at the source
-        if (inSnapshot) {
-          const gone = [...kept.values()].filter((x) => !x.deleted && !snapshotKeys.has(`${x.app}|${x.category}|${x.recordId}`) && wanted.includes(x.category));
-          if (gone.length) { const t0 = now(); await store.putItems(gone.map((x) => { const { payload: _p, ...rest } = x; return { kind: "bridged", id: x.id, data: { ...rest, deleted: true, updatedAt: stamp(x.updatedAt, t0) }, expect: x.updatedAt ?? "" }; }), { fence, at: t0 }); st.deleted += gone.length; }
-        }
-        break;
-      }
+      // a snapshot's last page hands over to the incremental feed (changes made while it was read): read on
+      if (r.more !== true && !r.snapshot) break;
     }
+    if (snap) st.status = "snapshot-continues"; // the page limit stopped it part-way; the next run carries on
     // retention: received history older than the chosen window goes (future items like deadlines stay)
     const cut = new Date(now() - p.keepDays * DAY).toISOString();
     const expired = [...(await keptFor(app)).values()].filter((x) => (x.deleted && x.updatedAt < new Date(now() - 30 * DAY).toISOString()) || (!x.deleted && x.at < cut && !futureOf(x, now())));
-    if (expired.length) await store.putItems(expired.map((x) => ({ kind: "bridged", id: x.id, del: true, expect: x.updatedAt ?? "" })), { fence, at: now() });
+    if (expired.length && !(await write(expired.map((x) => ({ kind: "bridged", id: x.id, del: true, expect: x.updatedAt ?? "" })), now()))) return { ...st, status: "settings-changed" };
     return st;
   }
 
@@ -476,7 +606,8 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
           try {
             const r = await syncPeer(app, { fence, signal });
             changes += r.applied + r.deleted;
-            explain.push(`${APPS[app].name}: ${r.status === "ok" ? `${r.applied} received, ${r.deleted} removed, ${r.stale} stale and ${r.dupes} repeated ignored${r.invalid ? `, ${r.invalid} invalid refused` : ""}` : r.status.replace(/-/g, " ")}.`);
+            const counts = `${r.applied} received, ${r.deleted} removed, ${r.stale} stale and ${r.dupes} repeated ignored${r.invalid ? `, ${r.invalid} invalid refused` : ""}`;
+            explain.push(`${APPS[app].name}: ${r.status === "ok" ? counts : r.status === "snapshot-continues" ? `${counts}; the snapshot continues next run` : r.status.replace(/-/g, " ")}.`);
             Object.assign(status, { lastOk: status.lastTry, lastError: null, last: r });
           } catch (e) {
             if (e?.code === "lease-lost" || signal?.aborted) throw Object.assign(e, { partial: { changes, logIds: [] } });
@@ -523,39 +654,51 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
     return out;
   }
 
+  /**
+   * Save an app's settings. Only what was sent changes: a save of the receive choices never clears the address or
+   * what's shared. Sprint 12: one atomic step; a new address forgets the key (it was given for the old address) and
+   * starts receiving again from a snapshot; a newly chosen category also starts again (its earlier events were
+   * dropped as "not chosen"; received records are matched by id and revision, so nothing is duplicated).
+   */
   async function savePeer(app, patch) {
     if (!okApp(app)) throw new Error("Unknown app");
-    const peers = await getPeers();
-    const cur = peers[app];
-    // only what was sent changes: a save of the receive choices never clears the address or what's shared
-    const sent = Object.fromEntries(Object.entries(patch || {}).filter(([, v]) => v !== undefined));
-    const next = cleanPeers({ ...peers, [app]: { ...cur, ...sent, inKey: cur.inKey, inKeyAt: cur.inKeyAt } });
-    if (patch.url !== undefined && patch.url && !next[app].url) throw Object.assign(new Error("That address isn't allowed: it must be https on a public name, with no password in it."), { status: 400 });
-    await setPeers(next);
-    if (next[app].url !== cur.url) await store.setMeta(`eco.verify.${app}`, null); // a new address hasn't been checked
-    // a category newly chosen to receive: its earlier events were dropped as "not chosen", so start again from a
-    // snapshot (received records are matched by id and revision, so nothing is duplicated)
-    if (Object.keys(next[app].receive).some((c) => !cur.receive[c])) await store.setMeta(`eco.cursor.${app}`, "0");
-    return publicPeer(next[app]);
+    const sent = Object.fromEntries(Object.entries(patch || {}).filter(([k, v]) => v !== undefined && ["url", "receive", "share", "paused", "keepDays"].includes(k)));
+    if (sent.url !== undefined && sent.url && checkPublicUrl(String(sent.url)) instanceof Error) throw Object.assign(new Error("That address isn't allowed: it must be https on a public name, with no password in it."), { status: 400 });
+    const { before, after } = await updatePeer(app, (cur) => {
+      const next = { ...cur, ...sent };
+      if (sent.url !== undefined && String(sent.url || "").replace(/\/+$/, "") !== (cur.url || "")) Object.assign(next, { inKey: null, inKeyAt: null, inKeyFor: null });
+      return next;
+    });
+    if (after.url !== before.url) await store.setMeta(`eco.verify.${app}`, null); // a new address hasn't been checked
+    return publicPeer(after);
   }
-  /** Keep the key a peer issued to Ash HQ, sealed and bound to that peer. */
+  /** Keep the key a peer issued to Ash HQ: sealed, bound to that peer and to the address it's for (Sprint 12). */
   async function saveInboundKey(app, key) {
     if (!okApp(app)) throw new Error("Unknown app");
     if (typeof key !== "string" || !/^[A-Za-z0-9_.-]{20,300}$/.test(key.trim())) throw Object.assign(new Error("That doesn't look like an Ecosystem Bridge key"), { status: 400 });
-    const peers = await getPeers();
-    peers[app] = { ...peers[app], inKey: dom.seal(key.trim(), `inbound|${app}`), inKeyAt: new Date(now()).toISOString() };
-    await setPeers(peers);
-    return publicPeer(peers[app]);
+    const { after } = await updatePeer(app, (cur) => {
+      const origin = cur.url ? originOf(cur.url) : null;
+      if (!origin) throw Object.assign(new Error("Add the app's address first: a key is kept for one address only"), { status: 400 });
+      return { ...cur, inKey: dom.seal(key.trim(), `inbound|${app}|${origin}`), inKeyAt: new Date(now()).toISOString(), inKeyFor: origin };
+    });
+    return publicPeer(after);
+  }
+  /** Sprint 12: start receiving from this app again from a snapshot (anything part-way through stops writing). */
+  async function resetSync(app) {
+    if (!okApp(app)) throw new Error("Unknown app");
+    const { after } = await updatePeer(app, (cur) => cur, { forceRestart: true });
+    await store.setMeta(`eco.cursor.${app}`, null).catch(() => {});
+    return publicPeer(after);
   }
   /** Disconnect: forget the inbound key and cursor, revoke Ash HQ's keys for it, stop sharing; optionally delete received data. */
   async function disconnect(app, { deleteData = false } = {}) {
     if (!okApp(app)) throw new Error("Unknown app");
-    const peers = await getPeers();
-    peers[app] = { ...cleanPeers({})[app], url: peers[app].url };
-    await setPeers(peers);
-    for (const k of await getKeys()) if (k.app === app && !k.revokedAt) await revokeKey(k.id);
+    // one step: the settings go back to off (keeping the address) and rev/epoch move, so a sync part-way through stops
+    await updatePeer(app, (cur) => ({ ...cleanPeers({})[app], url: cur.url }), { forceFence: true, forceRestart: true });
+    const revoked = await keyList.revokeWhere((k) => k.app === app, now()); // every key Ash HQ gave it, in one step
     await store.setMeta(`eco.cursor.${app}`, null);
     await store.setMeta(`eco.seen.${app}`, null);
+    await store.setMeta(`eco.sync.${app}`, null);
     await store.setMeta(`eco.verify.${app}`, null); // a check of the old connection no longer says anything
     let removed = 0;
     if (deleteData) {
@@ -563,10 +706,27 @@ export function createEcosystem({ store, vault, now = () => Date.now(), fetchImp
       if (rows.length) await store.putItems(rows.map((r) => ({ kind: "bridged", id: r.id, del: true })));
       removed = rows.length;
     }
-    return { removed };
+    return { removed, revoked };
   }
 
-  return { peerRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, check, verify, verifyResult, job, overview, preview, savePeer, saveInboundKey, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer };
+  return { peerRoute, publish, compact, changesFor, capabilitiesFor, syncPeer, check, verify, verifyResult, job, overview, preview, savePeer, saveInboundKey, resetSync, disconnect, issueKey, revokeKey, getPeers, getKeys, authPeer, updatePeer };
+}
+
+/**
+ * Sprint 12: what's wrong with a page a peer sent, before anything from it is used. → reason text | null
+ * (a missing app/contract is tolerated; a wrong one isn't).
+ */
+export function pageProblem(r, app, cursor) {
+  if (!r || typeof r !== "object" || Array.isArray(r)) return "not a page";
+  if (!Array.isArray(r.events)) return "no list of events";
+  if (r.events.length > MAX_PAGE * 5) return "far too many events in one page";
+  if (typeof r.next !== "string" || !/^[A-Za-z0-9_.:-]{1,200}$/.test(r.next)) return "no usable next cursor";
+  if (r.app !== undefined && r.app !== app) return `it says it is "${String(r.app).slice(0, 40)}"`;
+  if (r.contract !== undefined && r.contract !== CONTRACT) return `it speaks "${String(r.contract).slice(0, 40)}"`;
+  if (r.more !== undefined && typeof r.more !== "boolean") return "more isn't true or false";
+  if (r.resync) return null;
+  if (r.more === true && r.next === cursor && !r.events.length) return "the cursor didn't move but it says there's more";
+  return null;
 }
 
 /** Is a received record about something still ahead (a deadline, a release)? Those are kept past retention. */

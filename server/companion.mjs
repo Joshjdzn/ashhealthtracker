@@ -17,12 +17,14 @@
                                               (like the capture box). Nothing
                                               else can be written.
    No key can read records, change settings or reach anything else; 60
-   requests a minute per key. Nothing here needs an Apple Developer account.
+   requests a minute per key (counted in the database, so across workers).
+   Nothing here needs an Apple Developer account.
    ────────────────────────────────────────────────────────────────────────── */
 import { randomBytes } from "node:crypto";
 import { cleanRecord, cleanHQ } from "../js/hq/records.js";
 import { taskBuckets, eventsBetween } from "../js/hq/time.js";
 import { ownerDay, localNow } from "./notify.mjs";
+import { credList, useCredential } from "./credstore.mjs";
 
 export const COMPANION_SCOPES = { glance: "Today at a glance (counts only)", capture: "Send a capture" };
 const MAX_DEVICES = 20, RATE_PER_MIN = 60;
@@ -30,43 +32,39 @@ const KEY_RE = /^Bearer (acd1_([a-f0-9]{12})_([A-Za-z0-9_-]{20,64}))$/;
 
 export function createCompanion({ store, vault, now = () => Date.now(), secLog = async () => {} }) {
   const dom = vault.domain("companion");
-  const rate = new Map();
-  const getDevices = async () => { const l = await store.getMeta("companion.devices"); return Array.isArray(l) ? l : []; };
-  const setDevices = (l) => store.setMeta("companion.devices", l);
+  // Sprint 12: every change to the list is one atomic read-modify-write (credstore.mjs), so a revocation can't be
+  // undone by a request that read the list earlier, and two keys made at once are both kept
+  const creds = credList(store, "companion.devices", { keep: 50 });
   const view = (d) => ({ id: d.id, name: d.name, scopes: d.scopes, createdAt: d.createdAt, lastUsedAt: d.lastUsedAt || null, revokedAt: d.revokedAt || null });
 
   async function create(name, scopes) {
     const sc = [...new Set((Array.isArray(scopes) ? scopes : []).filter((s) => COMPANION_SCOPES[s]))];
     if (!sc.length) throw Object.assign(new Error("Choose what this device may do"), { status: 400 });
     const label = String(name || "").replace(/\s+/g, " ").trim().slice(0, 60) || "Companion";
-    const list = await getDevices();
-    if (list.filter((d) => !d.revokedAt).length >= MAX_DEVICES) throw Object.assign(new Error("That's plenty of devices: revoke one first"), { status: 400 });
     const id = randomBytes(6).toString("hex"), secret = randomBytes(24).toString("base64url");
-    list.push({ id, name: label, scopes: sc, hash: dom.mac(`${id}.${secret}`), createdAt: new Date(now()).toISOString(), lastUsedAt: null, revokedAt: null });
-    await setDevices(list.slice(-50));
+    await creds.update((list) => {
+      if (list.filter((d) => !d.revokedAt).length >= MAX_DEVICES) throw Object.assign(new Error("That's plenty of devices: revoke one first"), { status: 400 });
+      list.push({ id, name: label, scopes: sc, hash: dom.mac(`${id}.${secret}`), createdAt: new Date(now()).toISOString(), lastUsedAt: null, revokedAt: null });
+      return list;
+    });
     return { id, key: `acd1_${id}_${secret}`, scopes: sc, name: label };
   }
-  async function revoke(id) {
-    const list = await getDevices();
-    if (!list.some((d) => d.id === id && !d.revokedAt)) return false;
-    await setDevices(list.map((d) => (d.id === id ? { ...d, revokedAt: new Date(now()).toISOString() } : d)));
-    return true;
-  }
-  const list = async () => (await getDevices()).map(view).reverse();
+  /** → true if a live key was revoked now (false when it didn't exist or was already revoked) */
+  const revoke = async (id) => (await creds.revokeWhere((d) => d.id === id, now())) > 0;
+  /** Sprint 12: revoke every live key at once (sign out everywhere, a lost phone). → how many */
+  const revokeAll = async () => creds.revokeWhere(() => true, now());
+  const list = async () => (await creds.all()).map(view).reverse();
 
   /** Which device a bearer key belongs to, if it may use scope. → { device } | { status, error } */
   async function auth(req, scope) {
     const m = String(req.headers.authorization || "").match(KEY_RE);
     if (!m) return { status: 401, error: "A companion key is needed (Authorization: Bearer acd1_…)" };
-    const list = await getDevices();
-    const d = list.find((x) => x.id === m[2]);
+    const d = (await creds.all()).find((x) => x.id === m[2]);
     if (!d || !dom.macMatches(`${m[2]}.${m[3]}`, d.hash)) return { status: 401, error: "That key isn't recognised" };
-    if (d.revokedAt) return { status: 401, error: "That key was revoked" };
-    if (!d.scopes.includes(scope)) return { status: 403, error: "This key can't do that" };
-    const at = now(), r = rate.get(d.id);
-    if (!r || at - r.start > 60_000) rate.set(d.id, { start: at, n: 1 }); else if (++r.n > RATE_PER_MIN) return { status: 429, error: "Too many requests; try again in a minute" };
-    if (!d.lastUsedAt || at - Date.parse(d.lastUsedAt) > 60_000) await setDevices(list.map((x) => (x.id === d.id ? { ...x, lastUsedAt: new Date(at).toISOString() } : x))); // at most one write a minute
-    return { device: d };
+    // the decision is made again under the lock, against the list as it is stored now
+    const r = await useCredential(store, creds.key, { id: d.id, hash: d.hash, at: now(), limit: RATE_PER_MIN, touchEveryMs: 60_000,
+      check: (c) => (c.revokedAt ? { status: 401, error: "That key was revoked" } : !c.scopes?.includes(scope) ? { status: 403, error: "This key can't do that" } : null) });
+    return r.entry ? { device: r.entry } : r;
   }
 
   /** Counts only: nothing here names or describes anything, so it's safe on a lock screen or a widget. */
@@ -98,18 +96,18 @@ export function createCompanion({ store, vault, now = () => Date.now(), secLog =
     if (path === "/api/companion/v1/glance") {
       if (method !== "GET") { json(res, 405, { error: "GET only" }); return true; }
       const a = await auth(req, "glance");
-      if (a.error) { json(res, a.status, { error: a.error }); return true; }
+      if (a.error) { if (a.retryAfter) res.setHeader("retry-after", String(a.retryAfter)); json(res, a.status, { error: a.error }); return true; }
       json(res, 200, await glance()); return true;
     }
     if (path === "/api/companion/v1/capture") {
       if (method !== "POST") { json(res, 405, { error: "POST only" }); return true; }
       const a = await auth(req, "capture");
-      if (a.error) { json(res, a.status, { error: a.error }); return true; }
+      if (a.error) { if (a.retryAfter) res.setHeader("retry-after", String(a.retryAfter)); json(res, a.status, { error: a.error }); return true; }
       try { const body = await readJson(req); json(res, 200, await capture(body?.text, a.device.name)); } catch (e) { json(res, e.status || 400, { error: e.message || "Couldn't save that" }); }
       return true;
     }
     json(res, 404, { error: "Not found" });
     return true;
   }
-  return { create, revoke, list, auth, glance, capture, route };
+  return { create, revoke, revokeAll, list, auth, glance, capture, route };
 }

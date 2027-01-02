@@ -232,6 +232,7 @@ export const VERIFY_CHECKS = [
   ["scopes", "Offers only categories it may send"],
   ["envelope", "Events match the envelope and their schemas"],
   ["schemaVersion", "States the schema version"],
+  ["snapshot", "Starting from zero gives a snapshot of current records"],
   ["cursor", "Cursors move forward without repeats"],
   ["pagination", "Pages through more than one page"],
   ["deletions", "Deletions carry no payload"],
