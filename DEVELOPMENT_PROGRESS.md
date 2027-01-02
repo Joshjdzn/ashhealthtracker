@@ -133,7 +133,7 @@ The brief is condensed in the session scratchpad (`SPRINT_11_BRIEF.md`). Section
   - E: mock Specular deadline during the trip flagged, verify says not live, busy times without titles.
   - F: refund case overdue on the promised date, refund found in transactions, resolved and linked.
   - Found and fixed: a place's people, an experience's trip and people, and a moment's people weren't registered links (`REFS` in `links.js`), so data health and delete plans didn't see them.
-- Full runs: standard 922/0 (one intermittent failure of `hqintegrity` "a partial import…" seen once while three suites ran in parallel; not reproduced in isolation or in three further full runs). Sealed records (`ASH_TEST_SEAL_RECORDS=1`): 908 pass, 8 skipped, 0 fail. Postgres (the 10 files using `TEST_DATABASE_URL`, on a local scratch database): 90/90.
+- Full runs: standard 922/0 (one intermittent failure of `hqintegrity` "a partial import…" seen once while three suites ran in parallel; not reproduced in isolation or in three further full runs). Sealed records (`ASH_TEST_SEAL_RECORDS=1`): 914 pass, 8 skipped, 0 fail. Postgres (the 10 files using `TEST_DATABASE_URL`, on a local scratch database): 90/90.
 **Milestone D/E** (complete)
 - [x] D1 Dashboards (§19; `js/hq/dashboards.js` pure, `js/hq/dashview.js` at `#/dashboards` in Overview; `hq.dashboards` cleaned by `cleanDashboards`).
   - The Overview is unchanged and needs no setup. Dashboards are extra named boards, up to 12, each with up to 24 widgets.

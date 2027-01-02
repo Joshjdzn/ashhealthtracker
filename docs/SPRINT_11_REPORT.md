@@ -18,7 +18,7 @@ Sprint 11 consolidates Sprints 11–15, with the unfinished parts of Sprint 10 f
 | Suite | Result |
 |---|---|
 | Standard (`npm test`) | 922 pass, 0 fail. One intermittent failure of `hqintegrity` "a partial import adds and updates records…" appeared once while three suites ran in parallel; it didn't recur in isolation or in three further full runs. It's recorded, not hidden. |
-| Sealed records (`ASH_TEST_SEAL_RECORDS=1 npm test`) | 908 pass, 8 skipped (the same skips as earlier sprints), 0 fail |
+| Sealed records (`ASH_TEST_SEAL_RECORDS=1 npm test`) | 914 pass, 8 skipped (the same skips as earlier sprints), 0 fail |
 | Postgres (the 10 files that use `TEST_DATABASE_URL`, `--test-concurrency=1`) | 90 / 90 |
 | Smoke (`npm run smoke`) | 126 pages × 6 widths and themes: all passed; median draw about 26 ms |
 | New Sprint 11 test files | 25 files, 93 tests (listed in DEVELOPMENT_PROGRESS.md) |
