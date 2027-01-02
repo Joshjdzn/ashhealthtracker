@@ -155,6 +155,8 @@ export const api = {
   askUsage: () => call("GET", "/api/ask/usage"),
   weather: (lat, lng) => call("GET", `/api/weather?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`),
   placeSearch: (q) => call("GET", `/api/weather/search?q=${encodeURIComponent(q)}`),
+  radarFeeds: () => call("GET", "/api/radar/feeds"),
+  radarCheck: (url) => call("POST", "/api/radar/check", { url }),
   security: () => call("GET", "/api/security"),
   // Sprint 09: background automation on the server
   automation: () => call("GET", "/api/automation"),

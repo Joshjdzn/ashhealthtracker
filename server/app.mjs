@@ -124,6 +124,7 @@ import { createDocs, readBytes, fileHeaders } from "./docs.mjs";
 import { createSearch } from "./search.mjs";
 import { createAssistant } from "./assistant.mjs";
 import { createWeather } from "./weather.mjs";
+import { createFeeds as createRadarFeeds } from "./radarfeeds.mjs";
 import { categorize } from "../js/hq/wealthintel.js";
 import { isGoogleEvent } from "../js/hq/gcalmap.js";
 
@@ -205,7 +206,7 @@ export async function createApp({
   store, root, password, secret, ingestToken, requireAuth, foodEnv = {}, fetch, makeClient,
   storage = { persistent: true, where: store.kind }, version = "", now, backupSchedule = true, notifySchedule = true, pushFetch,
   calFetch, feedSchedule = true, jobSchedule = process.env.ASH_JOBS ? process.env.ASH_JOBS !== "0" : !process.env.NODE_TEST_CONTEXT, jobTickMs = Number(process.env.ASH_JOB_TICK_MS) || 30_000, google: googleCfg = {}, tokenKey = "", secretSource = "database", connSchedule = true, connAdapters = {}, assistantClient = null,
-  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null,
+  publicUrl = "", securityReset = "", ecosystemFetch = null, outsideFetch = null, feedRequest = null,
 }) {
   const sess = sessions(secret);
   const loginLimit = limiter(5, 60_000);
@@ -341,6 +342,7 @@ export async function createApp({
   const companion = createCompanion({ store, vault, ...(now ? { now } : {}), secLog: (...a) => secLog(...a) }); // Sprint 11 §29
   // Sprint 12: weather (Open-Meteo) and radar feeds: fixed or owner-chosen public addresses, through netguard
   const weather = createWeather({ ...(outsideFetch ? { fetchImpl: outsideFetch } : {}), ...(now ? { now: () => Number(now()) } : {}) });
+  const radarFeeds = createRadarFeeds({ ...(now ? { now: () => Number(now()) } : {}), ...(feedRequest ? { requestImpl: feedRequest } : {}) });
   const outsideLimit = limiter(40, 60_000); // requests a minute that reach an outside service (weather, place search, feeds)
   const eco = createEcosystem({ store, vault, ...(now ? { now } : {}), ...(ecosystemFetch ? { fetchImpl: ecosystemFetch } : {}), secLog: (...a) => secLog(...a) });
   jobs.register(eco.job());
@@ -811,6 +813,22 @@ export async function createApp({
       if (path === "/api/weather") return json(res, 200, await weather.forecast(Number(u.searchParams.get("lat")), Number(u.searchParams.get("lng"))));
       try { return json(res, 200, { results: await weather.search(u.searchParams.get("q")) }); }
       catch (e) { return json(res, 502, { error: e.message || "The place search couldn't be reached." }); }
+    }
+    /* Sprint 12: the Opportunity Radar's feeds (only the ones you added; items are suggestions until you save one) */
+    if (path === "/api/radar/feeds" && method === "GET") {
+      if (outsideLimit.blocked("feeds")) return json(res, 429, { error: "Too many feed requests. Wait a minute." });
+      outsideLimit.fail("feeds");
+      const hqs = cleanHQ((await store.getMeta("hq")) || {});
+      return json(res, 200, { feeds: await radarFeeds.readAll(hqs.radar.feeds) });
+    }
+    if (path === "/api/radar/check" && method === "POST") {
+      if (outsideLimit.blocked("feeds")) return json(res, 429, { error: "Too many feed requests. Wait a minute." });
+      outsideLimit.fail("feeds");
+      const body = await readJson(req).catch(() => ({}));
+      const url = String(body?.url || "").trim().slice(0, 500);
+      if (!/^https:\/\/[^\s/?#]+\.[^\s/?#]+/i.test(url)) return json(res, 400, { error: "Use the feed's full https:// address." });
+      const r = await radarFeeds.one(url, { fresh: true });
+      return json(res, r.ok ? 200 : 422, r.ok ? { ok: true, title: r.title, count: r.items.length, sample: r.items.slice(0, 3).map((i) => i.title) } : { error: r.error });
     }
     if (path === "/api/ask/log" && method === "GET") {
       const u = new URL(req.url, "http://x");

@@ -29,7 +29,7 @@ function facts(ctx) {
   const st = ctx.state, hq = hqOf(st);
   return {
     today: ctx.today, conns: C.data?.connections || [], google: { configured: !!C.data?.providers?.google?.configured },
-    apple: st.demo || st.explore ? null : st.lastSync, ai: { key: !!ctx.settings?.food?.anthropic?.set, on: !!hq.ai?.on }, weather: hq.weather,
+    apple: st.demo || st.explore ? null : st.lastSync, ai: { key: !!ctx.settings?.food?.anthropic?.set, on: !!hq.ai?.on }, weather: hq.weather, feeds: hq.radar?.feeds || [],
     accounts: list(st, "account"), txns: list(st, "txn"), holdings: list(st, "holding"), peers: list(st, "peer"), imports: hq.wealth?.imports || [],
   };
 }

@@ -4123,3 +4123,22 @@ ul.ask-pv li + li { margin-top: 2px; }
   .mp-bar .kx-seg { overflow-x: auto; max-width: 100%; flex-wrap: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) { .mp-sel { animation: none; } .mp-pin circle, .mp-zoom button { transition: none; } }
+
+/* Sprint 12: Opportunity Radar feeds (radarview.js) */
+.rf-items .rf-sum { display: block; font-style: normal; font-size: 12px; color: var(--t3); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rf-feeds { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.rf-feeds li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rf-feeds li:first-child { border-top: 0; }
+.rf-feeds li > span { flex: 1; min-width: 0; }
+.rf-feeds b { display: block; font-weight: 600; } .rf-feeds small { display: block; font-size: 12px; color: var(--t3); overflow-wrap: anywhere; }
+.rf-feeds li.bad small { color: var(--bad, #e5484d); }
+.rf-tog { min-height: 32px; }
+.rf-add summary { cursor: pointer; font-size: 14px; color: var(--t2); display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.rf-add summary .i { width: 14px; height: 14px; }
+.rf-form { display: grid; gap: 10px; margin-top: 8px; }
+.rf-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.rf-ok { color: var(--good, #30a46c); font-size: 13px; display: flex; gap: 6px; align-items: flex-start; }
+.rf-ok .i { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+@media (max-width: 640px) { .rf-g { grid-template-columns: minmax(0, 1fr); } }
+.rf-items li > span b, .rf-items li > span small { display: block; }
+.rf-items li > span { min-width: 0; flex: 1; }

@@ -1260,7 +1260,7 @@ export const DEFAULT_HQ = {
   weather: { on: false, units: "auto", home: null },
   // Sprint 12: Opportunity Radar sources: RSS or Atom feeds you add yourself (server/radarfeeds.mjs). Items are only
   // ever suggestions you save or dismiss; nothing is bought, booked or signed up for.
-  radar: { feeds: [] },
+  radar: { feeds: [], dismissed: {} },
 };
 
 /** Year plans: a theme, up to three words, up to six focus areas with an objective each, why, and a closing review. */
@@ -1538,7 +1538,9 @@ function cleanRadar(v) {
     if (!/^https:\/\/[^\s/?#]+\.[^\s/?#]+/i.test(url) || feeds.some((x) => x.url === url)) continue;
     feeds.push({ id: /^rf[a-z0-9]{4,20}$/.test(f.id) ? f.id : `rf${newId("x").replace(/[^a-z0-9]/g, "").slice(-10) || "0000"}`, name: str(f.name, 80) || new URL(url).hostname, url, type: RADAR_TYPES.includes(f.type) ? f.type : "other", on: f.on !== false, keywords: strList(f.keywords, 40, 10) || [] });
   }
-  return { feeds };
+  // items you set aside ("feed:<feedId>:<itemId>" → the day), newest 500, so they don't come back
+  const dismissed = Object.fromEntries(Object.entries(v?.dismissed && typeof v.dismissed === "object" ? v.dismissed : {}).filter(([k, d]) => /^feed:rf[a-z0-9]{4,20}:[a-z0-9]{1,12}$/.test(k) && DATE_RE.test(d)).sort((a, b) => a[1].localeCompare(b[1])).slice(-500));
+  return { feeds, dismissed };
 }
 
 /* Ash Inbox settings: see DEFAULT_HQ.mail. Rule conditions are plain text; categories must exist. */

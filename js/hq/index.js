@@ -83,6 +83,7 @@ import "./ios.js"; // Sprint 09: iPhone/iPad touches, Shortcuts actions, share t
 import "./scanview.js"; // Sprint 12: scan a document (read on this device), review the fields, save
 import "./weatherview.js"; // Sprint 12: weather for places you choose (Overview widget, trips, packing, Personalize)
 import "./mapview.js"; // Sprint 12: the map (Travel → Map, a trip's Maps tab): a self-hosted outline, your places, no location
+import "./radarview.js"; // Sprint 12: the Opportunity Radar reads RSS/Atom feeds you add; items are suggestions until saved
 import "./editors.js"; // last: routes the generic new/edit actions to the purpose-built editors
 
 /* Quick actions that point at features Health already has. Department modules add their own. */

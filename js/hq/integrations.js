@@ -71,6 +71,10 @@ export const CATALOG = [
     perms: "Sends only the rounded coordinates of places you chose, and words you type in the place search. Never your live location.", every: "When a page shows a forecast (kept for an hour)",
     imports: "None", implemented: true, synthetic: "Real Open-Meteo answers replayed through the server code (s12weather tests); not reachable from the test sandbox's server",
     needs: "Switch it on in Personalize → Weather", manage: "#/personalize?s=weather" },
+  { id: "feeds", name: "RSS and Atom feeds (Opportunities)", cat: "feeds", ico: "bookmark", route: "Feed addresses you add yourself; read by the server over https, about hourly while you look",
+    can: ["New items from sources you trust, shown as suggestions", "Save one as an opportunity, or set it aside"], perms: "Reads only the addresses you add. Nothing is stored from a feed until you save an item; nothing is followed or bought.", every: "When the Opportunities page opens (kept for an hour)",
+    imports: "None", implemented: true, synthetic: "Sample RSS and Atom documents (s12radar tests)",
+    needs: "Add a feed on the Opportunities page", manage: "#/radar" },
 ];
 
 const day = (iso) => (iso ? String(iso).slice(0, 10) : null);
@@ -107,6 +111,11 @@ export function integrationStatus(entry, facts = {}) {
   if (entry.id === "anthropic") {
     if (!facts.ai?.key) { out.manual = entry.needs; out.label = "No API key"; return out; }
     out.state = facts.ai.on ? "live" : "ready"; out.label = facts.ai.on ? "On" : "Key saved; Ask Ash is off"; out.manual = facts.ai.on ? null : "Switch on Ask Ash and choose what it may see"; return out;
+  }
+  if (entry.id === "feeds") {
+    const n = (facts.feeds || []).length, on = (facts.feeds || []).filter((f) => f.on).length;
+    if (!n) { out.manual = entry.needs; out.label = "No feeds"; return out; }
+    out.state = on ? "ready" : "off"; out.label = on ? `${on} of ${n} feed${n === 1 ? "" : "s"} on` : "All feeds paused"; out.coverage = (facts.feeds || []).map((f) => f.name); return out;
   }
   if (entry.id === "openmeteo") {
     if (!facts.weather?.on) { out.manual = entry.needs; out.label = "Off"; return out; }
