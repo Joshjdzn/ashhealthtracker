@@ -4233,3 +4233,7 @@ ul.ask-pv li + li { margin-top: 2px; }
   .prs-strip a + a { border-left: 1px solid var(--line); }
   .prs-strip b { font-size: 24px; margin-bottom: 2px; }
 }
+
+/* 9. Fix: on phones and tablets the Overview greeting block took its content's width (the quick-action row), so its
+      line and the capture box ran past the right edge (hidden, not scrollable). It now takes the row's width. */
+@media (max-width: 1199px) { .ov-brief > .ob-txt { flex: 1 1 100%; max-width: 100%; min-width: 0; } .ov-brief .cap { max-width: 100%; } }
