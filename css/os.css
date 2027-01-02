@@ -3964,3 +3964,40 @@ ul.ask-pv li + li { margin-top: 2px; }
 .eco-mon dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 @media (max-width: 720px) { .eco-mon { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce) { .eco-prog > span { transition: none; } }
+
+/* ── Sprint 12: document scanner (read on this device) ── */
+.sc-pick { display: grid; gap: 14px; }
+.sc-drop { position: relative; display: grid; justify-items: center; gap: 6px; padding: 26px 16px; border: 1.5px dashed color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 16px; background: color-mix(in srgb, var(--accent) 5%, transparent); text-align: center; cursor: pointer; transition: background-color .16s ease, border-color .16s ease; }
+.sc-drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .sc-drop:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); } }
+.sc-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sc-drop .i { width: 28px; height: 28px; color: var(--accent); }
+.sc-drop small { color: var(--t2); max-width: 34ch; }
+.sc-paste label { display: grid; gap: 6px; font-size: 13px; color: var(--t2); }
+.sc-paste textarea, .sc-text { width: 100%; font: inherit; font-size: 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); padding: 10px; resize: vertical; }
+.sc-paste .btn { margin-top: 8px; }
+.sc-reading { display: grid; gap: 12px; justify-items: center; padding: 8px 0; }
+.sc-img { max-width: 100%; max-height: 220px; border-radius: 12px; object-fit: contain; background: var(--s2); }
+.sc-img.sm { max-height: 120px; display: block; margin: 0 auto 10px; }
+.sc-bar { width: min(360px, 100%); height: 6px; border-radius: 99px; background: var(--s2); overflow: hidden; }
+.sc-bar > span { display: block; height: 100%; width: var(--p); background: var(--accent); transition: width .24s cubic-bezier(.23,1,.32,1); }
+.sc-types { margin-bottom: 6px; }
+.sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; margin: 10px 0; }
+.sc-f { display: grid; gap: 4px; font-size: 12.5px; color: var(--t2); min-width: 0; }
+.sc-f > span { display: flex; align-items: center; gap: 6px; }
+.sc-f input, .sc-f select { font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--s1); color: var(--t1); min-width: 0; width: 100%; }
+.sc-f.c-low input, .sc-f.c-none input { border-color: color-mix(in srgb, var(--warn, #e0a33a) 60%, var(--line)); }
+.sc-c { font-style: normal; font-size: 10.5px; padding: 1px 6px; border-radius: 99px; background: var(--s2); color: var(--t3); }
+.sc-f.c-high .sc-c { color: var(--ok, #4fb38a); }
+.sc-f.c-low .sc-c, .sc-f.c-none .sc-c { color: var(--warn, #e0a33a); }
+.sc-note { color: var(--warn, #e0a33a); }
+.sc-items { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px; }
+.sc-items li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.sc-acts { flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .sc-grid { grid-template-columns: minmax(0, 1fr); } .sc-f input, .sc-f select { font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .sc-bar > span, .sc-drop { transition: none; } }
+.sc-types { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: var(--s2); max-width: 100%; overflow-x: auto; }
+.sc-types button { appearance: none; border: 0; background: transparent; color: var(--t2); font: inherit; font-size: 13.5px; font-weight: 600; padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: background-color .16s ease, color .16s ease; }
+.sc-types button.on { background: var(--s1); color: var(--t1); box-shadow: 0 1px 2px rgb(0 0 0 / .18); }
+.sc-types button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) and (pointer: fine) { .sc-types button:not(.on):hover { color: var(--t1); } }

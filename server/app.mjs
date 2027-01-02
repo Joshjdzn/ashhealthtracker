@@ -132,6 +132,7 @@ const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".wasm": "application/wasm", ".gz": "application/octet-stream", // Sprint 12: the on-device OCR engine (vendor/ocr)
 };
 /** What a phone needs to add the site to its home screen. Fetched without the
  *  sign-in cookie, so served to anyone — none of it holds any of your data. */
@@ -160,6 +161,13 @@ const HEADERS = {
     "manifest-src 'self'",
   ].join("; "),
 };
+
+/**
+ * Sprint 12: the app page and the vendored OCR engine (vendor/ocr, whose worker compiles WebAssembly under its own
+ * response's policy) may compile WebAssembly ('wasm-unsafe-eval' allows that and nothing else: no inline scripts, no
+ * eval of JavaScript). Every other response keeps the strict policy above.
+ */
+const HEADERS_WASM = { ...HEADERS, "content-security-policy": HEADERS["content-security-policy"].replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'") };
 
 /** What a dashboard default may be set to. */
 const PREFS = {
@@ -1602,14 +1610,18 @@ export async function createApp({
   async function serveStatic(res, path, req = res.req) {
     const rel = path === "/" ? "index.html" : decodeURIComponent(path).replace(/^\/+/, "");
     // sw.js sits at the root so it can show push notifications for the whole site.
-    const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || PUBLIC_FILES.test(`/${rel}`);
+    const vendored = /^vendor\/ocr\/[\w.-]+\.(js|wasm|gz)$/.test(rel); // Sprint 12: the OCR engine, after sign-in like every other script
+    const allowed = rel === "index.html" || rel === "sw.js" || /^(css\/[\w.-]+\.css|js\/(hq\/)?[\w.-]+\.js)$/.test(rel) || vendored || PUBLIC_FILES.test(`/${rel}`);
     const file = normalize(join(root, rel));
     if (!allowed || !file.startsWith(root + sep)) return send(res, 404, "Not found", "text/plain");
     try {
       const body = await readFile(file);
       const type = TYPES[extname(file)] ?? "application/octet-stream";
-      if (/javascript|css|html|json/.test(type)) return sendMaybeGz(req, res, 200, { ...HEADERS, "content-type": type, "cache-control": "no-cache" }, body);
-      res.writeHead(200, { ...HEADERS, "content-type": type, "cache-control": "no-cache" });
+      // the vendored engine is large and only changes with a new version: cache it for a week (it holds no data)
+      const cache = vendored ? "private, max-age=604800" : "no-cache";
+      const base = vendored || rel === "index.html" ? HEADERS_WASM : HEADERS;
+      if (/javascript|css|html|json/.test(type)) return sendMaybeGz(req, res, 200, { ...base, "content-type": type, "cache-control": cache }, body);
+      res.writeHead(200, { ...base, "content-type": type, "cache-control": cache });
       return res.end(body);
     } catch {
       return send(res, 404, "Not found", "text/plain");

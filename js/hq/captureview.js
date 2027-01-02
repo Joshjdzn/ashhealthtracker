@@ -134,7 +134,7 @@ R.pages.capture = {
         </div>
       </li>`;
     }).join("");
-    return `${header(ctx, { title: "Captures", sub: "Things you jotted down without deciding where they go. Each has a suggestion; file it, pick another place, or let it go." })}
+    return `${header(ctx, { title: "Captures", sub: "Things you jotted down without deciding where they go. Each has a suggestion; file it, pick another place, or let it go.", actions: `<button type="button" class="btn" data-act="scan-open">${icon("camera")}<span>Scan a document</span></button>` })}
       <section class="card cap-hero">${captureBox(ctx, { id: "cap-page" })}<p class="hint small">Prefixes skip the guess: <b>e:</b> event, <b>t:</b> task, <b>s:</b> shopping, <b>n:</b> note, <b>i:</b> idea, <b>g:</b> goal, <b>j:</b> journal, <b>trip:</b> travel, <b>a:</b> admin. Suggestions come from the words, not from AI.</p></section>
       ${(() => { const cs = captureStates(all, { queue: readQ(), tasks: list(ctx.state, "task"), ambiguous: (c) => !!classifyCapture(c.text, ctx.today).fields?.ambiguous?.length });
         const chips = [["unprocessed", "To sort"], ["correction", "Needs a look"], ["duplicates", "Possible duplicates"], ["waiting", "Waiting to send"], ["failed", "Couldn't save"], ["completed", "Filed"], ["archived", "Dismissed"]].filter(([k2]) => cs[k2].length);
