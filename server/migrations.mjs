@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { migrateDay } from "../js/sources.js";
 import { DATA_ITEMS, validatePayload, restoreScope } from "./backup.mjs";
+import { upgradeGrooming } from "./groomupgrade.mjs";
 
 export const MIGRATIONS = [
   {
@@ -45,6 +46,13 @@ export const MIGRATIONS = [
       }
       await store.setMeta("schema", 2);
       if (moved) log.log?.(`[web] Moved ${moved} days to per-source storage; food and sleep from before await review in Settings.`);
+    },
+  },
+  {
+    id: "grooming-v2",
+    note: "Grooming version 2: overnight care, scheduled maintenance, new steps and products from today; past days keep their rules.",
+    async run(store, log) {
+      await upgradeGrooming(store, { log: (m) => log.log?.(m) });
     },
   },
 ];

@@ -133,7 +133,7 @@ const PREF_KEYS = ["weightRange", "trendRange", "trendMetric", "sleepN"];
 const ui = {
   weightRange: "90", trendMetric: "calories", trendRange: 30, sleepN: 7,
   heatWeek: 0, calMonth: 0, fitWeek: 0, wgWeek: 0, demoHidden: false, foodDay: null, libTab: "recent", histDays: 14, sheetTab: "recent",
-  groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, lookDay: null,
+  groomDay: null, groomCal: 0, groomOpen: {}, groomEditOpen: false, groomPickOpen: {}, lookDay: null,
   hydDay: null, hydRange: "week", hydSettingsOpen: false,
   stepsDay: null, stepsRange: "week", stepsSettingsOpen: false,
   readDay: null, readRange: "week", readTimer: null,
@@ -1324,6 +1324,29 @@ const ACTS = {
     saveGroom(key, id, times.length ? { times } : null);
     return false;
   },
+  // the styling picker: open it, then tick what you used (kept in history, never scored)
+  "groom-pickopen": (el) => { const id = el.dataset.v; ui.groomPickOpen = { ...ui.groomPickOpen, [id]: el.getAttribute("aria-expanded") !== "true" }; },
+  "groom-use": (el) => {
+    const { key, v: id, p } = el.dataset;
+    const e = groomEntry(key, id);
+    const used = Array.isArray(e?.used) ? e.used.filter((x) => x !== p) : [];
+    if (!(e?.used || []).includes(p)) used.push(p);
+    saveGroom(key, id, used.length ? { used } : null);
+    return false;
+  },
+  // overnight care: put in at bedtime, taken out the next morning — both saved on the night it started
+  "groom-night": (el) => {
+    const { key, v: id, which } = el.dataset;
+    const e = groomEntry(key, id);
+    const cur = e && typeof e === "object" && typeof e.skip !== "string" ? { start: e.start, end: e.end } : {};
+    cur[which === "end" ? "end" : "start"] = nowHM();
+    if (!cur.start) delete cur.start;
+    if (!cur.end) delete cur.end;
+    saveGroom(key, id, cur);
+    if (which === "end") toast("Saved to the night it started");
+    return false;
+  },
+  "groom-clear": (el) => { saveGroom(el.dataset.key, el.dataset.v, null); return false; },
   "groom-skip": (el) => { groomDraft = { id: el.dataset.v, key: el.dataset.key }; openPanel({ kind: "groomskip" }); return false; },
   "groom-unskip": (el) => { saveGroom(el.dataset.key, el.dataset.v, null); return false; },
   "groom-reason": (el) => {
@@ -2924,7 +2947,10 @@ const FORMS = {
     commit(() => api.putGoals(send)).then(() => flash("#hyd-settings", "Saved"));
   },
   groomskip(f) {
-    saveGroom(f.dataset.key, f.dataset.id, { skip: f.elements.reason.value.trim().slice(0, 120) });
+    const kind = f.elements.kind.value;
+    if (!kind) return;
+    // skipped on purpose counts as not done; didn't apply is left out of the score
+    saveGroom(f.dataset.key, f.dataset.id, { skip: f.elements.reason.value.trim().slice(0, 120), ...(kind === "missed" ? { missed: true } : { na: true }) });
     closePanel();
   },
   groomitem(f) {
@@ -2939,16 +2965,30 @@ const FORMS = {
       sched.days = [...f.querySelectorAll("input[name=day]:checked")].map((i) => Number(i.value));
       if (!sched.days.length) { err.textContent = "Pick at least one day."; err.hidden = false; return; }
     }
-    if (type === "every") { sched.min = Number(el.min.value) || 1; sched.max = Math.max(sched.min, Number(el.max.value) || sched.min); }
+    if (type === "every") {
+      sched.min = Number(el.min.value) || 1; sched.max = Math.max(sched.min, Number(el.max.value) || sched.min);
+      if (el.pref.value !== "") sched.day = Number(el.pref.value);
+    }
     if (type === "cycle") sched.treatments = Number(el.treatments.value) || 20;
     if (type === "asNeeded" && Number(el.everyHours.value) > 0) sched.everyHours = Number(el.everyHours.value);
     if (el.optional.checked) sched.optional = true;
     let item = old ? { ...old } : { id: newItemId(el.name.value), added: today, products: [], sched: [{ from: today, ...sched }] };
     item.name = el.name.value.trim();
     item.detail = el.detail.value.trim();
+    // Moving a step to another routine remembers where it was, so past days keep their scores.
+    if (old && el.section.value !== old.section) {
+      const prior = (old.was || []).find((w) => w.to === today)?.section ?? old.section;
+      const was = (old.was || []).filter((w) => w.to !== today);
+      if (prior !== el.section.value && (old.added || "") < today) was.push({ to: today, section: prior });
+      item.was = was.length ? was : undefined;
+    }
     item.section = el.section.value;
     item.products = [...f.querySelectorAll("input[name=product]:checked")].map((i) => i.value);
     item.basic = el.basic.checked || undefined;
+    item.pick = el.pick.checked || undefined;
+    item.span = el.span.checked || undefined;
+    const when = [...f.querySelectorAll("input[name=when]:checked")].map((i) => i.value);
+    item.when = when.length ? when : undefined;
     item.lastDone = type === "every" && el.lastDone.value ? el.lastDone.value : undefined;
     const start = el.start.value;
     item.unlock = start === "unlock" ? (old?.unlock || UNLOCK_WINDOW) : undefined;
@@ -2977,9 +3017,20 @@ const FORMS = {
       ...base, id: old?.id, name: el.name.value, brand: el.brand.value, category: el.category.value, purchased: el.purchased.value,
       price: el.price.value, usage: el.usage.value, replaceWhat: el.replaceWhat.value, replaceEvery: el.replaceEvery.value,
       replacedOn: el.replacedOn.value, replaceOn: el.replaceOn.value, notes: el.notes.value, archived: el.archived.checked,
+      purpose: el.purpose.value, directions: el.directions.value, status: el.status.value, low: el.low.checked,
     });
     if (!p) return;
     saveProduct(p);
+    // Renamed: the steps that carry its name follow, so the checklist and inventory agree.
+    if (old && el.renameSteps?.checked && old.name !== p.name) {
+      const low = old.name.toLowerCase();
+      const routine = routineOf(ctx());
+      const hit = (x) => x.products.includes(p.id) && x.name.toLowerCase().includes(low);
+      if (routine.items.some(hit)) {
+        const swap = (name) => { const i = name.toLowerCase().indexOf(low); return `${name.slice(0, i)}${p.name}${name.slice(i + old.name.length)}`.slice(0, 80); };
+        saveRoutine({ ...routine, items: routine.items.map((x) => (hit(x) ? { ...x, name: swap(x.name) } : x)) });
+      }
+    }
     closePanel();
     toast("Product saved");
   },

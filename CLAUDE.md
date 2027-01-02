@@ -86,6 +86,7 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
 - **New record kinds** are stored as items (`PUT /api/items/:kind/:id`). Kind names must be lowercase letters only. Adding one means a schema in `records.js` only; the server, backups, export and import pick it up from `KIND_IDS`.
 - **HQ settings** are meta key `hq`, written with `PUT /api/hq` and cleaned by `cleanHQ`.
 - **Sleep is manual-only by default.** Apple Health's nights reach a day only when the owner switches on `prefs.appleSleep` (Settings → Apple Health); they're stored in the Apple bucket, fill only days with no logged sleep (`src.bed = "apple"`), and never count for achievements.
+- **Grooming (version 2, `docs/GROOMING.md`).** Daily care is the headline score; overnight care and scheduled maintenance are scored on their own. A step moved between sections keeps `was` so past days don't rescore. The routine carries `v`: `PUT /api/grooming` refuses an older one (409), and `server/groomupgrade.mjs` (migration `grooming-v2`, also after import and restore) brings old data up to date without deleting anything. Bump `ROUTINE_V` and add an upgrade step for a future change to the default routine.
 - **Health code is stable.** Don't rewrite it for tidiness. Keep its routes (`#/today`, `#/weight`, `#/grooming`, `#/reading`, …), the auth cookie, `/api/ingest` and the backup formats unchanged.
 
 ## Data integrity rules (non-negotiable)

@@ -1,16 +1,21 @@
 /* ──────────────────────────────────────────────────────────────────────────
-   The Grooming page: today's routine as a checklist in four collapsible
-   sections, how consistent you've been, the teeth-whitening cycle, a
-   calendar of past days, your products, appearance photos with notes,
-   and the routine editor. Every number comes from grooming.js.
+   The Grooming page: today's routine as a checklist in collapsible sections
+   (morning, shower, after the shower, evening, overnight care), scheduled
+   grooming & maintenance on its own card, how consistent you've been (daily
+   care is the headline; maintenance and overnight care have their own
+   figures), treatment cycles, a calendar of past days, your products,
+   appearance photos with notes, and the routine editor. Every number comes
+   from grooming.js.
 
    ctx.state.grooming is your saved routine (null until you change
    anything: DEFAULT_ROUTINE stands in); products are ctx.state.library.products.
    ────────────────────────────────────────────────────────────────────────── */
 import {
-  SECTIONS, CATEGORIES, DEFAULT_ROUTINE, WEEKDAY_SHORT, walkRoutine, summary, adherence, unlockProgress,
-  schedText, currentSched, replacement, usageOf, stepsUsing, addDays, isOffNow, offUntil, itemExists, LOOK_FIELDS, UNLOCK_WINDOW,
+  SECTIONS, CATEGORIES, PRODUCT_STATUS, DEFAULT_ROUTINE, WEEKDAY_SHORT, WEEKDAY_LONG, GROUPS, DAILY_SECTIONS, PICK_HINTS, walkRoutine, summary, adherence,
+  unlockProgress, schedText, currentSched, replacement, usageOf, stepsUsing, addDays, isOffNow, offUntil, itemExists, LOOK_FIELDS, UNLOCK_WINDOW,
+  groupOf, pickable, lastUsed, entryState,
 } from "./grooming.js";
+import { timeText } from "./hq/kit.js";
 import { esc, tip, ring } from "./charts.js";
 import { weekStartOf, inWeekOrder } from "./week.js";
 import { photosCard, ALBUMS, bodyOf } from "./bodyview.js";
@@ -52,9 +57,13 @@ export const groomDayOf = (ctx) => {
 
 /* ── the checklist ─────────────────────────────────────────────────────── */
 
-function badge(item, row, k, today) {
+function badge(item, row, k, today, env = {}) {
   const s = currentSched(item);
   const out = [];
+  if (item.avoidAfter && env.groom && entryState(env.groom[item.avoidAfter]).done && !row.done) {
+    const trigger = env.by?.[item.avoidAfter];
+    out.push(["late", trigger && /shav/i.test(trigger.name) ? "Shaved today — go gently or skip it" : `${trigger?.name || "Done"} today — go gently or skip it`]);
+  }
   if (row.state === "optional") out.push(["opt", "Optional"]);
   if (row.info.n) out.push(["cyc", `Treatment ${row.info.n} of ${row.info.of}`]);
   if (s.type === "days") out.push(["", schedText(s)]);
@@ -72,8 +81,8 @@ function badge(item, row, k, today) {
   }
   return out.map(([c, t]) => `<span class="gtag ${c}">${esc(t)}</span>`).join("");
 }
-const clock12 = (mins) => { const h = Math.floor(mins / 60), m = mins % 60; return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
-const hm12 = (t) => { const [h, m] = t.split(":").map(Number); return clock12(h * 60 + m); };
+const clock12 = (mins) => timeText(`${String(Math.floor(mins / 60)).padStart(2, "0")}:${String(mins % 60).padStart(2, "0")}`);
+const hm12 = (t) => timeText(t);
 
 /** Why an item isn't on today's list, in a few words. */
 function notTodayWhy(item, row, walk, k) {
@@ -87,18 +96,111 @@ function notTodayWhy(item, row, walk, k) {
     const u = unlockProgress(walk, item, k);
     return `starts after ${u.window} days of consistent basic skincare — ${u.have} of ${u.need} so far`;
   }
+  if (row.info.when) {
+    const names = row.info.when.map((id) => walk.names?.[id]).filter(Boolean);
+    return names.length === 1 ? `only after ${names[0]}` : "only after one of its steps";
+  }
   const s = currentSched(item);
   if (s.type === "every") return row.info.next ? `next from ${WEEKDAY_SHORT[parse(row.info.next).getDay()]} ${short(row.info.next)}` : schedText(s);
   if (s.type === "cycle") return row.info.cycle ? "cycle finished" : "no cycle running";
   return schedText(s);
 }
 
-export function routineCard(ctx) {
+const CHECKLIST = SECTIONS.filter((x) => x.group !== "maint");
+const skipText = (r) => (r.missed ? "Skipped — counts as missed" : "Didn't apply");
+
+/** One step on a day's list: a tick, a styling picker, an overnight start and finish, or times for as-needed steps. */
+function itemRow(ctx, env, r) {
+  const { by, k, today } = env;
+  const item = by[r.id];
+  const s = currentSched(item);
+  const times = s.type === "asNeeded" && s.everyHours;
+  const id = esc(r.id);
+  const cls = ["gi", r.done ? "done" : "", r.skipped ? "skipped" : "", r.state === "optional" || r.state === "available" ? "soft" : ""].filter(Boolean).join(" ");
+  let tick, extra = "", action = "";
+  if (item.pick) {
+    const open = !!ctx.ui.groomPickOpen?.[r.id];
+    tick = `<button type="button" class="gchk" data-act="groom-pickopen" data-v="${id}" aria-expanded="${open}" aria-label="${esc(item.name)}: choose what you used${r.done ? ", done" : ""}">${CHECK}</button>`;
+    const chosen = r.used.map((pid) => env.products[pid]?.name || "a product you removed");
+    const said = chosen.length ? `Used: ${chosen.join(", ")}` : r.done ? "Done — products not noted" : open ? "" : "Tap to choose what you used";
+    if (said) extra += `<span class="gpk-said">${esc(said)}</span>`;
+    if (open) {
+      const choices = item.products.map((pid) => env.products[pid]).filter((p) => p && (pickable(p) || r.used.includes(p.id)));
+      extra += choices.length
+        ? `<div class="gchips" role="group" aria-label="${esc(item.name)}">${choices.map((p) => `<button type="button" class="gchip" data-act="groom-use" data-v="${id}" data-p="${esc(p.id)}" data-key="${k}" aria-pressed="${r.used.includes(p.id)}"><b>${esc(p.name)}</b>${PICK_HINTS[p.id] || p.purpose ? `<span>${esc(PICK_HINTS[p.id] || p.purpose)}</span>` : ""}</button>`).join("")}</div>`
+        : `<span class="gpk-said">No products to pick from — add them to this step in Edit routine.</span>`;
+      if (r.done && !r.used.length) action = `<button type="button" class="gmore" data-act="groom-clear" data-v="${id}" data-key="${k}">Clear</button>`;
+    }
+  } else if (item.span) {
+    tick = r.done
+      ? `<button type="button" class="gchk" data-act="groom-clear" data-v="${id}" data-key="${k}" aria-pressed="true" aria-label="${esc(item.name)}, done — tap to clear">${CHECK}</button>`
+      : `<button type="button" class="gchk" data-act="groom-night" data-which="start" data-v="${id}" data-key="${k}" aria-pressed="false" aria-label="${esc(item.name)}: put in now">${CHECK}</button>`;
+    const when = [r.start ? `In ${hm12(r.start)}` : "", r.end ? `out ${hm12(r.end)}` : ""].filter(Boolean).join(" · ");
+    if (when) extra += `<span class="gpk-said">${esc(when)}</span>`;
+    if (!r.done && !r.skipped) action = `<button type="button" class="gmore" data-act="groom-night" data-which="start" data-v="${id}" data-key="${k}">Put in</button>`;
+    else if (r.start && !r.end) action = `<button type="button" class="gmore" data-act="groom-night" data-which="end" data-v="${id}" data-key="${k}">Took out</button>`;
+  } else {
+    tick = times
+      ? `<button type="button" class="gchk add" data-act="groom-time" data-v="${id}" data-key="${k}" title="Log an application now" aria-label="Log ${esc(item.name)} now">+</button>`
+      : `<button type="button" class="gchk" data-act="groom-tick" data-v="${id}" data-key="${k}" aria-pressed="${r.done}" aria-label="${esc(item.name)}${r.done ? ", done" : ""}">${CHECK}</button>`;
+    if (times && r.times.length) extra += `<div class="gtimes">${r.times.map((t) => `<span class="gtime">${esc(hm12(t))}<button type="button" data-act="groom-time-del" data-v="${id}" data-key="${k}" data-t="${t}" aria-label="Remove ${esc(hm12(t))}">×</button></span>`).join("")}</div>`;
+  }
+  const skipLine = r.skipped ? `<span class="gskip">${skipText(r)}${r.reason ? ` — ${esc(r.reason)}` : ""}</span>` : "";
+  if (r.skipped) action = `<button type="button" class="gmore" data-act="groom-unskip" data-v="${id}" data-key="${k}">Undo</button>`;
+  else if (!action && r.state === "required" && !r.done) action = `<button type="button" class="gmore" data-act="groom-skip" data-v="${id}" data-key="${k}">Skip</button>`;
+  return `<li class="${cls}">
+    ${tick}
+    <div class="gtext"><b>${esc(item.name)}</b>${item.detail ? `<span>${esc(item.detail)}</span>` : ""}${skipLine}
+      <div class="gtags">${badge(item, r, k, today, env)}</div>${extra}</div>
+    ${action}
+  </li>`;
+}
+
+/** Rows worth listing for a day, and the rest ("Not today"). */
+const splitRows = (rows) => {
+  const shown = rows.filter((r) => ["required", "optional", "available"].includes(r.state) || r.done || r.skipped);
+  return { shown, hidden: rows.filter((r) => !shown.includes(r)) };
+};
+function notTodayList(env, hidden, label = "Not today:") {
+  if (!hidden.length) return "";
+  const { by, k, walk } = env;
+  return `<div class="gnot"><span>${esc(label)}</span> ${hidden.map((r) => {
+    const item = by[r.id];
+    const why = notTodayWhy(item, r, walk, k);
+    return `<button type="button" class="gnotc${r.done ? " done" : ""}" data-act="groom-tick" data-v="${esc(r.id)}" data-key="${k}" ${tip(item.name, why, r.done ? "Done anyway — doesn't count toward the score" : "Tap if you did it anyway (doesn't count toward the score)")}>${esc(item.name)} <em>${esc(why)}</em></button>`;
+  }).join("")}</div>`;
+}
+
+/** Overnight care from the night before that hasn't been finished: take it out this morning, still that night's. */
+function lastNight(ctx, env) {
+  const prevKey = addDays(env.k, -1);
+  const prev = env.walk.days[prevKey];
+  if (!prev?.logged) return ""; // logging only this would make that whole day count, so it waits for you to open that day
+  const rows = prev.rows.filter((r) => env.by[r.id]?.span && r.state === "required" && !r.skipped && !r.end);
+  if (!rows.length) return "";
+  const label = prevKey === addDays(ctx.today, -1) ? "Last night" : `The night of ${dayName(prevKey)}`;
+  return `<div class="glast"><b>${esc(label)}</b>${rows.map((r) => {
+    const item = env.by[r.id];
+    const id = esc(r.id);
+    return `<div class="glast-row"><span>${esc(item.name)}${r.start ? ` <em>in since ${esc(hm12(r.start))}</em>` : " <em>not logged</em>"}</span>
+      <button type="button" class="btn sm primary" data-act="groom-night" data-which="end" data-v="${id}" data-key="${prevKey}">${r.start ? "Took it out" : "Wore it — took it out now"}</button>
+      ${r.start ? "" : `<button type="button" class="gmore" data-act="groom-skip" data-v="${id}" data-key="${prevKey}">Didn't wear it</button>`}</div>`;
+  }).join("")}</div>`;
+}
+
+function envOf(ctx, k) {
   const walk = groomWalk(ctx);
   const routine = routineOf(ctx);
   const by = itemsById(routine);
+  walk.names ||= Object.fromEntries(routine.items.map((x) => [x.id, x.name]));
+  const products = Object.fromEntries(productsOf(ctx).map((p) => [p.id, p]));
+  return { walk, routine, by, k, today: ctx.today, day: walk.days[k], groom: ctx.days[k]?.groom || {}, products };
+}
+
+export function routineCard(ctx) {
   const k = groomDayOf(ctx);
-  const day = walk.days[k];
+  const env = envOf(ctx, k);
+  const { day, walk } = env;
   const today = ctx.today;
   const isToday = k === today;
   const pct = day && day.required ? day.done / day.required : 0;
@@ -108,47 +210,23 @@ export function routineCard(ctx) {
       <button type="button" class="nav" data-act="groom-day" data-v="1" aria-label="Next day"${isToday ? " disabled" : ""}>›</button>
     </div>`;
   if (!day) return `<section class="card groutine" id="routine"><div class="cardhead"><h2>Routine</h2>${nav}</div><div class="nodata">Nothing to show for this day.</div></section>`;
-  const sections = SECTIONS.map((sec) => {
+  const sections = CHECKLIST.map((sec) => {
     const rows = day.rows.filter((r) => r.section === sec.id);
-    const shown = rows.filter((r) => ["required", "optional", "available"].includes(r.state) || r.done || r.skipped);
-    const hidden = rows.filter((r) => !shown.includes(r));
-    if (!shown.length && !hidden.length) return "";
+    const { shown, hidden } = splitRows(rows);
+    const before = sec.id === "night" ? lastNight(ctx, env) : "";
+    if (!shown.length && !hidden.length && !before) return "";
     const st = day.sections[sec.id];
     const allDone = st.required > 0 && st.done === st.required;
-    const open = ctx.ui.groomOpen?.[sec.id] ?? !allDone;
-    const list = shown.map((r) => {
-      const item = by[r.id];
-      const s = currentSched(item);
-      const times = s.type === "asNeeded" && s.everyHours;
-      const cls = ["gi", r.done ? "done" : "", r.skipped ? "skipped" : "", r.state === "optional" || r.state === "available" ? "soft" : ""].filter(Boolean).join(" ");
-      const tick = times
-        ? `<button type="button" class="gchk add" data-act="groom-time" data-v="${esc(r.id)}" data-key="${k}" title="Log an application now" aria-label="Log ${esc(item.name)} now">+</button>`
-        : `<button type="button" class="gchk" data-act="groom-tick" data-v="${esc(r.id)}" data-key="${k}" aria-pressed="${r.done}" aria-label="${esc(item.name)}${r.done ? ", done" : ""}">${CHECK}</button>`;
-      const timesRow = times && r.times.length
-        ? `<div class="gtimes">${r.times.map((t) => `<span class="gtime">${esc(hm12(t))}<button type="button" data-act="groom-time-del" data-v="${esc(r.id)}" data-key="${k}" data-t="${t}" aria-label="Remove ${esc(hm12(t))}">×</button></span>`).join("")}</div>` : "";
-      const skipLine = r.skipped ? `<span class="gskip">Skipped${r.reason ? ` — ${esc(r.reason)}` : ""}</span>` : "";
-      const action = r.skipped
-        ? `<button type="button" class="gmore" data-act="groom-unskip" data-v="${esc(r.id)}" data-key="${k}">Undo skip</button>`
-        : r.state === "required" && !r.done ? `<button type="button" class="gmore" data-act="groom-skip" data-v="${esc(r.id)}" data-key="${k}">Skip</button>` : "";
-      return `<li class="${cls}">
-        ${tick}
-        <div class="gtext"><b>${esc(item.name)}</b>${item.detail ? `<span>${esc(item.detail)}</span>` : ""}${skipLine}
-          <div class="gtags">${badge(item, r, k, today)}</div>${timesRow}</div>
-        ${action}
-      </li>`;
-    }).join("");
-    const rest = hidden.length ? `<div class="gnot"><span>Not today:</span> ${hidden.map((r) => {
-      const item = by[r.id];
-      return `<button type="button" class="gnotc${r.done ? " done" : ""}" data-act="groom-tick" data-v="${esc(r.id)}" data-key="${k}" ${tip(item.name, notTodayWhy(item, r, walk, k), r.done ? "Done anyway — doesn't count toward the score" : "Tap if you did it anyway (doesn't count toward the score)")}>${esc(item.name)} <em>${esc(notTodayWhy(item, r, walk, k))}</em></button>`;
-    }).join("")}</div>` : "";
-    return `<div class="gsec${allDone ? " complete" : ""}${open ? " open" : ""}">
+    const open = ctx.ui.groomOpen?.[sec.id] ?? (!allDone || !!before);
+    const list = shown.map((r) => itemRow(ctx, env, r)).join("");
+    return `<div class="gsec${allDone ? " complete" : ""}${open ? " open" : ""}${sec.group === "night" ? " gnightsec" : ""}">
       <button type="button" class="gsec-h" data-act="groom-sec" data-v="${sec.id}" aria-expanded="${open}">
-        <span class="gname">${esc(sec.label)}</span>
+        <span class="gname">${esc(sec.label)}${sec.group === "night" ? ` <span class="gsec-note">its own score</span>` : ""}</span>
         <span class="gcount">${st.required ? `${st.done}/${st.required}` : rows.some((r) => r.state === "optional") ? "optional" : "—"}${allDone ? ` ${CHECK}` : ""}</span>
         <span class="gbar"><span style="width:${st.required ? ((st.done / st.required) * 100).toFixed(1) : 0}%"></span></span>
         <span class="gchev">${CHEV}</span>
       </button>
-      ${open ? `<ul class="gitems">${list}</ul>${rest}` : ""}
+      ${open ? `${before}${list ? `<ul class="gitems">${list}</ul>` : ""}${notTodayList(env, hidden)}` : ""}
     </div>`;
   }).join("");
   const head = `${day.done} of ${day.required} done${day.skipped ? ` · ${day.skipped} skipped` : ""}`;
@@ -158,11 +236,46 @@ export function routineCard(ctx) {
       ${nav}
     </div>
     <div class="gtop">
-      <div class="gtop-n"><b>${day.required ? Math.round(pct * 100) : "—"}${day.required ? "<small>%</small>" : ""}</b><span>${esc(head)}</span></div>
+      <div class="gtop-n"><b>${day.required ? Math.round(pct * 100) : "—"}${day.required ? "<small>%</small>" : ""}</b><span>${esc(head)} · daily care</span></div>
       <div class="gtop-bar"><span style="width:${(pct * 100).toFixed(1)}%"></span></div>
     </div>
     ${sections}
-    <p class="foot-note">Only required steps scheduled for the day count. Optional, paused, not-yet-due and skipped steps never lower the score. The list starts fresh each day; every past day stays as you left it.</p>
+    <p class="foot-note">The score is daily care: required steps scheduled for the day. Optional, paused, not-yet-due and not-applicable steps never lower it; a step you skip on purpose counts as missed. Overnight care starts at bedtime and finishes the next morning, scored on its own, so it never lowers the next day. The list starts fresh each day; every past day stays as you left it.</p>
+  </section>`;
+}
+
+/* ── scheduled grooming & maintenance ──────────────────────────────────── */
+
+export function maintenanceCard(ctx) {
+  const k = groomDayOf(ctx);
+  const env = envOf(ctx, k);
+  const { day, walk, routine } = env;
+  if (!day) return "";
+  const rows = day.rows.filter((r) => r.group === "maint");
+  if (!rows.length && !routine.items.some((x) => groupOf(x.section) === "maint" && itemExists(x, ctx.today))) return "";
+  const { shown, hidden } = splitRows(rows);
+  // Due first, then done, then what you can do any time (the blade check).
+  const order = (r) => (r.state === "required" && !r.done && !r.skipped ? 0 : r.state === "optional" && !r.done ? 1 : r.done || r.skipped ? 2 : 3);
+  const list = shown.sort((a, b) => order(a) - order(b)).map((r) => itemRow(ctx, env, r)).join("");
+  const soon = hidden.filter((r) => r.state === "unscheduled" && r.info.dueOn).sort((a, b) => a.info.dueOn.localeCompare(b.info.dueOn));
+  const rest = hidden.filter((r) => !soon.includes(r));
+  const upcoming = soon.map((r) => {
+    const item = env.by[r.id];
+    const n = Math.round((parse(r.info.dueOn) - parse(k)) / 864e5);
+    return `<li><span>${esc(item.name)}${currentSched(item).optional ? " <em>optional</em>" : ""}</span><b>${esc(dayName(r.info.dueOn))}</b><em>in ${plural(n, "day")}</em></li>`;
+  }).join("");
+  // Shaving lives in the shower routine; shown here for reference, not listed twice.
+  const shave = day.rows.find((r) => r.group !== "maint" && /shav/i.test(env.by[r.id].name) && currentSched(env.by[r.id]).type === "every");
+  const shaveItem = shave && env.by[shave.id];
+  const shaveLine = shaveItem ? `<p class="gm-shave"><b>${esc(shaveItem.name)}</b> is in your ${esc(SECTIONS.find((x) => x.id === shave.section)?.short.toLowerCase() || "daily")} routine · ${esc(schedText(currentSched(shaveItem)))}${shave.done ? " · done today" : shave.info.last ? ` · last ${esc(short(shave.info.last))}` : ""}${!shave.done && shave.info.dueOn ? ` · due ${shave.info.dueOn <= k ? "today" : esc(dayName(shave.info.dueOn))}` : ""}</p>` : "";
+  const s = summary(walk, ctx.today).groups.maint;
+  return `<section class="card gmaint" id="maintenance">
+    <h2>Scheduled grooming & maintenance <span class="sub">${s.required ? `${pctText(s.pct)} over 30 days · ` : ""}scored on its own</span></h2>
+    ${list ? `<ul class="gitems gm-list">${list}</ul>` : `<p class="hint small">Nothing due ${k === ctx.today ? "today" : "this day"}.</p>`}
+    ${upcoming ? `<div class="sec-l">Coming up</div><ul class="gm-soon">${upcoming}</ul>` : ""}
+    ${notTodayList(env, rest, "When it applies:")}
+    ${shaveLine}
+    <p class="foot-note">Weekly grooming is set to Sundays and every frequency can be changed in Edit routine. A task counts once on the day it falls due and once when you do it, not every day it waits. Optional cosmetic grooming never counts.</p>
   </section>`;
 }
 
@@ -176,7 +289,7 @@ export function groomStatsCard(ctx) {
   const t = s.today;
   const row = (label, a, sub) => `<div class="gs-row" ${tip(label, a.required ? `${a.done} of ${a.required} required steps done` : "Nothing logged yet", `${plural(a.logged, "day")} logged`)}>
       <span>${label}</span><span class="gs-bar"><span style="width:${a.pct == null ? 0 : (a.pct * 100).toFixed(1)}%"></span></span><b>${pctText(a.pct)}</b>${sub ? `<em>${sub}</em>` : ""}</div>`;
-  const secRows = SECTIONS.map((sec) => {
+  const secRows = SECTIONS.filter((sec) => DAILY_SECTIONS.includes(sec.id)).map((sec) => {
     const a = s.week.sections[sec.id];
     return `<div class="gs-sec" ${tip(sec.label, a.required ? `${a.done} of ${a.required} this week` : "Nothing logged this week")}><span>${esc(sec.short)}</span><span class="gs-bar"><span style="width:${a.pct == null ? 0 : (a.pct * 100).toFixed(1)}%"></span></span><b>${pctText(a.pct)}</b></div>`;
   }).join("");
@@ -200,12 +313,17 @@ export function groomStatsCard(ctx) {
     ${row("This week", s.week)}
     ${row("This month", s.month)}
     ${row("Last 30 days", s.last30)}
-    <div class="sec-l">By routine · this week</div>
+    <div class="sec-l">By area · last 30 days</div>
+    ${GROUPS.map((g) => {
+      const a = s.groups[g.id];
+      return `<div class="gs-sec" ${tip(g.label, a.required ? `${a.done} of ${a.required} counted over 30 days` : "Nothing counted yet")}><span>${esc({ daily: "Daily care", maint: "Maintenance", night: "Overnight" }[g.id])}</span><span class="gs-bar"><span style="width:${a.pct == null ? 0 : (a.pct * 100).toFixed(1)}%"></span></span><b>${pctText(a.pct)}</b></div>`;
+    }).join("")}
+    <div class="sec-l">Daily care by routine · this week</div>
     ${secRows}
     ${missed ? `<div class="sec-l">Missed most · 30 days</div><ul class="gs-list">${missed}</ul>` : ""}
     ${due ? `<div class="sec-l">Replacements</div><ul class="gs-list">${due}</ul>` : ""}
     ${unlock}
-    <p class="foot-note">A streak counts days with every required step done. A day you didn't log pauses it (three in a row end it); days you didn't open the checklist are left out of the percentages.</p>
+    <p class="foot-note">The headline, streak and calendar are daily care. A streak counts days with every required step done; a day you didn't log pauses it (three in a row end it), and days you didn't open the checklist are left out of the percentages.</p>
   </section>`;
 }
 
@@ -301,25 +419,34 @@ export function groomCalendar(ctx) {
 
 const money = (n) => (n == null ? "" : `$${n.toFixed(2)}`);
 
+const STATUS_ORDER = { active: 0, optional: 1, backup: 2, paused: 3 };
+const statusOf = (p) => p.status || "active";
+const statusLabel = (p) => PRODUCT_STATUS.find((x) => x.id === statusOf(p))?.label || "";
+
 export function productsCard(ctx) {
   const routine = routineOf(ctx);
   const all = productsOf(ctx);
   const live = all.filter((p) => !p.archived);
   const groups = CATEGORIES.map((c) => {
-    const list = live.filter((p) => p.category === c.id).sort((a, b) => a.name.localeCompare(b.name));
+    const list = live.filter((p) => p.category === c.id).sort((a, b) => STATUS_ORDER[statusOf(a)] - STATUS_ORDER[statusOf(b)] || a.name.localeCompare(b.name));
+    if (!list.length && !["face", "dental", "hair", "body"].includes(c.id)) return "";
     const rows = list.map((p) => {
       const r = replacement(p, ctx.today);
       const usage = usageOf(p, routine, ctx.today);
       const steps = stepsUsing(p, routine, ctx.today).map((x) => x.name);
-      const meta = [usage, p.purchased ? `bought ${short(p.purchased)}` : "", money(p.price)].filter(Boolean).join(" · ");
+      const used = lastUsed(p, routine, ctx.days, ctx.today);
+      const meta = [statusOf(p) === "active" || steps.length ? usage : "", used ? `used ${used === ctx.today ? "today" : used === addDays(ctx.today, -1) ? "yesterday" : short(used)}` : "", p.purchased ? `bought ${short(p.purchased)}` : "", money(p.price)].filter(Boolean).join(" · ");
       const what = p.replaceWhat ? `${p.replaceWhat[0].toUpperCase()}${p.replaceWhat.slice(1)}` : "Replace";
-      const rep = !r && p.replaceEvery ? `<span class="prep">${esc(what)}: every ${p.replaceEvery} days — tap Replaced when you next change it</span>` : r ? `<span class="prep ${r.state}">${esc(p.replaceWhat ? `${p.replaceWhat[0].toUpperCase()}${p.replaceWhat.slice(1)}` : "Replace")}: ${r.state === "due" ? `due ${r.left === 0 ? "today" : `${-r.left}d ago`}` : `by ${short(r.due)}`}</span>` : "";
+      const rep = !r && p.replaceEvery ? `<span class="prep">${esc(what)}: every ${p.replaceEvery} days — tap Replaced when you next change it</span>` : r ? `<span class="prep ${r.state}">${esc(what)}: ${r.state === "due" ? `due ${r.left === 0 ? "today" : `${-r.left}d ago`}` : `by ${short(r.due)}`}</span>` : "";
+      const badges = [statusOf(p) !== "active" ? `<span class="pbadge ${statusOf(p)}">${esc(statusLabel(p))}</span>` : "", p.low ? `<span class="pbadge low">Running low</span>` : ""].join("");
+      const showReplaced = p.replaceEvery || p.replaceWhat;
       return `<li class="prow">
-        <button type="button" class="pmain" data-act="product-open" data-v="${esc(p.id)}" ${steps.length ? tip(p.name, `Used in: ${steps.join(", ")}`) : ""}>
-          <b>${esc(p.name)}</b>${p.brand ? `<span class="pbrand">${esc(p.brand)}</span>` : ""}
+        <button type="button" class="pmain" data-act="product-open" data-v="${esc(p.id)}" ${steps.length ? tip(p.name, `Used in: ${steps.join(", ")}`) : tip(p.name, "In your inventory, not on the checklist")}>
+          <b>${esc(p.name)}${badges}</b>${p.brand ? `<span class="pbrand">${esc(p.brand)}</span>` : ""}
+          ${p.purpose ? `<span class="ppurp">${esc(p.purpose)}</span>` : ""}
           <span class="pmeta">${esc(meta || "Tap to add the date, price, how often you replace it…")}</span>${rep}
         </button>
-        ${p.replaceEvery ? `<button type="button" class="btn sm" data-act="product-replaced" data-v="${esc(p.id)}" title="Mark the ${esc(p.replaceWhat || "product")} as replaced today">Replaced</button>` : ""}
+        ${showReplaced ? `<button type="button" class="btn sm" data-act="product-replaced" data-v="${esc(p.id)}" title="Mark the ${esc(p.replaceWhat || "product")} as replaced today">Replaced</button>` : ""}
       </li>`;
     }).join("");
     return `<div class="pgroup"><div class="pg-h"><b>${esc(c.label)}</b><span>${list.length}</span><button type="button" class="linkbtn" data-act="product-open" data-cat="${c.id}">+ Add</button></div>
@@ -327,12 +454,13 @@ export function productsCard(ctx) {
   }).join("");
   const archived = all.filter((p) => p.archived);
   const spent = live.reduce((s, p) => s + (p.price || 0), 0);
+  const low = live.filter((p) => p.low);
   return `<section class="card products" id="products">
-    <div class="cardhead"><h2>Products <span class="sub">${plural(live.length, "product")}${spent ? ` · ${money(spent)} on record` : ""}</span></h2>
+    <div class="cardhead"><h2>Products <span class="sub">${plural(live.length, "product")}${low.length ? ` · ${low.length} running low` : ""}${spent ? ` · ${money(spent)} on record` : ""}</span></h2>
       <button type="button" class="btn primary" data-act="product-open">Add product</button></div>
     <div class="pgroups">${groups}</div>
     ${archived.length ? `<details class="howto"><summary>Used up or no longer using (${archived.length})</summary><ul class="parch">${archived.map((p) => `<li><button type="button" class="linkbtn" data-act="product-open" data-v="${esc(p.id)}">${esc(p.name)}</button>${p.brand ? ` · ${esc(p.brand)}` : ""}</li>`).join("")}</ul></details>` : ""}
-    <p class="foot-note">How often each is used comes from your routine unless you type your own. Toothbrush heads and water-flosser tips are set to every 3 months — the usual advice; change it to suit.</p>
+    <p class="foot-note">How often each is used comes from your routine unless you type your own; "used" is the last day a checklist step with it was ticked. A product can sit in your inventory without being on the checklist — paused and backup ones never are. Toothbrush heads and water-flosser tips are set to every 3 months — the usual advice; change it to suit.</p>
   </section>`;
 }
 
@@ -341,15 +469,24 @@ export function productForm(ctx, draft) {
   const v = p || { category: draft.category || "face" };
   const routine = routineOf(ctx);
   const usage = p ? usageOf({ ...p, usage: "" }, routine, ctx.today) : "";
+  const steps = p ? stepsUsing(p, routine, ctx.today) : [];
+  const named = p ? steps.filter((x) => x.name.toLowerCase().includes(p.name.toLowerCase())) : [];
+  const used = p ? lastUsed(p, routine, ctx.days, ctx.today) : null;
   return `<form data-form="product" data-id="${esc(p?.id || "")}">
     <header><div><div class="eyebrow">${p ? "Edit product" : "New product"}</div><h2>${esc(p?.name || "Add a product")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="fields">
       <label class="field"><span>Name</span><span class="inp"><input name="name" value="${esc(v.name || "")}" maxlength="100" required data-focus></span></label>
       <label class="field"><span>Brand</span><span class="inp"><input name="brand" value="${esc(v.brand || "")}" maxlength="60"></span></label>
       <label class="field"><span>Category</span><span class="inp"><select name="category">${CATEGORIES.map((c) => `<option value="${c.id}"${c.id === v.category ? " selected" : ""}>${esc(c.label)}</option>`).join("")}</select></span></label>
+      <label class="field"><span>Status</span><span class="inp"><select name="status">${PRODUCT_STATUS.map((x) => `<option value="${x.id}"${x.id === (v.status || "active") ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select></span></label>
+      <label class="field"><span>Purpose</span><span class="inp"><input name="purpose" value="${esc(v.purpose || "")}" maxlength="120" placeholder="e.g. Daily moisturizer"></span></label>
+      <label class="field"><span>How often you use it</span><span class="inp"><input name="usage" value="${esc(v.usage || "")}" maxlength="80" placeholder="${esc(usage || "e.g. Twice a day")}"></span></label>
+    </div>
+    <label class="field wide2"><span>How to use it</span><span class="inp"><input name="directions" value="${esc(v.directions || "")}" maxlength="400" placeholder="Optional — e.g. a pea-sized amount after moisturizer"></span></label>
+    ${p ? `<p class="hint small">${steps.length ? `On your checklist in: ${esc(steps.map((x) => x.name).join(", "))}. Change which steps use it in Edit routine.` : "Not on your checklist — it stays in your inventory. Add it to a step in Edit routine to track it."}${used ? ` Last used ${esc(short(used))}.` : ""}</p>` : ""}
+    <div class="fields">
       <label class="field"><span>Purchased</span><span class="inp"><input type="date" name="purchased" value="${esc(v.purchased || "")}" max="${ctx.today}"></span></label>
       <label class="field"><span>Price</span><span class="inp"><em class="pre">$</em><input type="number" name="price" min="0" step="0.01" inputmode="decimal" value="${v.price ?? ""}"></span></label>
-      <label class="field"><span>How often you use it</span><span class="inp"><input name="usage" value="${esc(v.usage || "")}" maxlength="80" placeholder="${esc(usage || "e.g. Twice a day")}"></span></label>
     </div>
     <h3>Replacement <span class="sub">optional — a brush head, a filter tip, a blade, or the product itself</span></h3>
     <div class="fields">
@@ -359,7 +496,11 @@ export function productForm(ctx, draft) {
       <label class="field"><span>Or replace by</span><span class="inp"><input type="date" name="replaceOn" value="${esc(v.replaceOn || "")}"></span></label>
     </div>
     <label class="field wide2"><span>Notes</span><span class="inp"><input name="notes" value="${esc(v.notes || "")}" maxlength="400"></span></label>
-    <label class="chk"><input type="checkbox" name="archived"${v.archived ? " checked" : ""}><i style="--c:#94949E"></i>Used up / no longer using</label>
+    <div class="toggles">
+      <label class="chk"><input type="checkbox" name="low"${v.low ? " checked" : ""}><i style="--c:#EE9A55"></i>Running low</label>
+      <label class="chk"><input type="checkbox" name="archived"${v.archived ? " checked" : ""}><i style="--c:#94949E"></i>Used up / no longer using</label>
+      ${named.length ? `<label class="chk"><input type="checkbox" name="renameSteps" checked><i style="--c:${GROOM_COLOR}"></i>If you rename it, rename ${named.length === 1 ? "the step" : `the ${named.length} steps`} that use${named.length === 1 ? "s" : ""} its name too</label>` : ""}
+    </div>
     <footer>
       ${p ? `<button type="button" class="btn danger ghost" data-act="product-del" data-v="${esc(p.id)}">Delete</button>` : ""}
       <button type="button" class="btn" data-close>Cancel</button>
@@ -432,7 +573,8 @@ export function routineEditor(ctx) {
       const s = currentSched(x);
       const off = isOffNow(x, today);
       const u = offUntil(x, today);
-      const flags = [s.optional ? "optional" : "", x.basic ? "basic skincare" : "", x.unlock && !x.startOn ? `after ${x.unlock} days of basic skincare` : "", x.startOn && x.startOn > today ? `starts ${short(x.startOn)}` : "", off ? (u ? `paused until ${short(u)}` : "off") : ""].filter(Boolean);
+      const flags = [s.optional ? "optional" : "", x.basic ? "basic skincare" : "", x.pick ? "pick products each day" : "", x.span ? "bedtime to morning" : "", x.when ? "only when it applies" : "",
+        x.unlock && !x.startOn ? `after ${x.unlock} days of basic skincare` : "", x.startOn && x.startOn > today ? `starts ${short(x.startOn)}` : "", off ? (u ? `paused until ${short(u)}` : "off") : ""].filter(Boolean);
       return `<li class="erow${off ? " off" : ""}">
         <span class="emove"><button type="button" class="ib" data-act="groom-move" data-v="${esc(x.id)}" data-dir="-1" aria-label="Move up"${i === 0 ? " disabled" : ""}>↑</button><button type="button" class="ib" data-act="groom-move" data-v="${esc(x.id)}" data-dir="1" aria-label="Move down"${i === items.length - 1 ? " disabled" : ""}>↓</button></span>
         <button type="button" class="ename" data-act="groom-edit" data-v="${esc(x.id)}"><b>${esc(x.name)}</b><span>${esc(schedText(s))}${flags.length ? ` · ${esc(flags.join(" · "))}` : ""}</span></button>
@@ -445,7 +587,7 @@ export function routineEditor(ctx) {
     <div class="cardhead"><h2>Edit routine <span class="sub">steps, products, schedules and order</span></h2>
       <button type="button" class="btn" data-act="groom-editor" aria-expanded="${open}">${open ? "Done" : "Edit routine"}</button></div>
     ${open ? `<div class="esecs">${body}</div>
-      <p class="foot-note">Changes apply from today: past days keep the schedule they had, and a removed step stays in your history. Switching a step off (or pausing it) keeps it out of the score until it's back on.</p>` : `<p class="hint small">Add, remove, reorder, rename, reschedule, pause or switch off any step. Shampoo, conditioner and retinol follow your weekly schedule; shaving is every 1–3 days and eyebrows every 14.</p>`}
+      <p class="foot-note">Changes apply from today: past days keep the schedule they had, and a removed step stays in your history. Switching a step off (or pausing it) keeps it out of the score until it's back on.</p>` : `<p class="hint small">Add, remove, reorder, rename, reschedule, pause or switch off any step. Shampoo, conditioner, the scalp scrubber, the washcloth and retinol follow your weekly schedule; shaving is every 1–3 days; weekly grooming defaults to Sundays.</p>`}
   </section>`;
 }
 
@@ -462,6 +604,8 @@ export function itemForm(ctx, draft) {
   const status = !off ? "on" : until ? "paused" : "off";
   const prods = productsOf(ctx).filter((p) => !p.archived || v.products.includes(p.id)).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
   const start = item?.startOn ? "date" : item?.unlock ? "unlock" : "now";
+  const others = routine.items.filter((x) => x.id !== item?.id && itemExists(x, today) && !x.when);
+  const when = item?.when || [];
   return `<form data-form="groomitem" data-id="${esc(item?.id || "")}" data-type="${s.type}" data-start="${start}">
     <header><div><div class="eyebrow">${item ? "Edit step" : "New step"}</div><h2>${esc(item?.name || "Add a step")}</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
     <div class="fields">
@@ -474,6 +618,7 @@ export function itemForm(ctx, draft) {
     <div class="fields gsf gsf-every">
       <label class="field"><span>Can do after</span><span class="inp"><input type="number" name="min" min="1" max="365" value="${s.min ?? 2}"><em>days</em></span></label>
       <label class="field"><span>Due after</span><span class="inp"><input type="number" name="max" min="1" max="365" value="${s.max ?? s.min ?? 3}"><em>days</em></span></label>
+      <label class="field"><span>On</span><span class="inp"><select name="pref"><option value="">Whichever day it falls</option>${WEEKDAY_LONG.map((d, i) => `<option value="${i}"${s.day === i ? " selected" : ""}>The nearest ${d}</option>`).join("")}</select></span></label>
       <label class="field"><span>Last done before tracking</span><span class="inp"><input type="date" name="lastDone" value="${esc(item?.lastDone || "")}" max="${today}"></span></label>
     </div>
     <div class="fields gsf gsf-cycle"><label class="field"><span>Treatments in a cycle</span><span class="inp"><input type="number" name="treatments" min="1" max="365" value="${s.treatments ?? 20}"><em>days</em></span></label></div>
@@ -481,7 +626,13 @@ export function itemForm(ctx, draft) {
     <div class="toggles">
       <label class="chk"><input type="checkbox" name="optional"${s.optional ? " checked" : ""}><i style="--c:#94949E"></i>Optional (never counts against you)</label>
       <label class="chk"><input type="checkbox" name="basic"${v.basic ? " checked" : ""}><i style="--c:${GROOM_COLOR}"></i>Part of basic skincare</label>
+      <label class="chk"><input type="checkbox" name="pick"${v.pick ? " checked" : ""}><i style="--c:${GROOM_COLOR}"></i>Choose which products you used each day</label>
+      <label class="chk"><input type="checkbox" name="span"${v.span ? " checked" : ""}><i style="--c:${GROOM_COLOR}"></i>Starts at bedtime, finishes the next morning</label>
     </div>
+    <details class="howto"${when.length ? " open" : ""}><summary>Only on days you do… ${when.length ? `(${when.length})` : "<span class=\"sub\">optional</span>"}</summary>
+      <p class="hint small">The step is due only on days one of these is ticked — aftershave on shaving days, cleaning a tool after you use it.</p>
+      <div class="checks">${others.map((x) => `<label class="chk"><input type="checkbox" name="when" value="${esc(x.id)}"${when.includes(x.id) ? " checked" : ""}><i style="--c:#94949E"></i>${esc(x.name)}</label>`).join("")}</div>
+    </details>
     <h3>Starts</h3>
     <div class="fields">
       <label class="field"><span>Begin</span><span class="inp"><select name="start" data-groom-start>
@@ -513,17 +664,21 @@ export function skipForm(ctx, draft) {
   const item = itemsById(routineOf(ctx))[draft.id];
   return `<form data-form="groomskip" data-id="${esc(draft.id)}" data-key="${draft.key}">
     <header><div><div class="eyebrow">${esc(dayName(draft.key))}</div><h2>Skip ${esc(item?.name || "this step")}?</h2></div><button type="button" class="x" data-close aria-label="Close">×</button></header>
-    <p class="hint">A skipped step is left out of the day's score. A reason is optional.</p>
+    <fieldset class="gskipkind"><legend class="sr-only">How it counts</legend>
+      <label class="chk"><input type="radio" name="kind" value="missed" required><span><b>I skipped it</b> — counts as not done, so your consistency stays honest</span></label>
+      <label class="chk"><input type="radio" name="kind" value="na" required><span><b>It didn't apply</b> — left out of the day's score (indoors all day, nothing to trim, irritated skin)</span></label>
+    </fieldset>
     <div class="greasons">${SKIP_REASONS.map((r) => `<button type="button" class="greason" data-act="groom-reason" data-v="${esc(r)}">${esc(r)}</button>`).join("")}</div>
-    <label class="field wide2"><span>Reason</span><span class="inp"><input name="reason" maxlength="120" placeholder="Optional" data-focus></span></label>
-    <footer><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Skip it</button></footer>
+    <label class="field wide2"><span>Reason</span><span class="inp"><input name="reason" maxlength="120" placeholder="Optional"></span></label>
+    ${item ? `<p class="hint small">Need a break from it for a while? <button type="button" class="linkbtn" data-act="groom-edit" data-v="${esc(item.id)}">Pause this step</button> — paused steps never count.</p>` : ""}
+    <footer><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn primary">Save</button></footer>
   </form>`;
 }
 
 /* ── the page ──────────────────────────────────────────────────────────── */
 
 export function groomingPage(ctx) {
-  return `<div class="grid wide-right">${routineCard(ctx)}<div class="sidecol">${groomStatsCard(ctx)}</div></div>
+  return `<div class="grid wide-right">${routineCard(ctx)}<div class="sidecol">${groomStatsCard(ctx)}${maintenanceCard(ctx)}</div></div>
     ${cycleCard(ctx)}
     ${groomCalendar(ctx)}
     ${productsCard(ctx)}

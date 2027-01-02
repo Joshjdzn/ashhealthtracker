@@ -5,12 +5,20 @@
    Where things live
      routine   meta "grooming": { v, start, items: [...] } (PUT /api/grooming).
                Until you change anything, DEFAULT_ROUTINE stands in.
-     a day     manual.groom: { [itemId]: true | { skip: "reason" } | { times: ["13:10"] } }
+     a day     manual.groom: { [itemId]: true | { skip, missed?, na? } | { times: ["13:10"] }
+                             | { used: [productId…] } | { start: "22:40", end?: "07:05" } }
                manual.look:  notes for the appearance check-in (skin, under-eye, …)
      products  items of kind "product" (the same list storage as saved foods)
 
    Each day's checklist is worked out from the routine, so it starts empty
    every day by itself and nothing old is ever deleted.
+
+   Sections belong to a group, each scored on its own: daily care (morning,
+   shower, after shower, evening), overnight care (the night of that day: put
+   in at bedtime, taken out the next morning, still that night's) and scheduled
+   grooming & maintenance. The headline score, streaks and the calendar are
+   daily care. An item's `was` keeps the sections it used to be in, so moving a
+   step never changes how past days scored.
 
    An item's schedule (`sched`) is a list of { from, type, … }: an edit adds
    an entry from the day it's made, so past days keep the rules they had.
@@ -20,19 +28,29 @@
      days       chosen weekdays (0 = Sunday … 6 = Saturday)
      every      every min–max days: counts on the day you do it once `min`
                 days have passed, and is due (a miss if not done) from `max`.
-                Before the first time you log it, it counts from the routine's
-                first day (or set `lastDone`)
+                `day` (a weekday) moves the due date to the nearest such day,
+                so weekly grooming stays on Sundays. Before the first time you
+                log it, it counts from the day it joined the routine (or set
+                `lastDone`)
      cycle      a finite treatment: once a day until `treatments` are done,
                 for each cycle you start (item.cycles)
      asNeeded   never counted; can log times (sunscreen reapplication)
    `unlock: 14` holds an item back until 14 days of consistent basic
    skincare (12 of 14 days with every basic step done) — or `startOn`.
+   `when: [ids]` makes a step conditional: due only on days one of those steps
+   is done (aftershave on shaving days, cleaning a tool after using it).
+   `pick` turns a step's products into choices you tick each day (styling).
+   `span` is started at bedtime and finished in the morning (a retainer).
 
    Scoring: only required items scheduled that day count. Optional, paused,
-   switched-off, waiting, unscheduled and skipped items never lower a score.
+   switched-off, waiting, unscheduled and not-applicable items never lower a
+   score. A step you skip on purpose ({ skip, missed: true }) counts as not
+   done; one that didn't apply ({ skip, na: true }, and skips saved before
+   that choice existed) is left out. A maintenance task counts once on the day
+   it falls due and once on the day you do it, not every day it's overdue.
    A day with nothing checked or skipped is "not logged" and left out of
    percentages (missing is never zero, as everywhere on this site); today
-   only counts what's already done.
+   only counts what's already done (or skipped on purpose).
    ────────────────────────────────────────────────────────────────────────── */
 import { weekStartOf } from "./week.js";
 
@@ -48,25 +66,51 @@ const isKey = (v) => typeof v === "string" && KEY_RE.test(v);
 /* ── structure ─────────────────────────────────────────────────────────── */
 
 export const SECTIONS = [
-  { id: "am", label: "Morning — before showering", short: "Morning" },
-  { id: "shower", label: "During shower", short: "Shower" },
-  { id: "post", label: "Morning — after showering", short: "After shower" },
-  { id: "pm", label: "Evening — before bed", short: "Evening" },
+  { id: "am", label: "Morning — before showering", short: "Morning", group: "daily" },
+  { id: "shower", label: "During shower", short: "Shower", group: "daily" },
+  { id: "post", label: "Morning — after showering", short: "After shower", group: "daily" },
+  { id: "pm", label: "Evening — before bed", short: "Evening", group: "daily" },
+  { id: "night", label: "Overnight care", short: "Overnight", group: "night" },
+  { id: "maint", label: "Scheduled grooming & maintenance", short: "Maintenance", group: "maint" },
 ];
 export const SECTION_IDS = SECTIONS.map((s) => s.id);
+export const GROUPS = [
+  { id: "daily", label: "Daily care" },
+  { id: "maint", label: "Scheduled maintenance" },
+  { id: "night", label: "Overnight care" },
+];
+export const GROUP_IDS = GROUPS.map((g) => g.id);
+export const DAILY_SECTIONS = SECTIONS.filter((s) => s.group === "daily").map((s) => s.id);
+export const groupOf = (section) => SECTIONS.find((s) => s.id === section)?.group || "daily";
 
 export const CATEGORIES = [
   { id: "face", label: "Facial skincare" },
   { id: "dental", label: "Dental care" },
+  { id: "ortho", label: "Orthodontic care" },
   { id: "hair", label: "Hair care" },
-  { id: "shave", label: "Shaving" },
+  { id: "style", label: "Hair styling" },
+  { id: "shave", label: "Facial shaving" },
+  { id: "groom", label: "Body grooming" },
   { id: "body", label: "Body care" },
+  { id: "scent", label: "Deodorant & fragrance" },
   { id: "lip", label: "Lip care" },
 ];
 export const CATEGORY_IDS = CATEGORIES.map((c) => c.id);
 
+/** A product's status: in use, used now and then, paused for now, or owned as a backup. Archived is separate (used up). */
+export const PRODUCT_STATUS = [
+  { id: "active", label: "Active" },
+  { id: "optional", label: "Optional" },
+  { id: "paused", label: "Paused" },
+  { id: "backup", label: "Backup" },
+];
+export const PRODUCT_STATUS_IDS = PRODUCT_STATUS.map((x) => x.id);
+/** Products you can pick from in a step's daily choices (not paused, backup or used up). */
+export const pickable = (p) => !!p && !p.archived && (!p.status || p.status === "active" || p.status === "optional");
+
 export const SCHED_TYPES = ["daily", "days", "every", "cycle", "asNeeded"];
 export const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const WEEKDAY_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 /** Retinol-style unlock: this many of the last UNLOCK_WINDOW days with every basic step done. */
 export const UNLOCK_WINDOW = 14;
@@ -88,6 +132,10 @@ export function unlockProgress(walk, item, k) {
 
 const it = (id, section, name, detail, products, sched, extra = {}) => ({ id, section, name, detail, products, sched: [{ from: "", ...sched }], ...extra });
 const DAILY = { type: "daily" };
+const SUNDAY = 0;
+
+/** The current routine's version. A saved routine from an earlier version is brought up to it once (upgradeRoutine). */
+export const ROUTINE_V = 2;
 
 export const DEFAULT_ITEMS = [
   it("floss_am", "am", "Waterpik Aquarius", "Water flossing", ["p_waterpik"], DAILY),
@@ -97,10 +145,61 @@ export const DEFAULT_ITEMS = [
 
   it("shampoo", "shower", "Aussie shampoo", "Scheduled days", ["p_shampoo"], { type: "days", days: [3, 6] }),
   it("conditioner", "shower", "Aussie conditioner", "Scheduled days", ["p_conditioner"], { type: "days", days: [1, 3, 5, 6] }),
+  it("scrubber", "shower", "BASED scalp scrubber", "Gently, while shampooing", ["p_scrubber"], { type: "days", days: [3, 6] }),
+  it("bodywash", "shower", "Coconut body wash", "", ["p_bodywash"], DAILY),
+  it("washcloth", "shower", "Gentle exfoliating washcloth", "With body wash · not on freshly shaved or irritated skin", ["p_washcloth", "p_bodywash"], { type: "days", days: [1, 4] }, { avoidAfter: "shave" }),
+  it("cleanser_am", "shower", "BASED Daily Facial Cleanser", "", ["p_cleanser"], DAILY, { basic: true }),
+  it("shave", "shower", "Harry's razor + foaming shave gel", "Every 1–3 days — adjust to your growth", ["p_razor", "p_shavegel"], { type: "every", min: 1, max: 3 }),
+
+  it("aftershave", "post", "Harry's aftershave balm", "On shaving days", ["p_aftershave"], DAILY, { when: ["shave"] }),
+  it("undereye", "post", "BASED Under Eye Elixir", "", ["p_undereye"], DAILY),
+  it("moist_am", "post", "BASED Daily Facial Moisturizer", "", ["p_moisturizer"], DAILY, { basic: true }),
+  it("spf", "post", "La Roche-Posay Anthelios SPF 60", "Sunscreen", ["p_spf"], DAILY, { basic: true }),
+  it("spf_re", "post", "Sunscreen reapplication", "About every 2 hours outdoors, and after heavy sweating or swimming — follow the label", ["p_spf"], { type: "asNeeded", everyHours: 2 }),
+  it("lip_spf", "post", "Aquaphor Lip Repair SPF 30", "", ["p_lipspf"], DAILY),
+  it("aveeno", "post", "Aveeno body moisturizer", "", ["p_aveeno"], DAILY),
+  it("deodorant", "post", "TONE Coco Vanilla deodorant", "Apply to dry armpits", ["p_deodorant"], DAILY),
+  it("styling", "post", "Hair styling & treatment", "Optional — pick what you used", ["p_clay", "p_pomade", "p_powder", "p_seasalt", "p_hairelixir"], { ...DAILY, optional: true }, { pick: true }),
+  it("mist", "post", "TONE Coconut body mist", "Optional", ["p_mist"], { ...DAILY, optional: true }),
+
+  it("floss_pm", "pm", "Waterpik Aquarius", "Second use of the day", ["p_waterpik"], { ...DAILY, optional: true }),
+  it("brush_pm", "pm", "Electric toothbrush + toothpaste", "Fairywill + Crest 3D White Advanced · 2 minutes", ["p_toothbrush", "p_toothpaste"], DAILY),
+  it("whitestrips", "pm", "Crest 3D Whitestrips Professional Effects", "30 minutes, once a day — check your box's instructions", ["p_whitestrips"], { type: "cycle", treatments: 20 }),
+  it("cleanser_pm", "pm", "BASED Daily Facial Cleanser", "", ["p_cleanser"], DAILY, { basic: true }),
+  it("retinol", "pm", "CeraVe Resurfacing Retinol Serum", "Mon & Thu once it starts · pause it if your skin is irritated", ["p_retinol"], { type: "days", days: [1, 4] }, { unlock: UNLOCK_WINDOW }),
+  it("moist_pm", "pm", "BASED Daily Facial Moisturizer", "", ["p_moisturizer"], DAILY, { basic: true }),
+  it("lip_pm", "pm", "Vaseline or plain Aquaphor", "Lip moisturizer", ["p_lipbalm"], DAILY),
+  it("chin", "pm", "Chin tucks", "Posture · 2 sets of 10, 5-second holds", [], { ...DAILY, optional: true }),
+
+  it("retainer", "night", "Invisalign retainer", "Nightly, as your orthodontist prescribed", ["p_retainer"], DAILY, { span: true }),
+  it("retainer_clean", "night", "Clean the retainer", "Before putting it in or after taking it out", ["p_retainer"], DAILY),
+
+  it("trim_pits", "maint", "Armpit hair trim", "Electric body groomer", ["p_groomer"], { type: "every", min: 7, max: 7, day: SUNDAY }),
+  it("trim_pubic", "maint", "Pubic hair trim", "Electric body groomer with a protective guard", ["p_groomer"], { type: "every", min: 14, max: 14, day: SUNDAY }),
+  it("trim_chest", "maint", "Chest and stomach trim", "Optional · cosmetic", ["p_groomer"], { type: "every", min: 14, max: 14, day: SUNDAY, optional: true }),
+  it("nails_hand", "maint", "Fingernail trim", "Nail clippers", ["p_clippers"], { type: "every", min: 7, max: 7, day: SUNDAY }),
+  it("nails_toe", "maint", "Toenail trim", "Nail clippers", ["p_clippers"], { type: "every", min: 14, max: 14, day: SUNDAY }),
+  it("brows", "maint", "Eyebrow maintenance", "Every 14 days", [], { type: "every", min: 14, max: 14, day: SUNDAY }),
+  it("nose_ear", "maint", "Nose and ear hair check", "Trim as needed", [], { type: "every", min: 14, max: 14, day: SUNDAY }),
+  it("clean_groomer", "maint", "Clean the body groomer", "After each use", ["p_groomer"], DAILY, { when: ["trim_pits", "trim_pubic", "trim_chest"] }),
+  it("clean_scrubber", "maint", "Clean the scalp scrubber", "After each use", ["p_scrubber"], DAILY, { when: ["scrubber"] }),
+  it("wash_cloth", "maint", "Wash the exfoliating washcloth", "After each use — let it dry fully", ["p_washcloth"], DAILY, { when: ["washcloth"] }),
+  it("blade", "maint", "Inspect the razor blade", "Replace it when it tugs, dulls or rusts — tap Replaced on the razor in Products", ["p_razor"], { type: "asNeeded" }),
+];
+
+export const DEFAULT_ROUTINE = { v: ROUTINE_V, start: "", items: DEFAULT_ITEMS };
+
+/** The routine as it was before version 2: where a saved routine from then (or the stand-in defaults) started. */
+export const LEGACY_ITEMS = [
+  it("floss_am", "am", "Waterpik Aquarius", "Water flossing", ["p_waterpik"], DAILY),
+  it("mouthwash", "am", "GuruNanda mouthwash", "Rinse", ["p_mouthwash"], DAILY),
+  it("brush_am", "am", "Electric toothbrush + toothpaste", "Fairywill + Crest 3D White Advanced · 2 minutes", ["p_toothbrush", "p_toothpaste"], DAILY),
+  it("tongue", "am", "Body Axel tongue cleaner", "Tongue cleaning", ["p_tongue"], DAILY),
+  it("shampoo", "shower", "Aussie shampoo", "Scheduled days", ["p_shampoo"], { type: "days", days: [3, 6] }),
+  it("conditioner", "shower", "Aussie conditioner", "Scheduled days", ["p_conditioner"], { type: "days", days: [1, 3, 5, 6] }),
   it("bodywash", "shower", "Coconut body wash", "", ["p_bodywash"], DAILY),
   it("cleanser_am", "shower", "BASED Daily Facial Cleanser", "", ["p_cleanser"], DAILY, { basic: true }),
   it("shave", "shower", "Harry's razor + foaming shave gel", "As needed — during or right after the shower", ["p_razor", "p_shavegel"], { type: "every", min: 1, max: 3 }),
-
   it("aveeno", "post", "Aveeno body moisturizer", "", ["p_aveeno"], DAILY),
   it("undereye", "post", "BASED Under Eye Elixir", "", ["p_undereye"], DAILY),
   it("moist_am", "post", "BASED Daily Facial Moisturizer", "", ["p_moisturizer"], DAILY, { basic: true }),
@@ -109,7 +208,6 @@ export const DEFAULT_ITEMS = [
   it("lip_spf", "post", "Aquaphor Lip Repair SPF 30", "", ["p_lipspf"], DAILY),
   it("styling", "post", "Hair styling products", "", ["p_styling"], { ...DAILY, optional: true }),
   it("brows", "post", "Eyebrow maintenance", "Every 14 days", [], { type: "every", min: 14, max: 14 }),
-
   it("floss_pm", "pm", "Waterpik Aquarius", "Second use of the day", ["p_waterpik"], { ...DAILY, optional: true }),
   it("brush_pm", "pm", "Electric toothbrush + toothpaste", "Fairywill + Crest 3D White Advanced · 2 minutes", ["p_toothbrush", "p_toothpaste"], DAILY),
   it("whitestrips", "pm", "Crest 3D Whitestrips Professional Effects", "30 minutes, once a day — check your box's instructions", ["p_whitestrips"], { type: "cycle", treatments: 20 }),
@@ -120,32 +218,57 @@ export const DEFAULT_ITEMS = [
   it("chin", "pm", "Chin tucks", "Posture · 2 sets of 10, 5-second holds", [], { ...DAILY, optional: true }),
 ];
 
-export const DEFAULT_ROUTINE = { v: 1, start: "", items: DEFAULT_ITEMS };
-
 const pr = (id, category, name, brand, extra = {}) => ({ id, category, name, brand, ...extra });
 /** Your products, as you listed them. Prices and dates are yours to fill in. */
 export const DEFAULT_PRODUCTS = [
-  pr("p_cleanser", "face", "BASED Daily Facial Cleanser", "BASED"),
-  pr("p_undereye", "face", "BASED Under Eye Elixir", "BASED"),
-  pr("p_moisturizer", "face", "BASED Daily Facial Moisturizer", "BASED"),
-  pr("p_spf", "face", "Anthelios SPF 60 sunscreen", "La Roche-Posay"),
-  pr("p_retinol", "face", "Resurfacing Retinol Serum", "CeraVe"),
-  pr("p_waterpik", "dental", "Aquarius water flosser", "Waterpik", { replaceEvery: 90, replaceWhat: "jet tip" }),
-  pr("p_mouthwash", "dental", "Mouthwash", "GuruNanda"),
-  pr("p_toothbrush", "dental", "Electric toothbrush", "Fairywill", { replaceEvery: 90, replaceWhat: "brush head" }),
-  pr("p_toothpaste", "dental", "3D White Advanced toothpaste", "Crest"),
-  pr("p_tongue", "dental", "Tongue cleaner", "Body Axel"),
-  pr("p_whitestrips", "dental", "3D Whitestrips Professional Effects", "Crest"),
-  pr("p_shampoo", "hair", "Shampoo", "Aussie"),
-  pr("p_conditioner", "hair", "Conditioner", "Aussie"),
-  pr("p_styling", "hair", "Hair styling products", ""),
-  pr("p_razor", "shave", "Razor", "Harry's", { replaceWhat: "blade" }),
-  pr("p_shavegel", "shave", "Foaming shave gel", "Harry's"),
-  pr("p_bodywash", "body", "Coconut body wash", ""),
-  pr("p_aveeno", "body", "Body moisturizer", "Aveeno"),
-  pr("p_lipspf", "lip", "Lip Repair SPF 30", "Aquaphor"),
-  pr("p_lipbalm", "lip", "Lip moisturizer (Vaseline or plain Aquaphor)", ""),
+  pr("p_cleanser", "face", "BASED Daily Facial Cleanser", "BASED", { purpose: "Daily face wash", directions: "In the morning shower and again before bed." }),
+  pr("p_moisturizer", "face", "BASED Daily Facial Moisturizer", "BASED", { purpose: "Daily moisturizer", directions: "After the under-eye elixir in the morning; after retinol on retinol nights." }),
+  pr("p_undereye", "face", "BASED Under Eye Elixir", "BASED", { purpose: "Under-eye care", directions: "A small amount after showering." }),
+  pr("p_revival", "face", "Skin Revival Spray", "BASED", { status: "paused", purpose: "Optional face spray", notes: "Inactive pending ingredient review." }),
+  pr("p_retinol", "face", "Resurfacing Retinol Serum", "CeraVe", { purpose: "Resurfacing, introduced gradually", directions: "Evenings on its scheduled days once it starts. Pause it if your skin is irritated." }),
+  pr("p_spf", "face", "Anthelios SPF 60 sunscreen", "La Roche-Posay", { purpose: "Daily sun protection", directions: "Last skincare step in the morning. Reapply about every 2 hours outdoors and after heavy sweating or swimming — follow the label." }),
+  pr("p_toothbrush", "dental", "Electric toothbrush", "Fairywill", { replaceEvery: 90, replaceWhat: "brush head", purpose: "Brushing", directions: "2 minutes, morning and night." }),
+  pr("p_toothpaste", "dental", "3D White Advanced toothpaste", "Crest", { purpose: "Fluoride toothpaste", directions: "With the electric toothbrush." }),
+  pr("p_waterpik", "dental", "Aquarius water flosser", "Waterpik", { replaceEvery: 90, replaceWhat: "jet tip", purpose: "Water flossing", directions: "Morning before brushing; optional second use at night." }),
+  pr("p_mouthwash", "dental", "Mouthwash", "GuruNanda", { purpose: "Rinse", directions: "In the morning, before brushing." }),
+  pr("p_tongue", "dental", "Tongue cleaner", "Body Axel", { purpose: "Tongue cleaning", directions: "In the morning." }),
+  pr("p_whitestrips", "dental", "3D Whitestrips Professional Effects", "Crest", { purpose: "Teeth whitening, in treatment cycles", directions: "Follow your box's instructions." }),
+  pr("p_retainer", "ortho", "Retainer", "Invisalign", { purpose: "Worn overnight", directions: "Nightly, as your orthodontist prescribed. Clean it before putting it in or after taking it out." }),
+  pr("p_shampoo", "hair", "Shampoo", "Aussie", { purpose: "Primary shampoo", directions: "Wednesday and Saturday." }),
+  pr("p_conditioner", "hair", "Conditioner", "Aussie", { purpose: "Primary conditioner", directions: "Monday, Wednesday, Friday and Saturday." }),
+  pr("p_basedcond", "hair", "Conditioner", "BASED", { status: "backup", purpose: "Backup conditioner — Aussie stays primary", directions: "Not scheduled. Use it instead of Aussie, never as well." }),
+  pr("p_scrubber", "hair", "Scalp Scrubber", "BASED", { purpose: "Scalp exfoliation while shampooing", directions: "Gently, on shampoo days. Clean it after each use." }),
+  pr("p_hairelixir", "hair", "Hair Elixir", "BASED", { status: "optional", purpose: "Softness, shine and frizz", directions: "Use sparingly." }),
+  pr("p_clay", "style", "Clay", "BASED", { status: "optional", purpose: "Matte finish, structured texture" }),
+  pr("p_pomade", "style", "Pomade", "BASED", { status: "optional", purpose: "Smoother, more polished styling" }),
+  pr("p_powder", "style", "Texture Powder", "BASED", { status: "optional", purpose: "Volume and lift" }),
+  pr("p_seasalt", "style", "Sea Salt Spray", "BASED", { status: "optional", purpose: "Loose texture and definition", directions: "Go easy if your hair starts to feel dry." }),
+  pr("p_razor", "shave", "Razor", "Harry's", { replaceWhat: "blade", purpose: "Facial shaving", directions: "Every 1–3 days. Replace the blade when it tugs, dulls or rusts." }),
+  pr("p_shavegel", "shave", "Foaming shave gel", "Harry's", { purpose: "Shave gel", directions: "With the razor." }),
+  pr("p_aftershave", "shave", "Aftershave Balm", "Harry's", { purpose: "Soothes skin after shaving", directions: "Only on shaving days." }),
+  pr("p_groomer", "groom", "Electric body groomer", "", { purpose: "Body hair maintenance", directions: "Use the protective guard for sensitive areas. Clean it after each use." }),
+  pr("p_clippers", "groom", "Nail clippers", "", { purpose: "Nail trimming", directions: "Fingernails weekly, toenails every two weeks." }),
+  pr("p_bodywash", "body", "Coconut body wash", "", { purpose: "Daily body wash", directions: "Daily in the shower." }),
+  pr("p_aveeno", "body", "Body moisturizer", "Aveeno", { purpose: "Body moisturizer", directions: "After showering." }),
+  pr("p_washcloth", "body", "Gentle exfoliating washcloth", "", { purpose: "Body exfoliation", directions: "Monday and Thursday with body wash — not on freshly shaved or irritated skin. Wash it after each use and let it dry fully." }),
+  pr("p_deodorant", "scent", "Coco Vanilla Aluminum-Free Deodorant", "TONE", { purpose: "Deodorant", directions: "Apply to dry armpits after showering." }),
+  pr("p_mist", "scent", "Coconut Body Mist", "TONE", { status: "optional", purpose: "Fragrance" }),
+  pr("p_lipspf", "lip", "Lip Repair SPF 30", "Aquaphor", { purpose: "Lip sun protection", directions: "In the morning." }),
+  pr("p_lipbalm", "lip", "Lip moisturizer (Vaseline or plain Aquaphor)", "", { purpose: "Lip moisturizer", directions: "Before bed." }),
 ];
+
+/** What each styling choice is for, shown in the day's picker. */
+export const PICK_HINTS = {
+  p_clay: "Matte, textured styling",
+  p_pomade: "Polished, controlled styling",
+  p_powder: "Volume and lift",
+  p_seasalt: "Relaxed texture — go easy if your hair gets dry",
+  p_hairelixir: "Softness, shine and frizz — use sparingly",
+};
+
+/** The products of the first version (the ones a site was seeded with before version 2). */
+const LEGACY_PRODUCT_IDS = new Set(["p_cleanser", "p_undereye", "p_moisturizer", "p_spf", "p_retinol", "p_waterpik", "p_mouthwash", "p_toothbrush", "p_toothpaste",
+  "p_tongue", "p_whitestrips", "p_shampoo", "p_conditioner", "p_styling", "p_razor", "p_shavegel", "p_bodywash", "p_aveeno", "p_lipspf", "p_lipbalm"]);
 
 /* ── cleaning ──────────────────────────────────────────────────────────── */
 
@@ -167,6 +290,8 @@ function cleanSched(raw) {
     const min = int(raw.min, 1, 365), max = int(raw.max, 1, 365);
     if (min == null) return null;
     out.min = min; out.max = Math.max(min, max ?? min);
+    const day = raw.day === "" || raw.day == null ? null : int(raw.day, 0, 6);
+    if (day != null) out.day = day;
   }
   if (raw.type === "cycle") out.treatments = int(raw.treatments, 1, 365) ?? 20;
   if (raw.type === "asNeeded") { const h = int(raw.everyHours, 1, 24); if (h) out.everyHours = h; }
@@ -189,6 +314,17 @@ export function cleanItem(raw) {
   if (raw.basic === true) out.basic = true;
   const off = cleanPeriods(raw.off);
   if (off.length) out.off = off;
+  const ids = (v, n) => [...new Set((Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((x) => typeof x === "string" && ID_RE.test(x) && x !== raw.id))].slice(0, n);
+  const when = ids(raw.when, 8);
+  if (when.length) out.when = when;
+  const avoid = ids(raw.avoidAfter, 1)[0];
+  if (avoid) out.avoidAfter = avoid;
+  if (raw.pick === true) out.pick = true;
+  if (raw.span === true) out.span = true;
+  // The sections it used to be in: before `to`, it was in `section` (so moving a step never rescores past days).
+  const was = (Array.isArray(raw.was) ? raw.was : []).filter((w) => w && isKey(w.to) && SECTION_IDS.includes(w.section)).slice(0, 20)
+    .map((w) => ({ to: w.to, section: w.section })).sort((a, b) => a.to.localeCompare(b.to));
+  if (was.length) out.was = was;
   for (const k of ["added", "removed", "startOn", "lastDone"]) if (isKey(raw[k])) out[k] = raw[k];
   const unlock = int(raw.unlock, 1, 90);
   if (unlock) out.unlock = unlock;
@@ -203,7 +339,8 @@ export function cleanRoutine(raw) {
   if (!raw || typeof raw !== "object" || !Array.isArray(raw.items)) return null;
   const seen = new Set();
   const items = raw.items.slice(0, 120).map(cleanItem).filter((x) => x && !seen.has(x.id) && seen.add(x.id));
-  return { v: 1, start: isKey(raw.start) ? raw.start : "", items };
+  const v = int(raw.v, 1, ROUTINE_V) ?? 1;
+  return { v, start: isKey(raw.start) ? raw.start : "", items };
 }
 
 /** One day's checklist entries, checked: done, skipped (with an optional reason) or times applied. */
@@ -213,10 +350,24 @@ export function cleanGroomDay(raw) {
   for (const [id, v] of Object.entries(raw).slice(0, 150)) {
     if (!ID_RE.test(id)) continue;
     if (v === true) out[id] = true;
-    else if (v && typeof v === "object" && typeof v.skip === "string") out[id] = { skip: str(v.skip, 120) };
-    else if (v && typeof v === "object" && Array.isArray(v.times)) {
+    else if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    else if (typeof v.skip === "string") {
+      // skipped on purpose (counts as not done) or didn't apply (left out); older skips carry neither and are left out
+      const e = { skip: str(v.skip, 120) };
+      if (v.missed === true) e.missed = true;
+      else if (v.na === true) e.na = true;
+      out[id] = e;
+    } else if (Array.isArray(v.times)) {
       const times = [...new Set(v.times.filter((t) => typeof t === "string" && TIME_RE.test(t)))].sort().slice(0, 24);
       if (times.length) out[id] = { times };
+    } else if (Array.isArray(v.used)) {
+      const used = [...new Set(v.used.filter((x) => typeof x === "string" && ID_RE.test(x)))].slice(0, 12);
+      if (used.length) out[id] = { used };
+    } else if (TIME_RE.test(v.start || "") || TIME_RE.test(v.end || "")) {
+      const e = {};
+      if (TIME_RE.test(v.start || "")) e.start = v.start;
+      if (TIME_RE.test(v.end || "")) e.end = v.end;
+      out[id] = e;
     }
   }
   return Object.keys(out).length ? out : null;
@@ -257,6 +408,12 @@ export function cleanProduct(raw) {
   if (isKey(raw.replaceOn)) out.replaceOn = raw.replaceOn;
   const notes = str(raw.notes, 400);
   if (notes) out.notes = notes;
+  const purpose = str(raw.purpose, 120);
+  if (purpose) out.purpose = purpose;
+  const directions = str(raw.directions, 400);
+  if (directions) out.directions = directions;
+  if (PRODUCT_STATUS_IDS.includes(raw.status) && raw.status !== "active") out.status = raw.status;
+  if (raw.low === true) out.low = true;
   if (raw.archived === true) out.archived = true;
   // The starting list is marked, so an otherwise empty site still counts as empty (backup recovery);
   // saving a product from the page drops the mark — from then on it's yours.
@@ -274,16 +431,36 @@ export function schedAt(item, k) {
   return s;
 }
 export const currentSched = (item) => item.sched[item.sched.length - 1];
+/** The section an item was in on day `k` (its `was` history, else where it is now). */
+export function sectionAt(item, k) {
+  for (const w of item.was || []) if (k < w.to) return w.section;
+  return item.section;
+}
+/** The weekday `wd` nearest to day `k` (up to three days either way). */
+function nearestDay(k, wd) {
+  const diff = (wd - weekday(k) + 7) % 7;
+  return addDays(k, diff <= 3 ? diff : diff - 7);
+}
 
 const offOn = (item, k) => (item.off || []).some((p) => p.from <= k && (!p.to || k <= p.to));
 const existsOn = (item, k) => (!item.added || item.added <= k) && (!item.removed || k < item.removed);
 
-const entryState = (e) => ({
-  done: e === true || (!!e && Array.isArray(e.times) && e.times.length > 0),
-  skipped: !!e && typeof e === "object" && typeof e.skip === "string",
-  reason: e && typeof e === "object" && typeof e.skip === "string" ? e.skip : "",
-  times: e && Array.isArray(e.times) ? e.times : [],
-});
+export const entryState = (e) => {
+  const o = e && typeof e === "object" ? e : null;
+  const skipped = !!o && typeof o.skip === "string";
+  const used = o && Array.isArray(o.used) ? o.used : [];
+  return {
+    done: e === true || (!!o && !skipped && ((Array.isArray(o.times) && o.times.length > 0) || used.length > 0 || !!o.start || !!o.end)),
+    skipped,
+    missed: skipped && o.missed === true, // skipped on purpose: counts as not done
+    na: skipped && o.na === true, // didn't apply: left out
+    reason: skipped ? o.skip : "",
+    times: o && Array.isArray(o.times) ? o.times : [],
+    used,
+    start: (o && o.start) || "",
+    end: (o && o.end) || "",
+  };
+};
 
 export const isLogged = (groom) => !!groom && Object.keys(groom).length > 0;
 
@@ -315,7 +492,9 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
       if (!existsOn(item, k)) continue;
       const s = schedAt(item, k);
       const e = entryState(groom[item.id]);
-      const row = { id: item.id, section: item.section, ...e, state: "unscheduled", counted: false, info: {} };
+      const section = sectionAt(item, k);
+      const group = groupOf(section);
+      const row = { id: item.id, section, group, ...e, state: "unscheduled", counted: false, info: {} };
       let base = "unscheduled";
       if (s.type === "daily") base = "due";
       else if (s.type === "days") base = s.days.includes(weekday(k)) ? "due" : "unscheduled";
@@ -324,9 +503,11 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
         // Never logged: counted from the day it joined the routine (or the routine's first day),
         // as if done then — so it isn't overdue on day one. "Last done" in the editor sets it exactly.
         const lastDone = last[item.id] || item.lastDone || (item.added && item.added > start ? item.added : start);
-        const since = between(lastDone, k);
-        row.info = { last: last[item.id] || item.lastDone || null, next: addDays(lastDone, s.min), dueOn: addDays(lastDone, s.max), overdue: Math.max(0, since - s.max) };
-        base = since >= s.max ? "due" : since >= s.min ? "window" : "unscheduled";
+        let due = addDays(lastDone, s.max);
+        if (s.day != null) { due = nearestDay(due, s.day); if (due <= lastDone) due = addDays(due, 7); }
+        const open = [addDays(lastDone, s.min), due].sort()[0];
+        row.info = { last: last[item.id] || item.lastDone || null, next: open, dueOn: due, overdue: Math.max(0, between(due, k)) };
+        base = k >= due ? "due" : k >= open ? "window" : "unscheduled";
       } else if (s.type === "cycle") {
         const cyc = [...(item.cycles || [])].filter((c) => c.start <= k).at(-1);
         if (cyc) {
@@ -335,6 +516,11 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
           row.info = { cycle: cyc.start, n: st.done + 1, of: s.treatments, doneSoFar: st.done };
           base = !stopped && st.done < s.treatments ? "due" : "unscheduled";
         }
+      }
+      // Conditional (aftershave on shaving days, cleaning a tool after using it): only when one of its steps is done that day.
+      if (item.when && (base === "due" || base === "window") && !item.when.some((id) => entryState(groom[id]).done)) {
+        base = "unscheduled";
+        row.info.when = item.when;
       }
       // Waiting to unlock (retinol): a start date of your own, or enough consistent basic skincare.
       let waiting = false;
@@ -351,7 +537,11 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
       else if (waiting) row.state = "waiting";
       else if (base === "due") row.state = s.optional ? "optional" : "required";
       else if (base === "window" || base === "asNeeded") row.state = "available";
-      row.counted = (row.state === "required" && !e.skipped) || (base === "window" && row.state === "available" && e.done && !s.optional);
+      // Skipped on purpose stays in (as not done); didn't apply — and skips from before that choice — are left out.
+      const leftOut = e.skipped && !e.missed;
+      row.counted = (row.state === "required" && !leftOut) || (base === "window" && row.state === "available" && e.done && !s.optional);
+      // Maintenance counts once when it falls due (and again when you do it late), not every day it's overdue.
+      if (group === "maint" && s.type === "every" && row.state === "required" && !e.done && !e.missed && row.info.overdue > 0) row.counted = false;
       rows.push(row);
     }
     // What's done today feeds the next day's "every few days" and cycles.
@@ -366,15 +556,20 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
     }
     const counted = rows.filter((r) => r.counted);
     const sections = Object.fromEntries(SECTION_IDS.map((id) => [id, { required: 0, done: 0 }]));
-    for (const r of counted) { sections[r.section].required += 1; if (r.done) sections[r.section].done += 1; }
-    const required = counted.length, done = counted.filter((r) => r.done).length;
+    const groups = Object.fromEntries(GROUP_IDS.map((id) => [id, { required: 0, done: 0 }]));
+    for (const r of counted) {
+      sections[r.section].required += 1; groups[r.group].required += 1;
+      if (r.done) { sections[r.section].done += 1; groups[r.group].done += 1; }
+    }
+    const daily = groups.daily;
     const basicRows = rows.filter((r) => r.state === "required" && byId.get(r.id).basic);
     const basic = logged && basicRows.length > 0 && basicRows.every((r) => r.done);
     basicFlags.push(basic);
     basicByDay[k] = basic;
     out[k] = {
-      key: k, rows, logged, required, done, skipped: rows.filter((r) => r.skipped && r.state === "required").length,
-      sections, complete: logged && required > 0 && done === required,
+      key: k, rows, logged, required: daily.required, done: daily.done,
+      skipped: rows.filter((r) => r.skipped && r.state === "required" && r.group === "daily").length,
+      sections, groups, complete: logged && daily.required > 0 && daily.done === daily.required,
     };
   }
   return { start, days: out, last, cycles: cycleDone, unlockedOn, basic: basicByDay };
@@ -386,7 +581,7 @@ export function walkRoutine(routine, days, to, { firstKey } = {}) {
  * Done ÷ required over a..b, logged days only. Today adds only what's
  * already done (it can help the score, never drag it down mid-day).
  */
-export function adherence(walk, a, b, today) {
+export function adherence(walk, a, b, today, group = "daily") {
   const sections = Object.fromEntries(SECTION_IDS.map((id) => [id, { required: 0, done: 0 }]));
   const items = {};
   let required = 0, done = 0, logged = 0;
@@ -395,7 +590,8 @@ export function adherence(walk, a, b, today) {
     if (!d || !d.logged) continue;
     logged += 1;
     for (const r of d.rows) {
-      if (!r.counted || (k === today && !r.done)) continue;
+      if ((r.group || "daily") !== group) continue;
+      if (!r.counted || (k === today && !r.done && !r.missed)) continue;
       required += 1; sections[r.section].required += 1; (items[r.id] ||= { required: 0, done: 0 }).required += 1;
       if (r.done) { done += 1; sections[r.section].done += 1; items[r.id].done += 1; }
     }
@@ -437,15 +633,17 @@ export function streaks(walk, today) {
   return { current, best: Math.max(best, current) };
 }
 
-/** This week (from your chosen first day), this calendar month, and today. */
+/** This week (from your chosen first day), this calendar month, and today — daily care; and each group over 30 days. */
 export function summary(walk, today) {
   const month = `${today.slice(0, 8)}01`;
   const day = walk.days[today];
+  const from30 = addDays(today, -29);
   return {
-    today: day ? { required: day.required, done: day.done, pct: day.required ? day.done / day.required : null, sections: day.sections } : null,
+    today: day ? { required: day.required, done: day.done, pct: day.required ? day.done / day.required : null, sections: day.sections, groups: day.groups } : null,
     week: adherence(walk, weekStartOf(today), today, today),
     month: adherence(walk, month, today, today),
-    last30: adherence(walk, addDays(today, -29), today, today),
+    last30: adherence(walk, from30, today, today),
+    groups: Object.fromEntries(GROUP_IDS.map((g) => [g, adherence(walk, from30, today, today, g)])),
     streak: streaks(walk, today),
   };
 }
@@ -507,7 +705,7 @@ export function schedText(s) {
   switch (s.type) {
     case "daily": return "Every day";
     case "days": return s.days.length === 7 ? "Every day" : s.days.map((d) => WEEKDAY_SHORT[d]).join(", ");
-    case "every": return s.min === s.max ? `Every ${s.max} day${s.max === 1 ? "" : "s"}` : `Every ${s.min}–${s.max} days`;
+    case "every": return `${s.min === s.max ? `Every ${s.max} day${s.max === 1 ? "" : "s"}` : `Every ${s.min}–${s.max} days`}${s.day != null ? ` on ${WEEKDAY_LONG[s.day]}s` : ""}`;
     case "cycle": return `Treatment cycle · ${s.treatments} days`;
     case "asNeeded": return s.everyHours ? `As needed · every ${s.everyHours}h when it applies` : "As needed";
     default: return "";
@@ -529,12 +727,14 @@ export function usageOf(product, routine, today) {
   if (product.usage) return product.usage;
   const using = routine.items.filter((x) => x.products.includes(product.id) && existsOn(x, today));
   if (!using.length) return "";
-  const daily = using.filter((x) => currentSched(x).type === "daily" && !currentSched(x).optional).length;
+  const plain = (x) => currentSched(x).type === "daily" && !currentSched(x).optional && !x.when && !x.pick && !x.span;
+  const daily = using.filter(plain).length;
   const parts = [daily ? (daily === 1 ? "Once a day" : `${daily}× a day`) : ""];
   for (const x of using) {
     const s = currentSched(x);
-    if (s.type === "daily" && !s.optional) continue;
-    parts.push(s.type === "daily" ? "Optional, daily" : s.type === "asNeeded" ? "as needed" : schedText(s));
+    if (plain(x)) continue;
+    parts.push(x.pick ? "When you pick it" : x.span ? "Overnight" : x.when ? (groupOf(x.section) === "maint" ? "After each use" : "When it applies")
+      : s.type === "daily" ? "Optional, daily" : s.type === "asNeeded" ? "as needed" : schedText(s));
   }
   return parts.filter((t, i, a) => t && a.indexOf(t) === i).join(" · ");
 }
@@ -543,3 +743,200 @@ export function usageOf(product, routine, today) {
 export const stepsUsing = (product, routine, today) => routine.items.filter((x) => x.products.includes(product.id) && existsOn(x, today));
 
 export const itemExists = existsOn;
+
+/** Whether a day's entry for a step means this product was used (a picker counts only what you picked). */
+export function usedProduct(item, entry, pid) {
+  if (!item.products.includes(pid)) return false;
+  const e = entryState(entry);
+  if (item.pick) return e.used.includes(pid);
+  return e.done;
+}
+
+/** The last day a product was used, from your checklists (worked out, never stored). */
+export function lastUsed(product, routine, days, today) {
+  const steps = routine.items.filter((x) => x.products.includes(product.id));
+  if (!steps.length) return null;
+  const keys = Object.keys(days).filter((k) => k <= today && days[k]?.groom).sort().reverse();
+  for (const k of keys) if (steps.some((x) => usedProduct(x, days[k].groom[x.id], product.id))) return k;
+  return null;
+}
+
+/* ── bringing a saved routine and product list up to date ─────────────────
+   Run once by the server (server/groomupgrade.mjs) when a routine or product
+   list from an earlier version is found. It only adds and adjusts: nothing is
+   deleted, past days keep their rules (new steps join from today, a moved step
+   remembers where it was, a changed schedule applies from today), your own
+   edits win where the update would change something you'd already changed,
+   and a step or product you'd already added yourself is used instead of a
+   second copy. */
+
+const norm = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
+const schedKey = (s) => JSON.stringify({ ...s, from: "" });
+
+/** Steps of your own that are the same thing as a new step (so it isn't added twice). */
+const STEP_ALIASES = {
+  washcloth: (n) => /wash ?cloth/.test(n) && !/^(wash|launder|clean)\b/.test(n),
+  scrubber: (n) => /scalp scrub/.test(n) && !/clean|wash/.test(n),
+  aftershave: (n) => /after ?shave/.test(n),
+  deodorant: (n) => /deodorant/.test(n),
+  mist: (n) => /\bmist\b/.test(n) && !/revival/.test(n),
+  retainer: (n) => /retainer|invisalign/.test(n) && !/clean|brush|soak|wash/.test(n),
+  retainer_clean: (n) => /retainer|invisalign/.test(n) && /clean|brush|soak|wash/.test(n),
+  trim_pits: (n) => /armpit|underarm/.test(n) && !/deodorant/.test(n),
+  trim_pubic: (n) => /pubic/.test(n),
+  trim_chest: (n) => /chest|stomach/.test(n) && /trim|hair|groom|shave/.test(n),
+  nails_hand: (n) => /nail/.test(n) && !/toe/.test(n) && !/clipper/.test(n),
+  nails_toe: (n) => /toe ?nail/.test(n),
+  nose_ear: (n) => /\bnose\b|ear hair/.test(n),
+  clean_groomer: (n) => /groomer|trimmer/.test(n) && /clean/.test(n),
+  clean_scrubber: (n) => /scrub/.test(n) && /clean/.test(n),
+  wash_cloth: (n) => /cloth/.test(n) && /^(wash|launder|clean)\b/.test(n),
+  blade: (n) => /\bblade\b/.test(n),
+};
+/** Products of your own that are the same as a new one. */
+const PRODUCT_ALIASES = {
+  p_revival: (n) => /revival/.test(n),
+  p_retainer: (n) => /retainer|invisalign/.test(n),
+  p_basedcond: (n) => /\bbased\b/.test(n) && /conditioner/.test(n),
+  p_scrubber: (n) => /scalp scrub/.test(n),
+  p_hairelixir: (n) => /\bhair\b/.test(n) && /elixir|oil|serum/.test(n),
+  p_clay: (n) => /\bclay\b/.test(n),
+  p_pomade: (n) => /pomade/.test(n),
+  p_powder: (n) => /powder/.test(n),
+  p_seasalt: (n) => /sea ?salt/.test(n),
+  p_aftershave: (n) => /after ?shave/.test(n),
+  p_groomer: (n) => /groomer|body trimmer/.test(n),
+  p_clippers: (n) => /clipper/.test(n),
+  p_washcloth: (n) => /wash ?cloth/.test(n),
+  p_deodorant: (n) => /deodorant/.test(n),
+  p_mist: (n) => /\bmist\b/.test(n) && !/revival/.test(n),
+};
+const DEFAULT_PRODUCT_IDS = new Set(DEFAULT_PRODUCTS.map((p) => p.id));
+const LEGACY_BY_ID = new Map(LEGACY_ITEMS.map((x) => [x.id, x]));
+const DEFAULT_IDS = new Set([...DEFAULT_ITEMS.map((x) => x.id), ...LEGACY_ITEMS.map((x) => x.id)]);
+
+/**
+ * The product list brought up to date: new products added (marked as starting ones), blanks in existing ones filled
+ * (purpose, directions, status — never over your own words), the old catch-all "Hair styling products" retired if you
+ * never edited it. A first-version product you deleted isn't brought back. Returns { put: [changed or new products],
+ * map: { defaultId: yourId } } — `map` points a new product at one of yours when you'd already added it.
+ */
+export function upgradeProducts(products) {
+  const list = products || [];
+  const have = new Map(list.map((p) => [p.id, p]));
+  const claimed = new Set(list.filter((p) => DEFAULT_PRODUCT_IDS.has(p.id) || LEGACY_PRODUCT_IDS.has(p.id)).map((p) => p.id));
+  const map = {}, put = [];
+  for (const spec of DEFAULT_PRODUCTS) {
+    let cur = have.get(spec.id);
+    if (!cur && !LEGACY_PRODUCT_IDS.has(spec.id)) {
+      cur = list.find((p) => !claimed.has(p.id) && PRODUCT_ALIASES[spec.id]?.(norm(`${p.brand} ${p.name}`)));
+    }
+    if (cur) {
+      claimed.add(cur.id);
+      map[spec.id] = cur.id;
+      const next = { ...cur };
+      for (const f of ["purpose", "directions", "status"]) if (!next[f] && spec[f]) next[f] = spec[f];
+      if (JSON.stringify(next) !== JSON.stringify(cur)) put.push(next);
+    } else {
+      map[spec.id] = spec.id;
+      if (!LEGACY_PRODUCT_IDS.has(spec.id)) put.push({ ...spec, example: true }); // new in this version (a deleted one stays deleted)
+    }
+  }
+  const old = have.get("p_styling");
+  if (old && old.example && !old.archived) put.push({ ...old, archived: true });
+  return { put, map };
+}
+
+/**
+ * A saved routine brought up to version 2 as of `today`. `pmap` (from upgradeProducts) points steps at your products.
+ * New steps join from today; a step the update moves remembers its old section; a schedule, name, details or products
+ * change only where you still had the first version's (your own edits are kept); a step you'd removed that the new
+ * routine lists comes back from today as a fresh step (its history stays with the old one); pauses stay as they are.
+ */
+export function upgradeRoutine(saved, today, pmap = {}) {
+  if (!saved || (saved.v || 1) >= ROUTINE_V) return saved;
+  const P = (ids) => [...new Set(ids.map((id) => pmap[id] || id))];
+  const original = saved.items;
+  const items = original.map((x) => ({ ...x }));
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const claimed = new Set();
+  const idMap = {}; // default id → the step that plays it
+  const fromSpec = new Set(); // steps whose when/avoidAfter point at default ids
+  const freshId = (id) => { let n = 2, x = `${id}_${n}`; while (byId.has(x)) x = `${id}_${++n}`; return x; };
+  for (const spec of DEFAULT_ITEMS) {
+    const v1 = LEGACY_BY_ID.get(spec.id);
+    let cur = byId.get(spec.id);
+    if (cur && cur.removed) cur = null;
+    if (!cur && !v1) {
+      cur = items.find((x) => !x.removed && !claimed.has(x.id) && !DEFAULT_IDS.has(x.id) && STEP_ALIASES[spec.id]?.(norm(x.name))) || null;
+    }
+    const specSched = spec.sched[0];
+    if (cur) {
+      claimed.add(cur.id);
+      idMap[spec.id] = cur.id;
+      let next = cur;
+      const moveTo = v1 ? (v1.section !== spec.section && cur.section === v1.section ? spec.section : null) : (cur.section !== spec.section ? spec.section : null);
+      if (moveTo) next = { ...next, was: [...(next.was || []), { to: today, section: next.section }], section: moveTo };
+      if (v1) {
+        if (spec.name !== v1.name && next.name === v1.name) next = { ...next, name: spec.name };
+        if (spec.detail !== v1.detail && next.detail === v1.detail) next = { ...next, detail: spec.detail };
+        if (!sameList(spec.products, v1.products) && sameList(next.products, v1.products)) next = { ...next, products: P(spec.products) };
+        if (schedKey(specSched) !== schedKey(v1.sched[0]) && schedKey(currentSched(next)) === schedKey(v1.sched[0])) next = withSched(next, specSched, today);
+      } else {
+        next = { ...next, products: [...new Set([...next.products, ...P(spec.products)])].slice(0, 6) };
+      }
+      for (const f of ["pick", "span"]) if (spec[f] && !next[f]) next = { ...next, [f]: true };
+      for (const f of ["when", "avoidAfter"]) if (spec[f] && !next[f]) { next = { ...next, [f]: spec[f] }; fromSpec.add(next.id); }
+      byId.set(next.id, next);
+      items[items.findIndex((x) => x.id === cur.id)] = next;
+    } else {
+      const id = byId.has(spec.id) ? freshId(spec.id) : spec.id;
+      const made = { ...spec, id, products: P(spec.products), added: today, sched: [{ ...specSched, from: "" }] };
+      idMap[spec.id] = id;
+      if (spec.when || spec.avoidAfter) fromSpec.add(id);
+      items.push(made);
+      byId.set(id, made);
+    }
+  }
+  // Conditions written for the default steps point at the steps that play them here.
+  for (const id of fromSpec) {
+    const x = byId.get(id);
+    const next = { ...x };
+    if (x.when) next.when = x.when.map((w) => idMap[w] || w);
+    if (x.avoidAfter) next.avoidAfter = idMap[x.avoidAfter] || x.avoidAfter;
+    items[items.findIndex((y) => y.id === id)] = next;
+    byId.set(id, next);
+  }
+  // Order: a section you never reordered takes the new order; one you did keeps yours, with new steps slotted in.
+  const specIds = DEFAULT_ITEMS.map((x) => idMap[x.id]);
+  const specPos = new Map(specIds.map((id, i) => [id, i]));
+  const origPos = new Map(original.map((x, i) => [x.id, i]));
+  const ordered = [];
+  for (const sec of SECTION_IDS) {
+    const live = items.filter((x) => x.section === sec && !x.removed);
+    const legacyHere = original.filter((x) => x.section === sec && !x.removed && LEGACY_BY_ID.has(x.id)).map((x) => x.id);
+    const untouched = sameList(legacyHere, LEGACY_ITEMS.filter((x) => legacyHere.includes(x.id)).map((x) => x.id));
+    let list;
+    if (untouched) {
+      list = live.filter((x) => specPos.has(x.id)).sort((a, b) => specPos.get(a.id) - specPos.get(b.id));
+      // your own steps follow the step they followed before
+      for (const x of live.filter((y) => !specPos.has(y.id)).sort((a, b) => origPos.get(a.id) - origPos.get(b.id))) {
+        const before = original.slice(0, origPos.get(x.id)).reverse().find((y) => list.some((z) => z.id === y.id));
+        list.splice(before ? list.findIndex((z) => z.id === before.id) + 1 : 0, 0, x);
+      }
+    } else {
+      list = live.filter((x) => origPos.has(x.id) && original[origPos.get(x.id)].section === sec).sort((a, b) => origPos.get(a.id) - origPos.get(b.id));
+      for (const x of live.filter((y) => !list.includes(y)).sort((a, b) => (specPos.get(a.id) ?? 999) - (specPos.get(b.id) ?? 999))) {
+        const prev = specIds.slice(0, specPos.get(x.id) ?? 0).reverse().find((id) => list.some((z) => z.id === id));
+        list.splice(prev ? list.findIndex((z) => z.id === prev) + 1 : 0, 0, x);
+      }
+    }
+    ordered.push(...list);
+  }
+  ordered.push(...items.filter((x) => x.removed || !SECTION_IDS.includes(x.section)));
+  return { ...saved, v: ROUTINE_V, items: ordered };
+}
+
+/** The routine a site used before it saved one of its own: the first version, started on its first logged day. */
+export const legacyRoutine = (start = "") => ({ v: 1, start, items: LEGACY_ITEMS.map((x) => ({ ...x })) });

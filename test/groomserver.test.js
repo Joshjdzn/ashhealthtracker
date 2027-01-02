@@ -82,9 +82,9 @@ test("the routine is saved and checked; your products start as listed and are yo
   const after = s.library.products.find((x) => x.id === "p_toothbrush");
   assert.deepEqual([after.price, after.purchased, after.example], [49.99, "2026-11-01", undefined]);
   // Deleted products don't come back.
-  await call("DELETE", "/api/items/product/p_styling");
+  await call("DELETE", "/api/items/product/p_clay");
   s = (await call("GET", "/api/state")).body;
-  assert.equal(s.library.products.some((x) => x.id === "p_styling"), false);
+  assert.equal(s.library.products.some((x) => x.id === "p_clay"), false);
   assert.deepEqual(s.grooming.start, K);
 });
 

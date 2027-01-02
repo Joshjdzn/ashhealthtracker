@@ -4375,3 +4375,50 @@ ul.ins > li p { font-weight: 450; color: var(--t2); }
   .is-listening .toast { bottom: calc(88px + 68px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { .lsn-dot { animation: none; } }
+
+/* ── Grooming, version 2: overnight care, the styling picker, scheduled maintenance, product details ──
+   Health's grooming styles are in app.css (.gi, .gtag, .gsec…); these add to them. Names checked against app.css/theme.css. */
+.gmaint { --groom: #62D6C4; }
+.gsec-note { font-weight: 500; font-size: 12px; color: var(--ink3); margin-left: 6px; }
+.gpk-said { color: var(--ink3); font-size: 12.5px; }
+.gi.done .gpk-said { color: var(--ink2); }
+.gchips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+.gchip { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 9px 11px; border-radius: var(--r2); cursor: pointer;
+  border: 1px solid var(--grid); background: var(--raised); color: var(--ink); font: inherit; min-height: 44px;
+  transition: border-color .15s ease, background-color .15s ease; }
+.gchip b { font-weight: 600; font-size: 13px; }
+.gchip span { color: var(--ink3); font-size: 11.5px; line-height: 1.35; }
+/* the same accent as the done tick (theme.css: .gi.done .gchk) */
+.gchip[aria-pressed="true"] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 12%, var(--raised)); }
+.gchip:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.gchip:active { transform: scale(.98); }
+.glast { margin: 0 8px 8px; padding: 10px 12px; border-radius: var(--r2); background: var(--raised); display: flex; flex-direction: column; gap: 8px; }
+.glast > b { font-size: 12.5px; color: var(--ink2); }
+.glast-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; font-size: 13.5px; }
+.glast-row > span { flex: 1 1 160px; min-width: 0; font-weight: 600; }
+.glast-row em { font-style: normal; font-weight: 500; color: var(--ink3); margin-left: 4px; }
+.gm-list { padding: 0; margin: 4px 0 0; }
+.gm-soon { list-style: none; margin: 0; padding: 0; }
+.gm-soon li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--grid); font-size: 13px; }
+.gm-soon li:first-child { border-top: 0; }
+.gm-soon b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.gm-soon em { font-style: normal; color: var(--ink3); font-size: 12px; }
+.gm-soon span em { margin-left: 4px; }
+.gmaint .gnot { padding: 10px 0 0; }
+.gm-shave { margin: 12px 0 0; font-size: 12.5px; color: var(--ink3); }
+.gm-shave b { color: var(--ink2); font-weight: 600; }
+.gskipkind { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.gskipkind .chk { align-items: flex-start; font-weight: 500; }
+.gskipkind .chk input { margin-top: 2px; flex: none; }
+.gskipkind b { font-weight: 700; }
+.pbadge { display: inline-block; vertical-align: 1px; margin-left: 6px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700;
+  color: var(--ink3); background: var(--raised); }
+.pbadge.optional { color: var(--ink2); }
+.pbadge.paused, .pbadge.backup { color: var(--dim); }
+.pbadge.low { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.ppurp { color: var(--ink3); font-size: 12px; }
+@media (max-width: 860px) {
+  .gchips { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .glast { margin: 0 4px 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .gchip { transition: none; } .gchip:active { transform: none; } }

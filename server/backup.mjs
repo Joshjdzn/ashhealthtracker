@@ -63,7 +63,7 @@ export const DEFAULT_EVERY = 3;
 export const BUDGET_MB = [256, 512, 1024, 2048, 4096];
 export const DEFAULT_BUDGET_MB = 1024;
 /** Bump when a deployment rewrites stored data: the backup before it is then kept for good ("premigration"). */
-export const DATA_FORMAT = 12;
+export const DATA_FORMAT = 13;
 export const PIN_DAYS = 90;
 export const MAX_PREMIGRATION = 3;
 

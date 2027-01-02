@@ -99,6 +99,7 @@ import { cleanSupplements } from "../js/supplements.js";
 import { cleanProfile, PROFILE_KEYS } from "../js/profile.js";
 import { cleanWeeklyGoals } from "../js/weekgoals.js";
 import { cleanRoutine, DEFAULT_PRODUCTS, cleanProduct } from "../js/grooming.js";
+import { upgradeGrooming, PRODUCTS_V } from "./groomupgrade.mjs";
 import { cleanHydration } from "../js/hydration.js";
 import { cleanStepPlan } from "../js/steps.js";
 import { cleanReading } from "../js/reading.js";
@@ -552,6 +553,7 @@ export async function createApp({
       setAppleSleep(cfg.prefs.appleSleep === true);
       await store.setMeta("prefs", cfg.prefs);
     }
+    await upgradeGrooming(store); // an export from before grooming version 2 is brought up to date
     return { days: Object.keys(days).length, items, partial: body.partial === true };
   }
 
@@ -1350,6 +1352,9 @@ export async function createApp({
       const body = await readJson(req);
       const routine = body === null ? null : cleanRoutine(body);
       if (body !== null && !routine) return json(res, 400, { error: "Send { items: [...] }" });
+      // A page loaded before an update would save an older routine over the newer one (and drop its new steps).
+      const stored = await store.getMeta("grooming");
+      if (routine && stored && (stored.v || 1) > routine.v) return json(res, 409, { error: "Ash HQ was updated since this page loaded. Reload the page, then make this change again.", reload: true });
       await store.setMeta("grooming", routine);
       return json(res, 200, { ok: true, grooming: routine });
     }
@@ -1526,6 +1531,8 @@ export async function createApp({
       }
       await protect.record({ kind: "restore", ok: true, snapshotId: bm[1], label: mode === "replace" ? "You rolled back to a backup" : "You restored a backup, keeping newer work", detail: { mode, undo: r.undo?.id || null, counts: r.counts || null } });
       await secLog("backup.restored", { id: bm[1], mode, undo: r.undo?.id || null }, req);
+      // A backup from before grooming version 2 is brought up to date (the restore itself has already succeeded).
+      await upgradeGrooming(store).catch((e) => console.warn(`[grooming] Upgrade after a restore didn't run: ${String(e.message).slice(0, 120)}`));
       // What's held in memory follows the restored data.
       cfg.prefs = { ...DEFAULT_PREFS, ...((await store.getMeta("prefs")) || {}) };
       setWeekStart(cfg.prefs.weekStart);
@@ -1568,8 +1575,10 @@ export async function createApp({
   /** Your grooming products, once — never again after you delete them, and not on top of restored ones. */
   async function seedProducts() {
     if (await store.getMeta("productsSeeded")) return;
-    if (!(await store.listItems("product")).length) for (const p of DEFAULT_PRODUCTS) await store.putItem("product", p.id, cleanProduct({ ...p, example: true }));
-    await store.setMeta("productsSeeded", true);
+    if (!(await store.listItems("product")).length) {
+      for (const p of DEFAULT_PRODUCTS) await store.putItem("product", p.id, cleanProduct({ ...p, example: true }));
+      await store.setMeta("productsSeeded", PRODUCTS_V); // the current list: nothing to upgrade
+    } else await store.setMeta("productsSeeded", true);
   }
 
   /** Calendar subscriptions. The address goes in once and never comes back out. */

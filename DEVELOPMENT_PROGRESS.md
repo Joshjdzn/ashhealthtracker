@@ -2,10 +2,40 @@
 
 Read this first when resuming. It's updated after each milestone. Permanent rules are in `CLAUDE.md`.
 
-- **Latest:** the permanent deployment and backup policy is in place (section just below): releases go through `npm run release`, Railway's gate rehearses migrations on an isolated copy, the server checks every record after it starts. Next: the queue in `docs/queue/README.md`, step 2, the Wealth & Time master sprint with Loans & Receivables, Subscriptions and the Venmo addenda.
+- **Latest:** Skincare & Grooming version 2 (section just below; `docs/GROOMING.md`), done ahead of the queue at the owner's request. Before it, the permanent deployment and backup policy. Next: the queue in `docs/queue/README.md`, step 2, the Wealth & Time master sprint with Loans & Receivables, Subscriptions and the Venmo addenda.
 - **Sprint:** 12, "Final production and premium experience", is **complete** (checklist just below; report in `docs/SPRINT_12_REPORT.md`; archive `ASH_HQ_SPRINT_12_FINAL_REVIEW.zip`). Sprint 11 is complete; its checklist follows.
 - **Branch:** `claude/trusting-bardeen-kysq1o`. Railway auto-deploys every push, so push only verified milestones. Sprint 10 migrations so far are additive only (see below); nothing destructive is deployed without a verified backup.
 - **Last stable deployed commit:** see `git log`. Each milestone is pushed only after `npm test`, `npm run smoke` and a browser check.
+
+## Skincare & grooming, version 2 (complete)
+
+The owner's brief asked for the Skincare & Grooming section to be updated in place, with nothing reset and nothing duplicated. The details are in `docs/GROOMING.md`.
+
+- [x] **Model** (`js/grooming.js`):
+  - overnight care and scheduled maintenance as their own sections and groups, each scored on its own (daily care stays the headline);
+  - `was` section history;
+  - conditional steps (`when`), the styling picker (`pick`) and overnight start/finish (`span`);
+  - a preferred weekday for every-few-days steps, so weekly grooming lands on Sundays;
+  - skips split into "skipped on purpose" (counts) and "didn't apply" (left out; old skips are unchanged);
+  - maintenance counts once when it falls due;
+  - product purpose, directions, status and running-low fields, and last used worked out from the checklists;
+  - the new routine and inventory.
+- [x] **Upgrade:**
+  - `upgradeRoutine`/`upgradeProducts` (pure), plus `server/groomupgrade.mjs`;
+  - the migration `grooming-v2` with `DATA_FORMAT` 13, rehearsed by the deploy gate;
+  - it also runs after an import and after a restore;
+  - `PUT /api/grooming` refuses an older routine with 409 so old tabs can't overwrite it.
+- [x] **Page:**
+  - overnight section with a "Last night" block;
+  - styling picker with product descriptions;
+  - the Scheduled grooming & maintenance card (due, coming up, when it applies, shaving reference);
+  - the breakdown by area in Consistency;
+  - product badges, purpose and last used;
+  - product form (status, purpose, directions, running low, linked steps, rename steps);
+  - step editor (routine sections, nearest weekday, only on days you do…, pick, bedtime to morning);
+  - a skip dialog with the two kinds and a link to pause the step.
+- [x] **Tests:** `test/grooming2.test.js` (14) and `test/groomupgrade.test.js` (6). The existing grooming tests are unchanged, except that the deleted-product check now uses a product still in the list.
+- [x] **Browser check** at 1440 and 390 on a scratch copy with invented first-version data and six weeks of history. The upgrade ran at start-up, and the checklist, picker, overnight care (including last night), maintenance card, skip dialog, product list, forms and editor showed no console errors. The layout audit found no problems at 1440, 1024 and 390.
 
 ## Permanent deployment and backup policy (complete)
 
