@@ -1474,7 +1474,7 @@ function achievementsSection(ctx) {
 
 /* What exploring keeps to the tab, exactly as js/store.js refuses it (sampleBlocked; saveRecord and saveHQ in
    js/hq/registry.js keep records and Ash HQ settings in the tab before that). Keep the two in step. */
-const EXPLORE_SAVES = "Changes you make here stay in this tab until you go back, and aren't saved: records, Ash HQ settings, Health goals and routines, preferences such as the day's end, notification settings and share links. Your Inbox shows your real mail, but nothing you do there changes it or sends anything. Theme and motion are kept on this device. Sign-in and security settings, keys and connections still save, and Ask Ash works from your real records as usual.";
+const EXPLORE_SAVES = "Changes you make here stay in this tab until you go back, and aren't saved: records, Ash HQ settings, Health goals and routines, preferences such as the day's end, notification settings and share links. Your Inbox shows your real mail, but nothing you do there changes it or sends anything, and nothing is added to your Google calendars. Ask Ash is paused, because it answers from your real records. Theme and motion are kept on this device. Sign-in and security settings, keys and connections still save.";
 /** Sample data: on by itself only until real use begins; after that, explored on purpose, in one tab, with changes kept there. */
 function sampleRow(ctx) {
   const st = ctx.state;

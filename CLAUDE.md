@@ -41,7 +41,7 @@ Sprint progress lives in `DEVELOPMENT_PROGRESS.md`. Read it first when resuming.
     - **Autopilot levels.** `hq.autopilot.levels`: off, observe, propose or auto. Auto is possible only for `AP_TRUSTABLE`. Turning Auto on counts in `exposureWidened` (recent sign-in). Never enable a level on the owner's behalf.
     - **Connections Centre:** `integrations.js` (`CATALOG`) and `connectcentre.js` (`#/connect`). Never show a provider as connected without proof.
     - **Notifications:** `server/notify-ap.mjs`. The travel, money and automation categories inherit the `hq` mode.
-    - **Ask Ash:** tools return `links` (internal `#/` only). `KIND_CAT` filters Autopilot's inputs by allowed category. Health is never sent.
+    - **Ask Ash:** tools return `links` (internal `#/` only). `KIND_CAT` filters Autopilot's inputs by allowed category. Health is never sent. Paused while exploring sample data (it answers from real records).
     - **Travel:** `readiness.js` (pure). The offline copy is in `travelready.js` (localStorage `ash.offline.v1`: non-sensitive fields only, expires). `sw.js` shows `js/offline.js` when navigation fails and caches nothing else. Never cache API responses.
     - **Overview:** department sections (`hq.overview.arrange`, `quick`), `R.ovContext` cards that cover widgets, and `R.shownNeeds` (what Needs you showed, so widgets don't repeat it). `packAll` handles several grids.
     - **Saving:** a 401 on a write goes to `setAuthLostHandler` in app.js, which keeps the change and shows "Sign in again". Reads with nothing unsaved still go to `/login`.

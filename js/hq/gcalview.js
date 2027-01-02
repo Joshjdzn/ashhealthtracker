@@ -28,8 +28,9 @@ export function loadGcals(force = false) {
   if (!gcLoading) gcLoading = H.api.gcals().then((r) => { gc = r.accounts || []; return gc; }).catch(() => { gc = gc || []; return gc; }).finally(() => { gcLoading = null; });
   return gcLoading;
 }
-/** Calendars an event can be created in: [{ key: "conn|cal", conn, cal, name, account }] */
-export const writableCals = () => (gc || []).flatMap((a) => (a.writable ? a.calendars.filter((c) => c.writable && c.on).map((c) => ({ key: `${a.id}|${c.id}`, conn: a.id, cal: c.id, name: c.name, account: a.account, synthetic: a.synthetic, primary: c.primary })) : []));
+/** Calendars an event can be created in: [{ key: "conn|cal", conn, cal, name, account }]. None while you explore
+    sample data: a sample event stays in the tab, and nothing reaches Google or invites anyone (js/store.js agrees). */
+export const writableCals = () => H.state()?.explore ? [] : (gc || []).flatMap((a) => (a.writable ? a.calendars.filter((c) => c.writable && c.on).map((c) => ({ key: `${a.id}|${c.id}`, conn: a.id, cal: c.id, name: c.name, account: a.account, synthetic: a.synthetic, primary: c.primary })) : []));
 const calOf = (rec) => { const r = gcalRef(rec); if (!r || !gc) return null; const a = gc.find((x) => x.id === r.conn); const c = a?.calendars.find((x) => x.id === r.cal); return a && c ? { acct: a, cal: c, writable: !!c.writable } : null; };
 const guests = (rec) => (rec?.attendees || []).filter((a) => !a.self);
 /** The colour of the Google calendar an event lives in, for "colour by calendar" (shown here only; nothing is written to Google). */

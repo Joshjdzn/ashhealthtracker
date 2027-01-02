@@ -2,7 +2,9 @@
    with read-only tools (server/assistant.mjs). Off until you turn it on;
    it sees only the categories you tick; every answer lists what was sent.
    Anything it suggests is a button you may press. The conversation lives
-   in this page only. */
+   in this page only. Paused while you explore sample data: it answers from
+   your real records, so nothing is asked, counted or kept then (js/store.js
+   refuses /api/ask as well). */
 import { esc, icon, header, empty } from "./kit.js";
 import { R, H, saveHQ } from "./registry.js";
 import { hqOf, ASK_MODELS } from "./records.js";
@@ -79,6 +81,7 @@ R.pages.ask = {
   render: (ctx) => {
     const hq = hqOf(ctx.state);
     const head = header(ctx, { title: "Ask Ash", sub: "Questions about your own days, plans and records. Ash reads only what you allow, and never acts for you." });
+    if (ctx.state.explore) return `${head}<section class="card">${empty({ ico: "spark", title: "Ask Ash is paused while you explore", text: "Ash answers from your real records, and you're looking at sample data, so its answers wouldn't match what you see. Nothing is sent while you explore, so there's no cost and nothing is added to its record of what was sent. Choose “Back to my data” to ask it." })}</section>`;
     if (!hq.ai.on) return `${head}<section class="card">${empty({ ico: "spark", title: "Ash is off", text: "Turn it on below and choose what it may look at. Until then nothing is sent anywhere, and everything else in Ash HQ works the same." })}</section>${settingsCard(hq, true)}`;
     const turns = chat.turns.map((t, i) => t.role === "user" ? `<li class="ask-q"><p>${esc(t.text)}</p></li>`
       : `<li class="ask-a"><span class="ask-av">${icon("spark")}</span><div><p>${esc(t.text).replace(/\n/g, "<br>")}</p>
@@ -96,7 +99,7 @@ R.pages.ask = {
       ${settingsCard(hq, false)}
       ${sentLog()}`;
   },
-  mount: (view) => { loadUsage(); if (!chat.busy) view.querySelector('.ask-in input')?.focus({ preventScroll: true }); const log = view.querySelector(".ask-log"); if (log) log.lastElementChild?.scrollIntoView({ block: "nearest" }); },
+  mount: (view, ctx) => { if (ctx?.state?.explore) return; loadUsage(); if (!chat.busy) view.querySelector('.ask-in input')?.focus({ preventScroll: true }); const log = view.querySelector(".ask-log"); if (log) log.lastElementChild?.scrollIntoView({ block: "nearest" }); },
 };
 R.forms["ask-set"] = (f) => {
   const hq = hqOf(H.state());

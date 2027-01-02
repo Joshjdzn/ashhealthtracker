@@ -1,7 +1,8 @@
 // Exploring sample data keeps changes in the tab: saveHQ applies a settings change in memory and sends nothing,
 // js/store.js refuses /api/hq as a backstop along with Health goals and routines, preferences, notifications, share
-// links and Inbox writes, and no sample (demo_) id ever reaches the stored settings, from the page or on the server.
-// Sign-in, keys and connections still go through. Leaving sample mode reloads everything.
+// links, Inbox and Google Calendar writes, Ask Ash is paused (it answers from real records), and no sample (demo_) id
+// ever reaches the stored settings, from the page or on the server. Sign-in, keys and connections still go through.
+// Leaving sample mode reloads everything.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, readdir } from "node:fs/promises";
@@ -133,23 +134,33 @@ test("exploring also keeps Health goals and routines, preferences, notifications
     putDraft: () => api.putDraft({ id: "d1" }), deleteDraft: () => api.deleteDraft("d1"), sendMail: () => api.sendMail("d1"),
     resolveSend: () => api.resolveSend("d1", true), reclassifyMail: () => api.reclassifyMail(),
   };
+  const calendar = {
+    gcalCreate: () => api.gcalCreate({ conn: "c1", cal: "primary", event: { title: "Lunch" } }), gcalRsvp: () => api.gcalRsvp("ev1", "accepted"),
+    gcalOccurrence: () => api.gcalOccurrence({ id: "ev1", date: "2027-01-05", action: "skip" }),
+  };
+  const ask = { ask: () => api.ask([{ role: "user", text: "What's due today?" }]), askLogClear: () => api.askLogClear() };
   const allowed = {
     // account and device matters, and things that change nothing
     changePassword: () => api.changePassword("a", "b"), secPolicy: () => api.secPolicy({}), createToken: () => api.createToken("Shortcut"),
     putFoodApis: () => api.putFoodApis({}), putConnection: () => api.putConnection("c1", {}), syncConnection: () => api.syncConnection("c1"),
     pushSubscribe: () => api.pushSubscribe({}), testRule: () => api.testRule({}, 30), testMailRule: () => api.testMailRule({}),
     checkSent: () => api.checkSent("d1"), notifCheck: () => api.notifCheck(), state: () => api.settings(),
+    // reads: which calendars there are, guests' busy times, Ask Ash's usage and record
+    gcals: () => api.gcals(), gcalFreeBusy: () => api.gcalFreeBusy(["a@example.com"], "2027-01-05", "2027-01-06"),
+    askUsage: () => api.askUsage(), askLog: () => api.askLog(),
   };
   try {
     sampleGuard.on = true;
     for (const [name, go] of Object.entries(refused)) await assert.rejects(go, (e) => e.sample === true && /nothing was saved/.test(e.message), name);
     for (const [name, go] of Object.entries(inbox)) await assert.rejects(go, (e) => e.sample === true && /your Inbox isn't changed and nothing is sent/.test(e.message), name);
+    for (const [name, go] of Object.entries(calendar)) await assert.rejects(go, (e) => e.sample === true && /nothing is added to Google Calendar and no one is invited/.test(e.message), name);
+    for (const [name, go] of Object.entries(ask)) await assert.rejects(go, (e) => e.sample === true && /^Ask Ash is paused while you explore sample data: it answers from your real records\./.test(e.message), name);
     assert.deepEqual(sent, [], "none of them left the page");
     for (const [name, go] of Object.entries(allowed)) { const n = sent.length; await go(); assert.equal(sent.length, n + 1, `${name} still goes through`); }
     sampleGuard.on = false;
     sent.length = 0;
-    for (const go of [...Object.values(refused).slice(0, 12), ...Object.values(inbox)]) await go();
-    assert.equal(sent.length, 20, "all sent again once you're back");
+    for (const go of [...Object.values(refused).slice(0, 12), ...Object.values(inbox), ...Object.values(calendar), ...Object.values(ask)]) await go();
+    assert.equal(sent.length, 25, "all sent again once you're back");
   } finally { sampleGuard.on = false; globalThis.fetch = prevFetch; }
 });
 
@@ -164,6 +175,36 @@ test("the page reports a refused change honestly: a toast, not an alert, and nev
   assert.match(inbox, /if \(failed && !change\) \{/, "categorising that didn't happen doesn't say Sorted");
   assert.match(inbox, /catch \(e\) \{ if \(e\.sample\) \{ H\.toast\(e\.message\); return false; \}/, "a draft kept on the server isn't called discarded");
   assert.match(inbox, /ctx\.state\.explore \? `<p class="hint" role="note">You're exploring sample data, but this is your real mail\./);
+});
+
+test("Ask Ash is paused while exploring, and Google calendars aren't offered for a sample event", async () => {
+  globalThis.document ??= { addEventListener() {} }; // askview listens for its record opening; nothing else is needed
+  const { R } = await import("../js/hq/registry.js");
+  const { loadGcals, writableCals } = await import("../js/hq/gcalview.js");
+  await import("../js/hq/askview.js");
+  const calls = [];
+  const accounts = [{ id: "c1", account: "me@example.com", writable: true, calendars: [{ id: "primary", name: "Personal", writable: true, on: true }] }];
+  const api = new Proxy({}, { get: (_, k) => (...a) => { calls.push(k); return Promise.resolve(k === "gcals" ? { accounts } : {}); } });
+  for (const explore of [true, false]) {
+    const state = { explore, hq: cleanHQ({ ai: { on: true, allow: { time: true } } }), items: {} };
+    initHQ({ state: () => state, render() {}, ctx: () => ({ page: "ask", state }), api });
+    calls.length = 0;
+    const ctx = { state, page: "ask", today: DAY, params: {} };
+    const html = R.pages.ask.render(ctx);
+    R.pages.ask.mount({ querySelector: () => null }, ctx);
+    await loadGcals(true);
+    if (explore) {
+      assert.match(html, /Ask Ash is paused while you explore/);
+      assert.match(html, /Ash answers from your real records, and you're looking at sample data/);
+      assert.doesNotMatch(html, /data-form="ask"|data-form="ask-set"|data-ask-log/, "no question box, settings or record while exploring");
+      assert.deepEqual(calls.filter((k) => k.startsWith("ask")), [], "nothing about Ask Ash is asked for");
+      assert.deepEqual(writableCals(), [], "a sample event stays in Ash HQ");
+    } else {
+      assert.match(html, /data-form="ask"/, "with your own data you can ask");
+      assert.ok(calls.includes("askUsage"), "and this month's use is shown");
+      assert.equal(writableCals().length, 1, "and your Google calendar is offered");
+    }
+  }
 });
 
 test("nothing writes settings but saveHQ; leaving sample mode reloads them from the server", async () => {

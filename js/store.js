@@ -14,9 +14,12 @@ import { nutrientsFor } from "./nutrition.js";
  * Ash HQ settings and records don't even get this far (saveHQ and saveRecord keep them in the tab); refusing them
  * here too catches anything that goes around those.
  *
+ * Ask Ash is paused too: it answers from your real records (a question would cost tokens and be kept in its record
+ * of what was sent), and Google Calendar gets no new events, answers or invitations.
+ *
  * Still sent while exploring, on purpose: sign-in and security (password, two-step, passkeys, sessions), upload
- * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, dry runs
- * and checks that change nothing, and Ask Ash.
+ * tokens, backup links and API keys, connecting and syncing accounts, push notifications on this device, and dry
+ * runs and checks that change nothing.
  */
 export const sampleGuard = { on: false };
 const SAMPLE_WRITES = [
@@ -27,13 +30,20 @@ const SAMPLE_WRITES = [
   // trip share links, and automation rules applied to older mail, transactions and events
   /^\/api\/shares(\/|$)/, /^\/api\/rules\/[^/]+\/backfill$/,
 ];
-// your Inbox: conversations, drafts, sending and re-sorting
-const INBOX_WRITES = /^\/api\/(mail\/(thread|drafts)\/|mail\/(send|send\/resolve|reclassify)$)/;
+// refused with their own words: your Inbox (conversations, drafts, sending and re-sorting), Google Calendar (new
+// events, answers to invitations, one date of a series) and Ask Ash (a question, clearing its record)
+const OWN_WORDS = [
+  [/^\/api\/(mail\/(thread|drafts)\/|mail\/(send|send\/resolve|reclassify)$)/,
+    "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."],
+  [/^\/api\/calendar\/(create|rsvp|occurrence)$/,
+    "You're exploring sample data, so nothing is added to Google Calendar and no one is invited. Choose “Back to my data” to use your calendars."],
+  [/^\/api\/ask(\/log)?$/,
+    "Ask Ash is paused while you explore sample data: it answers from your real records. Choose “Back to my data” to ask it."],
+];
 /** Would this request be refused while exploring? (Exported for tests.) */
-export const sampleBlocked = (method, path) => method !== "GET" && (INBOX_WRITES.test(path) || SAMPLE_WRITES.some((re) => re.test(path)));
-const sampleRefusal = (path) => Object.assign(new Error(INBOX_WRITES.test(path)
-  ? "You're exploring sample data, so your Inbox isn't changed and nothing is sent. Choose “Back to my data” to work with your mail."
-  : "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
+export const sampleBlocked = (method, path) => method !== "GET" && [...SAMPLE_WRITES, ...OWN_WORDS.map(([re]) => re)].some((re) => re.test(path));
+const sampleRefusal = (path) => Object.assign(new Error(OWN_WORDS.find(([re]) => re.test(path))?.[1]
+  || "You're exploring sample data, so nothing was saved. Choose “Back to my data” to work with your own records."), { sample: true });
 
 /**
  * Sprint 06: a sensitive action answers 403 { reauth: true } unless you signed in or confirmed it's you in the
